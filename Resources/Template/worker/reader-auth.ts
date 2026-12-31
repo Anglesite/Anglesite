@@ -1,6 +1,7 @@
 /**
  * `/contacts/signin` and `/contacts/callback` — the IndieAuth relying-party flow a visitor uses to
- * prove "I am https://alice.example/" to this site (#1568).
+ * prove "I am https://alice.example/" to this site (#1568). The sign-in page also has the form for
+ * a visitor with a Bluesky handle, when the owner turned that on (#1237).
  *
  * Always requests the scope-less "profile exchange" (no access token, no DPoP): the code is
  * redeemed at the discovered `authorization_endpoint` itself, exactly the flow
@@ -11,8 +12,15 @@
 
 import { canonicalizeProfileUrl } from "@dwk/indieauth";
 import { readBodyCapped, safeFetch } from "@dwk/safe-fetch";
+import {
+  ATPROTO_LOGIN_PATH,
+  atprotoErrorMessage,
+  offersAtprotoSignIn,
+  signedInAccount,
+  type AtprotoSignInEnv,
+} from "./atproto-sign-in.ts";
 import { escapeHTML } from "./render-utils.ts";
-import { isAllowedReader, normalizeReaderIdentity } from "./reader-identity.ts";
+import { isAllowedAccount, isAllowedReader, normalizeReaderIdentity } from "./reader-identity.ts";
 import { discoverAuthorizationEndpoint } from "./reader-discovery.ts";
 import {
   createPkcePair,
@@ -21,18 +29,27 @@ import {
   readerSessionSetCookie,
   verifySigninState,
 } from "./reader-session.ts";
+import { READER_AUTHORIZE_PATH } from "./reader-token.ts";
 
 /** Bindings this module needs. */
-export interface ReaderAuthEnv {
+export interface ReaderAuthEnv extends AtprotoSignInEnv {
   readonly TOKEN_SIGNING_KEY: string;
   readonly SOCIAL_KV?: { get(key: string): Promise<string | null> };
 }
 
+const SIGNIN_PATH = "/contacts/signin";
 const CALLBACK_PATH = "/contacts/callback";
 
-/** A site-relative path (starts with `/`, never `//` or a backslash) — an open-redirect guard. */
+/** On the sign-in page's address when the visitor comes back from their account's server. */
+const RETURNED_PARAM = "returned";
+
+/**
+ * A site-relative path — an open-redirect guard. It starts with `/`, never `//`, and has no
+ * backslash, which browsers read as `/`, and no tab or line break, which browsers leave out: they
+ * would read `/<tab>/evil.example` as `//evil.example`.
+ */
 function safeRedirectPath(candidate: string | null): string {
-  if (candidate && candidate.startsWith("/") && !candidate.startsWith("//") && !candidate.includes("\\")) {
+  if (candidate && candidate.startsWith("/") && !candidate.startsWith("//") && !/[\\\t\r\n]/.test(candidate)) {
     return candidate;
   }
   return "/";
@@ -45,13 +62,29 @@ function pageResponse(body: string, status = 200, formAction = "'none'"): Respon
       "content-type": "text/html; charset=utf-8",
       "cache-control": "no-store",
       "content-security-policy": `default-src 'none'; style-src 'unsafe-inline'; form-action ${formAction}; base-uri 'none'; frame-ancestors 'none'`,
-      "referrer-policy": "no-referrer",
+      // Not `no-referrer`: with that, a form here posts with `Origin: null`, and the account
+      // sign-in then refuses it from Safari before 16.4, which sends no `Sec-Fetch-Site` either.
+      "referrer-policy": "same-origin",
       "x-content-type-options": "nosniff",
     },
   });
 }
 
-function signinForm(redirectTo: string, error?: string): Response {
+/** The form for a Bluesky handle. It comes back to the sign-in page, which checks the contact list. */
+function accountForm(redirectTo: string): string {
+  const returnTo = `${SIGNIN_PATH}?${new URLSearchParams({ redirect: redirectTo, [RETURNED_PARAM]: "1" })}`;
+  return `
+<h2>Or use your Bluesky account</h2>
+<form method="post" action="${ATPROTO_LOGIN_PATH}">
+<input type="hidden" name="return_to" value="${escapeHTML(returnTo)}">
+<label>Your handle <input name="handle" placeholder="alice.bsky.social" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+<button type="submit">Sign in</button>
+</form>
+<p>Any Atmosphere account works. This site learns only who you are. It gets no access to your account.</p>`;
+}
+
+function signinForm(redirectTo: string, options: { offersAccount: boolean; error?: string }): Response {
+  const { offersAccount, error } = options;
   const body = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Sign in</title></head><body><main>
@@ -61,7 +94,7 @@ ${error ? `<p role="alert">${escapeHTML(error)}</p>` : ""}
 <input type="hidden" name="redirect" value="${escapeHTML(redirectTo)}">
 <label>Your website <input name="me" type="url" placeholder="https://you.example/" required autofocus></label>
 <button type="submit">Sign in</button>
-</form></main></body></html>`;
+</form>${offersAccount ? accountForm(redirectTo) : ""}</main></body></html>`;
   // Chrome applies `form-action` to the redirect after the submit too, and that goes to the
   // visitor's own site, which isn't known yet. The form itself still submits only to this site.
   return pageResponse(body, 200, "'self' https:");
@@ -92,14 +125,25 @@ export async function handleReaderSignin(request: Request, env: ReaderAuthEnv): 
   const url = new URL(request.url);
   const redirectTo = safeRedirectPath(url.searchParams.get("redirect"));
   const meParam = url.searchParams.get("me");
-  if (!meParam) return signinForm(redirectTo);
+  // An app's feed reader identifies its user by website, so an account can't approve one.
+  const offersAccount = offersAtprotoSignIn(request, env) && !redirectTo.startsWith(READER_AUTHORIZE_PATH);
+  if (!meParam) {
+    // Only on the way back: another page can send a visitor here because their account is not
+    // enough there, and to return them at once would never end.
+    if (!offersAccount || !url.searchParams.has(RETURNED_PARAM)) return signinForm(redirectTo, { offersAccount });
+    const error = atprotoErrorMessage(url.searchParams.get("atproto_error"));
+    if (error !== undefined) return signinForm(redirectTo, { offersAccount, error });
+    return finishAccountSignin(request, env, redirectTo);
+  }
 
   const me = canonicalizeProfileUrl(meParam);
-  if (me === null) return signinForm(redirectTo, "That doesn't look like a valid website address.");
+  if (me === null) {
+    return signinForm(redirectTo, { offersAccount, error: "That doesn't look like a valid website address." });
+  }
 
   const authorizationEndpoint = await discoverAuthorizationEndpoint(me);
   if (authorizationEndpoint === null) {
-    return signinForm(redirectTo, "Couldn't find a sign-in endpoint for that site.");
+    return signinForm(redirectTo, { offersAccount, error: "Couldn't find a sign-in endpoint for that site." });
   }
 
   const { verifier, challenge } = await createPkcePair();
@@ -116,6 +160,22 @@ export async function handleReaderSignin(request: Request, env: ReaderAuthEnv): 
   authUrl.searchParams.set("code_challenge", challenge);
   authUrl.searchParams.set("code_challenge_method", "S256");
   return new Response(null, { status: 302, headers: { location: authUrl.toString() } });
+}
+
+/** The visitor is back from their account's server: on to the post, if the owner knows them. */
+async function finishAccountSignin(request: Request, env: ReaderAuthEnv, redirectTo: string): Promise<Response> {
+  const account = await signedInAccount(request, env);
+  if (account === null) {
+    return signinForm(redirectTo, { offersAccount: true, error: "Couldn't keep you signed in. Does your browser block cookies?" });
+  }
+  if (await isAllowedAccount(env, account.did)) {
+    return new Response(null, { status: 302, headers: { location: redirectTo, "cache-control": "no-store" } });
+  }
+  const name = account.handle === null ? "" : ` as @${account.handle}`;
+  return signinForm(redirectTo, {
+    offersAccount: true,
+    error: `You're signed in${name}, but this site doesn't have you as a contact.`,
+  });
 }
 
 interface ProfileExchangeResponse {

@@ -12,19 +12,33 @@ public enum HomepageWriter {
         case homepageNotFound(URL)
     }
 
-    // The exact strings the template ships.
-    static let titleLine =
-        #"title="Welcome — Your New Anglesite Business Website""#
-    static let descLine =
-        #"description="Your business website is ready to set up in Anglesite.""#
-    static let h1Line = "<h1>Welcome</h1>"
-    static let introLine =
-        "<p>This site is ready to customize in Anglesite. Open the app to edit your pages, add content, and publish when you're ready.</p>"
+    /// The exact strings of one shipped home page that ``fill(_:headline:blurb:tagline:)`` replaces.
+    struct Placeholders {
+        let title: String
+        let description: String
+        let heading: String
+        let intro: String
+    }
+
+    /// The template's own home page.
+    static let template = Placeholders(
+        title: #"title="Hello, internet""#,
+        description: #"description="This site is brand new. The first pages are going up now.""#,
+        heading: "<h1>Hello, internet</h1>",
+        intro: "<p>This site is brand new. The first pages are going up now, so come back soon.</p>")
+
+    /// The home page of each theme pack (`Resources/Template/packs/`). `check-pack.ts` keeps every
+    /// pack to these strings.
+    static let pack = Placeholders(
+        title: #"title="Welcome — Your New Anglesite Business Website""#,
+        description: #"description="Your business website is ready to set up in Anglesite.""#,
+        heading: "<h1>Welcome</h1>",
+        intro: "<p>This site is ready to customize in Anglesite. Open the app to edit your pages, add content, and publish when you're ready.</p>")
 
     /// Returns `source` with the template's placeholder title, `<h1>`, description, and intro
     /// paragraph replaced by the owner's text. Pure string transform (no I/O) so it is directly
-    /// testable; inputs are whitespace-trimmed and HTML-escaped for their target context
-    /// (attribute vs. element text). An empty headline or blurb leaves the corresponding
+    /// testable; inputs are whitespace-trimmed and written for their target context (a component's
+    /// prop vs. element text). An empty headline or blurb leaves the corresponding
     /// template text in place rather than writing an empty element; the meta description takes
     /// the blurb, falling back to the tagline when the blurb is empty.
     public static func fill(_ source: String, headline: String, blurb: String, tagline: String) -> String {
@@ -33,16 +47,18 @@ public enum HomepageWriter {
         let b = blurb.trimmingCharacters(in: .whitespacesAndNewlines)
         let t = tagline.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        if !h.isEmpty {
-            out = out.replacingOccurrences(of: titleLine, with: #"title=""# + attr(h) + #"""#)
-            out = out.replacingOccurrences(of: h1Line, with: "<h1>" + markup(h) + "</h1>")
-        }
         let description = !b.isEmpty ? b : t
-        if !description.isEmpty {
-            out = out.replacingOccurrences(of: descLine, with: #"description=""# + attr(description) + #"""#)
-        }
-        if !b.isEmpty {
-            out = out.replacingOccurrences(of: introLine, with: "<p>" + markup(b) + "</p>")
+        for placeholders in [template, pack] {
+            if !h.isEmpty {
+                out = out.replacingOccurrences(of: placeholders.title, with: ContentScaffold.componentProp("title", h))
+                out = out.replacingOccurrences(of: placeholders.heading, with: "<h1>" + markup(h) + "</h1>")
+            }
+            if !description.isEmpty {
+                out = out.replacingOccurrences(of: placeholders.description, with: ContentScaffold.componentProp("description", description))
+            }
+            if !b.isEmpty {
+                out = out.replacingOccurrences(of: placeholders.intro, with: "<p>" + markup(b) + "</p>")
+            }
         }
         return out
     }
@@ -61,12 +77,6 @@ public enum HomepageWriter {
         let src = try String(contentsOf: url, encoding: .utf8)
         try fill(src, headline: headline, blurb: blurb, tagline: tagline)
             .write(to: url, atomically: true, encoding: .utf8)
-    }
-
-    /// Escape for a double-quoted HTML attribute.
-    private static func attr(_ s: String) -> String {
-        s.replacingOccurrences(of: "&", with: "&amp;")
-         .replacingOccurrences(of: "\"", with: "&quot;")
     }
 
     /// Escape for HTML text content.

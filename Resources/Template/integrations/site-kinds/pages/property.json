@@ -1,0 +1,163 @@
+{
+  "from": "service",
+  "kinds": {
+    "cleaner": {
+      "words": {
+        "heading": "Come home to clean",
+        "intro": "Each week, or one deep clean.",
+        "book": "Book a Visit",
+        "go": "Ask for a visit",
+        "ask line": "How many rooms, how often, and in which town?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "Must I be at home? What if something breaks?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Weekly clean", "price": "from $95", "text": "Kitchen, bath, floors and dust."},
+        {"name": "One deep clean", "price": "from $240", "text": "Also inside the oven and the refrigerator."},
+        {"name": "Move out", "price": "from $280", "text": "Empty rooms, ready for the keys."}
+      ]
+    },
+    "landscaper": {
+      "words": {
+        "heading": "Your yard, looked after",
+        "intro": "We plant, cut and clear.",
+        "safety": "Is a tree down? Keep away from it.",
+        "ask line": "How large is your yard, and what does it need?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "Do you take the cuttings away? Do you work in the rain?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Mow and edge", "price": "from $45", "text": "Each week or every two weeks."},
+        {"name": "Spring clean-up", "price": "from $220", "text": "Beds, leaves and first cut."},
+        {"name": "New plants", "price": "Ask us", "text": "We choose with you, then dig."}
+      ]
+    },
+    "janitorial-service": {
+      "words": {
+        "heading": "You come in, and it is clean",
+        "intro": "Offices, shops and halls.",
+        "ask line": "How large is it, and how many nights a week?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "Who has our keys? Which products do you use?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Small office", "price": "from $420 a month", "text": "Three nights a week."},
+        {"name": "Shop", "price": "from $680 a month", "text": "Each night."},
+        {"name": "Floor", "price": "from $0.60 a foot", "text": "Strip and wax."}
+      ]
+    },
+    "tree-service": {
+      "words": {
+        "heading": "A tree needs a look now and then",
+        "intro": "Pruning, taking down and stumps.",
+        "safety": "Is a tree on a power line? Stay far away. Call the power company or {emergency}.",
+        "ask line": "How tall is it, and how close to the house?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "Is my tree sick? Do I need a permit?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Prune", "price": "from $280", "text": "One tree."},
+        {"name": "Take it down", "price": "from $750", "text": "With cleanup."},
+        {"name": "Stump", "price": "from $120", "text": "Ground below the grass."}
+      ]
+    },
+    "junk-removal": {
+      "words": {
+        "heading": "Point at it. It is gone.",
+        "intro": "One sofa or a whole house.",
+        "safety": "Paint, gas or batteries? Don't put them in the trash. Ask first.",
+        "ask line": "What is it, how much, and which floor?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "What don't you take? Where does it go?",
+        "safety heading": "Before you throw it away"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "One thing", "price": "$85", "text": "A sofa, a washer."},
+        {"name": "Half a truck", "price": "$240", "text": "One full garage corner."},
+        {"name": "Whole house", "price": "Ask us", "text": "We are quiet and careful."}
+      ]
+    },
+    "pressure-washing": {
+      "words": {
+        "heading": "Your driveway has a color",
+        "intro": "Gutters, walls and driveways.",
+        "ask line": "What should be clean, and in which town?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "Does it hurt my plants? Do you need my water?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Gutters", "price": "$140", "text": "One floor."},
+        {"name": "Driveway", "price": "$160", "text": "Two cars."},
+        {"name": "Whole house", "price": "from $320", "text": "Soft wash, no damage."}
+      ]
+    },
+    "pest-control": {
+      "words": {
+        "heading": "They leave. You stay.",
+        "intro": "Ants, mice and the ones that you don't want to name.",
+        "safety": "Did somebody swallow a product? Call a poison center or {emergency} now.",
+        "book": "Book a Visit",
+        "go": "Ask for a visit",
+        "ask line": "What did you see, where, and for how long?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "Is it safe for my cat? What do I do before you come?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "First visit", "price": "$145", "text": "We look, name it and treat it."},
+        {"name": "Each season", "price": "$95 each", "text": "Four visits."},
+        {"name": "Bed bugs", "price": "from $680", "text": "Three rooms, two visits."}
+      ]
+    },
+    "pool-service": {
+      "words": {
+        "heading": "You swim. We test.",
+        "intro": "Clean water, week after week.",
+        "safety": "Is the gate or the cover broken? Lock the yard now.",
+        "ask line": "How large is the pool, and what color is the water?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "When can we swim again? Why is it green?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Each week", "price": "$140 a month", "text": "Clean, test, balance."},
+        {"name": "Open or close", "price": "$260", "text": "Once."},
+        {"name": "Green water", "price": "from $290", "text": "Two visits."}
+      ]
+    },
+    "security-company": {
+      "words": {
+        "heading": "Somebody is awake",
+        "intro": "Guards, patrols and events.",
+        "safety": "Is it happening now? Call {emergency} first.",
+        "book": "Book a Call",
+        "go": "Ask for a call",
+        "ask line": "What should we look after, and when?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "Are your guards armed? How do you train them?",
+        "safety heading": "Is it urgent?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Guard", "price": "$34", "text": "By the hour, four or more."},
+        {"name": "Patrol", "price": "from $420 a month", "text": "Three drives each night."},
+        {"name": "Event", "price": "from $480", "text": "Up to 200 guests."}
+      ]
+    }
+  }
+}

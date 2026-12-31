@@ -77,6 +77,7 @@ enum SiteAssistantSessionFactory {
                         wysiwygBlockAccessProvider: wysiwygBlockAccess,
                         editReviewer: editReviewer,
                         themeCatalog: themeCatalog,
+                        helpBook: SiteHelpTopics.book(),
                         designInterviewFactory: designInterviewFactory
                     ),
                     index: knowledgeIndex,
@@ -157,7 +158,7 @@ enum SiteAssistantSessionFactory {
     ) -> SiteAssistantSession {
         let editBridge = IntentEditBridge(routerProvider: dependencies.editRouterProvider)
         // A second `ProjectConventionsStore` instance pointed at the same `configDirectory` as
-        // `SiteWindowModel`'s Style Guide store (rather than threading that instance through this
+        // `SiteAssistants`'s Style Guide store (rather than threading that instance through this
         // factory's parameter list) — harmless because all writes now flow through the shared
         // `conventionsEngine` (#465): `BrandVoiceWriter`/`ProjectConventionsModel` only ever persist
         // the engine's merged snapshot to whichever store instance they hold, so a second store
@@ -165,7 +166,7 @@ enum SiteAssistantSessionFactory {
         let conventionsStore = ProjectConventionsStore(configDirectory: configDirectory)
         // The chat front door's design-interview factory (#665), invoked lazily by
         // `FoundationModelAssistant` on `DesignInterviewTool`'s first call. Mirrors
-        // `SiteWindowModel.presentDesignInterview()`: a **standalone** on-device assistant, because
+        // `SiteAssistants.presentDesignInterview()`: a **standalone** on-device assistant, because
         // the interview is its own model conversation — routing it through the hosting chat
         // assistant would both append interview turns to the chat session's transcript and
         // re-enter that actor's single-flight session mid-drain.

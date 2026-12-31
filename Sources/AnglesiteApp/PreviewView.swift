@@ -168,7 +168,7 @@ struct PreviewView: NSViewRepresentable {
             // SwiftUI's NSViewRepresentable lifecycle; the provider is owned by SiteWindow's
             // `@State`, which outlives the WKWebView. The closure becomes unreachable when the
             // WKWebView is torn down, releasing the strong reference.
-            { @Sendable elements in await provider.update(elements) }
+            { @Sendable report in await provider.update(report) }
         }
         let handlers = WYSIWYGOpsDispatcher.Handlers(
             writingHelp: writingHelpSiteContext.map { context in
@@ -180,9 +180,13 @@ struct PreviewView: NSViewRepresentable {
                     let conventions = await context.conventions()
                     let preamble = BrandVoiceGuidance.preamble(
                         conventions: conventions, businessType: businessType, sourceDirectory: context.siteDirectory)
-                    return await assistant.rewrite(
+                    let outcome = await assistant.rewrite(
                         text: text, instruction: instruction, preamble: preamble,
                         siteID: context.siteID, siteDirectory: context.siteDirectory)
+                    if case .rewritten(let rewritten, _) = outcome {
+                        PublicPhoneNumbers(sourceDirectory: context.siteDirectory).noteSuggestion(rewritten, for: text)
+                    }
+                    return outcome
                 }
             },
             // #1957 parity: a file dropped onto an `<img>` on the live page replaces it through the
@@ -593,75 +597,50 @@ extension View {
     }
 }
 
-/// Attaches `.onDeleteCommand` only while `isActive` (#1423) — `previewPane(for:)`'s canvas delete
-/// target and `SiteNavigatorView`'s Navigator delete target both use this, gated on
-/// `PreviewModel.hasKeyboardFocus`/`WYSIWYGCanvasController.hasKeyboardFocus` respectively (see
-/// `PreviewFocusSentinel` above, #1715), so exactly one `.onDeleteCommand` is ever attached to the
-/// window's view tree at a time. Two coexisting
-/// `.onDeleteCommand`s made AppKit's Edit ▸ Delete menu-bridging non-deterministic: sometimes the
-/// item stayed disabled with a valid Navigator selection, sometimes clicking it invoked the
-/// canvas's handler (a silent no-op with no block selected) instead of the Navigator's. Splitting
-/// them back into mutually-exclusive attachment restores the single-handler shape #989 already
-/// validated as reliable, before the canvas target (#1225 Task 11) started coexisting with it.
-///
-/// `action` is optional (#1714), mirroring SwiftUI's own `onDeleteCommand(perform:)`: passing
-/// `nil` keeps the modifier attached — so the modified view's identity is stable, unlike the
-/// `isActive` branch flip, which recreates it — while AppKit validates Edit ▸ Delete as disabled,
-/// exactly as if nothing were attached (verified live on macOS 27 with a focused `List`: non-nil
-/// → enabled, nil → disabled, selection preserved across the flip). So `isActive` is the
-/// *which surface owns the command* gate (focus), and `nil` the *does the current selection
-/// support it* gate (`SiteNavigatorModel.deletableSelection()`).
+// The page canvas's and the Navigator's own Edit ▸ Delete, Copy, Cut and Paste.
+//
+// Each modifier here stays attached whether `isActive` or not, and gets a `nil` action while it is
+// off. Never write one as `if isActive { onDeleteCommand(…) } else { self }`: SwiftUI takes the two
+// branches for two different views, so each change of `isActive` throws the modified view away and
+// makes a new one. For the preview that is a new `WKWebView`, which loads the page again. A click
+// in the page's text changes `isActive`, so every click ended the edit that it had just started.
 extension View {
-    @ViewBuilder
+    /// `.onDeleteCommand` that acts only while `isActive` (#1423): the canvas's delete target
+    /// (`SiteWindow.previewPane(for:)`) and the Navigator's (`SiteNavigatorView`) are gated on
+    /// `WYSIWYGCanvasController.hasKeyboardFocus` and `PreviewModel.hasKeyboardFocus` (see
+    /// `PreviewFocusSentinel` above, #1715), so at most one of the two has an action at a time.
+    /// With two, Edit ▸ Delete sometimes ran the canvas's action for the Navigator's selection.
+    ///
+    /// `action` is optional (#1714), like SwiftUI's own: `nil` shows Edit ▸ Delete as disabled. So
+    /// `isActive` says which surface owns the command (focus), and `nil` says that the current
+    /// selection can't be deleted (`SiteNavigatorModel.deletableSelection()`).
     func onDeleteCommand(active isActive: Bool, perform action: (() -> Void)?) -> some View {
-        if isActive {
-            onDeleteCommand(perform: action)
-        } else {
-            self
-        }
+        onDeleteCommand(perform: isActive ? action : nil)
     }
-}
 
-/// Attaches `.onCopyCommand` only while `isActive` (#1588 Task 16, reviewed) — same shape as
-/// `onDeleteCommand(active:perform:)` above and for the same reason (#989/#1423): the canvas's
-/// block-copy target is gated on `WYSIWYGCanvasController.hasKeyboardFocus` rather than added as a
-/// second `Commands`-level menu item, so it never contends with AppKit's own default Edit ▸ Copy
-/// menu-bridging for whatever else might respond to `copy:` elsewhere in the window.
-extension View {
-    @ViewBuilder
+    /// `.onCopyCommand` that acts only while `isActive` (#1588 Task 16): the canvas's block copy. A
+    /// second `Commands`-level menu item would contend with AppKit's own Edit ▸ Copy.
     func onCopyCommand(active isActive: Bool, perform action: @escaping () -> [NSItemProvider]) -> some View {
-        if isActive {
-            onCopyCommand(perform: action)
-        } else {
-            self
-        }
+        onCopyCommand(perform: isActive ? action : nil)
     }
-}
 
-/// The canvas's block Cut and Paste targets (#2316) — same `active:`-gated shape as
-/// `onCopyCommand(active:perform:)` above, for the same reason (#989/#1423). Cut's `action` is
-/// optional like `onDeleteCommand(active:perform:)`'s: `nil` keeps the modifier attached and
-/// shows Edit ▸ Cut as disabled. Paste's `validator` does the same job for Paste: the pasteboard
-/// type alone can't tell a block of this site from one of another site.
-extension View {
-    @ViewBuilder
+    /// `.onCutCommand` that acts only while `isActive` (#2316): the canvas's block cut. A `nil`
+    /// `action` shows Edit ▸ Cut as disabled, as for Delete.
     func onCutCommand(active isActive: Bool, perform action: (() -> [NSItemProvider])?) -> some View {
-        if isActive {
-            onCutCommand(perform: action)
-        } else {
-            self
-        }
+        onCutCommand(perform: isActive ? action : nil)
     }
 
-    @ViewBuilder
+    /// `.onPasteCommand` that acts only while `isActive` (#2316): the canvas's block paste. While it
+    /// is off it takes no type at all, so the window's URL paste (#531) still gets its turn.
+    /// `validator` is what a `nil` action is for the others: the pasteboard type alone can't tell a
+    /// block of this site from one of another site.
     func onPasteCommand(
         active isActive: Bool, of supportedContentTypes: [UTType],
         validator: @escaping () -> Bool, perform action: @escaping () -> Void
     ) -> some View {
-        if isActive {
-            onPasteCommand(of: supportedContentTypes, validator: { _ in validator() ? true : nil }, perform: { _ in action() })
-        } else {
-            self
-        }
+        onPasteCommand(
+            of: isActive ? supportedContentTypes : [],
+            validator: { _ in isActive && validator() ? true : nil },
+            perform: { _ in action() })
     }
 }

@@ -415,7 +415,7 @@ struct SiteNavigatorModelTests {
 
 /// `saveRedirect` writes through `RedirectsStore` to `Source/redirects.json` (#530) — the
 /// model-level append used by the "Add Redirect?" prompt `SiteWindow` shows after
-/// `SiteWindowModel.confirmDelete()` deletes a page. Deletion itself is #516's (tested above via
+/// `SiteContentActions.confirmDelete()` deletes a page. Deletion itself is #516's (tested above via
 /// `canDelete`/`canDuplicate`, and in `SiteWindowModelTests`); this suite only covers the
 /// redirect-save path this model still owns.
 /// `.timeLimit`: see #1349 — matches `SiteNavigatorModelTests`' own trait above; this suite
@@ -536,11 +536,17 @@ final class SiteNavigatorRedirectCommitSpy: @unchecked Sendable {
 @Suite("SiteNavigatorModel publish/unpublish gating (#798)", .timeLimit(.minutes(1)))
 @MainActor
 struct SiteNavigatorModelPublishGatingTests {
-    @Test("canPublish/canUnpublish are mutually exclusive for a typed post, false for pages and blog posts")
+    @Test("canPublish/canUnpublish are mutually exclusive for a typed or blog post, false for one without `draft`")
     func publishGating() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent("src"), withIntermediateDirectories: true)
+        try """
+        const blog = defineCollection({ schema: z.object({ title: z.string(), draft: z.boolean().default(false) }).strict() });
+        export const collections = { blog };
+        """.write(to: root.appendingPathComponent("src/content.config.ts"), atomically: true, encoding: .utf8)
         let graph = SiteContentGraph()
         // No `generation:` — nil (the default) applies unconditionally, matching every other
         // test-caller of `load` in this codebase; a non-nil value is guarded against a
@@ -562,9 +568,17 @@ struct SiteNavigatorModelPublishGatingTests {
                     title: "Blog post", draft: true, publishDate: nil, tags: [],
                     filePath: "src/content/blog/blog-post.md", lastModified: Date()),
                 SiteContentGraph.Post(
+                    id: "site-1:post:live-blog-post", siteID: "site-1", collection: "blog", slug: "live-blog-post",
+                    title: "Live blog post", draft: false, publishDate: Date(), tags: [],
+                    filePath: "src/content/blog/live-blog-post.md", lastModified: Date()),
+                SiteContentGraph.Post(
                     id: "site-1:post:event-post", siteID: "site-1", collection: "events", slug: "event-post",
                     title: "Event post", draft: false, publishDate: Date(), tags: [],
                     filePath: "src/content/events/event-post.md", lastModified: Date()),
+                SiteContentGraph.Post(
+                    id: "site-1:post:member-post", siteID: "site-1", collection: "members", slug: "member-post",
+                    title: "Member post", draft: false, publishDate: Date(), tags: [],
+                    filePath: "src/content/members/member-post.md", lastModified: Date()),
             ],
             images: []
         )
@@ -577,14 +591,19 @@ struct SiteNavigatorModelPublishGatingTests {
         #expect(model.canUnpublish("site-1:post:draft-note") == false)
         #expect(model.canPublish("site-1:post:live-note") == false)
         #expect(model.canUnpublish("site-1:post:live-note") == true)
-        #expect(model.canPublish("site-1:post:blog-post") == false)
+        // `blog` has no content type, so #798 left it out. But New Post makes a draft there, and the
+        // app offered no way to take it live.
+        #expect(model.canPublish("site-1:post:blog-post") == true)
         #expect(model.canUnpublish("site-1:post:blog-post") == false)
-        // Business types (event/review/announcement/member) are registry-backed but draftless —
-        // explicitly out of #798's scope — so both verbs must stay unavailable (the regression
-        // this test guards: descriptor-presence alone used to gate `canUnpublish`, which wrongly
-        // returned true here since `post.draft` can never be true without a `draft` field).
+        #expect(model.canPublish("site-1:post:live-blog-post") == false)
+        #expect(model.canUnpublish("site-1:post:live-blog-post") == true)
         #expect(model.canPublish("site-1:post:event-post") == false)
-        #expect(model.canUnpublish("site-1:post:event-post") == false)
+        #expect(model.canUnpublish("site-1:post:event-post") == true)
+        // A member has a content type but no `draft` field, so both verbs must stay unavailable (the
+        // regression this test guards: descriptor-presence alone used to gate `canUnpublish`, which
+        // wrongly returned true here since `post.draft` can never be true without a `draft` field).
+        #expect(model.canPublish("site-1:post:member-post") == false)
+        #expect(model.canUnpublish("site-1:post:member-post") == false)
         model.stop()
     }
 

@@ -35,6 +35,7 @@ struct SiteToolbarItemIDTests {
             "publishStatus",
             "setupTasks",
             "pageWeight",
+            "previewAppearance",
         ])
     }
 
@@ -70,6 +71,7 @@ struct SiteToolbarItemIDTests {
             "publishStatus",
             "setupTasks",
             "pageWeight",
+            "previewAppearance",
         ])
         #expect(hidden == [
             "graph",

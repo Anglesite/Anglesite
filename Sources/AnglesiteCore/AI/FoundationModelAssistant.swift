@@ -138,13 +138,15 @@ public actor FoundationModelAssistant: ConversationalAssistant {
     public typealias DesignInterviewModelFactory = @Sendable () async -> DesignInterviewModel
 
     private let themeCatalog: ThemeCatalog?
+    /// The help book, for ``SiteHelpTool``. `nil` leaves the tool out.
+    private let helpBook: URL?
     private let designInterviewFactory: DesignInterviewModelFactory?
     /// The chat session's design interview, built lazily by ``currentDesignInterviewModel()`` on
     /// the tool's first call. One interview per chat session: unlike every other tool dependency
     /// on this actor (window-lifetime, stateless), the interview is conversation-lifetime mutable
     /// state (#665) — it survives session trims (``trimSessionIfNeeded(current:context:)`` must
     /// not reset an in-flight interview) and is cleared only by ``resetSession()``. Deliberately
-    /// a *separate* instance from the GUI sheet's `SiteWindowModel.designInterviewModel`: each
+    /// a *separate* instance from the GUI sheet's `SiteAssistants.designInterviewModel`: each
     /// front door owns its own conversation, and sharing would pop the sheet from a chat turn.
     private var designInterviewModel: DesignInterviewModel?
     private let logger = Logger(subsystem: "io.dwk.anglesite", category: "FoundationModelAssistant")
@@ -193,6 +195,7 @@ public actor FoundationModelAssistant: ConversationalAssistant {
         wysiwygBlockAccessProvider: (@Sendable () async -> (any WYSIWYGBlockTextAccess)?)? = nil,
         editReviewer: AssistantProposalReviewer? = nil,
         themeCatalog: ThemeCatalog? = nil,
+        helpBook: URL? = nil,
         designInterviewFactory: DesignInterviewModelFactory? = nil,
         maxRetainedTurns: Int = 12
     ) {
@@ -210,6 +213,7 @@ public actor FoundationModelAssistant: ConversationalAssistant {
         self.wysiwygBlockAccessProvider = wysiwygBlockAccessProvider
         self.editReviewer = editReviewer
         self.themeCatalog = themeCatalog
+        self.helpBook = helpBook
         self.designInterviewFactory = designInterviewFactory
         // `trimSessionIfNeeded`'s cutoff indexing (`promptIndices.count - maxRetainedTurns`) assumes
         // at least 1: `<= 0` would index at or past the end of `promptIndices` and crash. Clamp
@@ -513,8 +517,8 @@ public actor FoundationModelAssistant: ConversationalAssistant {
     /// `ReviewCopyTool` is added when a `copyEditAuditor` is provided. `PlanSocialMediaTool` is
     /// added when a `socialMediaPlanner` is provided. `RepurposePostTool`/`SaveSyndicationTool` are
     /// added together when a `postRepurposer` is provided. `SetupThemeTool` is added when a
-    /// `themeCatalog` is provided. `DesignInterviewTool` is added when a
-    /// `designInterviewFactory` is provided (#665).
+    /// `themeCatalog` is provided. `SiteHelpTool` is added when a `helpBook` is provided.
+    /// `DesignInterviewTool` is added when a `designInterviewFactory` is provided (#665).
     private var attachedToolNames: [String] {
         var names = [Self.spotlightToolDisplayName]
         if editBridge != nil && contentGraph != nil {
@@ -550,6 +554,9 @@ public actor FoundationModelAssistant: ConversationalAssistant {
         }
         if themeCatalog != nil {
             names.append(SetupThemeTool.toolName)
+        }
+        if helpBook != nil {
+            names.append(SiteHelpTool.toolName)
         }
         if designInterviewFactory != nil {
             names.append(DesignInterviewTool.toolName)
@@ -697,6 +704,9 @@ public actor FoundationModelAssistant: ConversationalAssistant {
         if let themeCatalog {
             tools.append(SetupThemeTool(catalog: themeCatalog, sourceDirectory: context.siteDirectory, reviewer: editReviewer))
         }
+        if let helpBook {
+            tools.append(SiteHelpTool(siteDirectory: context.siteDirectory, book: helpBook))
+        }
         if designInterviewFactory != nil {
             // The provider routes through the actor's cache so every call in this chat session
             // continues one interview (#665). `[weak self]` because the actor retains the
@@ -821,8 +831,8 @@ public actor FoundationModelAssistant: ConversationalAssistant {
     }
 
     /// Folds the situational ``AssistantContext`` into session instructions. `includePageContext`
-    /// is false for the conversational session, whose instructions must stay stable across turns —
-    /// see the call site in ``makeSession(context:includeSpotlight:)``.
+    /// is false for the conversational session, whose instructions must stay stable across turns: they
+    /// name the kind of site instead. See the call site in ``makeSession(context:includeSpotlight:)``.
     static func instructions(for context: AssistantContext, includePageContext: Bool) -> String {
         var lines = ["You are an assistant helping edit and improve a website."]
         if includePageContext {
@@ -830,6 +840,8 @@ public actor FoundationModelAssistant: ConversationalAssistant {
             if let content = context.currentPageContent {
                 lines.append("Current page content:\n\(truncatedPageContent(content))")
             }
+        } else if let businessType = SiteBusinessType.read(sourceDirectory: context.siteDirectory) {
+            lines.append("Kind of website: \(businessType).")
         }
         return lines.joined(separator: "\n")
     }

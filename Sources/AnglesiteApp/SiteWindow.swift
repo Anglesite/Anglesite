@@ -80,7 +80,7 @@ struct SiteWindow: View {
     /// that case), which would strand the panel suspended until the next ⌥⌘J.
     @State private var websiteInspectorSuspended = false
     /// The title shown in the content-delete confirmation dialog. Held separately from
-    /// `model.deleteConfirmation` so the title stays stable through the dismiss animation —
+    /// `model.contentActions.deleteConfirmation` so the title stays stable through the dismiss animation —
     /// mirrors `SiteNavigatorView`'s `candidateToDeleteTitle` for the same reason.
     @State private var contentDeleteTitle: String = ""
     @State private var unsavedEditsTerminationLease: SuddenTerminationController.Lease?
@@ -271,23 +271,44 @@ struct SiteWindow: View {
         // is more than the type checker can solve in one expression (it crashed the Xcode 27
         // compile with "failed to produce diagnostic").
         var newCollection: (@MainActor () -> Void)?
+        var newItem: (@MainActor () -> Void)?
         var newPost: (@MainActor () -> Void)?
         var newLinkPost: (@MainActor () -> Void)?
         if model.editingSurfaces.typedContent {
-            newCollection = { Task { await model.presentNewCollectionEntry() } }
-            newPost = { Task { await model.presentNewPost() } }
+            newCollection = { Task { await model.contentActions.presentNewCollectionEntry() } }
+            newItem = { Task { await model.contentActions.presentNewItem() } }
+            newPost = { Task { await model.contentActions.presentNewPost() } }
             newLinkPost = {
-                model.quickCaptureURL = QuickCapture.clipboardURLString()
-                model.quickCapturePresented = true
+                model.contentActions.presentQuickCapture(url: QuickCapture.clipboardURLString())
             }
         }
         newContentActions = NewContentActions(
-            newPage: { model.newPagePresented = true },
+            newPage: { model.contentActions.newPagePresented = true },
             newCollection: newCollection,
+            newItem: newItem,
             newPost: newPost,
-            newComponent: { model.newComponentPresented = true },
+            newComponent: { model.contentActions.newComponentPresented = true },
             newLinkPost: newLinkPost
         )
+    }
+
+    /// The sheet of Page ▸ New Item… or, for every other type and on a site with no items, of
+    /// Collections ▸ New Collection….
+    @ViewBuilder
+    private var newEntrySheet: some View {
+        if let item = model.contentActions.newItemType {
+            NewItemSheet { name, fieldValues in
+                await model.contentActions.createCollectionEntry(
+                    title: name, slug: nil, descriptor: item, fieldValues: fieldValues)
+            }
+        } else {
+            NewCollectionEntrySheet(
+                descriptors: model.contentActions.newEntryTypes
+            ) { title, slug, descriptor, fieldValues in
+                await model.contentActions.createCollectionEntry(
+                    title: title, slug: slug, descriptor: descriptor, fieldValues: fieldValues)
+            }
+        }
     }
 
     /// Publishes all `focusedSceneValue`s onto `content`. Factored out of `body` as its own
@@ -630,6 +651,10 @@ struct SiteWindow: View {
             .help("Open the live preview in your default browser")
             .accessibilityIdentifier(AXID.toolbar(.openInBrowser))
 
+        case .previewAppearance:
+            PreviewAppearanceMenu(preview: model.preview)
+                .accessibilityIdentifier(AXID.toolbar(.previewAppearance))
+
         case .graph:
             Button {
                 Task { await model.showGraph() }
@@ -757,21 +782,21 @@ struct SiteWindow: View {
 
         case .integration:
             Button {
-                model.openIntegrationWizard()
+                model.assistants.openIntegrationWizard()
             } label: {
                 Label("Add Integration…", systemImage: "puzzlepiece.extension")
             }
-            .disabled(!model.canOpenIntegrationWizard)
+            .disabled(!model.assistants.hasSite)
             .help("Set up a third-party integration for this site")
             .accessibilityIdentifier(AXID.toolbar(.integration))
 
         case .siriReadiness:
             Button {
-                model.openSiriReadiness()
+                model.assistants.openSiriReadiness()
             } label: {
                 Label("Siri AI Readiness", systemImage: "waveform")
             }
-            .disabled(!model.canOpenSiriReadiness)
+            .disabled(!model.assistants.canOpenSiriReadiness)
             .help("Check whether Siri workflows are ready for this site")
             .accessibilityIdentifier(AXID.toolbar(.siriReadiness))
 
@@ -787,7 +812,7 @@ struct SiteWindow: View {
 
         case .styleGuide:
             Button {
-                model.openStyleGuide()
+                model.assistants.openStyleGuide()
             } label: {
                 Label("Style Guide", systemImage: "textformat.abc")
             }
@@ -993,19 +1018,19 @@ struct SiteWindow: View {
                 previewHasKeyboardFocus: model.preview.hasKeyboardFocus,
                 onDeleteRequested: { item in
                     contentDeleteTitle = "Delete “\(item.title)”?"
-                    model.deleteConfirmation = item
+                    model.contentActions.deleteConfirmation = item
                 },
                 onDuplicateRequested: { item in
-                    Task { await model.duplicate(id: item.id) }
+                    Task { await model.contentActions.duplicate(id: item.id) }
                 },
                 onRepurposeRequested: { item in
-                    Task { await model.presentRepurpose(postRowID: item.id) }
+                    Task { await model.assistants.presentRepurpose(postRowID: item.id) }
                 },
                 onPublishRequested: { item in
-                    Task { await model.publish(id: item.id) }
+                    Task { await model.contentActions.publish(id: item.id) }
                 },
                 onUnpublishRequested: { item in
-                    Task { await model.unpublish(id: item.id) }
+                    Task { await model.contentActions.unpublish(id: item.id) }
                 }
             )
                 .onChange(of: navigator.selection) { _, newID in
@@ -1302,6 +1327,11 @@ struct SiteWindow: View {
                         toolbarItemContent(.openInBrowser, site: site)
                     }
 
+                    // System / Light / Dark for the preview only; the site has no switch by default.
+                    ToolbarItem(id: SiteToolbarItemID.previewAppearance.rawValue, placement: .primaryAction) {
+                        toolbarItemContent(.previewAppearance, site: site)
+                    }
+
                     // — Palette-only items (View ▸ Customize Toolbar…) —
 
                     ToolbarItem(id: SiteToolbarItemID.graph.rawValue, placement: .primaryAction) {
@@ -1438,7 +1468,8 @@ struct SiteWindow: View {
                         model.deploy.dismissBlocked()
                     },
                     onRemoveFile: { await model.removeFindingFile($0) },
-                    onFixPunctuation: { await model.fixFindingPunctuation($0) }
+                    onFixPunctuation: { await model.fixFindingPunctuation($0) },
+                    phoneNumbers: model.phoneNumberActions
                 ) {
                     model.deploy.dismissBlocked()
                 }
@@ -1539,6 +1570,9 @@ struct SiteWindow: View {
         .sheet(isPresented: Bindable(model.domainTools).onionRouting.sheetPresented) {
             OnionRoutingSheetView(model: model.domainTools.onionRouting)
         }
+        .sheet(isPresented: $bindableModel.kindPicker.isPresented) {
+            SiteKindSheetView(model: model.kindPicker)
+        }
         .sheet(isPresented: $bindableModel.safariVerification.sheetPresented) {
             SafariVerificationSheetView(
                 model: model.safariVerification,
@@ -1546,10 +1580,10 @@ struct SiteWindow: View {
             )
         }
         .sheet(isPresented: Binding(
-            get: { bindableModel.styleGuide?.sheetPresented ?? false },
-            set: { bindableModel.styleGuide?.sheetPresented = $0 }
+            get: { model.assistants.styleGuide?.sheetPresented ?? false },
+            set: { model.assistants.styleGuide?.sheetPresented = $0 }
         )) {
-            if let styleGuide = model.styleGuide {
+            if let styleGuide = model.assistants.styleGuide {
                 ProjectStyleGuideView(model: styleGuide, siteName: site.name)
             }
         }
@@ -1585,7 +1619,8 @@ struct SiteWindow: View {
                     },
                     onRemoveFile: { await model.removeFindingFile($0) },
                     onSnapshot: { model.publish.publishCurrentFilesOnly() },
-                    onFixPunctuation: { await model.fixFindingPunctuation($0) }
+                    onFixPunctuation: { await model.fixFindingPunctuation($0) },
+                    phoneNumbers: model.phoneNumberActions
                 ) {
                     model.publish.dismissBlocked()
                 }
@@ -1602,7 +1637,8 @@ struct SiteWindow: View {
                     },
                     onRemoveFile: { await model.removeFindingFile($0) },
                     onSnapshot: { model.backup.backupCurrentFilesOnly() },
-                    onFixPunctuation: { await model.fixFindingPunctuation($0) }
+                    onFixPunctuation: { await model.fixFindingPunctuation($0) },
+                    phoneNumbers: model.phoneNumberActions
                 ) {
                     model.backup.dismissBlocked()
                 }
@@ -1635,7 +1671,7 @@ struct SiteWindow: View {
                 }
             }
         }
-        .sheet(item: $bindableModel.siriReadinessModel) { readinessModel in
+        .sheet(item: Bindable(model.assistants).siriReadinessModel) { readinessModel in
             NavigationStack {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
@@ -1649,7 +1685,7 @@ struct SiteWindow: View {
                 .navigationTitle("Siri AI Readiness")
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { model.siriReadinessModel = nil }
+                        Button("Done") { model.assistants.siriReadinessModel = nil }
                     }
                 }
             }
@@ -1749,19 +1785,19 @@ struct SiteWindow: View {
             // dismissal so those two buttons are structurally the only way out.
             .interactiveDismissDisabled()
         }
-        .sheet(item: $bindableModel.copyEditModel) { reportModel in
+        .sheet(item: Bindable(model.assistants).copyEditModel) { reportModel in
             CopyEditReportView(model: reportModel)
         }
-        .sheet(item: $bindableModel.socialPlanModel) { planModel in
+        .sheet(item: Bindable(model.assistants).socialPlanModel) { planModel in
             SocialPlanView(model: planModel)
         }
-        .sheet(item: $bindableModel.repurposeModel) { repurposeModel in
+        .sheet(item: Bindable(model.assistants).repurposeModel) { repurposeModel in
             RepurposeView(model: repurposeModel)
         }
         .sheet(item: Bindable(model.domainTools).emailSetupModel) { setupModel in
             EmailSetupSheetView(model: setupModel, onDone: { model.domainTools.emailSetupModel = nil })
         }
-        .sheet(item: $bindableModel.experimentStatsModel) { statsModel in
+        .sheet(item: Bindable(model.assistants).experimentStatsModel) { statsModel in
             ExperimentStatsSheetView(
                 model: statsModel,
                 deployModel: model.deploy,
@@ -1769,7 +1805,7 @@ struct SiteWindow: View {
                 deployUnavailableReason: {
                     model.publishing.experimentPublishUnavailableReason(sourceDirectory: statsModel.sourceDirectory)
                 },
-                onDone: { model.experimentStatsModel = nil },
+                onDone: { model.assistants.experimentStatsModel = nil },
                 enterGoalPickMode: {
                     model.preview.webView?.evaluateJavaScript("window.anglesite?._enterGoalPickMode?.()")
                 },
@@ -1778,42 +1814,42 @@ struct SiteWindow: View {
                 }
             )
         }
-        .sheet(item: $bindableModel.designInterviewModel) { interviewModel in
+        .sheet(item: Bindable(model.assistants).designInterviewModel) { interviewModel in
             NavigationStack {
                 DesignInterviewPanel(model: interviewModel)
                     .navigationTitle("Design Interview")
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { model.designInterviewModel = nil }
+                            Button("Done") { model.assistants.designInterviewModel = nil }
                         }
                     }
             }
             .frame(minWidth: 640, minHeight: 420)
         }
-        .sheet(item: $bindableModel.integrationWizardModel) { wizardModel in
+        .sheet(item: Bindable(model.assistants).integrationWizardModel) { wizardModel in
             NavigationStack {
-                IntegrationWizard(model: wizardModel, onClose: { model.integrationWizardModel = nil })
+                IntegrationWizard(model: wizardModel, onClose: { model.assistants.integrationWizardModel = nil })
                     .navigationTitle("Add Integration")
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Cancel") { model.integrationWizardModel = nil }
+                            Button("Cancel") { model.assistants.integrationWizardModel = nil }
                         }
                     }
             }
         }
-        .sheet(item: $bindableModel.themeApplyWizardModel) { wizardModel in
+        .sheet(item: Bindable(model.assistants).themeApplyWizardModel) { wizardModel in
             NavigationStack {
-                ThemeApplyWizard(model: wizardModel, onDone: { model.themeApplyWizardModel = nil })
+                ThemeApplyWizard(model: wizardModel, onDone: { model.assistants.themeApplyWizardModel = nil })
                     .navigationTitle("Apply a Theme")
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Cancel") { model.themeApplyWizardModel = nil }
+                            Button("Cancel") { model.assistants.themeApplyWizardModel = nil }
                         }
                     }
             }
         }
-        .sheet(item: $bindableModel.designSettingsModel) { settingsModel in
-            DesignSettingsSheet(model: settingsModel, onClose: { model.designSettingsModel = nil })
+        .sheet(item: Bindable(model.assistants).designSettingsModel) { settingsModel in
+            DesignSettingsSheet(model: settingsModel, onClose: { model.assistants.designSettingsModel = nil })
         }
         // Leaving an editor whose save failed (#2289). Unlike Revert below, Keep Editing is the
         // Return-key default: the owner didn't ask to discard anything, and the lost edits have no
@@ -1864,13 +1900,13 @@ struct SiteWindow: View {
         .confirmationDialog(
             contentDeleteTitle,
             isPresented: Binding(
-                get: { bindableModel.deleteConfirmation != nil },
+                get: { model.contentActions.deleteConfirmation != nil },
                 set: { _ in }),
             titleVisibility: .visible
         ) {
-            Button("Delete", role: .destructive) { Task { await model.confirmDelete() } }
+            Button("Delete", role: .destructive) { Task { await model.contentActions.confirmDelete() } }
                 .keyboardShortcut(.defaultAction)
-            Button("Cancel", role: .cancel) { model.deleteConfirmation = nil }
+            Button("Cancel", role: .cancel) { model.contentActions.deleteConfirmation = nil }
         } message: {
             Text("This will remove the file from your site. You can bring it back with Edit ▸ Undo.")
         }
@@ -1902,21 +1938,21 @@ struct SiteWindow: View {
             Text(message)
         }
         .alert(
-            model.contentActionKind.failureTitle,
+            model.contentActions.failureKind.failureTitle,
             isPresented: Binding(
-                get: { model.contentActionError != nil },
-                set: { if !$0 { model.contentActionError = nil } }),
-            presenting: model.contentActionError
+                get: { model.contentActions.failure != nil },
+                set: { if !$0 { model.contentActions.failure = nil } }),
+            presenting: model.contentActions.failure
         ) { failure in
             if let detail = failure.detail {
                 Button("Show Details") {
-                    model.contentActionError = nil
+                    model.contentActions.failure = nil
                     // Present on the next main-actor turn, after the alert has started closing:
                     // some macOS releases drop a sheet presented in the same action (#2324 review).
                     Task { @MainActor in shownContentActionDetail = FailureDetailsItem(detail: detail) }
                 }
             }
-            Button("OK", role: .cancel) { model.contentActionError = nil }
+            Button("OK", role: .cancel) { model.contentActions.failure = nil }
         } message: { failure in
             Text(failure.summary)
         }
@@ -1924,8 +1960,8 @@ struct SiteWindow: View {
             FailureDetailsSheet(detail: item.detail)
         }
         .sheet(item: Binding(
-            get: { model.pendingRedirectOfferRoute.map { IdentifiableRoute($0) } },
-            set: { model.pendingRedirectOfferRoute = $0?.value }
+            get: { model.contentActions.pendingRedirectOfferRoute.map { IdentifiableRoute($0) } },
+            set: { model.contentActions.pendingRedirectOfferRoute = $0?.value }
         )) { route in
             if let navigator = model.navigator {
                 AddRedirectSheet(source: route.value) { destination, code in
@@ -1934,9 +1970,9 @@ struct SiteWindow: View {
                 }
             }
         }
-        .sheet(isPresented: $bindableModel.newPagePresented) {
+        .sheet(isPresented: Bindable(model.contentActions).newPagePresented) {
             NewPageSheet(site: site) { title, route, template in
-                await model.createPage(title: title, route: route, template: template)
+                await model.contentActions.createPage(title: title, route: route, template: template)
             }
         }
         // One-time screening-model offer (#2068); Not Now is the cancel role so Escape and a
@@ -1947,44 +1983,37 @@ struct SiteWindow: View {
         } message: {
             Text("Anglesite can check new comments on this Mac before they appear on your site and hold anything that looks like spam for you to review. The screening model stays on your Mac and never sends your comments anywhere. Progress shows in Settings › General, where you can also download or remove it later.")
         }
-        .sheet(isPresented: $bindableModel.newCollectionPresented) {
-            NewCollectionEntrySheet(
-                descriptors: model.newEntryTypes
-            ) { title, slug, descriptor, fieldValues in
-                await model.createCollectionEntry(
-                    title: title, slug: slug, descriptor: descriptor, fieldValues: fieldValues)
-            }
-        }
-        .sheet(isPresented: $bindableModel.newPostPresented) {
+        .sheet(isPresented: Bindable(model.contentActions).newCollectionPresented) { newEntrySheet }
+        .sheet(isPresented: Bindable(model.contentActions).newPostPresented) {
             NewPostSheet(
-                checkRestrictedAvailability: { await model.canPublishRestrictedPosts() }
+                checkRestrictedAvailability: { await model.contentActions.canPublishRestrictedPosts() }
             ) { title, visibility, body in
                 switch visibility {
                 case .public:
-                    switch await model.createPost(title: title) {
+                    switch await model.contentActions.createPost(title: title) {
                     case .created: return .success
                     case .siteNotFound: return .siteNotFound
                     case .failed(let reason, let kind):
                         return .contentFailed(ContentActionFailure.failure(.createPost, reason: reason, kind: kind))
                     }
                 case .contacts:
-                    return await model.createRestrictedPost(title: title, body: body)
+                    return await model.contentActions.createRestrictedPost(title: title, body: body)
                 }
             }
         }
-        .sheet(isPresented: $bindableModel.newComponentPresented) {
+        .sheet(isPresented: Bindable(model.contentActions).newComponentPresented) {
             NewComponentSheet { name in
-                await model.createComponent(name: name)
+                await model.contentActions.createComponent(name: name)
             }
         }
-        .sheet(isPresented: $bindableModel.quickCapturePresented) {
+        .sheet(isPresented: Bindable(model.contentActions).quickCapturePresented) {
             QuickCaptureSheet(
                 pickerSites: nil,
                 defaultSiteID: nil,
-                initialURLString: model.quickCaptureURL ?? "",
+                initialURLString: model.contentActions.quickCaptureURL ?? "",
                 fetchMetadata: { try await LinkMetadataFetcher().fetch(url: $0) },
                 onCreate: { _, title, urlString, commentary, imageURL, draft in
-                    let result = await model.createLinkPost(
+                    let result = await model.contentActions.createLinkPost(
                         title: title, urlString: urlString, commentary: commentary,
                         imageURL: imageURL, draft: draft)
                     // Publish = create + the normal deploy path. deploySite() no-ops via its
@@ -2002,8 +2031,7 @@ struct SiteWindow: View {
         .dropDestination(for: URL.self) { urls, _ in
             guard model.editingSurfaces.typedContent,
                   let web = QuickCapture.webURL(from: urls) else { return false }
-            model.quickCaptureURL = web.absoluteString
-            model.quickCapturePresented = true
+            model.contentActions.presentQuickCapture(url: web.absoluteString)
             return true
         }
         // Edit ▸ Paste with a URL on the clipboard, while focus sits in the navigator/preview
@@ -2013,8 +2041,7 @@ struct SiteWindow: View {
         .onPasteCommand(of: [.url]) { _ in
             guard model.editingSurfaces.typedContent,
                   let urlString = QuickCapture.clipboardURLString() else { return }
-            model.quickCaptureURL = urlString
-            model.quickCapturePresented = true
+            model.contentActions.presentQuickCapture(url: urlString)
         }
         // The click-to-place HUD lives here, on the site window itself — NOT inside the Effects
         // gallery sheet, which is window-modal and therefore blocks input to the very preview it
@@ -2170,6 +2197,8 @@ struct SiteWindow: View {
                     onCanvasWebView: { componentCanvasWebView = $0 },
                     onDone: { model.returnToCanvas() }
                 )
+                    // The component canvas follows the same light/dark choice as the preview.
+                    .environment(\.previewAppearance, model.preview.appearance)
                     // Re-fires on file change AND on the dev server becoming ready (nil→non-nil
                     // readyURL) — the same identity the old view-local LoadKey watched — so the
                     // hoisted model rebuilds exactly when the old @State model did. It ALSO
@@ -2270,7 +2299,7 @@ struct SiteWindow: View {
                     await model.effectPlacementController.handlePick(message)
                 },
                 onGoalElementPick: { message in
-                    await model.experimentStatsModel?.goalPickController.handlePick(message)
+                    await model.assistants.experimentStatsModel?.goalPickController.handlePick(message)
                 },
                 // A finished navigation means the page's injected JS — including the overlay's
                 // placement-pick listener — was just thrown away and came back inactive. Cancel
@@ -2288,8 +2317,9 @@ struct SiteWindow: View {
                 // The old page, with any open 3D DOM exploder, is gone once a navigation commits
                 // (#1999). Commit rather than finish, so a navigation that fails after commit
                 // still resets View ▸ Collapse DOM to Explode DOM.
-                onPreviewCommitted: { [preview = model.preview] in
+                onPreviewCommitted: { [preview = model.preview, weak annotationProvider = model.annotationProvider] in
                     preview.previewDidCommitNavigation()
+                    annotationProvider?.clear()
                 },
                 // Hidden with the Debug Pane menu: no handler, no exploder messages (#1999).
                 domExploderEnabled: debugPaneEnabled,
@@ -2419,13 +2449,13 @@ struct SiteWindow: View {
                 }
                 return true
             }
-            // #1225 Task 11 / #1423: the canvas's own Delete target — attached only while the
+            // #1225 Task 11 / #1423: the canvas's own Delete target — it has an action only while the
             // sentinel above reports real keyboard focus on the canvas (menu-bar IA spec's "one
             // focus-scoped command" rule; no second Commands-level Delete button). The `active:`
-            // gate (not just a nil-selection guard inside the closure) is load-bearing: leaving
-            // this `.onDeleteCommand` attached unconditionally alongside `SiteNavigatorView`'s made
-            // AppKit's Edit ▸ Delete menu-bridging pick between the two non-deterministically — see
-            // `onDeleteCommand(active:perform:)`'s doc comment (`PreviewView.swift`).
+            // gate (not just a nil-selection guard inside the closure) is load-bearing: with an
+            // action here and in `SiteNavigatorView` at once, AppKit's Edit ▸ Delete picked between
+            // the two non-deterministically — see `onDeleteCommand(active:perform:)`
+            // (`PreviewView.swift`), and there also why these four never come and go.
             .onDeleteCommand(active: model.preview.wysiwygCanvas.map { $0.hasKeyboardFocus && !$0.isEditingText } == true) {
                 guard let canvas = model.preview.wysiwygCanvas else { return }
                 Task { await canvas.deleteSelectedBlock() }
@@ -2593,7 +2623,7 @@ struct SiteWindow: View {
         let duplicateAction: (@MainActor () -> Void)?
         if navigator.canDuplicate(id) {
             duplicateAction = {
-                Task { await model.duplicate(id: id) }
+                Task { await model.contentActions.duplicate(id: id) }
             }
         } else {
             duplicateAction = nil
@@ -2601,7 +2631,7 @@ struct SiteWindow: View {
         let publishAction: (@MainActor () -> Void)?
         if navigator.canPublish(id) {
             publishAction = {
-                Task { await model.publish(id: id) }
+                Task { await model.contentActions.publish(id: id) }
             }
         } else {
             publishAction = nil
@@ -2609,7 +2639,7 @@ struct SiteWindow: View {
         let unpublishAction: (@MainActor () -> Void)?
         if navigator.canUnpublish(id) {
             unpublishAction = {
-                Task { await model.unpublish(id: id) }
+                Task { await model.contentActions.unpublish(id: id) }
             }
         } else {
             unpublishAction = nil

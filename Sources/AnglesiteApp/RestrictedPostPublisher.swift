@@ -5,7 +5,7 @@ import AnglesiteIOS
 
 /// The composer-facing outcome of a create attempt — deliberately smaller than
 /// `ContentCreateResult`: the sheet only needs to know whether to dismiss or show an error,
-/// never a created file's path/identifier (that bookkeeping is `SiteWindowModel`'s own concern,
+/// never a created file's path/identifier (that bookkeeping is `SiteContentActions`'s own concern,
 /// already handled before this value is returned). See design doc §5.4 for why this isn't a new
 /// `ContentCreateResult` case.
 enum ComposerCreateOutcome: Equatable {

@@ -1,0 +1,238 @@
+{
+  "general": {
+    "goods": "products or services",
+    "customers": "visitors"
+  },
+  "tasks": {
+    "prices": {
+      "title": "Show your {goods} and prices",
+      "words": [
+        "price",
+        "cost",
+        "charge",
+        "fee",
+        "rate",
+        "menu",
+        "product",
+        "service",
+        "catalog"
+      ],
+      "steps": [
+        "Choose **Page ▸ New Page…**, type the title and click **Create**.",
+        "Click under the title and type `/`. Choose **Table**.",
+        "Fill in the table. Click a cell to change it later."
+      ],
+      "see": "direct-editing"
+    },
+    "page": {
+      "title": "Add a page that answers one question",
+      "words": [
+        "new page",
+        "add page",
+        "make page",
+        "create page",
+        "need page",
+        "want page",
+        "write page",
+        "page about",
+        "page for",
+        "add text",
+        "add information"
+      ],
+      "steps": [
+        "Choose **Page ▸ New Page…**, type the title and click **Create**.",
+        "Click the page and type. Type `/` to add a list, a picture or a table."
+      ],
+      "see": "direct-editing"
+    },
+    "photos": {
+      "title": "Add photos of your work",
+      "words": [
+        "photo",
+        "photograph",
+        "picture",
+        "image",
+        "gallery"
+      ],
+      "steps": [
+        "Drag a photo from Finder onto the page.",
+        "Drop it on a picture to replace that picture. To add it, drop it on an empty place.",
+        "Anglesite makes very large photos smaller, and removes the place where you took them."
+      ],
+      "see": "images"
+    },
+    "form": {
+      "title": "Let {customers} write to you",
+      "words": [
+        "contact",
+        "form",
+        "message",
+        "email me",
+        "email us",
+        "write to",
+        "question from"
+      ],
+      "steps": [
+        "Choose **Website ▸ Add Integration…**, then **Contact Form**.",
+        "Keep **Your site (Cloudflare)**. It is free, and Anglesite collects the messages when you open your site.",
+        "To get the messages by email too, add an address in **Website Settings ▸ Workers**."
+      ],
+      "see": "website-settings"
+    },
+    "booking": {
+      "title": "Let {customers} choose a time",
+      "words": [
+        "booking",
+        "appointment",
+        "reservation",
+        "reserve",
+        "choose time",
+        "pick time"
+      ],
+      "steps": [
+        "Make an account at Cal.com or Calendly, and set the times that you offer.",
+        "Choose **Website ▸ Add Integration…**, then **Booking**.",
+        "Enter your user name. Choose if the calendar is on its own page or behind a button.",
+        "Click **Set Up**."
+      ],
+      "see": "deploying"
+    },
+    "notice": {
+      "title": "Tell {customers} about a change",
+      "words": [
+        "closed",
+        "hours",
+        "holiday",
+        "announcement",
+        "announce",
+        "news"
+      ],
+      "steps": [
+        "Choose **Page ▸ Collections ▸ New Collection…**. For **Type**, choose **Announcement**.",
+        "Type the title and click **Create**. Then write one or two sentences.",
+        "Choose **Website ▸ Publish Site…**."
+      ],
+      "see": "deploying"
+    },
+    "event": {
+      "title": "Add a date",
+      "words": [
+        "event",
+        "date",
+        "calendar",
+        "class",
+        "concert",
+        "meeting",
+        "performance",
+        "gig"
+      ],
+      "steps": [
+        "Choose **Page ▸ Collections ▸ New Collection…**. For **Type**, choose **Event**.",
+        "Type the name and click **Create**.",
+        "In the Inspector, fill in the start, the end and the location."
+      ],
+      "see": "direct-editing"
+    },
+    "post": {
+      "title": "Write a post",
+      "words": [
+        "post",
+        "blog",
+        "article",
+        "story"
+      ],
+      "steps": [
+        "Choose **Page ▸ New Post…**, type the title and click **Create**.",
+        "Write the post. It stays a draft, and visitors don't see it.",
+        "When it is ready, select the post in the Navigator and choose **Edit ▸ Publish Post**."
+      ],
+      "see": "direct-editing"
+    },
+    "qr": {
+      "title": "Print a code that opens your site",
+      "words": [
+        "qr",
+        "scan",
+        "poster",
+        "flyer",
+        "sticker",
+        "print code"
+      ],
+      "steps": [
+        "Publish your site first. Then open the page that the code must show.",
+        "Choose **Page ▸ QR Code for This Page…**.",
+        "Turn on **Change the page later**, so that a printed code can open a different page next year.",
+        "Click **Export** and choose the PDF format for print."
+      ],
+      "see": "qr-codes"
+    },
+    "draft": {
+      "title": "Let another person read it first",
+      "words": [
+        "draft",
+        "approve",
+        "approval",
+        "proofread",
+        "check first",
+        "read first",
+        "look first"
+      ],
+      "steps": [
+        "This works after you published your site to Cloudflare one time.",
+        "Choose **Website ▸ Pause Automatic Publishing**.",
+        "Choose **Website ▸ Share a Draft…** and click **Share a Draft**. Send the link.",
+        "After their yes, choose **Website ▸ Publish Site…**."
+      ],
+      "see": "deploying"
+    },
+    "buy": {
+      "title": "Sell one thing with a button",
+      "words": [
+        "sell",
+        "buy",
+        "online shop",
+        "online store",
+        "payment",
+        "pay",
+        "order",
+        "checkout"
+      ],
+      "steps": [
+        "Make a payment link in your Stripe or Polar account.",
+        "Choose **Website ▸ Add Integration…**, then **Buy Button**.",
+        "Paste the link and click **Set Up**. The payment goes through that company, not through your site."
+      ],
+      "see": "deploying"
+    },
+    "donate": {
+      "title": "Ask for donations",
+      "words": [
+        "donation",
+        "donate",
+        "contribution",
+        "fundraiser"
+      ],
+      "steps": [
+        "Make a payment link in your Stripe account, or a page at Liberapay or GitHub Sponsors.",
+        "Choose **Website ▸ Add Integration…**, then **Donations**.",
+        "Paste the link and click **Set Up**."
+      ],
+      "see": "deploying"
+    },
+    "podcast": {
+      "title": "Let {customers} listen on your site",
+      "words": [
+        "podcast",
+        "audio",
+        "episode",
+        "listen"
+      ],
+      "steps": [
+        "Find the show ID in your Spotify or Transistor.fm account.",
+        "Choose **Website ▸ Add Integration…**, then **Podcast**.",
+        "Enter the show ID and click **Set Up**. The player is on its own page."
+      ],
+      "see": "deploying"
+    }
+  }
+}

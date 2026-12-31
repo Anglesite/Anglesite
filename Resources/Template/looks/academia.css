@@ -1,0 +1,329 @@
+/* Dark Academia: dark wood, old paper, brass and candle light.
+   Website ▸ Apply a Theme… replaces this file, so put your own rules in global.css.
+
+   Colors, fonts and sizes are the values in global.css, and light and dark mode come with them. The
+   first line below makes each rule stronger than the same one in global.css or in a component. */
+:root:root body {
+  --look-brass: oklch(from var(--color-accent) 0.62 0.1 calc(h + 16));
+  --look-field: color-mix(in oklab, var(--color-accent) 12%, var(--color-background));
+  --look-gutter: max(var(--spacing-unit) * 6, 50vw - var(--content-width, 72rem) / 2 + var(--spacing-unit) * 6);
+  overflow-x: clip;
+
+  @media (prefers-color-scheme: dark) {
+    --look-field: color-mix(in oklab, var(--color-text) 4%, var(--color-background));
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 600;
+    text-wrap: balance;
+  }
+
+  /* A long word, such as "Photographers", fits on a small phone. */
+  h1 {
+    font-size: min(var(--font-size-h1, 2em), calc((100vw - 4rem) / 5.7));
+    overflow-wrap: break-word;
+    letter-spacing: -0.01em;
+    line-height: 1.04;
+  }
+
+  .site-header {
+    border-block-end: 1px solid var(--look-brass);
+
+    &::after {
+      content: none;
+    }
+
+    .site-header-inner .site-header-name {
+      font-weight: 600;
+      font-size: 1.75rem;
+    }
+
+    nav a {
+      color: var(--color-text);
+      font-family: var(--font-body);
+      font-variant: small-caps;
+      font-size: 1.15rem;
+      letter-spacing: 0.04em;
+    }
+  }
+
+  /* The sign on the wall becomes a candle and old books. */
+  .neon-sign {
+    height: clamp(16rem, 42vw, 27rem);
+    padding: 1.25rem 1rem;
+    background:
+      url("/images/theme/academia.svg") center / contain no-repeat content-box,
+      var(--look-field);
+
+    svg {
+      display: none;
+    }
+
+    &::after {
+      content: none;
+    }
+  }
+
+  .neon-sign + .hero {
+    padding-block-start: 2.5rem;
+  }
+
+  main:has(> .hero:first-child > .hero-image) {
+    padding-block-start: 0;
+  }
+
+  .hero:has(> .hero-image) {
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+    padding: 2.5rem var(--look-gutter);
+    background: var(--look-field);
+  }
+
+  .hero-image {
+    overflow: clip;
+    justify-self: center;
+    width: min(100%, 29rem);
+    border: 0.75rem solid #4a2c18;
+    outline: 2px solid var(--look-brass);
+    outline-offset: -0.65rem;
+
+    img {
+      aspect-ratio: 0.95;
+      border-radius: 0;
+    }
+  }
+
+  .hero-image:not(:where(.true-colors, .true-colors *, :has(.true-colors))) {
+    img {
+      filter: sepia(0.55) saturate(0.85) contrast(1.12) brightness(0.92);
+
+      @media (prefers-color-scheme: dark) {
+        filter: sepia(0.6) saturate(0.8) contrast(1.1) brightness(0.72);
+      }
+    }
+  }
+
+  /* A line of brass, open in the middle, stands under each heading. */
+  .section > h2 {
+    text-align: center;
+
+    &::after {
+      content: "";
+      display: block;
+      width: min(20rem, 70%);
+      height: 1px;
+      margin: 0.875rem auto 0;
+      background: linear-gradient(
+        90deg,
+        transparent,
+        var(--look-brass) 20% 44%,
+        transparent 45% 55%,
+        var(--look-brass) 56% 80%,
+        transparent
+      );
+    }
+  }
+
+  .e-content > p:first-child::first-letter {
+    float: left;
+    padding: 0.06em 0.1em 0 0;
+    color: var(--color-accent);
+    font: 600 2.9em / 0.78 var(--font-heading);
+  }
+
+  :is(.card, .embed-card, .blog-posts li) {
+    border: 1px solid var(--look-brass);
+    border-radius: 3px;
+    box-shadow:
+      inset 0 0 0 5px var(--color-surface),
+      inset 0 0 0 6px color-mix(in oklab, var(--look-brass) 55%, var(--color-surface));
+  }
+
+  .card {
+    padding: 1.75rem;
+  }
+
+  .card-image {
+    inline-size: 100%;
+    margin: 0;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: 0;
+  }
+
+  .card-title {
+    font-size: 1.5rem;
+  }
+
+  .under-construction img {
+    border-radius: 3px;
+    filter: sepia(0.5) saturate(0.8);
+  }
+
+  .call-to-action {
+    padding: 2.1rem clamp(1.4rem, 4vw, 2.5rem);
+    border-block: 4px double var(--look-brass);
+    background: var(--color-surface);
+    text-align: center;
+
+    > * {
+      justify-content: center;
+      margin-inline: auto;
+    }
+  }
+
+  :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button) {
+    padding: 0.85rem 1.75rem;
+    border: 0;
+    border-radius: 3px;
+    background: var(--color-link);
+    color: var(--color-background);
+    font: 600 1.15rem var(--font-body);
+    text-decoration: none;
+    cursor: pointer;
+    outline: 1px solid var(--look-brass);
+    outline-offset: 3px;
+
+    &:focus-visible {
+      outline: 2px solid var(--color-text);
+    }
+  }
+
+  :is(.site-identity, .site-rights) {
+    width: 100%;
+    max-width: var(--content-width, 72rem);
+    margin-inline: auto;
+    padding: 1.25rem calc(var(--spacing-unit) * 6);
+    color: var(--color-text-muted);
+  }
+
+  main + :is(.site-identity, .site-rights) {
+    max-width: none;
+    padding-inline: var(--look-gutter);
+    border-block-start: 1px solid var(--look-brass);
+  }
+
+  /* On a wide window, the page is a book: a title page, and then an index in two columns. */
+  @media (min-width: 56.25rem) {
+    .site-header .site-header-inner {
+      flex-direction: column;
+      gap: 0;
+      padding-block: 1.5rem 0.5rem;
+
+      .site-header-name {
+        font-size: 2.6rem;
+      }
+    }
+
+    .site-header nav {
+      column-gap: 2.6rem;
+    }
+
+    main:has(> .neon-sign:first-child) {
+      display: grid;
+      grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+      column-gap: 4rem;
+      align-content: start;
+
+      > * {
+        grid-column: 1 / -1;
+      }
+    }
+
+    /* The shadow is the color of the first screen, from one side of the window to the other. */
+    main > .neon-sign:first-child {
+      grid-column: 1;
+      width: auto;
+      height: auto;
+      min-height: 28rem;
+      margin: 0;
+      box-shadow: 0 0 0 100vmax var(--look-field);
+      clip-path: inset(0 -100vmax);
+    }
+
+    main > .neon-sign:first-child + .hero {
+      position: relative;
+      grid-column: 2;
+      grid-row: 1;
+      align-self: center;
+      margin: 0;
+      padding-block: 3rem;
+      text-align: start;
+
+      p {
+        margin-inline: 0;
+      }
+    }
+
+    .hero:has(> .hero-image) {
+      grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+      gap: 4.5rem;
+
+      > * {
+        grid-row: 1;
+      }
+
+      > .hero-image {
+        grid-column: 1;
+      }
+    }
+
+    .card-grid:not(:has(.card-image)) {
+      display: block;
+      columns: 2;
+      column-gap: 4.5rem;
+      column-rule: 1px solid var(--look-brass);
+
+      > .card {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) max-content;
+        gap: 0 1.25rem;
+        align-items: baseline;
+        break-inside: avoid;
+        padding: 1rem 0;
+        border: 0;
+        border-block-end: 1px solid color-mix(in oklab, var(--look-brass) 55%, var(--color-background));
+        border-radius: 0;
+        background: none;
+        box-shadow: none;
+
+        > .card-title {
+          grid-column: 1;
+          grid-row: 1;
+        }
+
+        > .card-price {
+          grid-column: 2;
+          grid-row: 1;
+          font-style: italic;
+        }
+
+        > .card-body {
+          grid-column: 1 / -1;
+          grid-row: 2;
+        }
+
+        > .card-body + .card-body {
+          grid-row: 3;
+        }
+      }
+    }
+
+    .section > .contact-form {
+      margin-inline: auto;
+    }
+
+    dl.visit {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .section > p {
+      margin-inline: auto;
+      text-align: center;
+    }
+  }
+}

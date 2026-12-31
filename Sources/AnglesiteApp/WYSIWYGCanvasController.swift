@@ -123,7 +123,7 @@ final class WYSIWYGCanvasController {
     /// Bridges this canvas's applied ops into the window's `UndoManager` for real ⌘Z/⇧⌘Z (#1225,
     /// Task 9). Wired via `addOpAppliedListener` below at `init` time, so callers (`PreviewModel`)
     /// don't need to know about undo at all — they only set `undoCoordinator.undoManager`. `lazy`,
-    /// same reason as `SiteWindowModel.contentUndoCoordinator`: its `perform` closure captures
+    /// same reason as `SiteContentActions.undoCoordinator`: its `perform` closure captures
     /// `self`, which isn't available yet inside `init` before all stored properties are set.
     /// `@ObservationIgnored`: not view-relevant state, same as `SiteWindowModel`'s coordinators.
     ///
@@ -598,7 +598,7 @@ final class WYSIWYGCanvasController {
 
     /// True while the owner edits text inside a block — mirrored from the engine's
     /// `text-editing-changed` bridge message (#2316). Then Edit ▸ Cut, Copy, Paste and
-    /// Delete act on the text, so `SiteWindow` does not attach the block ones to the Edit menu. The block context
+    /// Delete act on the text, so the block ones in `SiteWindow` have no action. The block context
     /// menu still offers them, as it offers Delete: a right-click on a block asks about the block.
     var isEditingText = false
 

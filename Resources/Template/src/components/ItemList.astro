@@ -1,0 +1,120 @@
+---
+// The site's items (products, dishes, services, plans) with their prices, under their section
+// headings. The page at `/items/` is one of these, and a theme's shop, menu or price list can be
+// another. Each item links to its own page.
+//
+// The class names are the ones that each theme places: `section`, `card-grid` and `card` with its
+// title, body and price. The styles here count as one class or less (`:where`), so a theme's own
+// rule wins.
+import { getCollection, render } from "astro:content";
+import DraftBadge from "./DraftBadge.astro";
+import { groupItems } from "../lib/items.ts";
+
+interface Props {
+  /** The sections that come first, in this order. The others follow (`groupItems`). */
+  sections?: string[];
+  /** Only the first items, this many, in one list under this heading: for a home page. */
+  heading?: string;
+  limit?: number;
+  /** What visitors read while there is nothing in the list. */
+  empty?: string;
+}
+
+const { sections, heading, limit, empty = "There is nothing here yet." } = Astro.props;
+const entries = await getCollection("items", ({ data }) => (import.meta.env.PROD ? !data.draft : true));
+const sorted = groupItems(entries, sections);
+const shown = heading === undefined || entries.length === 0
+  ? sorted
+  : [{ name: heading, items: sorted.flatMap(({ items }) => items).slice(0, limit) }];
+const groups = await Promise.all(
+  shown.map(async ({ name, items }) => ({
+    name,
+    items: await Promise.all(items.map(async (item) => ({ item, Content: (await render(item)).Content }))),
+  })),
+);
+---
+
+{
+  groups.length === 0 ? (
+    <section class="section items">
+      {heading && <h2>{heading}</h2>}
+      <p>{import.meta.env.DEV ? "Add an item with Page ▸ New Item…, and it shows here." : empty}</p>
+    </section>
+  ) : (
+    groups.map(({ name, items }) => (
+      <section class="section items">
+        {name && <h2>{name}</h2>}
+        <ul class="card-grid">
+          {items.map(({ item, Content }) => (
+            <li class="card h-product">
+              <DraftBadge draft={item.data.draft} />
+              {item.data.image && (
+                <img class="card-image u-photo" src={item.data.image} alt={item.data.imageAlt || undefined} loading="lazy" decoding="async" />
+              )}
+              <p class="card-title p-name"><a class="u-url" href={`/items/${item.id}/`}>{item.data.name}</a></p>
+              {item.data.price && <p class="card-price p-price">{item.data.price}</p>}
+              {item.data.section && <data class="p-category" value={item.data.section} />}
+              {item.body?.trim() && <div class="card-body e-description"><Content /></div>}
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))
+  )
+}
+
+<style>
+  :where(.items) {
+    margin-block-start: calc(var(--spacing-unit) * 8);
+  }
+
+  :where(.items h2) {
+    margin-block-end: calc(var(--spacing-unit) * 3);
+  }
+
+  /* For a site whose own stylesheet has no card grid, such as an older one. This has no weight, so the
+     rule of a theme or of the site wins. */
+  :global(:where(ul.card-grid)) {
+    display: grid;
+    gap: calc(var(--spacing-unit) * 4);
+    list-style: none;
+    padding: 0;
+  }
+
+  /* The price stands at the end of the line of the name. */
+  :where(.card) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(50%);
+    gap: 0 calc(var(--spacing-unit) * 4);
+    align-content: start;
+    align-items: baseline;
+  }
+
+  :where(.card > *) {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+
+  :where(.card-image) {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    border-radius: var(--radius-md);
+    margin-block-end: calc(var(--spacing-unit) * 2);
+  }
+
+  :where(.card-title) {
+    grid-column: 1;
+    font-weight: 600;
+  }
+
+  :where(.card-price) {
+    grid-column: 2;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  :where(.card-body) {
+    color: var(--color-text-muted);
+  }
+</style>

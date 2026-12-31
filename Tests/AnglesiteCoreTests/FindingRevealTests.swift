@@ -67,6 +67,16 @@ struct FindingRepairTests {
                               reveal: FindingReveal(kind: .phone, excerpt: "•••-••34")) == nil)
     }
 
+    @Test("a phone number can be allowed, with or without a place on the page")
+    func allowPhone() throws {
+        let phone = FindingReveal(kind: .phone, excerpt: "•••-•••-••42")
+        #expect(FindingRepair(fix: .allowPhone, file: "dist/index.html", page: "/", reveal: phone)
+            == .allowPhone(excerpt: "•••-•••-••42"))
+        #expect(FindingRepair(fix: .allowPhone, file: "dist/rss.xml", page: nil, reveal: nil) == .allowPhone(excerpt: nil))
+        let fix = try JSONDecoder().decode([PreDeployCheck.Fix].self, from: Data(#"["allow-phone"]"#.utf8))
+        #expect(fix == [.allowPhone])
+    }
+
     @Test("a snapshot-backup fix is the current-files-only button (#2350)")
     func snapshotBackup() {
         #expect(FindingRepair(fix: .snapshotBackup, file: ".env", page: nil, reveal: nil) == .snapshotBackup)

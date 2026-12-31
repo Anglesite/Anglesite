@@ -62,7 +62,7 @@ struct ThemeCatalogTests {
 
     @Test func defaultThemeIDUsesPreferredMappingWhenPresent() {
         let ids = [
-            "classic", "elegant", "warm", "bold", "community",
+            "classic", "neon", "elegant", "warm", "bold", "community",
             "astrowind", "starfolio", "cactus", "astropaper", "astroplate",
         ]
         let catalog = ThemeCatalog(themes: ids.map {
@@ -74,6 +74,7 @@ struct ThemeCatalogTests {
         #expect(catalog.defaultThemeID(for: .portfolio) == "starfolio")
         #expect(catalog.defaultThemeID(for: .organization) == "astroplate")
         #expect(catalog.defaultThemeID(for: .community) == "community")
+        #expect(catalog.defaultThemeID(for: .blank) == "neon")
     }
 
     @Test func testParseDecodesPackFields() throws {
@@ -98,10 +99,72 @@ struct ThemeCatalogTests {
         #expect(themes[1].credit == nil)
     }
 
+    @Test("the chooser offers the styles and the packs, and keeps the older themes for their sites")
+    func offeredThemes() throws {
+        let catalog = ThemeCatalog(themes: try ThemeCatalog.parse(themesJSON: Data(contentsOf: Self.realThemesURL())))
+        #expect(catalog.offeredForExistingSite.map(\.id) == [
+            "neon", "memphis", "glass", "formal", "structured", "friendly", "playful", "blank-css",
+            "craftsman", "raygun", "atompunk", "spaceage", "hippie", "brutalism",
+            "cassette", "silicon", "coffeehouse", "oldweb", "foodcourt",
+            "y2k", "mcbling", "aero", "webcore",
+            "solarpunk", "academia", "goth", "dreamcore", "weirdcore", "liminal", "cutecore", "femboy",
+        ])
+        #expect(catalog.offered.filter { $0.pack != nil }.count == 5)
+        for id in ["classic", "elegant", "warm", "bold", "community", "studio", "coastal", "minimal"] {
+            #expect(catalog.theme(id: id)?.isRetired == true, "\(id)")
+        }
+    }
+
+    @Test("the chooser files themes under headings, and its search reads name, description and purpose")
+    func sections() {
+        let themes = [
+            Theme(id: "a", name: "Alpha", blurb: "Round letters", swatch: [], cssVars: [:], group: .warm, bestFor: ["bakery"]),
+            Theme(id: "b", name: "Beta / Café", blurb: "Thin rules", swatch: [], cssVars: [:], group: .digital),
+            Theme(id: "c", name: "Gamma", blurb: "", swatch: [], cssVars: [:]),
+        ]
+        func ids(_ query: String) -> [[String]] { ThemeCatalog.sections(of: themes, matching: query).map { $0.themes.map(\.id) } }
+        #expect(ThemeCatalog.sections(of: themes).map(\.group) == [.digital, .warm, nil])
+        #expect(ids("") == [["b"], ["a"], ["c"]])
+        #expect(ids("BAKERY round") == [["a"]])
+        #expect(ids("cafe") == [["b"]])
+        #expect(ids("bakery thin") == [])
+    }
+
+    @Test("after a search, the selected theme is always one of the results")
+    func selectionAfterSearch() {
+        let themes = [
+            Theme(id: "a", name: "Alpha", blurb: "Round", swatch: [], cssVars: [:], group: .warm),
+            Theme(id: "b", name: "Beta", blurb: "Thin", swatch: [], cssVars: [:], group: .digital),
+            Theme(id: "c", name: "Gamma", blurb: "Round", swatch: [], cssVars: [:]),
+        ]
+        func selected(_ current: String?, _ query: String) -> String? {
+            ThemeCatalog.selection(current, in: themes, matching: query)?.id
+        }
+        #expect(selected("c", "round") == "c")
+        #expect(selected("b", "round") == "a")
+        #expect(selected("b", "nothing like this") == nil)
+        #expect(selected(nil, "") == "b")
+    }
+
+    @Test("a theme is found by its id, its name or one part of its name")
+    func themeNamed() throws {
+        let catalog = ThemeCatalog(themes: try ThemeCatalog.parse(themesJSON: Data(contentsOf: Self.realThemesURL())))
+        for (name, id) in ["neon": "neon", "Cyberpunk": "neon", " glassmorphism ": "glass", "Friendly": "friendly",
+                           "expressive": "playful", "Formal / Technical": "formal", "Warm": "warm"] {
+            #expect(catalog.themeForExistingSite(named: name)?.id == id, "\(name)")
+        }
+        #expect(catalog.themeForExistingSite(named: "nothing") == nil)
+        #expect(catalog.themeForExistingSite(named: "") == nil)
+        for pack in catalog.offered.filter({ $0.pack != nil }) {
+            #expect(catalog.themeForExistingSite(named: pack.name) == nil, "a pack is for a new site only: \(pack.id)")
+            #expect(catalog.themeForExistingSite(named: pack.id) == nil)
+        }
+    }
+
     // DRIFT GUARD: decode the REAL bundled themes.json from the in-repo template.
-    @Test func realThemesFileParsesToEightCompleteThemes() throws {
+    @Test func realThemesFileParsesToCompleteThemes() throws {
         let themes = try ThemeCatalog.parse(themesJSON: Data(contentsOf: Self.realThemesURL()))
-        #expect(themes.count == 13, "expected 8 built-in themes + 5 ported packs (astrowind, starfolio, cactus, astropaper, astroplate)")
+        #expect(themes.count == 44, "expected 39 built-in themes + 5 ported packs (astrowind, starfolio, cactus, astropaper, astroplate)")
         // A duplicate id would silently collide in theme(id:)'s first{} lookup (and in the
         // template's Object.fromEntries) — enforce uniqueness at the source.
         let ids = themes.map(\.id)
@@ -188,6 +251,27 @@ struct ThemeCatalogTests {
         }
     }
 
+    // Each theme has an accent for light mode and one for dark mode. Both must land in their own
+    // palette through both write paths, on the template and on a site with a theme pack's
+    // stylesheet. Cactus's has a second dark rule, for a visitor's own choice.
+    @Test func themesWriteEachAccentIntoItsOwnPalette() throws {
+        let template = Self.realThemesURL().deletingLastPathComponent().deletingLastPathComponent()
+        let themes = try ThemeCatalog.parse(themesJSON: Data(contentsOf: Self.realThemesURL()))
+        for root in [""] + themes.compactMap(\.pack).map({ "packs/\($0)/" }) {
+            let globalCSS = try String(contentsOf: template.appendingPathComponent("\(root)src/styles/global.css"), encoding: .utf8)
+            let darkRules = root == "packs/cactus/" ? 2 : 1
+            for theme in themes {
+                let light = try #require(theme.cssVars["color-accent"])
+                let dark = try #require(theme.cssVars["dark-color-accent"], "\(theme.id) has no dark accent")
+                let upserted = try #require(DesignApplyService.upsertRootVars(theme.cssVars, in: globalCSS))
+                for (path, css) in [("ThemeApplier", ThemeApplier.apply(theme, toCSS: globalCSS)), ("DesignApplyService", upserted)] {
+                    #expect(Self.declarations(of: "color-accent", in: css) == [light] + Array(repeating: dark, count: darkRules),
+                            "\(theme.id) on \(root) via \(path)")
+                }
+            }
+        }
+    }
+
     // Re-theming an existing site through the upsert path replaces the previous theme's dark
     // link colour rather than leaving it behind (#2457 review).
     @Test func reThemingReplacesThePreviousDarkLinkColour() throws {
@@ -199,6 +283,47 @@ struct ThemeCatalogTests {
         let first = ThemeApplier.apply(classic, toCSS: globalCSS)
         let second = try #require(DesignApplyService.upsertRootVars(studio.cssVars, in: first))
         #expect(Self.declarations(of: "color-link-dark", in: second) == [studio.cssVars["color-link-dark"]!])
+    }
+
+    /// A new blank site starts with Neon, which has its own night colors.
+    @Test func blankSitesStartWithNeonInBothModes() throws {
+        let template = Self.realThemesURL().deletingLastPathComponent().deletingLastPathComponent()
+        let globalCSS = try String(contentsOf: template.appendingPathComponent("src/styles/global.css"), encoding: .utf8)
+        let catalog = ThemeCatalog(themes: try ThemeCatalog.parse(themesJSON: Data(contentsOf: Self.realThemesURL())))
+        #expect(catalog.themes.first { $0.category == nil }?.id == "neon")
+        let neon = try #require(catalog.theme(id: "neon"))
+        let css = ThemeApplier.apply(neon, toCSS: globalCSS)
+        #expect(ThemeApplier.apply(neon, toCSS: css) == css)
+        let light = DesignApplyService.rootVars(in: css), dark = DesignApplyService.darkRootVars(in: css)
+        #expect(light["color-accent"] == neon.cssVars["color-accent"])
+        #expect(light["color-background"] == "#ffffff", "the day page is the template's")
+        for name in ["primary", "accent", "background", "surface", "text", "text-muted"] {
+            #expect(dark["color-\(name)"] == neon.cssVars["dark-color-\(name)"], "\(name)")
+        }
+        #expect(dark["color-link"] == "var(--color-link-dark)")
+
+        // Text and links are easy to read in both modes, on the page and on a card.
+        for (mode, vars, link) in [("light", light, "color-primary"), ("dark", dark, "color-link-dark")] {
+            for name in ["color-text", "color-text-muted", "color-accent", link] {
+                for ground in ["color-background", "color-surface"] {
+                    let ratio = WCAGContrast.contrastRatio(try #require(vars[name]), try #require(vars[ground]))
+                    #expect(ratio >= 4.5, "\(mode): \(name) on \(ground)")
+                }
+            }
+        }
+
+        // No color of Neon stays when the owner takes another theme.
+        let classic = try #require(catalog.theme(id: "classic"))
+        let site = FileManager.default.temporaryDirectory.appendingPathComponent("neon-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: site) }
+        let cssURL = site.appendingPathComponent("src/styles/global.css")
+        try FileManager.default.createDirectory(at: cssURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try css.write(to: cssURL, atomically: true, encoding: .utf8)
+        let changed = try #require(DesignApplyService.upsertRootVars(
+            DesignApplyService.wholeDesignVars(classic.cssVars, sourceDirectory: site), in: css))
+        for value in neon.cssVars.values where value.hasPrefix("#") {
+            #expect(!changed.contains(value), "\(value)")
+        }
     }
 
     /// Every value `--<name>:` is declared with in `css`, in order.

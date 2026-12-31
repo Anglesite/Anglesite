@@ -196,6 +196,13 @@ public struct ContentTypeDescriptor: Sendable, Equatable, Identifiable {
         self.declaration = declaration
     }
 
+    /// The same type without the `draft` field, for a site whose own schema refuses it.
+    var withoutDraftField: ContentTypeDescriptor {
+        ContentTypeDescriptor(
+            id: id, displayName: displayName, storage: storage, fields: fields.filter { $0.name != "draft" },
+            projections: projections, declaration: declaration)
+    }
+
     /// The folder this type's entries are in, relative to `Source/`; `nil` for pages and singletons.
     public var entriesDirectory: String? {
         declaration?.directory ?? collection.map { "src/content/\($0)" }
@@ -233,6 +240,11 @@ public struct ContentTypeDescriptor: Sendable, Equatable, Identifiable {
         titleField?.required ?? false
     }
 
+    /// Whether an entry has a `draft` switch, which Publish and Move to Drafts change.
+    public var hasDraftSwitch: Bool {
+        fields.contains { $0.name == "draft" && ($0.kind == .bool || $0.kind == .optionalBool) }
+    }
+
     /// Required `.url` fields, in declaration order. The template schemas these project to are
     /// `z.string().url()`, which rejects an empty string, so the create path must collect a value
     /// for each one before writing rather than scaffolding a placeholder (#916).
@@ -250,6 +262,9 @@ public struct ContentTypeRegistry: Sendable, Equatable {
     /// collection name → type id, for `.collection`-stored types only. Built at insert time
     /// so reverse lookups are O(1) and stay in sync with `byID`.
     private var collectionToID: [String: String]
+    /// Collections that are not content types but whose entries have a `draft` switch, by name.
+    /// The template's `blog` is one: it has no entry form and no place in **New**.
+    private var draftSwitchCollections: [String: ContentTypeDescriptor] = [:]
 
     /// Builds a registry from the given descriptors (default: the built-in catalog). Later
     /// descriptors with a duplicate `id` override earlier ones while keeping first-seen order —
@@ -287,6 +302,20 @@ public struct ContentTypeRegistry: Sendable, Equatable {
     public func descriptor(forCollection collection: String) -> ContentTypeDescriptor? {
         guard let id = collectionToID[collection] else { return nil }
         return byID[id]
+    }
+
+    /// The type to publish an entry of `collection` with, or `nil` when its entries have no `draft`
+    /// switch. Also answers for a collection such as `blog`, which is not a content type.
+    public func draftSwitchDescriptor(forCollection collection: String) -> ContentTypeDescriptor? {
+        let type = descriptor(forCollection: collection) ?? draftSwitchCollections[collection]
+        return type?.hasDraftSwitch == true ? type : nil
+    }
+
+    /// Adds a collection that is not a content type, for
+    /// ``draftSwitchDescriptor(forCollection:)`` only. ``all`` and
+    /// ``descriptor(forCollection:)`` don't have it.
+    mutating func addDraftSwitch(_ type: ContentTypeDescriptor) {
+        if let collection = type.collection { draftSwitchCollections[collection] = type }
     }
 
     /// Ids of the `.collection`-stored types, in registration order. Page-stored types are excluded.
@@ -706,7 +735,7 @@ extension ContentTypeRegistry {
 
     // MARK: Business (collection types, #345 / §4.1)
 
-    static let businessTypes: [ContentTypeDescriptor] = [announcement, event, review]
+    static let businessTypes: [ContentTypeDescriptor] = [announcement, event, review, item]
 
     static let announcement = ContentTypeDescriptor(
         id: "announcement",
@@ -718,6 +747,7 @@ extension ContentTypeRegistry {
             ContentTypeField("body", .markdown, required: true),
             ContentTypeField("publishDate", .datetime, required: true),
             ContentTypeField("typography", .optionalBool),
+            ContentTypeField("draft", .bool),
         ],
         projections: ContentTypeProjections(
             microformat: "h-entry",
@@ -744,6 +774,7 @@ extension ContentTypeRegistry {
             ContentTypeField("end", .datetime),
             ContentTypeField("location", .string),
             ContentTypeField("typography", .optionalBool),
+            ContentTypeField("draft", .bool),
         ],
         projections: ContentTypeProjections(
             microformat: "h-event",
@@ -772,6 +803,7 @@ extension ContentTypeRegistry {
             ContentTypeField("body", .markdown),
             ContentTypeField("publishDate", .datetime, required: true),
             ContentTypeField("typography", .optionalBool),
+            ContentTypeField("draft", .bool),
         ],
         projections: ContentTypeProjections(
             microformat: "h-review",
@@ -782,6 +814,41 @@ extension ContentTypeRegistry {
                 "publishDate": "dt-published",
             ],
             schemaType: "Review"
+        )
+    )
+
+    /// Something the owner sells or offers: a product, a dish, a service or a plan.
+    static let item = ContentTypeDescriptor(
+        id: "item",
+        displayName: "Item",
+        storage: .collection("items"),
+        fields: [
+            ContentTypeField("lang", .language),
+            ContentTypeField("name", .string, required: true),
+            // Text, not a number: "$4 / $6", "from $80" and "market price" are prices too.
+            ContentTypeField("price", .string),
+            // The heading that the item is under in the list: "Starters", "Haircuts".
+            ContentTypeField("section", .string),
+            // The place in the whole list. Items with none come after the numbered ones, by name.
+            ContentTypeField("order", .number),
+            ContentTypeField("image", .image),
+            ContentTypeField("imageAlt", .string),
+            ContentTypeField("body", .markdown),
+            ContentTypeField("typography", .optionalBool),
+            ContentTypeField("draft", .bool),
+        ],
+        projections: ContentTypeProjections(
+            microformat: "h-product",
+            microformatProperties: [
+                "name": "p-name",
+                "price": "p-price",
+                "section": "p-category",
+                "image": "u-photo",
+                "body": "e-description",
+            ],
+            // Only the owner knows whether an item is a `Product`, a `MenuItem` or a `Service`, and
+            // search engines report a wrong or incomplete one as an error.
+            schemaType: nil
         )
     )
 

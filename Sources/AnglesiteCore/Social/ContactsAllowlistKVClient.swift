@@ -6,9 +6,9 @@ import FoundationNetworking
 #endif
 
 /// Cloudflare Workers KV client for the #1567 contacts allowlist push. Writes the site's
-/// normalized me-URL set (`ContactStore.knownMeURLs()`) as a single JSON array under
-/// `contacts:allowlist` in the already-provisioned `SOCIAL_KV` namespace — the future
-/// authenticated-read gate (epic #963 slice 4) reads this key from the Worker side. Follows the
+/// contact list (`ContactStore.allowlist()`: normalized websites, and account DIDs) as a single JSON array under
+/// `contacts:allowlist` in the already-provisioned `SOCIAL_KV` namespace — the
+/// Worker's authenticated-read gate (`reader-identity.ts`) reads it there. Follows the
 /// same injectable-transport DI pattern as `InboxKVClient`/`HTTPCloudflareClient` — no Keychain
 /// coupling, token passed in at init.
 public struct ContactsAllowlistKVClient: Sendable {
@@ -34,12 +34,12 @@ public struct ContactsAllowlistKVClient: Sendable {
         self.transport = transport
     }
 
-    /// Replaces the whole `contacts:allowlist` value with `meURLs`, sorted for a deterministic
+    /// Replaces the whole `contacts:allowlist` value with `identities`, sorted for a deterministic
     /// request body. Whole-set replace, not an incremental add/remove — the caller
     /// (`ContactsAllowlistSync`) always supplies the complete current set, so this single call
     /// doubles as both "push on change" and "reconcile."
-    public func putAllowlist(_ meURLs: Set<String>) async throws {
-        let body = try JSONEncoder().encode(meURLs.sorted())
+    public func putAllowlist(_ identities: Set<String>) async throws {
+        let body = try JSONEncoder().encode(identities.sorted())
         let valueURLString = "\(baseURL)/accounts/\(accountID)/storage/kv/namespaces/\(namespaceID)/values/\(Self.key)"
         guard let url = URL(string: valueURLString) else { throw CloudflareError.malformedResponse }
         var request = URLRequest(url: url)

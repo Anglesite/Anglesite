@@ -59,12 +59,281 @@ SPDX-FileCopyrightText = "2016 Glenn Jones"
 SPDX-License-Identifier = "MIT"
 
 # Syne Mono, the font of the one-line terminal on the loading screen, unchanged from Google Fonts
-# (ofl/synemono). The license asks for its text beside the font, so SyneMono-OFL.txt ships with it.
+# (ofl/synemono), and of the Cyberpunk theme, as WOFF2 with nothing else changed. The license asks for its text beside the font, so SyneMono-OFL.txt ships with it.
 [[annotations]]
-path = "Resources/Fonts/SyneMono-*"
+path = ["Resources/Fonts/SyneMono-*", "Resources/Template/public/fonts/SyneMono-*"]
 precedence = "override"
 SPDX-FileCopyrightText = "2017 The Syne Project Authors (https://gitlab.com/bonjour-monde/fonderie/syne-typeface)"
 SPDX-License-Identifier = "OFL-1.1"
+
+# Spectral and JetBrains Mono, the fonts of the Formal / Technical theme, from Google Fonts (ofl/spectral,
+# ofl/jetbrainsmono): WOFF2 with the Latin, punctuation, currency and arrow characters, and JetBrains
+# Mono in its regular weight. Neither has a reserved font name.
+[[annotations]]
+path = "Resources/Template/public/fonts/Spectral-*"
+precedence = "override"
+SPDX-FileCopyrightText = "2017 The Spectral Project Authors (https://github.com/productiontype/Spectral)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = "Resources/Template/public/fonts/JetBrainsMono-*"
+precedence = "override"
+SPDX-FileCopyrightText = "2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono)"
+SPDX-License-Identifier = "OFL-1.1"
+
+# Manrope and Archivo, the fonts of the Glassmorphism and Structured / Conceptual themes, from Google
+# Fonts (ofl/manrope, ofl/archivo): variable WOFF2 with the same characters as above, and Archivo in
+# its normal width. Neither has a reserved font name.
+[[annotations]]
+path = ["Resources/Template/public/fonts/Manrope.woff2", "Resources/Template/public/fonts/Manrope-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2018 The Manrope Project Authors (https://github.com/googlefonts/manrope)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/Archivo.woff2", "Resources/Template/public/fonts/Archivo-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)"
+SPDX-License-Identifier = "OFL-1.1"
+
+# Nunito (Friendly / Approachable), Bagel Fat One and DM Sans (Playful / Expressive), from Google Fonts
+# (ofl/nunito, ofl/bagelfatone, ofl/dmsans): WOFF2 with the same characters as above, and DM Sans at one
+# optical size. None has a reserved font name.
+[[annotations]]
+path = ["Resources/Template/public/fonts/Nunito.woff2", "Resources/Template/public/fonts/Nunito-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/BagelFatOne.woff2", "Resources/Template/public/fonts/BagelFatOne-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2022 The Bagel Fat Project Authors (https://github.com/JAMO-TYPEFACE/BagelFat)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/DMSans.woff2", "Resources/Template/public/fonts/DMSans-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts)"
+SPDX-License-Identifier = "OFL-1.1"
+
+# The fonts of the themes under "1900 to 1979" in the chooser, from Google Fonts, as WOFF2: Goudy
+# Bookletter 1911, Sorts Mill Goudy, Limelight, Josefin Sans, Oleo Script, Righteous, Shrikhand, Anton
+# and Work Sans. Limelight, Josefin Sans, Oleo Script and Righteous have reserved names, so nothing else
+# is changed in them. The others have the Latin characters only.
+[[annotations]]
+path = ["Resources/Template/public/fonts/GoudyBookletter1911.woff2", "Resources/Template/public/fonts/GoudyBookletter1911-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2010 Barry Schwartz"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/SortsMillGoudy.woff2", "Resources/Template/public/fonts/SortsMillGoudy-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2010 Barry Schwartz"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/Limelight.woff2", "Resources/Template/public/fonts/Limelight-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2011 Sorkin Type Co"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/JosefinSans.woff2", "Resources/Template/public/fonts/JosefinSans-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2010 The Josefin Sans Project Authors (https://github.com/ThomasJockin/JosefinSansFont-master)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/OleoScript.woff2", "Resources/Template/public/fonts/OleoScript-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2012 Soytutype"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/Righteous.woff2", "Resources/Template/public/fonts/Righteous-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2011 Brian J. Bonislawsky DBA Astigmatic (AOETI)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/Shrikhand.woff2", "Resources/Template/public/fonts/Shrikhand-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2015 Jonny Pinhorn"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/Anton.woff2", "Resources/Template/public/fonts/Anton-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2020 The Anton Project Authors (https://github.com/googlefonts/AntonFont)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/WorkSans.woff2", "Resources/Template/public/fonts/WorkSans-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2019 The Work Sans Project Authors (https://github.com/weiweihuanghuang/Work-Sans)"
+SPDX-License-Identifier = "OFL-1.1"
+
+# The fonts of the themes under "1980s and 1990s" in the chooser, from Google Fonts, as WOFF2: Michroma,
+# Share Tech Mono, Libre Bodoni, Londrina Solid, Cabin, Knewave and Lexend. Share Tech Mono, Londrina
+# Solid and Knewave have reserved names, so nothing else is changed in them. The others have the Latin
+# characters only.
+[[annotations]]
+path = ["Resources/Template/public/fonts/Michroma.woff2", "Resources/Template/public/fonts/Michroma-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2011 The Michroma Project Authors (https://github.com/googlefonts/Michroma-font)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/ShareTechMono.woff2", "Resources/Template/public/fonts/ShareTechMono-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2012 Carrois Type Design, Ralph du Carrois"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/LibreBodoni.woff2", "Resources/Template/public/fonts/LibreBodoni-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2012 The Libre Bodoni Project Authors (https://github.com/googlefonts/Libre-Bodoni)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/LondrinaSolid.woff2", "Resources/Template/public/fonts/LondrinaSolid-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2011 The Londrina Solid Authors (https://github.com/marcelommp/Londrina-Typeface)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/Cabin.woff2", "Resources/Template/public/fonts/Cabin-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2018 The Cabin Project Authors (https://github.com/impallari/Cabin)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/Knewave.woff2", "Resources/Template/public/fonts/Knewave-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2010 Tyler Finck"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/Lexend.woff2", "Resources/Template/public/fonts/Lexend-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2018 The Lexend Project Authors (https://github.com/googlefonts/lexend)"
+SPDX-License-Identifier = "OFL-1.1"
+
+# The fonts of the themes under "2000s" in the chooser, from Google Fonts, as WOFF2: Syncopate,
+# Electrolize, Yellowtail, Quicksand, Istok Web and Pixelify Sans. Electrolize, Quicksand and Istok Web
+# have reserved names, so nothing else is changed in them. The others have the Latin characters only.
+[[annotations]]
+path = ["Resources/Template/public/fonts/Syncopate.woff2", "Resources/Template/public/fonts/Syncopate-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2010 Brian J. Bonislawsky DBA Astigmatic (AOETI)"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/Electrolize.woff2", "Resources/Template/public/fonts/Electrolize-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2011 Cyreal"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/Yellowtail.woff2", "Resources/Template/public/fonts/Yellowtail-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2011 Brian J. Bonislawsky DBA Astigmatic (AOETI)"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/Quicksand.woff2", "Resources/Template/public/fonts/Quicksand-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2011 The Quicksand Project Authors (https://github.com/andrew-paglinawan/QuicksandFamily)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/IstokWeb.woff2", "Resources/Template/public/fonts/IstokWeb-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2008-2012, 2014 Andrey V. Panov"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/PixelifySans.woff2", "Resources/Template/public/fonts/PixelifySans-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2021 The Pixelify Sans Project Authors (https://github.com/eifetx/Pixelify-Sans)"
+SPDX-License-Identifier = "OFL-1.1"
+
+# The fonts of the themes under "Moods" in the chooser, from Google Fonts, as WOFF2: Fraunces, Cormorant
+# Garamond, EB Garamond, Pirata One, Crimson Text, Averia Serif Libre, Overpass, Cherry Bomb One and
+# Fredoka. Pirata One and Averia Serif Libre have reserved names, so nothing else is changed in them.
+# The others have the Latin characters only.
+[[annotations]]
+path = ["Resources/Template/public/fonts/Fraunces.woff2", "Resources/Template/public/fonts/Fraunces-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2018 The Fraunces Project Authors (https://github.com/undercasetype/Fraunces)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/CormorantGaramond.woff2", "Resources/Template/public/fonts/CormorantGaramond-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2015 The Cormorant Project Authors (https://github.com/CatharsisFonts/Cormorant)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/EBGaramond.woff2", "Resources/Template/public/fonts/EBGaramond-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2017 The EB Garamond Project Authors (https://github.com/octaviopardo/EBGaramond12)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/PirataOne.woff2", "Resources/Template/public/fonts/PirataOne-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2012 Rodrigo Fuenzalida, Nicolas Massi"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/CrimsonText.woff2", "Resources/Template/public/fonts/CrimsonText-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2010 The Crimson Text Project Authors (https://github.com/googlefonts/Crimson)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/AveriaSerifLibre.woff2", "Resources/Template/public/fonts/AveriaSerifLibre-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2011 Dan Sayers"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/Overpass.woff2", "Resources/Template/public/fonts/Overpass-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2021 The Overpass Project Authors (https://github.com/RedHatOfficial/Overpass)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/CherryBombOne.woff2", "Resources/Template/public/fonts/CherryBombOne-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2019 The Cherry Bomb Project Authors (https://github.com/satsuyako/CherryBomb)"
+SPDX-License-Identifier = "OFL-1.1"
+
+[[annotations]]
+path = ["Resources/Template/public/fonts/Fredoka.woff2", "Resources/Template/public/fonts/Fredoka-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One)"
+SPDX-License-Identifier = "OFL-1.1"
+
+# Plus Jakarta Sans, the font of the 3D Corporate Memphis theme, from Google Fonts (ofl/plusjakartasans):
+# variable WOFF2 with the same characters as above. No reserved font name.
+[[annotations]]
+path = ["Resources/Template/public/fonts/PlusJakartaSans.woff2", "Resources/Template/public/fonts/PlusJakartaSans-*"]
+precedence = "override"
+SPDX-FileCopyrightText = "2020 The Plus Jakarta Sans Project Authors (https://github.com/tokotype/PlusJakartaSans)"
+SPDX-License-Identifier = "OFL-1.1"
+
+# The 3D people of the same theme: "Background Posed Humans" by Quaternius
+# (https://quaternius.com/packs/backgroundposedhumans.html) and palm trees from "Nature Kit" by Kenney
+# (https://kenney.nl/assets/nature-kit), both CC0, posed and rendered for Anglesite.
+[[annotations]]
+path = "Resources/Template/public/images/theme/memphis-*"
+precedence = "override"
+SPDX-FileCopyrightText = "Quaternius and Kenney"
+SPDX-License-Identifier = "CC0-1.0"
 
 # Theme pack ported from AstroWind (#1649). The code is a from-scratch vanilla-CSS
 # adaptation, but the design it derives from is MIT-licensed, so the pack carries the
@@ -124,3 +393,256 @@ path = "Tests/AnglesiteCorePortableTests/Fixtures/Kev/**"
 precedence = "override"
 SPDX-FileCopyrightText = ["2026 David W. Keith", "2024 Alibaba Cloud (Qwen2 tokenizer tables)"]
 SPDX-License-Identifier = "Apache-2.0"
+
+# The photos that a new site starts with, one for each kind of business, from Wikimedia Commons: cropped
+# and made smaller, nothing else. `credits.json` beside them has the title, the author, the license and the
+# source of each one, a site shows them under the photo, and `StarterPagesTests` compares that file with
+# these lists.
+
+[[annotations]]
+path = [
+    "Resources/Template/integrations/site-kinds/pictures/3d-models.avif",
+    "Resources/Template/integrations/site-kinds/pictures/auto-body-shop.avif",
+    "Resources/Template/integrations/site-kinds/pictures/auto-repair.avif",
+    "Resources/Template/integrations/site-kinds/pictures/campaign.avif",
+    "Resources/Template/integrations/site-kinds/pictures/car-sharing.avif",
+    "Resources/Template/integrations/site-kinds/pictures/csa-farm-share.avif",
+    "Resources/Template/integrations/site-kinds/pictures/dog-walker-and-pet-sitter.avif",
+    "Resources/Template/integrations/site-kinds/pictures/downloads.avif",
+    "Resources/Template/integrations/site-kinds/pictures/fence-and-deck-builder.avif",
+    "Resources/Template/integrations/site-kinds/pictures/filmmaker.avif",
+    "Resources/Template/integrations/site-kinds/pictures/fire-department.avif",
+    "Resources/Template/integrations/site-kinds/pictures/freelancer.avif",
+    "Resources/Template/integrations/site-kinds/pictures/freight-broker.avif",
+    "Resources/Template/integrations/site-kinds/pictures/garage-door-repair.avif",
+    "Resources/Template/integrations/site-kinds/pictures/hardware-store.avif",
+    "Resources/Template/integrations/site-kinds/pictures/home-repair.avif",
+    "Resources/Template/integrations/site-kinds/pictures/hot-shot-trucker.avif",
+    "Resources/Template/integrations/site-kinds/pictures/hvac-tech.avif",
+    "Resources/Template/integrations/site-kinds/pictures/interior-designer.avif",
+    "Resources/Template/integrations/site-kinds/pictures/movie-theater.avif",
+    "Resources/Template/integrations/site-kinds/pictures/nail-salon.avif",
+    "Resources/Template/integrations/site-kinds/pictures/online-store.avif",
+    "Resources/Template/integrations/site-kinds/pictures/painter.avif",
+    "Resources/Template/integrations/site-kinds/pictures/parks-and-recreation.avif",
+    "Resources/Template/integrations/site-kinds/pictures/party-rental.avif",
+    "Resources/Template/integrations/site-kinds/pictures/pet-supply-store.avif",
+    "Resources/Template/integrations/site-kinds/pictures/property-manager.avif",
+    "Resources/Template/integrations/site-kinds/pictures/restaurant.avif",
+    "Resources/Template/integrations/site-kinds/pictures/theater-film.avif",
+    "Resources/Template/integrations/site-kinds/pictures/theater-troupe.avif",
+    "Resources/Template/integrations/site-kinds/pictures/trucker.avif",
+    "Resources/Template/integrations/site-kinds/pictures/university.avif",
+    "Resources/Template/integrations/site-kinds/pictures/urgent-care.avif",
+    "Resources/Template/integrations/site-kinds/pictures/vet.avif",
+    "Resources/Template/integrations/site-kinds/pictures/warehouse-and-fulfillment.avif",
+    "Resources/Template/integrations/site-kinds/pictures/wedding-and-event-planner.avif",
+    "Resources/Template/integrations/site-kinds/pictures/writer.avif",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "The author that Resources/Template/integrations/site-kinds/pictures/credits.json names"
+SPDX-License-Identifier = "CC-BY-2.0"
+
+[[annotations]]
+path = [
+    "Resources/Template/integrations/site-kinds/pictures/club.avif",
+    "Resources/Template/integrations/site-kinds/pictures/pest-control.avif",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "The author that Resources/Template/integrations/site-kinds/pictures/credits.json names"
+SPDX-License-Identifier = "CC-BY-2.5"
+
+[[annotations]]
+path = [
+    "Resources/Template/integrations/site-kinds/pictures/blacksmith.avif",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "The author that Resources/Template/integrations/site-kinds/pictures/credits.json names"
+SPDX-License-Identifier = "CC-BY-3.0"
+
+[[annotations]]
+path = [
+    "Resources/Template/integrations/site-kinds/pictures/hobby.avif",
+    "Resources/Template/integrations/site-kinds/pictures/kindergarten.avif",
+    "Resources/Template/integrations/site-kinds/pictures/nonprofit.avif",
+    "Resources/Template/integrations/site-kinds/pictures/pharmacy.avif",
+    "Resources/Template/integrations/site-kinds/pictures/takeout.avif",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "The author that Resources/Template/integrations/site-kinds/pictures/credits.json names"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+[[annotations]]
+path = [
+    "Resources/Template/integrations/site-kinds/pictures/blogger.avif",
+    "Resources/Template/integrations/site-kinds/pictures/engineer.avif",
+    "Resources/Template/integrations/site-kinds/pictures/faith-group.avif",
+    "Resources/Template/integrations/site-kinds/pictures/food-truck.avif",
+    "Resources/Template/integrations/site-kinds/pictures/game.avif",
+    "Resources/Template/integrations/site-kinds/pictures/high-school.avif",
+    "Resources/Template/integrations/site-kinds/pictures/janitorial-service.avif",
+    "Resources/Template/integrations/site-kinds/pictures/law-office.avif",
+    "Resources/Template/integrations/site-kinds/pictures/mall-or-entertainment-district.avif",
+    "Resources/Template/integrations/site-kinds/pictures/police.avif",
+    "Resources/Template/integrations/site-kinds/pictures/pop-up.avif",
+    "Resources/Template/integrations/site-kinds/pictures/real-estate-agent.avif",
+    "Resources/Template/integrations/site-kinds/pictures/roadside-attraction.avif",
+    "Resources/Template/integrations/site-kinds/pictures/roofer.avif",
+    "Resources/Template/integrations/site-kinds/pictures/state.avif",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "The author that Resources/Template/integrations/site-kinds/pictures/credits.json names"
+SPDX-License-Identifier = "CC-BY-SA-2.0"
+
+[[annotations]]
+path = [
+    "Resources/Template/integrations/site-kinds/pictures/paper-goods.avif",
+    "Resources/Template/integrations/site-kinds/pictures/security-company.avif",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "The author that Resources/Template/integrations/site-kinds/pictures/credits.json names"
+SPDX-License-Identifier = "CC-BY-SA-2.5"
+
+[[annotations]]
+path = [
+    "Resources/Template/integrations/site-kinds/pictures/bus-charter.avif",
+    "Resources/Template/integrations/site-kinds/pictures/car-wash-and-detailing.avif",
+    "Resources/Template/integrations/site-kinds/pictures/carpenter.avif",
+    "Resources/Template/integrations/site-kinds/pictures/college.avif",
+    "Resources/Template/integrations/site-kinds/pictures/concrete-and-masonry.avif",
+    "Resources/Template/integrations/site-kinds/pictures/construction.avif",
+    "Resources/Template/integrations/site-kinds/pictures/courier.avif",
+    "Resources/Template/integrations/site-kinds/pictures/craft-supplies.avif",
+    "Resources/Template/integrations/site-kinds/pictures/day-care.avif",
+    "Resources/Template/integrations/site-kinds/pictures/dentist.avif",
+    "Resources/Template/integrations/site-kinds/pictures/doctor.avif",
+    "Resources/Template/integrations/site-kinds/pictures/elementary-school.avif",
+    "Resources/Template/integrations/site-kinds/pictures/flooring-and-tile.avif",
+    "Resources/Template/integrations/site-kinds/pictures/home-inspector.avif",
+    "Resources/Template/integrations/site-kinds/pictures/junk-removal.avif",
+    "Resources/Template/integrations/site-kinds/pictures/laundry-and-dry-cleaner.avif",
+    "Resources/Template/integrations/site-kinds/pictures/library.avif",
+    "Resources/Template/integrations/site-kinds/pictures/mover.avif",
+    "Resources/Template/integrations/site-kinds/pictures/pet-groomer.avif",
+    "Resources/Template/integrations/site-kinds/pictures/photographer.avif",
+    "Resources/Template/integrations/site-kinds/pictures/plumber.avif",
+    "Resources/Template/integrations/site-kinds/pictures/pool-service.avif",
+    "Resources/Template/integrations/site-kinds/pictures/self-storage.avif",
+    "Resources/Template/integrations/site-kinds/pictures/solar-installer.avif",
+    "Resources/Template/integrations/site-kinds/pictures/student.avif",
+    "Resources/Template/integrations/site-kinds/pictures/tailor.avif",
+    "Resources/Template/integrations/site-kinds/pictures/tax-preparer.avif",
+    "Resources/Template/integrations/site-kinds/pictures/therapist.avif",
+    "Resources/Template/integrations/site-kinds/pictures/tour-guide.avif",
+    "Resources/Template/integrations/site-kinds/pictures/toy-maker.avif",
+    "Resources/Template/integrations/site-kinds/pictures/toy-shop.avif",
+    "Resources/Template/integrations/site-kinds/pictures/translator.avif",
+    "Resources/Template/integrations/site-kinds/pictures/travel-agent.avif",
+    "Resources/Template/integrations/site-kinds/pictures/web-service.avif",
+    "Resources/Template/integrations/site-kinds/pictures/woodworker.avif",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "The author that Resources/Template/integrations/site-kinds/pictures/credits.json names"
+SPDX-License-Identifier = "CC-BY-SA-3.0"
+
+[[annotations]]
+path = [
+    "Resources/Template/integrations/site-kinds/pictures/app.avif",
+    "Resources/Template/integrations/site-kinds/pictures/appliance-repair.avif",
+    "Resources/Template/integrations/site-kinds/pictures/auto-parts-and-tires.avif",
+    "Resources/Template/integrations/site-kinds/pictures/bakery.avif",
+    "Resources/Template/integrations/site-kinds/pictures/bar.avif",
+    "Resources/Template/integrations/site-kinds/pictures/cafe.avif",
+    "Resources/Template/integrations/site-kinds/pictures/caterer.avif",
+    "Resources/Template/integrations/site-kinds/pictures/city.avif",
+    "Resources/Template/integrations/site-kinds/pictures/cleaner.avif",
+    "Resources/Template/integrations/site-kinds/pictures/county.avif",
+    "Resources/Template/integrations/site-kinds/pictures/designer.avif",
+    "Resources/Template/integrations/site-kinds/pictures/drywall-and-insulation.avif",
+    "Resources/Template/integrations/site-kinds/pictures/electrician.avif",
+    "Resources/Template/integrations/site-kinds/pictures/grocery.avif",
+    "Resources/Template/integrations/site-kinds/pictures/hospital.avif",
+    "Resources/Template/integrations/site-kinds/pictures/influencer.avif",
+    "Resources/Template/integrations/site-kinds/pictures/it-support.avif",
+    "Resources/Template/integrations/site-kinds/pictures/job-seeker.avif",
+    "Resources/Template/integrations/site-kinds/pictures/massage-therapist.avif",
+    "Resources/Template/integrations/site-kinds/pictures/museum.avif",
+    "Resources/Template/integrations/site-kinds/pictures/performer.avif",
+    "Resources/Template/integrations/site-kinds/pictures/personal-trainer.avif",
+    "Resources/Template/integrations/site-kinds/pictures/phone-and-computer-repair.avif",
+    "Resources/Template/integrations/site-kinds/pictures/physical-therapist.avif",
+    "Resources/Template/integrations/site-kinds/pictures/pressure-washing.avif",
+    "Resources/Template/integrations/site-kinds/pictures/school-district.avif",
+    "Resources/Template/integrations/site-kinds/pictures/theater.avif",
+    "Resources/Template/integrations/site-kinds/pictures/theater-music.avif",
+    "Resources/Template/integrations/site-kinds/pictures/tool-and-equipment-rental.avif",
+    "Resources/Template/integrations/site-kinds/pictures/transit.avif",
+    "Resources/Template/integrations/site-kinds/pictures/tree-service.avif",
+    "Resources/Template/integrations/site-kinds/pictures/tutor-or-music-teacher.avif",
+    "Resources/Template/integrations/site-kinds/pictures/utility.avif",
+    "Resources/Template/integrations/site-kinds/pictures/wedding.avif",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "The author that Resources/Template/integrations/site-kinds/pictures/credits.json names"
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+[[annotations]]
+path = [
+    "Resources/Template/integrations/site-kinds/pictures/architect.avif",
+    "Resources/Template/integrations/site-kinds/pictures/audio.avif",
+    "Resources/Template/integrations/site-kinds/pictures/bookkeeper.avif",
+    "Resources/Template/integrations/site-kinds/pictures/clothing.avif",
+    "Resources/Template/integrations/site-kinds/pictures/clothing-maker.avif",
+    "Resources/Template/integrations/site-kinds/pictures/community-garden.avif",
+    "Resources/Template/integrations/site-kinds/pictures/consultant.avif",
+    "Resources/Template/integrations/site-kinds/pictures/copywriter.avif",
+    "Resources/Template/integrations/site-kinds/pictures/device-maker.avif",
+    "Resources/Template/integrations/site-kinds/pictures/e-book.avif",
+    "Resources/Template/integrations/site-kinds/pictures/funeral-home.avif",
+    "Resources/Template/integrations/site-kinds/pictures/gifts-and-flowers.avif",
+    "Resources/Template/integrations/site-kinds/pictures/home-care.avif",
+    "Resources/Template/integrations/site-kinds/pictures/jeweler.avif",
+    "Resources/Template/integrations/site-kinds/pictures/landscaper.avif",
+    "Resources/Template/integrations/site-kinds/pictures/market-researcher.avif",
+    "Resources/Template/integrations/site-kinds/pictures/marketing-agency.avif",
+    "Resources/Template/integrations/site-kinds/pictures/medical-courier.avif",
+    "Resources/Template/integrations/site-kinds/pictures/middle-school.avif",
+    "Resources/Template/integrations/site-kinds/pictures/online-course.avif",
+    "Resources/Template/integrations/site-kinds/pictures/optometrist.avif",
+    "Resources/Template/integrations/site-kinds/pictures/pet-waste-removal.avif",
+    "Resources/Template/integrations/site-kinds/pictures/potter.avif",
+    "Resources/Template/integrations/site-kinds/pictures/pr-agency.avif",
+    "Resources/Template/integrations/site-kinds/pictures/preschool.avif",
+    "Resources/Template/integrations/site-kinds/pictures/school-or-parent-group.avif",
+    "Resources/Template/integrations/site-kinds/pictures/social-media-manager.avif",
+    "Resources/Template/integrations/site-kinds/pictures/software-developer.avif",
+    "Resources/Template/integrations/site-kinds/pictures/sports-team.avif",
+    "Resources/Template/integrations/site-kinds/pictures/thrift-and-vintage.avif",
+    "Resources/Template/integrations/site-kinds/pictures/virtual-assistant.avif",
+    "Resources/Template/integrations/site-kinds/pictures/web-designer.avif",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "The author that Resources/Template/integrations/site-kinds/pictures/credits.json names"
+SPDX-License-Identifier = "CC0-1.0"
+
+[[annotations]]
+path = [
+    "Resources/Template/integrations/site-kinds/pictures/beauty-and-health.avif",
+    "Resources/Template/integrations/site-kinds/pictures/driver.avif",
+    "Resources/Template/integrations/site-kinds/pictures/factory-tour.avif",
+    "Resources/Template/integrations/site-kinds/pictures/leatherworker.avif",
+    "Resources/Template/integrations/site-kinds/pictures/neighborhood-group.avif",
+    "Resources/Template/integrations/site-kinds/pictures/skin-care-studio.avif",
+    "Resources/Template/integrations/site-kinds/pictures/smart-home-installer.avif",
+    "Resources/Template/integrations/site-kinds/pictures/staffing-agency.avif",
+    "Resources/Template/integrations/site-kinds/pictures/theater-stage.avif",
+    "Resources/Template/integrations/site-kinds/pictures/towing.avif",
+    "Resources/Template/integrations/site-kinds/pictures/vacation-rental.avif",
+    "Resources/Template/integrations/site-kinds/pictures/visual-artist.avif",
+    "Resources/Template/integrations/site-kinds/pictures/web-artist.avif",
+    "Resources/Template/integrations/site-kinds/pictures/web-comic.avif",
+    "Resources/Template/integrations/site-kinds/pictures/working-farm.avif",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "The author that Resources/Template/integrations/site-kinds/pictures/credits.json names"
+SPDX-License-Identifier = "LicenseRef-Public-Domain"

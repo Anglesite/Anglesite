@@ -21,7 +21,12 @@ public enum EmDashScaffold {
     /// state, and never enter a site. Only the top level: a nested `dist/` or `README.md` inside
     /// the overlay is copied like any other file. `scripts/check-emdash-overlay.sh` mirrors this
     /// list as anchored rsync excludes, and `EmDashOverlayTemplateTests` holds the two together.
-    public static let overlaySkippedNames: Set<String> = ["README.md", "node_modules", "dist", ".astro", ".cloudflare", ".DS_Store"]
+    public static let overlaySkippedNames: Set<String> = [firstPagesDirectoryName, "README.md", "node_modules", "dist", ".astro", ".cloudflare", ".DS_Store"]
+
+    /// The overlay's own versions of the template's first pages, which point to the articles and not
+    /// to the blog. They go over `src/` one time, when the site is made. After that they are the
+    /// owner's, so they are not under the overlay's `src/`, which Anglesite keeps up to date.
+    static let firstPagesDirectoryName = "first-pages"
 
     /// Errors from ``applyTemplateOverlay(templateURL:siteDirectory:fileManager:)``.
     public enum OverlayError: Error, Sendable, Equatable {
@@ -50,7 +55,8 @@ public enum EmDashScaffold {
     /// Applies the EmDash overlay to a freshly scaffolded site: renames the template's
     /// `astro.config.ts` to ``templateConfigFileName``, then copies the overlay over
     /// `siteDirectory` file by file, replacing any file it names and never deleting the site's
-    /// other files. The overlay's README and any local build state are skipped.
+    /// other files. The overlay's README and any local build state are skipped, and its
+    /// `first-pages/` go over the site's `src/`.
     public static func applyTemplateOverlay(templateURL: URL, siteDirectory: URL,
                                             fileManager: FileManager = .default) throws {
         let overlay = overlayURL(templateURL: templateURL)
@@ -66,6 +72,11 @@ public enum EmDashScaffold {
         if fileManager.fileExists(atPath: renamed.path) { try fileManager.removeItem(at: renamed) }
         try fileManager.moveItem(at: config, to: renamed)
         try copyTree(from: overlay, to: siteDirectory, skipping: overlaySkippedNames, fileManager: fileManager)
+        let firstPages = overlay.appendingPathComponent(firstPagesDirectoryName, isDirectory: true)
+        if fileManager.fileExists(atPath: firstPages.path) {
+            try copyTree(from: firstPages, to: siteDirectory.appendingPathComponent("src", isDirectory: true),
+                         skipping: [], fileManager: fileManager)
+        }
     }
 
     /// Removes every file under `Source/src/content/<collection>/`, leaving each collection

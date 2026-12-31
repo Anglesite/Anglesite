@@ -197,11 +197,16 @@ public enum ContentScaffold {
         import BaseLayout from "\(layoutImport)";
         ---
 
-        <BaseLayout title="\(escapeAttr(title))" description="\(escapeAttr(description))">
+        <BaseLayout \(componentProp("title", title)) \(componentProp("description", description))>
         \(body)
         </BaseLayout>
         """ + "\n"
     }
+
+    /// The names a collection's schema can give the date of a post, the preferred one first.
+    /// ``renderPost(title:now:description:declaredFields:)`` writes the first that the schema has,
+    /// and a first Publish stamps the same one.
+    static let postDateKeys = ["pubDate", "publishDate", "date"]
 
     /// Markdown source for a new post: quoted, escaped frontmatter with the publish date set to
     /// `now` (ISO-8601 with fractional seconds, matching the sidecar's `toISOString()` output
@@ -231,7 +236,7 @@ public enum ContentScaffold {
             if let key = ["description", "summary"].first(where: declared.contains) {
                 lines.append("\(key): \"\(escapeYAML(description))\"")
             }
-            if let key = ["pubDate", "publishDate", "date"].first(where: declared.contains) {
+            if let key = postDateKeys.first(where: declared.contains) {
                 lines.append("\(key): \(publishDate)")
             }
             if declared.contains("draft") { lines.append("draft: true") }
@@ -299,8 +304,9 @@ public enum ContentScaffold {
                 if let supplied = fieldValues[field.name], supplied == "true" || supplied == "false" {
                     lines.append("\(field.name): \(supplied)")
                 }
+            // Like an optional date: 0 would be a value the owner never gave.
             case .number:
-                lines.append("\(field.name): 0")
+                lines.append("\(field.required ? "" : "# ")\(field.name): 0")
             case .stringArray, .imageArray, .objectArray:
                 lines.append("\(field.name): []")
             case .enum(let cases):
@@ -400,6 +406,25 @@ public enum ContentScaffold {
     }
 
     // MARK: - Escaping (order matters: `&` first)
+
+    /// `name="text"` for a component in an `.astro` page. Astro gives a component the characters
+    /// between the quotes as they are, so an entity such as `&amp;` would be shown on the page. Text
+    /// with both kinds of quotes becomes an expression, and so does text that itself has an entity,
+    /// because ``ContentScanner`` decodes one between quotes: earlier versions wrote them.
+    ///
+    /// - Parameters:
+    ///   - name: The attribute's name.
+    ///   - text: Its value, as the page has to show it.
+    ///   - quote: The quote to use when the text has neither.
+    static func componentProp(_ name: String, _ text: String, quote: Character = "\"") -> String {
+        if text.firstMatch(of: /&(?:amp|lt|gt|quot|#39);/) == nil {
+            for quote in [quote, "\"", "'"] where !text.contains(quote) { return "\(name)=\(quote)\(text)\(quote)" }
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .withoutEscapingSlashes
+        let string = (try? encoder.encode(text)).map { String(decoding: $0, as: UTF8.self) } ?? "\"\""
+        return "\(name)={\(string)}"
+    }
 
     static func escapeAttr(_ s: String) -> String {
         s.replacingOccurrences(of: "&", with: "&amp;")

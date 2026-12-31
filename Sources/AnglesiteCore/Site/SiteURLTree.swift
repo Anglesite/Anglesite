@@ -58,7 +58,9 @@ public func buildSiteURLTree(
     guard !pages.isEmpty || !posts.isEmpty else { return [] }
 
     let root = DirectoryBuilder(route: "/")
-    for page in pages {
+    // The not-found page stays out: no visitor goes to that address, so to an owner it isn't one
+    // of the site's pages.
+    for page in pages where page.route != "/404" {
         let segments = pathSegments(of: page.route)
         root.insert(page: page, remainingSegments: segments)
     }

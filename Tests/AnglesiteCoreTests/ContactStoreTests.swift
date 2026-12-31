@@ -67,7 +67,7 @@ struct ContactStoreTests {
 
         let loaded = try await store.load()
         #expect(loaded.count == 1)
-        #expect(loaded.first?.me.absoluteString == "https://new.example")
+        #expect(loaded.first?.me?.absoluteString == "https://new.example")
     }
 
     @Test("remove deletes by id")
@@ -95,14 +95,14 @@ struct ContactStoreTests {
         }
     }
 
-    @Test("knownMeURLs normalizes scheme and trailing slash")
-    func knownMeURLsNormalizes() async throws {
+    @Test("the allowlist normalizes scheme and trailing slash")
+    func allowlistNormalizes() async throws {
         let directory = try Self.makeConfigDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let store = ContactStore(configDirectory: directory)
         try await store.add(Self.contact(me: "https://alice.example/"))
 
-        let known = try await store.knownMeURLs()
+        let known = try await store.allowlist()
         #expect(known.contains(normalizedIdentityKey(for: URL(string: "http://alice.example")!)))
     }
 
@@ -134,5 +134,65 @@ struct ContactStoreTests {
 
         let resavedBytes = try Data(contentsOf: fileURL)
         #expect(resavedBytes == fixtureBytes)
+    }
+
+    // MARK: - Bluesky accounts (#1237)
+
+    private static let account = ContactAccount(did: "did:plc:ewvi7nxzyoun6zhxrhs64oiz", handle: "alice.example.com")
+
+    @Test("a contact with only a Bluesky account round-trips, and its DID is on the allowlist")
+    func accountOnly() async throws {
+        let directory = try Self.makeConfigDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = ContactStore(configDirectory: directory)
+        try await store.add(Contact(me: nil, account: Self.account, displayName: "Alice"))
+        try await store.add(Self.contact(me: "https://bob.example", name: "Bob"))
+
+        let alice = try #require(try await store.load().first)
+        #expect(alice.me == nil)
+        #expect(alice.account == Self.account)
+        #expect(try await store.allowlist() == [Self.account.did, "bob.example"])
+    }
+
+    @Test("a contacts file from before accounts still loads")
+    func loadsOlderFile() async throws {
+        let directory = try Self.makeConfigDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = ContactStore(configDirectory: directory)
+        try Data("""
+            {"contacts": [{"addedDate": "2026-12-01T00:00:00Z", "displayName": "Alice",
+              "id": "6F9619FF-8B86-D011-B42D-00C04FC964FF", "me": "https://alice.example"}]}
+            """.utf8).write(to: await store.fileURL)
+
+        let alice = try #require(try await store.load().first)
+        #expect(alice.me?.absoluteString == "https://alice.example")
+        #expect(alice.account == nil)
+    }
+
+    @Test("adding the same person's account again keeps the website that only the old entry has")
+    func addKeepsOtherIdentity() async throws {
+        let directory = try Self.makeConfigDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = ContactStore(configDirectory: directory)
+        try await store.add(Contact(me: URL(string: "https://alice.example")!, account: Self.account, displayName: "Alice"))
+        // The handle changed since, but it is the same account.
+        try await store.add(Contact(
+            me: nil, account: ContactAccount(did: Self.account.did, handle: "alice.example.net"), displayName: "Alice B."))
+
+        let loaded = try await store.load()
+        #expect(loaded.map(\.displayName) == ["Alice B."])
+        #expect(loaded.first?.account?.handle == "alice.example.net")
+        #expect(try await store.allowlist() == [Self.account.did, "alice.example"])
+    }
+
+    @Test("two contacts with accounts and no website stay two contacts")
+    func accountsDoNotCollide() async throws {
+        let directory = try Self.makeConfigDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = ContactStore(configDirectory: directory)
+        try await store.add(Contact(me: nil, account: Self.account, displayName: "Alice"))
+        try await store.add(Contact(
+            me: nil, account: ContactAccount(did: "did:plc:ragtjsm2j2vknwkz3zp4oxrd"), displayName: "Bob"))
+        #expect(try await store.load().count == 2)
     }
 }

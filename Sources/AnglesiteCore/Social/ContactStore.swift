@@ -45,13 +45,19 @@ public actor ContactStore {
         }
     }
 
-    /// Adds a contact, replacing any existing entry with the same `me` identity (comparing via
-    /// `normalizedIdentityKey(for:)`, so `https://x.example` and `https://x.example/` collide).
+    /// Adds a contact, replacing any existing entry with the same website or account (comparing via
+    /// `normalizedIdentityKey(for:)`, so `https://x.example` and `https://x.example/` collide). The
+    /// new entry keeps an identity that only the old one has, so that nobody loses access because
+    /// the owner added their other one.
     public func add(_ contact: Contact) throws {
+        var contact = contact
         var contacts = try load()
-        contacts.removeAll {
-            normalizedIdentityKey(for: $0.me) == normalizedIdentityKey(for: contact.me)
+        for existing in contacts where !existing.identityKeys.isDisjoint(with: contact.identityKeys) {
+            contact.me = contact.me ?? existing.me
+            contact.account = contact.account ?? existing.account
         }
+        let keys = contact.identityKeys
+        contacts.removeAll { !$0.identityKeys.isDisjoint(with: keys) }
         contacts.append(contact)
         try write(contacts)
     }
@@ -71,10 +77,10 @@ public actor ContactStore {
         try write(contacts)
     }
 
-    /// Forward-looking hook for #963's authenticated-read allowlist — not called from anywhere
-    /// in this feature, but the store is the source of truth #963 will read from.
-    public func knownMeURLs() throws -> Set<String> {
-        Set(try load().map { normalizedIdentityKey(for: $0.me) })
+    /// Everyone who may read the site's private posts, for `ContactsAllowlistSync`: the
+    /// contacts' normalized websites, and the DIDs of their Bluesky accounts.
+    public func allowlist() throws -> Set<String> {
+        try load().reduce(into: []) { $0.formUnion($1.identityKeys) }
     }
 
     private func write(_ contacts: [Contact]) throws {

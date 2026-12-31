@@ -1,0 +1,44 @@
+---
+/**
+ * Who made the pictures that a new site starts with, with a link to each license.
+ *
+ * `src/data/picture-credits.json` has a line for each of those pictures. A line shows only while a
+ * page of the site has the picture, so the credit goes away by itself when the owner replaces it.
+ */
+interface Credit {
+  /** The picture's address on this site, as the page has it. */
+  src: string;
+  title: string;
+  author: string;
+  license: string;
+  /** Absent for a picture in the public domain. */
+  licenseURL?: string;
+  /** The page that the picture is from. */
+  source: string;
+}
+
+const files = import.meta.glob<{ default: Credit[] }>("../data/picture-credits.json", { eager: true });
+const pages = Object.values(
+  import.meta.glob<string>("../pages/**/*.{astro,md,mdx}", { query: "?raw", import: "default", eager: true }),
+);
+const credits = Object.values(files)
+  .flatMap((file) => file.default)
+  .filter(({ src }) => pages.some((text) => text.includes(src)));
+---
+
+{credits.map(({ title, author, license, licenseURL, source }) => (
+  <p class="picture-credits">
+    Photo: <a href={source}>{title}</a>, by {author} (
+    {licenseURL ? <a href={licenseURL}>{license}</a> : license}), cropped.
+  </p>
+))}
+
+<style>
+  /* Each selector weighs one class, so a theme's rule wins. */
+  :where(.picture-credits) {
+    margin-block-start: calc(var(--spacing-unit) * 8);
+    color: var(--color-text-muted);
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+  }
+</style>

@@ -153,6 +153,8 @@ enum AXID {
     // MARK: Contacts (#2733)
 
     static let contactsCopyPrivateFeedAddress = "contacts.copyPrivateFeedAddress"
+    /// The Bluesky handle in the sheet that adds or edits a contact (#1237).
+    static let contactsAccountField = "contacts.accountField"
 
     // MARK: New Site (#2106)
 
@@ -213,7 +215,7 @@ enum AXID {
         debugServerHeader, debugLocalWorkersHeader,
         settingsDeveloperToolsToggle, settingsWorkerIssuesToggle,
         settingsSafariMCPBridgePort, settingsSafariMCPBridgeStatus,
-        contactsCopyPrivateFeedAddress,
+        contactsCopyPrivateFeedAddress, contactsAccountField,
         newSiteEmDashSetup, newSiteEmDashSite,
         deployWorkersPlanPaid, deployWorkersPlanFree, websiteInspectorWorkersPaidPlan,
     ]

@@ -1,0 +1,435 @@
+{
+  "words": {
+    "heading": "Something good is cooking",
+    "intro": "Come hungry. Bring someone you like.",
+    "see menu": "Read the menu",
+    "menu": "Menu",
+    "menu line": "What we cook, and what it costs.",
+    "allergy": "Tell us about any allergy before you order.",
+    "find": "Hours and Directions",
+    "visit line": "When we are open, and the way here.",
+    "hours": "Hours and address",
+    "ask": "Write to us",
+    "ask line": "Ask us anything. A person reads it.",
+    "about": "Someone here cooks with care. You can read about them soon."
+  },
+  "pages": [
+    {
+      "id": "home",
+      "path": "/",
+      "title": "{heading}",
+      "description": "{intro}",
+      "sections": [
+        {
+          "type": "hero",
+          "heading": "{heading}",
+          "text": ["{intro}"],
+          "actions": [
+            {"label": "{see menu}", "page": "menu"},
+            {"label": "{find}", "page": "visit"}
+          ]
+        },
+        {"type": "items", "heading": "From the menu", "limit": 3, "empty": "The menu is on its way."},
+        {"type": "visit", "heading": "{hours}"}
+      ],
+      "note": {
+        "title": "Make it your place",
+        "items": [
+          {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+          {
+            "name": "Hours, address and phone",
+            "text": "They are in the same window, under **Business Details**. Visitors look for these first."
+          },
+          {"name": "Use your own words", "text": "Click the headline and type."},
+          {"name": "Add a photo", "text": "Drag a picture of your food from Finder onto the page."}
+        ]
+      }
+    },
+    {
+      "id": "menu",
+      "path": "/menu/",
+      "label": "{menu}",
+      "title": "{menu}",
+      "description": "{menu line}",
+      "sections": [
+        {"type": "intro", "heading": "{menu}", "text": ["{allergy}"]},
+        {"type": "items", "empty": "The menu is on its way."}
+      ],
+      "note": {
+        "title": "Your menu",
+        "items": [
+          {
+            "name": "Add a dish",
+            "text": "Choose **Page ▸ New Item…**. Give it a name, a price and a section, such as Mains."
+          },
+          {"name": "Change a sample", "text": "Click it in the sidebar. Visitors see it when you turn off **Draft**."},
+          {
+            "name": "Name the allergens",
+            "text": "Write them in the text of each dish. Mark what is vegetarian or vegan."
+          }
+        ]
+      }
+    },
+    {
+      "id": "visit",
+      "path": "/visit/",
+      "label": "{find}",
+      "title": "{find}",
+      "description": "{visit line}",
+      "sections": [
+        {"type": "intro", "heading": "{find}", "text": []},
+        {"type": "visit", "heading": "{hours}"},
+        {"type": "form", "heading": "{ask}", "text": ["{ask line}"], "button": "Send"}
+      ],
+      "note": {
+        "title": "Help people find you",
+        "items": [
+          {
+            "name": "Hours, address and phone",
+            "text": "Choose **Website ▸ Website Settings…** and fill in **Business Details** once. This page and the home page use them."
+          },
+          {"name": "Directions", "text": "The link opens in Apple Maps. Your site loads no map from another company."},
+          {
+            "name": "The form",
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+          }
+        ]
+      }
+    },
+    {
+      "id": "book",
+      "path": "/reservations/",
+      "label": "Reservations",
+      "title": "Reservations",
+      "description": "How to ask for a table.",
+      "sections": [
+        {"type": "intro", "heading": "Reservations", "text": ["Write to us with the form. We answer you."]},
+        {
+          "type": "form",
+          "heading": "Ask for a table",
+          "text": ["Which day, what time, and how many people? Tell us about any allergy."],
+          "button": "Ask"
+        }
+      ],
+      "note": {
+        "title": "Take bookings",
+        "items": [
+          {
+            "name": "With the form",
+            "text": "You answer by email. The table is theirs when you write back: say so here."
+          },
+          {
+            "name": "With a service",
+            "text": "Do you use one for tables? Make its link the button on Home, and delete the form."
+          },
+          {
+            "name": "Say the rule",
+            "text": "How long do you hold a table? How large can a group be? People look for these lines."
+          }
+        ]
+      }
+    },
+    {
+      "id": "about",
+      "path": "/about/",
+      "label": "About",
+      "title": "About",
+      "description": "The people behind the food.",
+      "sections": [{"type": "intro", "heading": "About", "text": ["{about}"]}],
+      "note": {
+        "title": "Three things to say",
+        "items": [
+          {"name": "Who", "text": "Who cooks? Give a name and a photo."},
+          {"name": "What", "text": "Which dish did you start with?"},
+          {"name": "Where", "text": "Who grows or makes what you use?"}
+        ]
+      }
+    }
+  ],
+  "extras": {
+    "order-ahead": {
+      "id": "book",
+      "path": "/order/",
+      "label": "Order Ahead",
+      "title": "Order Ahead",
+      "description": "How to order before you come.",
+      "sections": [
+        {"type": "intro", "heading": "Order Ahead", "text": ["Write to us with the form. We answer you."]},
+        {
+          "type": "form",
+          "heading": "Your order",
+          "text": ["What would you like, and when do you come?"],
+          "button": "Send My Order"
+        }
+      ],
+      "note": {
+        "title": "Take orders",
+        "items": [
+          {"name": "With the form", "text": "You answer by email. Say here when an order is ready, and how to pay."},
+          {
+            "name": "With a service",
+            "text": "Do you use one for orders? Make its link the button on Home, and delete the form."
+          },
+          {"name": "Large orders", "text": "How many days ahead must people ask? Write it here."}
+        ]
+      }
+    },
+    "home-with-stops": {
+      "id": "home",
+      "path": "/",
+      "title": "{heading}",
+      "description": "{intro}",
+      "sections": [
+        {
+          "type": "hero",
+          "heading": "{heading}",
+          "text": ["{intro}"],
+          "actions": [
+            {"label": "{find}", "page": "visit"},
+            {"label": "{see menu}", "page": "menu"}
+          ]
+        },
+        {"type": "events", "heading": "{next}", "empty": "{next empty}", "limit": 3},
+        {"type": "items", "heading": "From the menu", "limit": 3, "empty": "The menu is on its way."}
+      ],
+      "note": {
+        "title": "Make it yours",
+        "items": [
+          {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+          {"name": "Say where you are", "text": "Add each stop as an event. The next three show here."},
+          {"name": "Use your own words", "text": "Click the headline and type."}
+        ]
+      }
+    },
+    "stops": {
+      "id": "visit",
+      "path": "/where/",
+      "label": "{find}",
+      "title": "{find}",
+      "description": "{visit line}",
+      "sections": [
+        {"type": "intro", "heading": "{find}", "text": []},
+        {"type": "events", "heading": "{next}", "empty": "{next empty}"},
+        {"type": "form", "heading": "{ask}", "text": ["{ask line}"], "button": "Send"}
+      ],
+      "note": {
+        "title": "Your stops",
+        "items": [
+          {
+            "name": "Add a stop",
+            "text": "Choose **Page ▸ Collections ▸ New Collection…** and the type **Event**. Give it a place and a time."
+          },
+          {"name": "Old stops", "text": "They move to a list of past ones by themselves, with the next publish."},
+          {
+            "name": "The form",
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+          }
+        ]
+      }
+    }
+  },
+  "kinds": {
+    "takeout": {
+      "words": {"heading": "Good food to take away", "intro": "Order it, pick it up, eat it while it is hot."},
+      "with": ["order-ahead"],
+      "items": [
+        {"name": "Plain cheese", "price": "$16", "section": "Whole pizza", "text": "Tomato, mozzarella. Vegetarian."},
+        {"name": "Pepperoni", "price": "$19", "section": "Whole pizza", "text": "The edges get crisp."},
+        {"name": "Cheese slice", "price": "$3.50", "section": "By the slice", "text": "Vegetarian."},
+        {"name": "Garlic knots", "price": "$6", "section": "With it", "text": "Six, with sauce. Vegetarian."},
+        {"name": "Green salad", "price": "$8", "section": "With it", "text": "Lemon, olive oil. Vegan."}
+      ]
+    },
+    "restaurant": {
+      "words": {"heading": "The table is set", "intro": "Come hungry. Bring someone you like."},
+      "items": [
+        {"name": "Charred leeks", "price": "$13", "section": "To start", "text": "Hazelnut, soft egg. Vegetarian."},
+        {"name": "Tomato and peach", "price": "$12", "section": "To start", "text": "Basil, sea salt. Vegan."},
+        {"name": "Roast trout", "price": "$27", "section": "Mains", "text": "Beet, cream, dill."},
+        {"name": "Mushroom rice", "price": "$22", "section": "Mains", "text": "Brown butter, herbs. Vegetarian."},
+        {"name": "Plum cake", "price": "$10", "section": "Sweet", "text": "Whipped cream. Vegetarian."}
+      ]
+    },
+    "cafe": {
+      "words": {"heading": "Stay for a second cup", "intro": "Coffee, tea and something small on a plate."},
+      "with": ["order-ahead"],
+      "items": [
+        {"name": "Espresso", "price": "$3", "section": "Coffee", "text": "One shot or two."},
+        {"name": "Cappuccino", "price": "$4.50", "section": "Coffee", "text": "With the milk that you like."},
+        {"name": "Mint tea", "price": "$4", "section": "Tea", "text": "By the pot. Vegan."},
+        {"name": "Toast and jam", "price": "$5", "section": "On a plate", "text": "A thick slice. Vegan."},
+        {"name": "Egg sandwich", "price": "$8", "section": "On a plate", "text": "Soft roll, chives. Vegetarian."}
+      ]
+    },
+    "bar": {
+      "words": {
+        "heading": "Pull up a stool",
+        "intro": "Good drinks, and a seat for one.",
+        "allergy": "Tell us about any allergy before you order."
+      },
+      "items": [
+        {"name": "House sour", "price": "$13", "section": "Cocktails", "text": "Rye, lemon, plum."},
+        {"name": "Long evening", "price": "$12", "section": "Cocktails", "text": "Gin, cucumber, tonic."},
+        {"name": "Ginger fizz", "price": "$7", "section": "No alcohol", "text": "Ginger, lime, soda. Vegan."},
+        {"name": "Salted nuts", "price": "$5", "section": "To eat", "text": "Warm. Vegan."},
+        {"name": "Grilled cheese", "price": "$11", "section": "To eat", "text": "With pickles. Vegetarian."}
+      ]
+    },
+    "caterer": {
+      "words": {
+        "heading": "You invite. We cook.",
+        "intro": "Food for your table, made for the people around it.",
+        "menu": "Menus and Prices",
+        "see menu": "See the menus",
+        "menu line": "What we cook for a lunch or a party.",
+        "find": "Get a Quote",
+        "hours": "Call us",
+        "allergy": "Tell us about any allergy when you ask."
+      },
+      "without": ["book"],
+      "pages": [
+        {
+          "id": "visit",
+          "path": "/quote/",
+          "label": "Get a Quote",
+          "title": "Get a Quote",
+          "description": "Tell us about your event.",
+          "sections": [
+            {"type": "intro", "heading": "Get a Quote", "text": ["Tell us when, where and for how many people."]},
+            {
+              "type": "form",
+              "heading": "Your event",
+              "text": ["Please name the date, the place, the number of guests and any allergy."],
+              "button": "Ask"
+            },
+            {"type": "visit", "heading": "Call us"}
+          ],
+          "note": {
+            "title": "Before people ask",
+            "items": [
+              {"name": "Where you work", "text": "Name the area that you serve, so that nobody asks for nothing."},
+              {"name": "When to ask", "text": "How many weeks ahead do you need for a party? For a wedding?"},
+              {
+                "name": "Your phone number",
+                "text": "Choose **Website ▸ Website Settings…** and fill in **Business Details**."
+              },
+              {
+                "name": "The form",
+                "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+              }
+            ]
+          }
+        }
+      ],
+      "items": [
+        {
+          "name": "Sandwich table",
+          "price": "$18 a person",
+          "section": "For lunch",
+          "text": "Three kinds, salad, fruit."
+        },
+        {
+          "name": "Warm bowls",
+          "price": "$22 a person",
+          "section": "For lunch",
+          "text": "Rice, greens, two sauces. Vegan."
+        },
+        {
+          "name": "Small plates",
+          "price": "$38 a person",
+          "section": "For a party",
+          "text": "Eight kinds, passed around."
+        },
+        {"name": "Long table", "price": "$64 a person", "section": "For a party", "text": "Three courses, served."}
+      ]
+    },
+    "food-truck": {
+      "words": {
+        "heading": "Find the truck",
+        "intro": "We park, we cook, we go when the food is gone.",
+        "find": "Where We Are",
+        "visit line": "The next stops of the truck.",
+        "next": "Next stops",
+        "next empty": "The next stop will be here soon.",
+        "ask": "Ask us",
+        "ask line": "Do you want to see us in your street? Tell us where."
+      },
+      "with": ["home-with-stops", "stops"],
+      "pages": [
+        {
+          "id": "book",
+          "path": "/book-the-truck/",
+          "label": "Book the Truck",
+          "title": "Book the Truck",
+          "description": "The truck at your party or your office.",
+          "sections": [
+            {"type": "intro", "heading": "Book the Truck", "text": ["Write to us with the form. We answer you."]},
+            {
+              "type": "form",
+              "heading": "Your party",
+              "text": ["Which day, where, and for how many people?"],
+              "button": "Ask for a Price"
+            }
+          ],
+          "note": {
+            "title": "Your rules for parties",
+            "items": [
+              {"name": "How many", "text": "From how many people do you come, and up to how many?"},
+              {"name": "What you need", "text": "A flat place? Power? Water? Write it here."},
+              {"name": "When to ask", "text": "How many weeks ahead?"},
+              {
+                "name": "The form",
+                "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+              }
+            ]
+          }
+        }
+      ],
+      "items": [
+        {"name": "Slow pork", "price": "$4.50", "section": "Tacos", "text": "Pineapple, onion."},
+        {"name": "Crisp fish", "price": "$5", "section": "Tacos", "text": "Cabbage, lime cream."},
+        {"name": "Black bean", "price": "$4", "section": "Tacos", "text": "Corn, avocado. Vegan."},
+        {"name": "Street corn", "price": "$5", "section": "On the side", "text": "Chili, cheese. Vegetarian."}
+      ],
+      "events": [
+        {"name": "Lunch at Library Square", "location": "Library Square", "inDays": 9, "hour": 11, "hours": 3},
+        {"name": "Dinner at the station", "location": "Station parking lot", "inDays": 11, "hour": 17, "hours": 4},
+        {"name": "Farmers market", "location": "Market Street", "inDays": 13, "hour": 9, "hours": 4}
+      ]
+    },
+    "bakery": {
+      "words": {"heading": "Fresh from the oven", "intro": "Bread, cakes, and a reason to come back tomorrow."},
+      "with": ["order-ahead"],
+      "items": [
+        {"name": "Country loaf", "price": "$7", "section": "Bread", "text": "Wheat, rye. Vegan."},
+        {"name": "Seeded roll", "price": "$2.50", "section": "Bread", "text": "Six seeds. Vegan."},
+        {"name": "Croissant", "price": "$4", "section": "Pastry", "text": "Butter, wheat. Vegetarian."},
+        {"name": "Glazed ring", "price": "$3.50", "section": "Pastry", "text": "Vanilla. Vegetarian."},
+        {"name": "Filter coffee", "price": "$3", "section": "Coffee", "text": "One size."}
+      ]
+    },
+    "pop-up": {
+      "words": {
+        "heading": "Here tonight, gone tomorrow",
+        "intro": "A few nights in one place. Then we move.",
+        "find": "Dates",
+        "visit line": "The next nights, and how to save a seat.",
+        "next": "Next nights",
+        "next empty": "The next night will be here soon.",
+        "ask": "Save a seat",
+        "ask line": "Which night, and how many people? Tell us about any allergy."
+      },
+      "without": ["book"],
+      "with": ["home-with-stops", "stops"],
+      "items": [
+        {"name": "Sesame noodles", "price": "$13", "section": "This time", "text": "Cold, cucumber, peanut. Vegan."},
+        {"name": "Pork noodles", "price": "$16", "section": "This time", "text": "Slow broth, soft egg."},
+        {"name": "Rice pudding", "price": "$7", "section": "After", "text": "Orange, caramel. Vegetarian."}
+      ],
+      "events": [
+        {"name": "Noodles at the Paint Shop", "location": "The Paint Shop", "inDays": 16, "hour": 18, "hours": 4},
+        {"name": "Noodles at the gallery", "location": "Corner Gallery", "inDays": 31, "hour": 18, "hours": 4}
+      ]
+    }
+  }
+}

@@ -86,7 +86,7 @@ final class CommunitiesModel {
     /// thrown error only under Show Details (#2292).
     private(set) var discoveryFailure: OwnerFacingCopy.Failure?
     /// Non-nil ⟺ the "Leave this community?" confirmation is showing — mirrors
-    /// `SiteWindowModel.deleteConfirmation`'s item-based-confirmation pattern.
+    /// `SiteContentActions.deleteConfirmation`'s item-based-confirmation pattern.
     var leaveConfirmation: JoinedCommunity?
 
     private var siteID: String?
@@ -298,7 +298,7 @@ final class CommunitiesModel {
 
     func confirmLeave() async {
         guard let community = leaveConfirmation else { return }
-        // Cleared synchronously, before any `await` — matching `SiteWindowModel.confirmDelete()`
+        // Cleared synchronously, before any `await` — matching `SiteContentActions.confirmDelete()`
         // (#968/#969). `CommunitiesView`'s leave-confirmation alert now uses a no-op `isPresented`
         // setter, so its getter (`leaveConfirmation != nil`) drives visibility directly: leaving
         // this set for the duration of the network round-trip below let SwiftUI re-present the

@@ -85,8 +85,15 @@ public final class ThemeApplyWizardModel: Identifiable {
     /// The chosen built-in theme's id, when `source == .builtIn`. Choosing a different theme
     /// discards any contrast fixes made to the previous one.
     public var selectedBuiltInID: String? {
-        didSet { if selectedBuiltInID != oldValue { tokenOverrides = [:] } }
+        get { builtInChoice?.id }
+        set { if newValue != builtInChoice?.id { builtInChoice = newValue.map { ThemeChoice(id: $0) } } }
     }
+    /// The chosen built-in theme, with the colors that the owner's description gives to it.
+    public var builtInChoice: ThemeChoice? {
+        didSet { if builtInChoice != oldValue { tokenOverrides = [:] } }
+    }
+    /// The search field over the built-in themes, which also takes a description of one.
+    public let themeSearch: ThemeSearch
     /// Token values the owner accepted from a contrast fix (#2021), layered over the selected
     /// theme's own values in ``effectiveCSSVars``. Keyed like the theme's `cssVars`.
     public private(set) var tokenOverrides: [String: String] = [:]
@@ -134,6 +141,8 @@ public final class ThemeApplyWizardModel: Identifiable {
     /// The built-in theme catalog to offer — held by the model so the gallery view and
     /// ``selectedBuiltInTheme`` resolve against the same catalog instance.
     public let catalog: ThemeCatalog
+    /// The themes of the built-in step.
+    public var builtInThemes: [Theme] { catalog.offeredForExistingSite }
     private let package: AnglesitePackage
     private let session: URLSession
     /// The site's dark palette as `global.css` had it when the wizard opened, by its names in the
@@ -141,11 +150,13 @@ public final class ThemeApplyWizardModel: Identifiable {
     private let siteDarkPalette: [String: String]
 
     /// Creates one wizard run for `package`. `session` is injectable so tests can stub the
-    /// freedesignmd fetches without network access.
+    /// freedesignmd fetches without network access. The default `themeSearch` finds names only.
     public init(
-        catalog: ThemeCatalog, businessType: String, package: AnglesitePackage, session: URLSession = .shared
+        catalog: ThemeCatalog, businessType: String, package: AnglesitePackage, session: URLSession = .shared,
+        themeSearch: ThemeSearch = ThemeSearch()
     ) {
         self.catalog = catalog
+        self.themeSearch = themeSearch
         self.businessType = businessType
         self.package = package
         self.session = session
@@ -155,10 +166,10 @@ public final class ThemeApplyWizardModel: Identifiable {
         siteDarkPalette = DesignApplyService.darkRootVars(in: css)
     }
 
-    /// The full ``Theme`` for ``selectedBuiltInID``, resolved against ``catalog`` — `nil` when
-    /// nothing is selected or the id isn't in the catalog.
+    /// The full ``Theme`` for ``builtInChoice``, resolved against ``catalog`` and with the chosen
+    /// colors — `nil` when nothing is selected or the id isn't in the catalog.
     public var selectedBuiltInTheme: Theme? {
-        selectedBuiltInID.flatMap(catalog.theme(id:))
+        builtInChoice.flatMap { choice in catalog.theme(id: choice.id)?.recolored(choice.colors) }
     }
 
     /// The tokens ``apply()`` will write: the selected built-in theme's `cssVars`, or what the
@@ -277,12 +288,13 @@ public final class ThemeApplyWizardModel: Identifiable {
     private var darkAuditPalette: (palette: [String: String], designed: Set<String>, pairs: [DesignTokenContrastAudit.Pair]) {
         let prefix = DesignDocumentTokenMapping.darkKeyPrefix
         var designed: [String: String] = [:]
-        for (key, value) in effectiveCSSVars where key.hasPrefix(prefix) {
+        // The design's dark accent and link colour count only beside dark colours of its own: a
+        // built-in theme sets those two alone, for the template's dark palette.
+        let hasOwnPalette = DesignApplyService.hasDarkPalette(effectiveCSSVars)
+        for (key, value) in effectiveCSSVars where hasOwnPalette && key.hasPrefix(prefix) {
             designed[String(key.dropFirst(prefix.count))] = value
         }
-        // The design's dark link colour counts only beside dark colours of its own: a built-in
-        // theme sets `color-link-dark` alone, for the template's dark palette.
-        if !designed.isEmpty, let link = effectiveCSSVars["color-link-dark"] {
+        if hasOwnPalette, let link = effectiveCSSVars["color-link-dark"] {
             designed["color-link-dark"] = link
         }
         let palette = siteDarkPalette.merging(designed) { _, design in design }
@@ -457,7 +469,8 @@ public final class ThemeApplyWizardModel: Identifiable {
                 return
             }
             // A whole design: the dark palette goes back to the template's unless it sets its own.
-            let cssVars = DesignApplyService.wholeDesignVars(effectiveCSSVars, sourceDirectory: package.sourceURL)
+            let cssVars = DesignApplyService.wholeDesignVars(
+                effectiveCSSVars, sourceDirectory: package.sourceURL, theme: theme)
             let input = DesignApplyInput(
                 cssVars: cssVars,
                 rationaleMarkdown: nil,
@@ -473,7 +486,8 @@ public final class ThemeApplyWizardModel: Identifiable {
                     businessType: businessType,
                     siteType: SiteConfigValues.siteType(sourceDirectory: package.sourceURL),
                     audienceAndIntentNotes: []
-                )
+                ),
+                theme: theme
             )
             await finish(DesignApplyService.apply(input, to: package))
         case .freedesignmd:

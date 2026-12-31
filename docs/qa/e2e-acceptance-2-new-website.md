@@ -5,19 +5,19 @@
 
 ## Purpose
 
-Verify a user can create a `.anglesite` package end-to-end: the chooser asks exactly one question (which template, browsed by category — #1452), the scaffold lands a complete git-initialized `Source/` **with a real initial commit** (#697) named "Untitled" in the sites root, the site registers in recents, and the container runtime boots to a live preview of the owner's homepage without further user action.
+Verify a user can create a `.anglesite` package end-to-end: the New Site window asks two questions, each with an answer already chosen (what the site is for, and its theme), the scaffold lands a complete git-initialized `Source/` **with a real initial commit** (#697) named "Untitled" in the sites root, the site registers in recents, and the container runtime boots to a live preview of the owner's homepage without further user action.
 
 ## Preconditions
 
 - Part 1 passed. Container artifacts provisioned and build entitled (overview doc) — otherwise every case from 7 on fails by design.
-- Test inputs used throughout: the **Blank website** category (the chooser's starting selection) with a non-default built-in theme picked. There is no name/content/domain input — the site is created as **"Untitled"** (#1071) — and the only site-type input is the category sidebar (#1452).
+- Test inputs used throughout: **Blank website** (the window's starting selection) with a non-default built-in theme picked. There is no name/content/domain input — the site is created as **"Untitled"** (#1071).
 
 ## Acceptance Matrix
 
 | # | Case | Result | Notes |
 |---|---|---|---|
 | 1 | Chooser entry points |  |  |
-| 2 | Chooser: category sidebar, labels, selection |  |  |
+| 2 | Starters, kinds, themes |  |  |
 | 3 | Sandbox grant + silent save location |  |  |
 | 4 | Building checklist completes clean |  |  |
 | 5 | Package layout + marker on disk |  |  |
@@ -33,40 +33,47 @@ Verify a user can create a `.anglesite` package end-to-end: the chooser asks exa
 
 ### 1. Chooser entry points
 
-All three routes present the same template-chooser sheet on the launcher window:
+All three routes present the same New Site sheet on the launcher window:
 
 - **File ▸ New ▸ "Site"** (⇧⌘N) — note ⌘N is New Page, not New Site.
 - Dock menu **"New Site"**.
 - Launcher **Add Site → "Create new site…"**.
 
-### 2. Chooser: category sidebar, labels, selection
+### 2. Starters, kinds, themes
 
-One screen (fixed 720×480 sheet; footer **Cancel / Create**):
+Two steps in one fixed 720×480 sheet. First what the site is for (footer **Writers / Cancel / Next**),
+then its theme (footer **Cancel / Back / Create**). Both have an answer already chosen, so Return twice
+makes a blank site.
 
-- **Left: category sidebar** (#1452) — a standard macOS sidebar list of six categories, each
-  with an SF Symbol, in this order: **Business website, Personal website, Blog, Portfolio,
-  Organization website, Blank website**. No "Hosted community" entry (communities are a
-  separate creation flow). The chooser opens on **Blank website**. Arrow keys move the
-  selection; a category can never be deselected.
-- **Right: the grid** — title **"Choose a Template"**; theme cards filtered to the selected
-  category. On Blank all eight built-in themes appear, each card a miniature page mock in
-  the theme's colors with name + description; the first catalog theme ("Classic") is
-  pre-selected.
-- **Ported packs** (#1179): a pack's card renders its committed `thumbnail.png` — a real
-  screenshot of the pack's homepage — instead of the synthesized two-color mock, and
-  switching to that pack's category pre-selects it. All five chooser categories now have a
-  flagship pack: **Business** → *AstroWind* (#1649), **Personal website** → *Cactus*
-  (#1650), **Blog** → *AstroPaper* (#1651), **Portfolio** → *Starfolio* (#1652),
-  **Organization website** → *Astroplate* (#1653). Creating from one must produce a site
-  whose homepage matches the thumbnail's layout, not the base chassis.
-- **Categories with no pack:** none — every non-Blank category now has a flagship pack, so
-  the empty-grid / "No themes in this category yet" state described in earlier revisions of
-  this doc no longer applies to any of them; Blank alone keeps the synthesized-card grid of
-  eight built-in themes.
-- Single click selects (accent ring); **double-click creates immediately**.
-- **Create** is the default button (Return). No name field, no domain question, no separate
-  site-type step, no content step, no save panel (#1071) — the category choice *is* the
-  site-type input, recorded as `SITE_TYPE` for non-Blank categories (case 5).
+- **Left: the starters** — a standard macOS sidebar list: **Blank website** first, then each starter
+  that has something to offer, with an SF Symbol. The window opens on **Blank website**. Arrow keys
+  move the selection; a row can never be deselected. "Hosted community" is not here (communities are a
+  separate creation flow).
+- **Right: the kinds** — title **"What is your website for?"**, and a card for each kind of the selected
+  starter, with a photo, its name and other names for it. The first is chosen. A kind with no photo shows
+  the starter's symbol. The search field looks in every starter: "plumber" finds Plumber from anywhere,
+  and choosing it moves the sidebar. The selected kind is always one of the results, and **Next** is off
+  when nothing matches.
+- **Ready-made designs** (#1179), after the kinds: *AstroWind* in Digital Goods, *Astroplate* in
+  Organization, and *Starfolio*, *Astro Cactus* and *AstroPaper* in Personal. Each card renders its
+  committed `thumbnail.png`. A design has a look of its own, so the button reads **Create** and there is
+  no theme step. Creating from one must produce a site whose homepage matches the thumbnail's layout.
+- **Theme step** — title **"Choose a Theme"**. The styles appear under headings: **Digital** (Cyberpunk,
+  Glassmorphism), **Clean and clear** (Formal / Technical, Structured / Conceptual, Blank CSS), **Warm and
+  lively** (3D Corporate Memphis, Friendly / Approachable, Playful / Expressive), **1900 to 1979** (Arts
+  and Crafts, Raygun Gothic, Atompunk, Space Age, Hippie, Brutalism), **1980s and 1990s** (Cassette
+  Futurism, Silicon Dreams, Global Village Coffeehouse, Old Web, Food Court), **2000s** (Y2K Futurism,
+  McBling, Frutiger Aero, Webcore) and **Moods** (Solarpunk, Dark Academia, Goth, Dreamcore, Weirdcore,
+  Liminal Space, Cutecore, Femboy). Each card
+  is a picture of the theme's page with name + description; in dark mode it is the dark page. "Cyberpunk"
+  is pre-selected. The search field keeps the themes that have each word in their name, description or
+  purpose. The selected theme is always one of the results (search for "kids": Playful / Expressive is
+  selected), and **Create** is off when nothing matches. **Back** keeps the starter and the theme.
+- **Writers: A team, in EmDash** replaces the starters with what EmDash does, because its articles come
+  from EmDash. Its theme step has the styles and the ready-made designs.
+- Single click selects (accent ring); **double-click goes on**, and in the last step creates.
+- No name field, no domain question, no content step, no save panel (#1071). A starter's kind is
+  recorded as `SITE_KIND`, and a ready-made design records `SITE_TYPE` (case 5).
 - Cancel must dismiss with nothing on disk.
 
 ### 3. Sandbox grant + silent save location
@@ -91,7 +98,7 @@ Inspect `~/Sites/Untitled.anglesite/`:
 
 - `Info.plist` marker with format version 1, a stable site UUID, display name "Untitled", created date.
 - `Source/` — the Astro project: `package.json` (name `anglesite-site`), `astro.config.ts`, `src/`, `public/`, `scripts/`, `worker/`, `.site-config`.
-- `.site-config` contains: `SITE_NAME=Untitled`, `DOMAIN_CHOICE=later`, `THEME`, `CF_PROJECT_NAME=untitled`, and the real `ANGLESITE_VERSION` (not the `1.0.0` placeholder); **must not contain** `SITE_TYPE` or `TAGLINE` for this Blank-category run. *(A site created from a category with a ported pack — Business or Blog — must instead contain `SITE_TYPE=<category>`, e.g. `SITE_TYPE=business` (#1452), and its `Source/src/` must carry the pack's overlay: for Blog, `src/styles/global.css` starts with the AstroPaper pack header and `src/components/SiteHeader.astro` exists.)*
+- `.site-config` contains: `SITE_NAME=Untitled`, `DOMAIN_CHOICE=later`, `THEME`, `CF_PROJECT_NAME=untitled`, and the real `ANGLESITE_VERSION` (not the `1.0.0` placeholder); **must not contain** `SITE_TYPE` or `TAGLINE` for this blank run. *(A site created from a starter must contain `SITE_KIND=<kind>`, e.g. `SITE_KIND=food-truck`. One created from a ready-made design must instead contain `SITE_TYPE`, e.g. `SITE_TYPE=business` for AstroWind (#1452), and its `Source/src/` must carry the design's overlay: for AstroPaper, `src/styles/global.css` starts with the AstroPaper pack header and `src/components/SiteHeader.astro` exists.)*
 - `Config/` exists beside `Source/` with the dependency baseline; `Config/` is **not** inside the git repo.
 - Excluded from the copy: `scripts/scaffold.sh`, `scripts/themes.ts`, `scripts/themes.json`, `scripts/check-pack.ts`, `scripts/build-packs.sh`, `packs/`, `scripts/*.test.ts`, `integrations/`, `node_modules/`.
 - When the package landed in the iCloud folder, any sync indicator (toolbar/inspector) showing this site as iCloud-sync-eligible is **expected, not a regression**: since #865 new sites are created inside the iCloud container, so `ICloudSyncEligibility` (#881) is now true by default rather than only for deliberately-relocated sites.
@@ -123,8 +130,10 @@ Expected without any user action after the chooser:
 
 Expected once ready:
 
-- Homepage shows the **template placeholder** ("Welcome" hero — the owner edits it in the preview); the chosen theme's colors are visibly applied.
-- `/about` renders the business-profile page; `/blog/` renders the empty state ("No posts yet…" with an RSS link); `/rss.xml` returns a feed.
+- Homepage shows the sign, the **template placeholder** ("Hello, internet" — the owner edits it in the preview), the "Under construction" picture and a dashed note for the owner; the chosen theme's colors are visibly applied. The sign is spray paint in light mode and neon in dark mode.
+- `/about/`, `/blog/` and `/indiemark/` each have a note for the owner. `/blog/` lists the sample post "Make this site yours" with a **Draft** label; `/rss.xml` returns a feed without it.
+- Control-click the sign, the picture or a note, then **Delete**: it goes away.
+- After a publish, no page has a note for the owner, and `/blog/` says "The first post is on its way."
 - The window's subtitle shows the live preview URL.
 
 ### 9. Recents, window chrome, Finder behavior

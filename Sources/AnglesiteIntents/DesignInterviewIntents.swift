@@ -3,7 +3,7 @@ import AnglesiteCore
 import Foundation
 
 /// Opens (or focuses) `site`'s window and requests its design-interview sheet
-/// (`SiteWindowModel.presentDesignInterview()`, consumed via
+/// (`SiteAssistants.presentDesignInterview()`, consumed via
 /// `WindowRouter.consumeDesignInterviewRequest(for:)`) — the same request/consume shape
 /// `PreviewSiteIntent` uses for its page-route navigation. The interview itself runs in the GUI
 /// panel, not as a multi-turn App Intent — Siri's role is only the entry point.

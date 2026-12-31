@@ -27,12 +27,14 @@ name: Dependabot attributions
 # Then commit the manifests to the Dependabot branch and start CI on that commit. The `pull_request`
 # run of a push made with GITHUB_TOKEN waits for approval, so CI is also dispatched explicitly
 # (workflow_dispatch needs no approval); its check runs land on the new head, where branch
-# protection reads them. The dispatched run uses hosted runners. Approving the waiting run sends
-# its Mac jobs to the self-hosted Mac (docs/ci-troubleshooting.md ▸ "Self-hosted Mac runner").
+# protection reads them. Its Mac jobs go to the self-hosted Mac, as those of the PR's first run do
+# (docs/ci-troubleshooting.md ▸ "Self-hosted Mac runner"), so nobody has to approve the waiting run.
 #
 # Dependency code runs here (npm with --ignore-scripts; Swift dependency manifests, which SwiftPM
 # evaluates in the macOS sandbox), so the checkout keeps no token in .git/config and only the
-# final step holds GITHUB_TOKEN.
+# final step holds GITHUB_TOKEN. That token can write to the repository, so this job stays on a
+# hosted Mac: the self-hosted one is never wiped. If GitHub has no Mac free within 15 minutes, the
+# job is cancelled and starts no CI. Re-run it then.
 #
 # The commit message lists the carried overrides. dependabot-nightly.yml can merge the PR without
 # a person's look at them: step 2 and step 4 carry one only when the license did not change.

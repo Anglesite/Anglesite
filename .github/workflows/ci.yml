@@ -177,7 +177,8 @@ jobs:
           matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/check-xcodeproj-sync.sh' 'scripts/refresh-xcodeproj.sh' 'scripts/build-wysiwyg-engine.sh' 'scripts/build-import-engine.sh' '.github/workflows/ci.yml' && swiftMac=true
           matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Template/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/annotate-swift-log.sh' 'scripts/swift-test.sh' 'scripts/lib/live-model-tests.sh' 'scripts/check-test-userdefaults-leak.sh' '.github/workflows/ci.yml' && swiftMacApp=true
           matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/annotate-swift-log.sh' 'scripts/test-concurrency-tsan.sh' 'scripts/check-test-userdefaults-leak.sh' '.github/workflows/ci.yml' && swiftMacTsan=true
-          matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/annotate-swift-log.sh' 'scripts/check-test-userdefaults-leak.sh' 'Resources/Template/**' 'Resources/Attributions/**' 'scripts/node-version.txt' 'scripts/lib/timing-sensitive-tests.sh' 'scripts/lib/live-model-tests.sh' 'scripts/generate-npm-attributions.mjs' 'scripts/generate-container-attributions.sh' 'scripts/attributions-overrides.json' 'scripts/generate-swift-attributions.sh' 'scripts/generate-swift-attributions.test.sh' 'scripts/test-timing-sensitive.sh' 'scripts/swift-test.sh' 'scripts/worker-catalog.lock.json' 'scripts/check-emdash-overlay.sh' 'container/install-sidecar-deps.sh' 'container/install-sidecar-deps.test.sh' '.github/workflows/ci.yml' && swiftMacTest=true
+          # SiteHelpTopicsBookTests builds the help's topics and asks them questions.
+          matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/annotate-swift-log.sh' 'scripts/check-test-userdefaults-leak.sh' 'Resources/Template/**' 'Resources/Attributions/**' 'scripts/node-version.txt' 'scripts/lib/timing-sensitive-tests.sh' 'scripts/lib/live-model-tests.sh' 'scripts/generate-npm-attributions.mjs' 'scripts/generate-container-attributions.sh' 'scripts/attributions-overrides.json' 'scripts/generate-swift-attributions.sh' 'scripts/generate-swift-attributions.test.sh' 'scripts/test-timing-sensitive.sh' 'scripts/swift-test.sh' 'scripts/build-industry-help.py' 'Resources/Anglesite.help/Contents/Resources/en.lproj/data/**' 'scripts/worker-catalog.lock.json' 'scripts/check-emdash-overlay.sh' 'container/install-sidecar-deps.sh' 'container/install-sidecar-deps.test.sh' '.github/workflows/ci.yml' && swiftMacTest=true
           matches 'JS/wysiwyg-engine/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && wysiwyg=true
           matches 'JS/safari-extension/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && safariExt=true
           matches 'JS/import-engine/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && importEngine=true
@@ -185,7 +186,9 @@ jobs:
           # Resources/Template/** covers the EmDash overlay's own package.json/package-lock.json
           # (Resources/Template/emdash/), the input to the emdash-site attributions manifest.
           matches 'Resources/Template/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' 'scripts/check-emdash-overlay.sh' 'scripts/check-static-worker.sh' 'Tests/AnglesiteCorePortableTests/Fixtures/StaticSite/**' 'scripts/check-emdash-gate-runtime.mjs' 'scripts/generate-npm-attributions.mjs' 'scripts/carry-forward-attribution-overrides.mjs' 'scripts/carry-forward-attribution-overrides.test.mjs' 'scripts/carry-forward-swift-attribution-overrides.py' 'scripts/test-carry-forward-swift-attribution-overrides.py' 'scripts/check-upstream-versions.py' 'scripts/test-check-upstream-versions.py' 'scripts/merge-dependabot-prs.py' 'scripts/test-merge-dependabot-prs.py' 'scripts/attributions-overrides.json' '.github/workflows/ci.yml' && template=true
-          matches 'Resources/Anglesite.help/**' 'scripts/check-help-links.sh' '.github/workflows/ci.yml' && helpBook=true
+          # The help's tests compare the names of commands with the app's code, and the pages come from
+          # the list of kinds, so these start the lane too. It is a short job on an ubuntu runner.
+          matches 'Resources/Anglesite.help/**' 'Resources/Template/integrations/site-kinds/kinds.json' 'Sources/AnglesiteApp/**' 'Sources/AnglesiteCore/**' 'scripts/check-help-links.sh' 'scripts/build-help-index.sh' 'scripts/build-industry-help.py' 'scripts/test-build-industry-help.py' '.github/workflows/ci.yml' && helpBook=true
           matches 'Workers/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && workers=true
           matches 'docs/specs/**' 'docs/superpowers/**' 'scripts/generate-docs-index.py' 'scripts/test-generate-docs-index.py' '.github/workflows/ci.yml' && docsIndex=true
 
@@ -824,7 +827,8 @@ jobs:
   # when ALL of these hold; otherwise it runs exactly where it always did:
   #   * the repository variable SELFHOSTED_MAC_JOBS (Settings ▸ Secrets and variables ▸
   #     Actions ▸ Variables) lists the job's id, comma-separated, e.g. `ios-build,build-test`;
-  #   * the event is a push to `main`, or a pull request that meets the condition below.
+  #   * the event is a push to `main`, a pull request that meets the condition below, or a
+  #     `workflow_dispatch` from one of this repository's own workflows
   #     (`main` was hosted until 2026-12-22, when GitHub gave six pushes in one day no Mac
   #     within its 15-minute limit and left `main` red with nothing wrong in the code);
   #   * the PR's branch is in this repository, never a fork.
@@ -834,10 +838,13 @@ jobs:
   # packages in every job that builds and tests. To limit it, build-test installs the npm
   # packages with --ignore-scripts. See docs/ci-troubleshooting.md ▸ "Self-hosted Mac runner" ▸
   # Security.
-  # Manual runs (`workflow_dispatch`) always use hosted runners: they are how to check a branch
-  # on GitHub's own images, and how dependabot-attributions.yml tests a Dependabot branch after
-  # it pushes new manifests to it. The `pull_request` run of that push goes to the Mac, once
-  # someone approves it.
+  # The runs that workflows start are Dependabot's too (owner decision, 2026-12-27):
+  # dependabot-attributions.yml tests a Dependabot branch after it pushes new manifests to it, and
+  # dependabot-nightly.yml tests `main` after it merges. #2872 got no hosted Mac twice in a row.
+  # Their actor is `github-actions[bot]`, also when a person re-runs them. A fork cannot start one:
+  # its token is read-only, and `workflow_dispatch` takes only a branch or tag of this repository.
+  # A manual run that a person starts always uses hosted runners: that is how to check a branch on
+  # GitHub's own images.
   # The variable is the off switch: a job sent to a runner that is offline waits up to 24 h,
   # so empty it (`gh variable delete SELFHOSTED_MAC_JOBS`) before the Mac goes away. Unset, as
   # it is by default, nothing here changes anything. Each runner on the Mac takes one job at a
@@ -852,12 +859,12 @@ jobs:
   # by one breaks the other (the "missing required module 'SwiftShims'" failure described in
   # linux-build-test's cache step); and a cold build there takes about two minutes. So `main`
   # pushes refresh the macOS caches only while the variable is empty, and hosted runs (forks,
-  # manual) can start cold. Their `timeout-minutes` allow for that. A manual run on
-  # `main` is hosted, so it saves all three caches: that is how to warm them.
+  # manual) can start cold. Their `timeout-minutes` allow for that. A person's manual run
+  # on `main` is hosted, so it saves all three caches: that is how to warm them.
   build-test:
     needs: changes
     if: needs.changes.outputs.swiftMacTest == 'true'
-    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',build-test,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'xcode-27' }}
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository || github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]') && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',build-test,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'xcode-27' }}
     # Bumped from 15: the debug build + full test suite + release build now routinely runs
     # 13-14m on its own, leaving no margin for the post-job SwiftPM cache save — several PRs
     # (including an unrelated one on the same day as #966) hit "exceeded the maximum execution
@@ -1198,7 +1205,7 @@ jobs:
     # plugin/Node dependency.
     needs: changes
     if: needs.changes.outputs.swiftMacApp == 'true'
-    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',xcode27-compile,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'xcode-27' }}
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository || github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]') && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',xcode27-compile,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'xcode-27' }}
     # A hosted run takes about 13 minutes with a warm cache, and may not have one (see
     # "Self-hosted Mac routing" above).
     timeout-minutes: 45
@@ -1349,12 +1356,12 @@ jobs:
     #      compiling the same library for the iOS SDK.
     #   3. AppIntents schema conformance (was `appintents-schema`): see that step.
     #
-    # No SwiftPM `.build` cache here: xcodebuild resolves and builds packages under DerivedData,
-    # never `.build`, so the cache this lane used to declare saved nothing (it logged "Cache not
+    # No SwiftPM `.build` cache here: xcodebuild builds packages under DerivedData, never
+    # `.build`, so the cache this lane used to declare saved nothing (it logged "Cache not
     # found" on every run and had no cache entries to its name).
     needs: changes
     if: needs.changes.outputs.swiftMac == 'true'
-    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',ios-build,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'xcode-27' }}
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository || github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]') && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',ios-build,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'xcode-27' }}
     # Raised from 15 with #128: the AppIntents step runs on hosted runners too since then, and a
     # hosted run took 13.5 minutes (9 for the iOS build, 4 for that step).
     timeout-minutes: 25
@@ -1409,6 +1416,26 @@ jobs:
       - name: Check Anglesite.xcodeproj ↔ project.yml sync (regenerates the project)
         run: scripts/check-xcodeproj-sync.sh
 
+      # Both builds below get their Swift packages in `$RUNNER_TEMP/xcode-packages`, not in
+      # DerivedData. DerivedData stays on the self-hosted Mac from job to job. A job that was
+      # cancelled while Xcode unpacked the packages there left part of a binary package missing.
+      # Xcode did not get it again, so each later job on that runner failed.
+      #
+      # The runner empties RUNNER_TEMP for each job. A job that passes moves the packages out of it
+      # ("Keep the Swift packages" below), and the next job moves them back in. So a job that is
+      # cancelled or fails keeps nothing, and the job after it gets all packages again. A move keeps
+      # the file times, so Xcode can use the package builds again. New copies made it compile all
+      # packages again, about 1.5 minutes more for each job.
+      - name: Take the Swift packages of the last job that passed (self-hosted only)
+        if: runner.environment == 'self-hosted'
+        run: |
+          if [ -d "$RUNNER_WORKSPACE/xcode-packages" ]; then
+            mv "$RUNNER_WORKSPACE/xcode-packages" "$RUNNER_TEMP/xcode-packages"
+            echo "Took the packages of the last job that passed."
+          else
+            echo "No packages kept: Xcode gets all of them again."
+          fi
+
       - name: Build AnglesiteMobile (iOS Simulator)
         # Matches the invocation PR #886 verified manually ("BUILD SUCCEEDED") when the target
         # was first added; this lane is what makes that verification continuous. Ad-hoc Debug
@@ -1416,6 +1443,7 @@ jobs:
         # CODE_SIGNING_ALLOWED override needed.
         run: |
           xcodebuild -project Anglesite.xcodeproj -scheme AnglesiteMobile \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/xcode-packages" \
             -configuration Debug -destination 'generic/platform=iOS Simulator' build
 
       # The AppIntents metadata processor (`appintentsmetadataprocessor --validate-assistant-intents`)
@@ -1434,13 +1462,22 @@ jobs:
           # product while the xcodegen-generated project still declares a dependency on it —
           # failing at project load.
           ANGLESITE_SKIP_CONTAINER: '0'
-        run: xcodebuild -project Anglesite.xcodeproj -scheme AnglesiteIntents -configuration Debug build
+        run: |
+          xcodebuild -project Anglesite.xcodeproj -scheme AnglesiteIntents \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/xcode-packages" \
+            -configuration Debug build
+
+      # No `if: always()`: only a job with two complete builds may keep its packages. See "Take the
+      # Swift packages" above.
+      - name: Keep the Swift packages for the next job (self-hosted only)
+        if: runner.environment == 'self-hosted'
+        run: mv "$RUNNER_TEMP/xcode-packages" "$RUNNER_WORKSPACE/xcode-packages"
 
   concurrency-tsan:
     name: Concurrency suites (ThreadSanitizer)
     needs: changes
     if: needs.changes.outputs.swiftMacTsan == 'true'
-    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',concurrency-tsan,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'xcode-27' }}
+    runs-on: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository || github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]') && contains(format(',{0},', vars.SELFHOSTED_MAC_JOBS), ',concurrency-tsan,') && fromJSON('["self-hosted","macOS","ARM64","anglesite-ci"]') || 'xcode-27' }}
     # A hosted run takes about 12 minutes with a warm cache, and may not have one (see
     # "Self-hosted Mac routing" above).
     timeout-minutes: 30

@@ -277,17 +277,25 @@ test("validateContrast: every shipped theme pack's global.css passes too", () =>
 
 /** Mirrors `ThemeApplier.apply(_:toCSS:)` (Sources/AnglesiteCore/Design/ThemeApplier.swift):
  * each theme var rewrites every `--<key>:` declaration's value file-wide, the dark block's
- * included. The replacement is a function, so `$` and `\` in a value are inserted literally,
+ * included, unless the theme has a `dark-<key>` for that block. The replacement is a function, so `$` and `\` in a value are inserted literally,
  * which is what the Swift side's escaping achieves. The Swift side pins the real transforms:
  * `ThemeCatalogTests.builtInThemesWriteTheirDarkLinkColourIntoTheDarkBlockOnly` runs every
  * theme through both ThemeApplier and DesignApplyService on this same global.css. */
 function applyTheme(css: string, vars: Record<string, string>): string {
-  let result = css;
-  for (const [key, value] of Object.entries(vars)) {
-    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    result = result.replace(new RegExp(`(--${escaped}:)[^;\\n]*;`, "g"), (_, name: string) => `${name} ${value};`);
-  }
-  return result;
+  const at = css.indexOf("@media (prefers-color-scheme: dark)");
+  assert.ok(at > 0, "global.css has a dark block");
+  const end = css.indexOf("\n}", at);
+  const rewrite = (part: string, dark: boolean) => {
+    let result = part;
+    for (const [key, shared] of Object.entries(vars)) {
+      if (key.startsWith("dark-")) continue;
+      const value = (dark ? vars[`dark-${key}`] : undefined) ?? shared;
+      const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      result = result.replace(new RegExp(`(--${escaped}:)[^;\\n]*;`, "g"), (_, name: string) => `${name} ${value};`);
+    }
+    return result;
+  };
+  return rewrite(css.slice(0, at), false) + rewrite(css.slice(at, end), true) + rewrite(css.slice(end), false);
 }
 
 test("validateContrast: every built-in theme passes on the template palette in both schemes (#2457)", () => {

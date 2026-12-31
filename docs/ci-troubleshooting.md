@@ -353,9 +353,23 @@ sync check and the AppIntents check were the separate `xcodeproj-sync` and
 `appintents-schema` jobs until #1865 — 12-second scripts that each queued
 up to 100 minutes for a macOS runner. This is the one lane that needs the
 generated `Anglesite.xcodeproj`, so everything project-shaped lives here.
-There is no SwiftPM `.build` cache: `xcodebuild` resolves and builds
-packages under DerivedData, so the cache this lane once declared never
-saved anything.
+There is no SwiftPM `.build` cache: `xcodebuild` builds packages under
+DerivedData, so the cache this lane once declared never saved anything.
+
+**Where the packages go:** both builds get their Swift packages in
+`$RUNNER_TEMP/xcode-packages`, not in DerivedData. The self-hosted Mac keeps
+DerivedData from job to job. On 2026-12-27 a job was cancelled while Xcode
+unpacked the packages there, and a part of `WebRTC.xcframework` stayed missing.
+Xcode did not get it again, so each later job on that runner failed with
+"Cannot open file handle for file at path: …/SourcePackages/artifacts/…".
+
+The runner empties `$RUNNER_TEMP` for each job. On the self-hosted Mac, a job
+that passes moves the packages to `xcode-packages` beside the checkout, and the
+next job on that runner moves them back. A job that is cancelled or fails keeps
+nothing, so the job after it gets all packages again and compiles them again.
+That job is about 1.5 minutes slower, and this is not a fault. To make a runner
+start with new packages by hand, delete that `xcode-packages` folder while no
+job runs on it.
 
 **Why the AnglesiteMobile build exists:** no other lane ever compiles an iOS app target —
 the sync check only verifies source-file membership in the generated
@@ -584,8 +598,9 @@ cancels a publish; a red there prints the preview server's log under
 `--- astro preview log ---`, and reproduces with
 `scripts/check-emdash-overlay.sh /tmp/emdash-site` (keep the work dir, then
 re-run only the boot with
-`node scripts/check-emdash-gate-runtime.mjs /tmp/emdash-site/Source`). `help-book-links` is a
-plain-bash link checker (`scripts/check-help-links.sh`) kept as its own
+`node scripts/check-emdash-gate-runtime.mjs /tmp/emdash-site/Source`). `help-book-links` builds
+the Help Book's industry pages from their data, tests them, and checks each link
+(`scripts/check-help-links.sh`, bash and `python3` only). It is kept as its own
 lane so a Help Book-only change doesn't pay for a full npm
 install/lint/typecheck/test cycle just to reach it.
 
@@ -734,21 +749,35 @@ One Apple-silicon Mac, registered to this repository with the label
   blocks a PR; a failure opens or updates the issue titled "CI: macOS
   self-hosted nightly failing (Xcode 27 + container suites)".
 - **Any of `ci.yml`'s four macOS jobs that the `SELFHOSTED_MAC_JOBS`
-  repository variable names**, for pushes to `main` and for pull requests
-  from branches in this repository, Dependabot's included. `gh variable set SELFHOSTED_MAC_JOBS --body "ios-build"` moves
+  repository variable names**, for pushes to `main`, for pull requests
+  from branches in this repository, Dependabot's included, and for the runs
+  that this repository's own workflows start. `gh variable set SELFHOSTED_MAC_JOBS --body "ios-build"` moves
   one job; the value is a comma-separated list of job ids (`build-test`,
-  `concurrency-tsan`, `xcode27-compile`, `ios-build`). Fork PRs and manual
-  runs always use hosted runners. `main` moved here because
+  `concurrency-tsan`, `xcode27-compile`, `ios-build`). Fork PRs, and
+  manual runs that a person starts, always use hosted runners. `main` moved here because
   GitHub gives up on a hosted Mac job after 15 minutes in the queue, which left
   `main` red with nothing wrong in the code. Dependabot PRs moved for the same
   reason (owner decision, 2026-12-23).
 
   When `dependabot-attributions.yml` pushes new manifests to a Dependabot
-  branch, the new commit gets two CI runs. The one it starts itself is a manual
-  run, so it stays on hosted runners. The other is a `pull_request` run that
-  waits until someone approves it. Approve that run to use the Mac when GitHub
-  has none free. The approval is not a security gate: Dependabot's own first run
-  of the PR needs none, so the packages already run on the Mac then.
+  branch, the new commit gets two CI runs. The one it starts itself uses the Mac
+  (owner decision, 2026-12-27), and so does the run that
+  `dependabot-nightly.yml` starts on `main` after it merges. The other is a
+  `pull_request` run that waits until someone approves it. It tests the same
+  change, so you can leave it. The approval is not a security gate:
+  Dependabot's own first run of the PR needs none, so the packages already run
+  on the Mac then.
+
+  A run started by a workflow uses the `ci.yml` of the branch that it tests. So
+  a Dependabot branch from before 2026-12-27 still asks for a hosted Mac:
+  comment `@dependabot recreate` on that PR, or approve its waiting run.
+
+  The job "Regenerate attribution manifests" itself stays on a hosted Mac. It
+  runs dependency code, and its last step has a token that can write to the
+  repository, which must not be on a Mac that is never wiped. If GitHub has no
+  Mac free within 15 minutes, the job is cancelled. Then it pushes no manifests
+  and starts no CI run, and the PR stays red on `build-test`'s manifest check.
+  Re-run that job.
 
 **If macOS jobs sit "Queued" with no runner picking them up,** the Mac is
 off, asleep or the runner is stopped, and the variable still points jobs at
@@ -794,7 +823,7 @@ build the template still run the packages. The option does nothing for a Swift
 package bump: its manifest is evaluated, and its code is compiled and run in the
 test jobs there. To send Dependabot PRs back to hosted runners, add
 `&& github.event.pull_request.user.login != 'dependabot[bot]'` to the four
-`runs-on` conditions again. Do not put
+`runs-on` conditions again, and remove their `workflow_dispatch` part. Do not put
 secrets in that account, and do not relax the fork-approval setting while
 the runner is registered.
 
@@ -862,10 +891,10 @@ that a workflow made. So the nightly starts `ci.yml` on `main` by hand. Its
 input `base` is the last commit on `main` that passed, so the run tests all that
 came after it. If one night cannot start that run, the next night does. It does
 not start `windows.yml`: a PR with a red Windows check is not merged, and the
-next push that matches its paths runs it. That run of `ci.yml` uses hosted
-runners, as every manual run does. If no hosted Mac was free, it fails with
-nothing wrong in the code. Start it again, because the next night merges nothing
-until `main` has a green run.
+next push that matches its paths runs it. That run of `ci.yml` uses the
+self-hosted Mac, as a push to `main` does. If it fails with nothing wrong in the
+code, start it again, because the next night merges nothing until `main` has a
+green run.
 
 **Security reports.** The issue also gives the number of open Dependabot alerts
 and code scanning alerts, with links to GitHub's private pages. This repository is
@@ -911,9 +940,9 @@ cache saved by one would break the other. The restore and save steps of
 `build-test`, `xcode27-compile` and `concurrency-tsan` therefore run only on
 hosted runners. While `SELFHOSTED_MAC_JOBS` sends `main` to the Mac, pushes do
 not refresh the macOS caches, so a hosted run (a fork PR or
-a manual run) can start cold and take longer. To warm all three, run the
-workflow by hand on `main` (Actions ▸ CI ▸ Run workflow): manual runs are
-hosted, so that run saves them. The Linux cache is not affected.
+a person's manual run) can start cold and take longer. To warm all three, run the
+workflow by hand on `main` (Actions ▸ CI ▸ Run workflow): runs that a person
+starts are hosted, so that run saves them. The Linux cache is not affected.
 
 **The npm download caches follow the same rule.** The JS lanes install
 through the local `.github/actions/npm-ci` action instead of setup-node's

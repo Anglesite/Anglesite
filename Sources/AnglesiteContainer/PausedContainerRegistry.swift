@@ -3,7 +3,7 @@ import Containerization
 
 /// Process-wide holder for site VMs that have been paused (not torn down) on window close —
 /// see docs/superpowers/plans/2026-07-27-suspend-container-on-window-close.md. Must be a true
-/// singleton (like `SharedVmnetNetwork.shared`/`RootfsTemplateCache.shared` in
+/// singleton (like `SharedVmnetNetwork.shared`/the shared `RootfsTemplateStore` in
 /// `ContainerizationControl.swift`), NOT owned by a `ContainerizationControl` instance: each
 /// `LiveSiteRuntimeFactory.makeRuntime` call constructs a fresh `ContainerizationControl()` (and
 /// thus a fresh, per-window `LiveContainers`) every time a site window opens — including

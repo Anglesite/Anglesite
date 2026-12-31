@@ -602,7 +602,13 @@ struct SitesLauncherView: View {
         await AppKitConstraintStormMitigation.settle()
         guard let context = await SiteActions.resolveScaffoldingContext(onFailure: { loadError = $0 }) else { return }
         sitesRootScopedURL = context.sitesRootAccess
-        let model = NewSiteWizardModel(catalog: context.catalog, isNameTaken: context.isNameTaken)
+        let kinds = await SiteActions.siteKinds(templateURL: context.templateURL)
+        let themeFinder = ThemeFinder.onThisMac(
+            catalog: context.catalog, siteID: "new-site", siteDirectory: context.templateURL,
+            log: { await LogCenter.shared.append(source: "themes", stream: .stderr, text: $0) })
+        let model = NewSiteWizardModel(
+            catalog: context.catalog, kindCatalog: kinds?.catalog, kindsWithPages: kinds?.withPages ?? [],
+            isNameTaken: context.isNameTaken, themeSearch: ThemeSearch(finder: themeFinder))
         newSiteSession = NewSiteSession(
             model: model, emdashSignIn: EmDashSignInModel(search: model.emdashSearch),
             scaffolder: context.scaffolder, templateURL: context.templateURL)

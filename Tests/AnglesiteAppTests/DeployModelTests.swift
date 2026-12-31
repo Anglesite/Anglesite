@@ -851,6 +851,7 @@ struct DeployModelTests {
         let workerNameConflictPresented = model.workerNameConflictPresented
         #expect(workerNameConflictPresented)
 
+        try await recordPublishedBefore(siteDir)
         // The invisible-publish queue (#357) fires an automatic background deploy for the same
         // site while the sheet is still up — resolved via a non-nil container control so it isn't
         // deferred for the unrelated "runtime not ready" reason.
@@ -1774,6 +1775,32 @@ struct DeployModelTests {
         #expect(presentedAgain)
     }
 
+    /// Automatic publishing starts only after the owner's first publish.
+    private func recordPublishedBefore(_ configDirectory: URL) async throws {
+        try await SiteConfigStore(configDirectory: configDirectory).update { @Sendable in $0.workerDeployed = true }
+    }
+
+    @Test("an edit never publishes a site that its owner hasn't published yet")
+    func deployAutomaticallyWaitsForTheFirstPublish() async throws {
+        let control = ScriptedContainerControl()
+        let model = DeployModel(
+            command: DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] })),
+            logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        // Everything else that a publish needs is there: a sign-in, a license and a container.
+        let dir = try temporaryDirectory()
+
+        let result = await model.deployAutomatically(
+            siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
+            containerControlProvider: { (siteID: "s", control: control) })
+
+        #expect(result == .deferred(reason: "the site hasn't been published yet"))
+        #expect(await control.builds == 0)
+        guard case .idle = model.phase else {
+            Issue.record("expected nothing to start, got \(model.phase)")
+            return
+        }
+    }
+
     @Test("deployAutomatically defers when a license hasn't been chosen")
     func deployAutomaticallyDefersWithoutLicense() async throws {
         let executor = GatedDeployExecutor()
@@ -1782,6 +1809,7 @@ struct DeployModelTests {
             command: command, logCenter: LogCenter(), keychain: InMemorySecretStore(),
             tokenAvailabilityOverride: { true })
         let directory = try makeLicenseGateSiteDirectory()
+        try await recordPublishedBefore(directory)
 
         let result = await model.deployAutomatically(
             siteID: "s", siteDirectory: directory, configDirectory: directory, currentRoutes: [],
@@ -1806,6 +1834,7 @@ struct DeployModelTests {
             command: DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] })),
             logCenter: LogCenter(), keychain: keychain, tokenAvailabilityOverride: { true })
         let dir = try temporaryDirectory()
+        try await recordPublishedBefore(dir)
         func publish() async -> InvisiblePublishQueue.Result {
             await model.deployAutomatically(
                 siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
@@ -1827,6 +1856,59 @@ struct DeployModelTests {
         _ = await publish()
         #expect(model.skippedBluesky)
         #expect(!model.drawerPresented)
+    }
+
+    private final class CountingSound: DialupSoundEffectPlaying {
+        private(set) var calls = 0
+        func play() { calls += 1 }
+        func stop() {}
+    }
+
+    @Test("an automatic publish after an edit is silent, and one the owner asks for plays the modem call")
+    func onlyTheOwnersPublishPlaysTheSound() async throws {
+        let control = ScriptedContainerControl()
+        await control.finishBuild()
+        let model = DeployModel(
+            command: DeployCommand(target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] })),
+            logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let dir = try temporaryDirectory()
+        // Automatic publishing is for a site that is online already.
+        try await SiteConfigStore(configDirectory: dir).update { @Sendable in $0.workerDeployed = true }
+        let sound = CountingSound()
+        var starts = 0
+        // As `SiteWindowModel` wires it, apart from the notifications, which need an app bundle.
+        model.onPhaseTransition = { [weak model] _, phase in
+            guard case .running = phase, let model else { return }
+            starts += 1
+            sound.play(forPublishOf: model)
+        }
+        func publishAfterAnEdit() async {
+            _ = await model.deployAutomatically(
+                siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
+                containerControlProvider: { (siteID: "s", control: control) })
+        }
+
+        await publishAfterAnEdit()
+        #expect(starts == 1)
+        #expect(sound.calls == 0)
+
+        model.deploy(
+            siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
+            containerControlProvider: { (siteID: "s", control: control) })
+        try await waitUntil("Publish Site to finish") { !model.isRunning }
+        #expect(starts == 2)
+        #expect(sound.calls == 1)
+
+        _ = await model.deployOnRequest(
+            siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
+            containerControlProvider: { (siteID: "s", control: control) })
+        #expect(starts == 3)
+        #expect(sound.calls == 2)
+
+        // The owner's publish doesn't make the next automatic one ring.
+        await publishAfterAnEdit()
+        #expect(starts == 4)
+        #expect(sound.calls == 2)
     }
 
     // MARK: - deployOnRequest (#2616)
@@ -1907,6 +1989,7 @@ struct DeployModelTests {
             isOtherWorkRunning: { true })
         #expect(asked == .failed(reason: DeployModel.NotReady.operationRunning.ownerReason, exitCode: nil))
 
+        try await recordPublishedBefore(dir)
         let automatic = await model.deployAutomatically(
             siteID: "s", siteDirectory: dir, configDirectory: dir, currentRoutes: [],
             containerControlProvider: { (siteID: "s", control: control) },

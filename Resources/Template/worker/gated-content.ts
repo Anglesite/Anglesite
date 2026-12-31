@@ -9,12 +9,13 @@
 import { createMicropubStore, type PostRecord } from "@dwk/micropub";
 import { storedAddressAtPath } from "./post-address.ts";
 import { escapeHTML, extractMf2ContentString, extractMf2Photos } from "./render-utils.ts";
-import { isAllowedReader } from "./reader-identity.ts";
+import { offersAtprotoSignIn, signedInAccount, type AtprotoSignInEnv } from "./atproto-sign-in.ts";
+import { isAllowedAccount, isAllowedReader } from "./reader-identity.ts";
 import { readReaderSessionCookie, verifyReaderSessionToken } from "./reader-session.ts";
 import { READER_METADATA_PATH, verifyReaderBearer, type ReaderTokenEnv } from "./reader-token.ts";
 
 /** Bindings this module needs. */
-export interface GatedContentEnv extends ReaderTokenEnv {
+export interface GatedContentEnv extends ReaderTokenEnv, Pick<AtprotoSignInEnv, "ATPROTO_SIGN_IN"> {
   readonly MICROPUB_DB?: D1Database;
 }
 
@@ -39,16 +40,27 @@ export function looksLikePostPermalink(pathname: string): boolean {
   return false;
 }
 
+/** What a browser's session is read from. */
+type SessionEnv = Pick<GatedContentEnv, "TOKEN_SIGNING_KEY" | "SOCIAL_KV"> & AtprotoSignInEnv;
+
 /**
- * The verified, allowlisted reader's normalized identity, or `null` if there is no valid session.
+ * The verified, allowlisted reader's identity, or `null` if there is no valid session: their
+ * normalized website, or the DID of the account they signed in with (#1237).
  * The contact list is checked on every request, not only at sign-in, so removing a contact ends
  * their browser's access as soon as the list is pushed, without waiting 30 days for the cookie to
  * expire (#2637).
  */
 export async function requireReaderSession(
   request: Request,
-  env: Pick<GatedContentEnv, "TOKEN_SIGNING_KEY" | "SOCIAL_KV">,
+  env: SessionEnv,
 ): Promise<string | null> {
+  const website = await websiteSession(request, env);
+  if (website !== null) return website;
+  const account = await signedInAccount(request, env);
+  return account && (await isAllowedAccount(env, account.did)) ? account.did : null;
+}
+
+async function websiteSession(request: Request, env: SessionEnv): Promise<string | null> {
   const cookie = readReaderSessionCookie(request);
   if (cookie === null) return null;
   const session = await verifyReaderSessionToken(cookie, env.TOKEN_SIGNING_KEY);
@@ -61,7 +73,7 @@ export async function requireReaderSession(
  * The reader's normalized identity from either credential: an app's Bearer token (#1571) or a
  * browser's session cookie. A request that sends a token is judged on the token alone.
  */
-export async function requireReader(request: Request, env: ReaderTokenEnv): Promise<string | null> {
+export async function requireReader(request: Request, env: ReaderTokenEnv & AtprotoSignInEnv): Promise<string | null> {
   return request.headers.has("Authorization")
     ? verifyReaderBearer(request, env)
     : requireReaderSession(request, env);
@@ -86,7 +98,7 @@ const GATED_HEADERS = {
  *
  * The headers tell an app the same thing the link tells a person: where to sign in (#1571).
  */
-export function forbidden(request: Request): Response {
+export function forbidden(request: Request, env: AtprotoSignInEnv = {}): Response {
   const url = new URL(request.url);
   const redirect = encodeURIComponent(url.pathname + url.search);
   const body = `<!doctype html>
@@ -94,7 +106,7 @@ export function forbidden(request: Request): Response {
 <title>Sign in required</title></head><body><main>
 <h1>Sign in required</h1>
 <p>This content is only available to the site owner's contacts.</p>
-<p><a href="/contacts/signin?redirect=${redirect}">Sign in with your site</a></p>
+<p><a href="/contacts/signin?redirect=${redirect}">${offersAtprotoSignIn(request, env) ? "Sign in" : "Sign in with your site"}</a></p>
 </main></body></html>`;
   return new Response(request.method === "HEAD" ? null : body, {
     status: 403,
@@ -210,7 +222,7 @@ export async function handleGatedFallback(
   if (!env.MICROPUB_DB) return null;
 
   const me = await requireReader(request, env);
-  if (me === null) return forbidden(request);
+  if (me === null) return forbidden(request, env);
 
   const origin = new URL(request.url).origin;
   const record = await findPost(env.MICROPUB_DB, origin, pathname);
@@ -229,7 +241,7 @@ export async function handlePrivateFeed(request: Request, env: GatedContentEnv):
     return new Response("Private feed is not configured", { status: 503 });
   }
   const me = await requireReader(request, env);
-  if (me === null) return forbidden(request);
+  if (me === null) return forbidden(request, env);
 
   const store = createMicropubStore({ MICROPUB_DB: env.MICROPUB_DB });
   const records = await store.listPosts(

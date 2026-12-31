@@ -58,18 +58,6 @@ enum ActiveEditor {
     }
 }
 
-/// Editor/inspector state that was open on a file when a delete closed it, held so a ⌘Z restore of
-/// that file reopens what the delete took away (#675) — "an undo that brings the file back but
-/// leaves the user staring at Preview would be only half a restore" (PR #608 review). Keyed by
-/// relative path in `SiteWindowModel.closedSurfaces`.
-struct ClosedFileSurfaces {
-    let mode: MainPaneMode
-    let editor: ActiveEditor?
-    let inspector: InspectorContext?
-
-    var isEmpty: Bool { editor == nil && inspector == nil }
-}
-
 /// Per-site coordinator for `SiteWindow`. Owns runtime startup, child model wiring,
 /// selection transitions, editor persistence, and teardown; `SiteWindow` owns only
 /// SwiftUI layout and scene storage.
@@ -92,10 +80,6 @@ final class SiteWindowModel {
         guard let siteID = site?.id else { return nil }
         return await conventionsEngine.conventions(siteID: siteID)
     }
-    private let contentIndexerStore: ContentIndexerStore
-    private let integrationOps = IntegrationOperations.live()
-    private let restrictedPostPublisher = RestrictedPostPublisher()
-    private let contentCreation: ContentCreationWorkflow
     /// Keeps `global.css` following edits to the site's `DESIGN.md` made outside Anglesite's
     /// design flows (#2555) — see `DesignDocumentFollowCoordinator`.
     @ObservationIgnored private let designDocumentFollow = DesignDocumentFollowCoordinator()
@@ -179,45 +163,18 @@ final class SiteWindowModel {
         chatPresented = true
         chat?.requestInputFocus()
     }
-    /// Created once the site resolves in `loadAndStart` (needs `siteDirectory`/`configDirectory`),
-    /// same lifecycle as `chat`. Its own `sheetPresented` drives the `.sheet(isPresented:)` in
-    /// `SiteWindow`, following `AuditModel`'s pattern rather than the item-based sheets.
-    var styleGuide: ProjectConventionsModel?
-    /// Non-nil ⟺ the Review Copy sheet is presented (`.sheet(item:)`), following the same
-    /// coupling-presentation-to-the-model pattern as `siriReadinessModel`/`integrationWizardModel`.
-    /// Built fresh each time (`presentCopyEdit`) with a new `ProjectConventionsStore` scoped to
-    /// this site's `configDirectory` — the store is a stateless, file-backed actor (Task 10, #465).
-    var copyEditModel: CopyEditReportModel?
-    /// Non-nil ⟺ the Social Media Plan sheet is presented (`.sheet(item:)`), same coupling and
-    /// fresh-`ProjectConventionsStore` pattern as `copyEditModel` (Task 13, #465).
-    var socialPlanModel: SocialPlanModel?
-    /// Non-nil ⟺ the Repurpose Post sheet is presented (`.sheet(item:)`), same coupling and
-    /// fresh-`ProjectConventionsStore` pattern as `copyEditModel`/`socialPlanModel` (Task 16, #465).
-    var repurposeModel: RepurposeModel?
-    /// Non-nil ⟺ the Design Interview sheet is presented (`.sheet(item:)`), same fresh-
-    /// construction-from-`site` pattern as `copyEditModel`/`socialPlanModel`/`repurposeModel` (#631).
-    var designInterviewModel: DesignInterviewModel?
-    /// Non-nil ⟺ the Experiment Results sheet is presented (`.sheet(item:)`), same fresh-
-    /// construction-from-`site` pattern as `copyEditModel` (#769).
-    var experimentStatsModel: ExperimentStatsModel?
-    /// Non-nil ⟺ the Apply a Theme wizard is presented (`.sheet(item:)`), same coupling as
-    /// `integrationWizardModel` (#1181). Fresh-construction-from-`site` like `designInterviewModel`,
-    /// loading the same bundled `ThemeCatalog` `AssistantSessionAssembler` resolves for
-    /// `SetupThemeTool`.
-    var themeApplyWizardModel: ThemeApplyWizardModel?
-    /// Website ▸ Design Settings… (#2555): the form over the site's `DESIGN.md`, built fresh from
-    /// the site on each open, like `themeApplyWizardModel`.
-    var designSettingsModel: DesignSettingsModel?
+    /// The sheets that help with the site: Style Guide, Review Copy, Apply a Theme and the rest.
+    let assistants: SiteAssistants
     /// The window's `UndoManager`, published down from `SiteWindow`'s
     /// `@Environment(\.undoManager)` so structural content operations (#675) and block-canvas
     /// ops (#1225, Task 9) register for Edit ▸ Undo. Weak + `@ObservationIgnored`: the window
     /// owns it and it isn't render state. Forwarded on set (environment arrives/changes) to
-    /// `contentUndoCoordinator`, to `preview.wysiwygCanvas`'s `WYSIWYGUndoCoordinator` when a
+    /// `contentActions.undoCoordinator`, to `preview.wysiwygCanvas`'s `WYSIWYGUndoCoordinator` when a
     /// canvas is mounted, and to `preview` itself for the canvases it mounts later.
     @ObservationIgnored
     weak var windowUndoManager: UndoManager? {
         didSet {
-            contentUndoCoordinator.undoManager = windowUndoManager
+            contentActions.undoCoordinator.undoManager = windowUndoManager
             stateUndoCoordinator.undoManager = windowUndoManager
             preview.wysiwygCanvas?.undoCoordinator.undoManager = windowUndoManager
             // Also stashed on the preview model itself (#1957): the canvas is mounted from a
@@ -226,20 +183,8 @@ final class SiteWindowModel {
             preview.windowUndoManager = windowUndoManager
         }
     }
-    /// Bridges structural content operations — New / Duplicate / Delete / Rename — into the
-    /// window's `UndoManager` so ⌘Z and ⇧⌘Z reverse and replay them (#675). Sibling of the
-    /// block canvas's `WYSIWYGUndoCoordinator`; both register into the same manager and
-    /// interleave LIFO. `lazy` only because the applier captures `self`; it has no per-site
-    /// construction to wait for, so the `didSet` above can attach the manager to it on a cold
-    /// open, before `loadAndStart()` has resolved a site.
-    @ObservationIgnored
-    private(set) lazy var contentUndoCoordinator = ContentUndoCoordinator { [weak self] mutation in
-        guard let self else { return .failed }
-        return await self.applyContentUndo(mutation)
-    }
-
     /// Bridges app-state changes that are not site files into the window's `UndoManager`
-    /// (#2358): an accepted assistant brand-voice save. Sibling of `contentUndoCoordinator`.
+    /// (#2358): an accepted assistant brand-voice save. Sibling of `SiteContentActions.undoCoordinator`.
     @ObservationIgnored
     private(set) lazy var stateUndoCoordinator = StateUndoCoordinator()
 
@@ -250,7 +195,7 @@ final class SiteWindowModel {
 
     /// The reviewer handed to the chat's edit tools and the live-page image description: shows
     /// each proposal in `assistantProposals`, and makes an accepted change that lands in a page
-    /// file one ⌘Z step through `contentUndoCoordinator`. An accepted brand voice, which is app
+    /// file one ⌘Z step through `contentActions`. An accepted brand voice, which is app
     /// state rather than a site file, is one ⌘Z step through `stateUndoCoordinator` (#2358).
     func makeEditReviewer(sourceDirectory: URL, configDirectory: URL, siteID: String) -> AssistantProposalReviewer {
         let inbox = assistantProposals
@@ -271,7 +216,7 @@ final class SiteWindowModel {
                             [weak self] side, expected in
                             let landed = await BrandVoiceUndo.restore(
                                 side, expecting: expected, fields: change.fields, engine: engine, store: conventionsStore, siteID: siteID)
-                            await self?.styleGuide?.refresh()
+                            await self?.assistants.styleGuide?.refresh()
                             return landed
                         }
                         await MainActor.run { [weak self] in
@@ -288,7 +233,7 @@ final class SiteWindowModel {
                 register: { [weak self] changes in
                     await MainActor.run { [weak self] in
                         let actionName = String(localized: "Assistant Suggestion")
-                        self?.contentUndoCoordinator.register(group: changes.map {
+                        self?.contentActions.undoCoordinator.register(group: changes.map {
                             ContentUndoCoordinator.Mutation(
                                 relativePath: $0.relativePath, before: $0.before, after: $0.after,
                                 actionName: actionName)
@@ -307,6 +252,8 @@ final class SiteWindowModel {
     /// `scan()` runs once automatically when `ProjectCleanupView` first appears; the manual
     /// Rescan button re-runs it on demand afterward.
     var cleanup: ProjectCleanupModel
+    /// Creating, duplicating, deleting and publishing the site's pages, posts and components.
+    let contentActions: SiteContentActions
     /// Followers, communities, the reader, comments, contacts and the move from Mastodon.
     let social = SiteSocial()
     /// Set by ``close(suddenTerminationLease:)``, which can run while `loadAndStart()` still waits.
@@ -349,6 +296,8 @@ final class SiteWindowModel {
     /// One on-demand Safari-backed verification pass against the live preview, over the
     /// already-connected Safari MCP bridge from #1910 (#1911).
     var safariVerification = SafariVerificationModel()
+    /// Help ▸ Help for This Website, and its window for a site that has no kind yet.
+    var kindPicker = SiteKindPickerModel.forSiteWindow()
     var health = HealthModel(runner: DefaultHealthCheckRunner())
     /// Open GitHub security advisories and Dependabot alerts for this site's repo (#975, the
     /// inbound half of #843). Drives `SecurityReportsBadgeView` in the toolbar and the "Open
@@ -358,12 +307,6 @@ final class SiteWindowModel {
     var startup = StartupProgressModel()
     /// Observed so an already-open window reacts to a `PreviewSiteIntent` navigation request.
     var router = WindowRouter.shared
-    /// Non-nil ⟺ the Siri AI Readiness sheet is presented (`.sheet(item:)`); coupling presentation
-    /// to the model rather than a separate Bool makes an empty, undismissable sheet impossible.
-    var siriReadinessModel: SiriReadinessModel?
-    /// Non-nil ⟺ the Add Integration wizard is presented. Coupling presentation to the model
-    /// (`.sheet(item:)`) prevents an empty sheet if construction somehow lags.
-    var integrationWizardModel: IntegrationWizardModel?
     /// Non-nil ⟺ the single-package dependency fix sheet is presented (`.sheet(item:)`) — the
     /// Security Reports tab's "Update available" action (#975). Since #1962 the site-open
     /// dependency check no longer presents this sheet; it applies its offers directly and reports
@@ -393,16 +336,6 @@ final class SiteWindowModel {
     /// detection hook in `loadAndStart()` when `SecurityTxtMigrationChecker` finds an unmarked
     /// legacy file needing a decision (#745).
     var securityTxtMigrationModel: SecurityTxtMigrationModel?
-    var newPagePresented = false
-    var newCollectionPresented = false
-    var newPostPresented = false
-    /// What the New Collection sheet offers, read from the site when it opens (#2675).
-    private(set) var newEntryTypes: [ContentTypeDescriptor] = []
-    var newComponentPresented = false
-    var quickCapturePresented = false
-    /// URL pre-fill for the quick-capture sheet — set by the drop/paste/menu entry points
-    /// immediately before flipping `quickCapturePresented` (#531).
-    var quickCaptureURL: String?
     /// Website ▸ Effects… (#768, formerly Animations #1007). The gallery is self-contained (owns
     /// its own `EffectsGalleryModel`, resolves the bundled template itself) so a plain Bool is
     /// enough — no per-site data to carry, unlike the `.sheet(item:)` models above.
@@ -412,41 +345,7 @@ final class SiteWindowModel {
     /// already has in scope (same as the `NewPageSheet`/`NewCollectionEntrySheet` sheets), so a
     /// plain Bool is enough here too — same reasoning as `effectsPresented`.
     var micropubConnectPresented = false
-    /// Non-nil ⟺ the Delete confirmation dialog is showing for this navigator item (#516).
-    /// Hosted in `SiteWindow` (mirrors `revertConfirmationPresented`'s alert-hosting pattern) —
-    /// set from both the navigator's row context menu and the Edit ▸ Delete menu command.
-    var deleteConfirmation: NavigatorItem?
-    /// Surfaces a Delete/Duplicate failure — mirrors `cleanup.deleteError`, but for content
-    /// (page/post) delete/duplicate rather than Cleanup's dead-asset delete. Owner copy, with the
-    /// operation's own reason (paths, thrown errors) under Show Details (#2292).
-    var contentActionError: OwnerFacingCopy.Failure?
-    /// Which content action `contentActionError` is about, so the alert's title can name it
-    /// instead of a generic "Couldn't complete that action" (#2292). Set when each action starts.
-    private(set) var contentActionKind: ContentActionKind = .other
 
-    /// The content actions that report through `contentActionError`.
-    enum ContentActionKind: Equatable {
-        case delete, duplicate, publish, unpublish, other
-        /// Edit ▸ Undo or Redo of a content change: the same applier runs both directions.
-        case undo
-
-        /// The alert title: what couldn't be done, in the owner's terms.
-        var failureTitle: String {
-            switch self {
-            case .delete: String(localized: "Couldn't Delete the Item")
-            case .duplicate: String(localized: "Couldn't Duplicate the Item")
-            case .publish: String(localized: "Couldn't Publish the Post")
-            case .unpublish: String(localized: "Couldn't Unpublish the Post")
-            case .undo: String(localized: "Couldn't Undo or Redo")
-            case .other: String(localized: "Couldn't Change Your Site")
-            }
-        }
-    }
-    /// Non-nil ⟺ the "Add Redirect?" prompt is showing (#530), holding the route that was just
-    /// deleted (a page's `route`, or a post's `postRoute(for:)`) — set by `confirmDelete()` only
-    /// when the delete actually succeeded. Never break an inbound URL a user didn't choose to
-    /// abandon (#584).
-    var pendingRedirectOfferRoute: String?
     /// `true` ⟺ the one-time "Screen new comments for spam?" alert (#2068) is showing. Set by
     /// ``offerScreeningModelIfNeeded()`` the first time this Mac opens or deploys a site with a
     /// provisioned inbox while a screening-model download is pinned and none is installed;
@@ -455,7 +354,7 @@ final class SiteWindowModel {
     /// Carries a requested `SettingsTab` across `openFile`'s async model-construction `Task` for
     /// `openWebsiteSettings(landOn:)` (#975 follow-up: the security-reports badge's "View all in
     /// Security Reports" button), the same "record a request, the target consumes and clears it"
-    /// shape as `pendingRedirectOfferRoute` above. Unused when Website Settings is already open —
+    /// shape as `SiteContentActions.pendingRedirectOfferRoute`. Unused when Website Settings is already open —
     /// that case sets `PlistEditorModel.requestedTab` directly instead, see `openWebsiteSettings`.
     private var pendingWebsiteSettingsTab: SettingsTab?
     /// The file and `Task` behind an in-flight `openFile` call (#1312, finding 3). `openFile`
@@ -469,12 +368,6 @@ final class SiteWindowModel {
     /// racing one; any freshly stashed `pendingWebsiteSettingsTab` is still picked up by that one
     /// `Task` when it reaches its tab-consuming check.
     private var inFlightOpenFile: (file: FileRef, task: Task<Void, Never>)?
-    /// Editor/inspector state closed by a delete, keyed by the deleted file's relative path, so a
-    /// ⌘Z restore of that file can put it back (#675). Written by every path that closes surfaces
-    /// for a delete (`confirmDelete()` and `applyContentUndo`'s delete branch) and removed the
-    /// moment it's consumed — by the restore, by `confirmDelete()`'s own `.failed` rollback, or by
-    /// a site change — so it can't grow unbounded or outlive the site it belongs to.
-    private var closedSurfaces: [String: ClosedFileSurfaces] = [:]
     /// File ▸ Revert to Saved is destructive, so it routes through a confirmation alert hosted by
     /// `SiteWindow` (#509).
     var revertConfirmationPresented = false
@@ -636,7 +529,8 @@ final class SiteWindowModel {
         self.knowledgeIndex = knowledgeIndex
         self.semanticRanker = semanticRanker
         self.conventionsEngine = conventionsEngine
-        self.contentIndexerStore = contentIndexerStore
+        self.assistants = SiteAssistants(
+            contentGraph: contentGraph, conventionsEngine: conventionsEngine, contentIndexerStore: contentIndexerStore)
         self.preview = PreviewModel(
             contentGraph: contentGraph,
             knowledgeIndex: knowledgeIndex,
@@ -644,11 +538,12 @@ final class SiteWindowModel {
             conventionsEngine: conventionsEngine,
             runtimeFactory: runtimeFactory
         )
-        self.contentCreation = ContentCreationWorkflow.native(
+        self.contentActions = SiteContentActions(
             contentGraph: contentGraph,
-            knowledgeIndex: knowledgeIndex,
-            siteDirectory: { id in await SiteStore.shared.find(id: id)?.sourceDirectory }
-        )
+            creation: ContentCreationWorkflow.native(
+                contentGraph: contentGraph,
+                knowledgeIndex: knowledgeIndex,
+                siteDirectory: { id in await SiteStore.shared.find(id: id)?.sourceDirectory }))
         self.graphExplorer = SiteGraphExplorerModel(graph: contentGraph)
         self.relatedPages = RelatedPagesModel(index: knowledgeIndex, ranker: semanticRanker)
         self.search = SiteSearchModel(index: knowledgeIndex, graph: contentGraph)
@@ -658,6 +553,14 @@ final class SiteWindowModel {
         // and receive the run's site id from the model, so there is nothing to rebind on
         // window replay — see CompletionNotificationHub's own doc comment.
         CompletionNotificationHub.wire(deploy: deploy, backup: backup, audit: audit, followers: social.followers)
+        assistants.openSite = { [weak self] in self?.site }
+        assistants.activeRoute = { [weak self] in self?.preview.activeRoute }
+        assistants.registerUndo = { [weak self] mutation in self?.contentActions.undoCoordinator.register(mutation) }
+        contentActions.openSite = { [weak self] in self?.site }
+        contentActions.navigator = { [weak self] in self?.navigator }
+        contentActions.contentDidChange = { [weak self] in await self?.refreshAfterContentMutation() }
+        contentActions.closeFile = { [weak self] url in self?.closeSurfaces(on: url) ?? ClosedFileSurfaces() }
+        contentActions.reopenFile = { [weak self] closed in self?.reopen(closed) }
         domainTools.openSite = { [weak self] in self?.site }
         social.openSite = { [weak self] in self?.site }
         social.publishSite = { [weak self] siteID in
@@ -676,7 +579,7 @@ final class SiteWindowModel {
         }
         let deployHook = deploy.onPhaseTransition
         let deploySound: DialupSoundEffectPlaying = DialupSoundEffectPlayer()
-        deploy.onPhaseTransition = { [weak self] siteID, phase in
+        deploy.onPhaseTransition = { [weak self, weak deploy = deploy] siteID, phase in
             deployHook?(siteID, phase)
             if case .succeeded = phase {
                 self?.sync.deployCompleted()
@@ -691,10 +594,12 @@ final class SiteWindowModel {
                 }
             }
             if case .running = phase {
-                deploySound.play()
+                if let deploy { deploySound.play(forPublishOf: deploy) }
             } else {
                 deploySound.stop()
                 self?.publishDidEnd()
+                let isOnline = if case .succeeded = phase { true } else { false }
+                self?.publishing.ownerPublishEnded(succeeded: isOnline)
             }
             // #2315: Stop Publishing also stops the background queue, so the stopped changes
             // don't go online a few seconds later anyway. Only an owner-started publish can end
@@ -712,8 +617,7 @@ final class SiteWindowModel {
         audit.onPageWeights = { [weak self] siteID, weights in
             self?.pageWeight.record(weights, from: .audit, siteID: siteID)
         }
-        // Publish Site publishes itself, so background publishing resumes on its normal schedule.
-        deploy.onOwnerStartedPublish = { [weak self] in Task { await self?.publishing.setPublishingPaused(false) } }
+        deploy.onOwnerStartedPublish = { [weak self] in Task { await self?.publishing.ownerPublishStarted() } }
     }
 
     /// Brings an open Site Settings up to date after a publish. The publish may have made the
@@ -1001,55 +905,6 @@ final class SiteWindowModel {
         return true
     }
 
-    func openSiriReadiness() {
-        guard siriReadinessModel == nil, let indexer = contentIndexerStore.indexer, let site else { return }
-        siriReadinessModel = SiriReadinessModel(
-            probes: SiriReadinessProbes.site(siteID: site.id, graph: contentGraph, indexer: indexer)
-        )
-    }
-
-    var canOpenSiriReadiness: Bool {
-        contentIndexerStore.indexer != nil && site != nil
-    }
-
-    func openIntegrationWizard() {
-        guard integrationWizardModel == nil, let site else { return }
-        integrationWizardModel = IntegrationWizardModel(service: integrationOps, siteID: site.id)
-    }
-
-    /// Mirrors `canOpenSiriReadiness`/`openSiriReadiness`: the enablement check reuses the exact
-    /// same catalog resolution `openThemeApplyWizard` guards on, so the menu item can never be
-    /// enabled for a click that silently does nothing (#1181 review).
-    var canOpenThemeApplyWizard: Bool { site != nil && resolvedThemeCatalog() != nil }
-
-    /// Presents the Apply a Theme wizard (Website ▸ Apply a Theme…, #1181), same fresh-
-    /// construction-from-`site` pattern as `presentDesignInterview`.
-    func openThemeApplyWizard(settings: AppSettings = .shared, bundle: Bundle = .main) {
-        guard themeApplyWizardModel == nil, let site,
-              let catalog = resolvedThemeCatalog(settings: settings, bundle: bundle) else { return }
-        themeApplyWizardModel = ThemeApplyWizardModel(
-            catalog: catalog,
-            businessType: SiteBusinessType.read(sourceDirectory: site.sourceDirectory) ?? "",
-            package: AnglesitePackage(url: site.packageURL)
-        )
-    }
-
-    /// Best-effort load of the bundled `ThemeCatalog` — same tolerance `AssistantSessionAssembler`
-    /// uses for `SetupThemeTool`, so a missing/unreadable template resolves to `nil` rather than
-    /// crashing. `settings`/`bundle` mirror `TemplateRuntime.resolve(settings:bundle:)`'s own test
-    /// seam (defaulting to the live app values) so tests can point at a fixture template.
-    private func resolvedThemeCatalog(settings: AppSettings = .shared, bundle: Bundle = .main) -> ThemeCatalog? {
-        guard let templateURL = TemplateRuntime.resolve(settings: settings, bundle: bundle).url else { return nil }
-        return try? ThemeCatalog.load(templateURL: templateURL)
-    }
-
-    func openStyleGuide() {
-        guard let styleGuide else { return }
-        Task { await styleGuide.presentSheet() }
-    }
-
-    var canOpenCopyEdit: Bool { site != nil }
-
     /// Website ▸ Open EmDash (#2050): shown on an EmDash site, enabled once its admin URL is known.
     var showsOpenEmDash: Bool { editingSurfaces.externalContentEditor == .emdash }
     var canOpenEmDash: Bool { emdashAdminURL != nil }
@@ -1060,37 +915,8 @@ final class SiteWindowModel {
         NSWorkspace.shared.open(emdashAdminURL)
     }
 
-    /// Presents the Review Copy sheet (#465). Reconstructs a `ProjectConventionsStore` from the
-    /// site's `configDirectory` — the same expression `ProjectConventionsModel.init` uses for
-    /// `styleGuide` at `loadAndStart` (~line 1068) — rather than reaching into that model's
-    /// private store, since the store is a stateless file-backed actor keyed off the directory.
-    func presentCopyEdit() {
-        guard copyEditModel == nil, let site else { return }
-        copyEditModel = CopyEditReportModel(
-            siteID: site.id,
-            sourceDirectory: site.sourceDirectory,
-            conventionsStore: ProjectConventionsStore(configDirectory: site.configDirectory),
-            registerUndo: { [weak self] mutation in self?.contentUndoCoordinator.register(mutation) }
-        )
-    }
-
-    var canOpenSocialPlan: Bool { site != nil }
-
-    var canOpenDesignInterview: Bool { site != nil }
-
-    /// Website ▸ Design Settings… (#2555) needs only a focused site: the form reads the site's
-    /// own `DESIGN.md` and `global.css`.
-    var canOpenDesignSettings: Bool { site != nil }
-
-    /// Presents the design settings form for the focused site.
-    func presentDesignSettings() {
-        guard designSettingsModel == nil, let site else { return }
-        designSettingsModel = DesignSettingsModel(package: AnglesitePackage(url: site.packageURL))
-    }
-
-    /// Website ▸ Effects… (#768, formerly Animations #1007), same shape as `canOpenSocialPlan` —
-    /// gated on a site window being focused, even though the gallery itself only reads the
-    /// bundled template.
+    /// Website ▸ Effects… (#768, formerly Animations #1007): gated on a site window
+    /// being focused, even though the gallery itself only reads the bundled template.
     var canOpenEffects: Bool { site != nil }
 
     /// Presents the Effects gallery sheet (Website ▸ Effects…, #768). Mirrors `presentReader()`'s
@@ -1110,30 +936,6 @@ final class SiteWindowModel {
         micropubConnectPresented = true
     }
 
-    /// Presents the Social Media Plan sheet (#465), same pattern as `presentCopyEdit`.
-    func presentSocialPlan() {
-        guard socialPlanModel == nil, let site else { return }
-        socialPlanModel = SocialPlanModel(
-            siteID: site.id,
-            sourceDirectory: site.sourceDirectory,
-            conventionsStore: ProjectConventionsStore(configDirectory: site.configDirectory)
-        )
-    }
-
-    /// Presents the Design Interview sheet (#631), same fresh-construction-from-`site` pattern as
-    /// `presentCopyEdit`/`presentSocialPlan`. Builds a standalone `FoundationModelAssistant`
-    /// rather than reusing the site's shared `chat` assistant — the interview is its own
-    /// independent conversation, not a turn appended to the main chat's session/transcript.
-    func presentDesignInterview() {
-        guard designInterviewModel == nil, let site else { return }
-        designInterviewModel = DesignInterviewModel(
-            businessType: SiteBusinessType.read(sourceDirectory: site.sourceDirectory) ?? "",
-            assistant: FoundationModelAssistant(tier: .onDevice),
-            package: AnglesitePackage(url: site.packageURL),
-            siteID: site.id
-        )
-    }
-
     var canOpenWebsiteSettings: Bool { site != nil }
 
     /// Website ▸ Website Settings… (#959): a menu shortcut into the same package `Info.plist`
@@ -1146,38 +948,6 @@ final class SiteWindowModel {
         let layout = SiteFileTree.layout(for: site.packageURL)
         guard let infoPlist = layout.infoPlist else { return }
         openFile(FileRef(url: infoPlist, group: .metadata, name: "Info.plist"))
-    }
-
-    var canOpenExperimentStats: Bool { site != nil }
-
-    /// Presents the Experiment Results sheet (#769), same fresh-construction pattern as
-    /// `presentCopyEdit`. Kicks off the live-prefill fetch (#1270 §4/§10 slice 4) right after
-    /// presentation — fire-and-forget, since a no-op/failed prefill just leaves the sheet's
-    /// manual-entry fields at their defaults.
-    func presentExperimentStats() {
-        guard experimentStatsModel == nil, let site else { return }
-        let model = ExperimentStatsModel(
-            siteID: site.id, sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory,
-            currentRoute: preview.activeRoute ?? "/")
-        experimentStatsModel = model
-        Task { await model.loadLivePrefillIfAvailable() }
-    }
-
-    /// Presents the Repurpose Post sheet (#465), same pattern as `presentCopyEdit`/`presentSocialPlan`.
-    func presentRepurpose(slug: String) {
-        guard repurposeModel == nil, let site else { return }
-        repurposeModel = RepurposeModel(
-            siteID: site.id, sourceDirectory: site.sourceDirectory, slug: slug,
-            conventionsStore: ProjectConventionsStore(configDirectory: site.configDirectory)
-        )
-    }
-
-    /// Resolves a Navigator row id to its post's slug, then presents — mirrors `duplicate(id:)`'s
-    /// id→Post resolution pattern for reaching the actor-isolated `SiteContentGraph` from the
-    /// Navigator's context menu, which only carries a `NavigatorItem.id` (Task 16, #465).
-    func presentRepurpose(postRowID id: String) async {
-        guard let post = await contentGraph.post(id: id) else { return }
-        presentRepurpose(slug: post.slug)
     }
 
     /// The `.failed`-state pane's Retry button — same recovery as Site ▸ Start Dev Server (#515),
@@ -1206,15 +976,11 @@ final class SiteWindowModel {
     func handleSiteChanged() {
         stopFollowingSource()
         pageWeight.open(siteID: site?.id)
-        siriReadinessModel = nil
-        // Undo records are site-relative paths plus captured contents — replaying a different
-        // site into this window makes every pending one meaningless, and applying one would write
-        // into the new site (#675).
-        contentUndoCoordinator.invalidateAll()
+        assistants.siteDidChange()
+        contentActions.siteDidChange()
         stateUndoCoordinator.invalidateAll()
         // Same for waiting assistant proposals (#2318): each one targets the old site's files.
         assistantProposals.dismissAll()
-        closedSurfaces.removeAll()
         // Persist any unsaved edits before dropping the old site's editor on replay (#188 reuse).
         persistEditorBufferBestEffort()
         activeEditor = nil
@@ -1292,12 +1058,8 @@ final class SiteWindowModel {
         sourcePublishGateGeneration = nil
         stopAnsweringRequests()
         chat = nil
-        styleGuide = nil
-        copyEditModel = nil
-        socialPlanModel = nil
-        repurposeModel = nil
+        assistants.windowIsClosing()
         domainTools.emailSetupModel = nil
-        experimentStatsModel = nil
         navigator?.stop()
         navigator = nil
         graphExplorer.stop()
@@ -1386,7 +1148,6 @@ final class SiteWindowModel {
     /// surfaces a clear failure in the sheet rather than disabling the menu item outright.
     var canRunSafariVerification: Bool { site?.isValid == true && !safariVerification.isRunning }
     var canRecheckHealth: Bool { site != nil }
-    var canOpenIntegrationWizard: Bool { site != nil }
     var canOpenPreviewInBrowser: Bool { preview.readyURL != nil }
     var canShowGraph: Bool { site != nil }
     /// Whether "Keep a Copy on Cloudflare" or "Publish to GitHub" can start (#1266).
@@ -1852,7 +1613,7 @@ final class SiteWindowModel {
     @MainActor
     func applyPendingDesignInterviewRequest(for siteID: String) {
         guard router.consumeDesignInterviewRequest(for: siteID) else { return }
-        presentDesignInterview()
+        assistants.presentDesignInterview()
     }
 
     /// Apply (and clear) a pending blocked-publish request for `siteID` (#2288): the owner clicked
@@ -2417,7 +2178,7 @@ final class SiteWindowModel {
             editRouter: preview.editRouter,
             onOpenFile: { [weak self] file in self?.openFile(file) },
             duplicateComponent: { [weak self] relativePath in
-                await self?.duplicateComponent(relativePath: relativePath) ?? .siteNotFound
+                await self?.contentActions.duplicateComponent(relativePath: relativePath) ?? .siteNotFound
             }
         )
     }
@@ -2527,7 +2288,7 @@ final class SiteWindowModel {
                     ])
             }
         } else {
-            contentActionError = ContentActionFailure.plain(String(localized: "Anglesite couldn't make this email address a link. It's marked on the page: select it, then choose Format ▸ Add Link, or delete it."))
+            contentActions.report(String(localized: "Anglesite couldn't make this email address a link. It's marked on the page: select it, then choose Format ▸ Add Link, or delete it."))
         }
     }
 
@@ -2602,6 +2363,32 @@ final class SiteWindowModel {
         return outcome
     }
 
+    /// "Allow This Number…" on a phone number that stopped a publish or a backup.
+    @MainActor
+    var phoneNumberActions: AllowPhoneNumberButton.Actions? {
+        guard let site else { return nil }
+        let numbers = PublicPhoneNumbers(sourceDirectory: site.sourceDirectory)
+        return .init(
+            find: { excerpt in
+                await Task.detached(priority: .userInitiated) { numbers.candidates(excerpt: excerpt) }.value
+            },
+            allow: { candidate in
+                do {
+                    let isAllowed = try await numbers.allow(candidate.digits)
+                    // Not the number: the log can leave the Mac in a bug report.
+                    await LogCenter.shared.append(
+                        source: "safety-check", stream: isAllowed ? .stdout : .stderr,
+                        text: "Allow This Number: a number in \(candidate.file) \(isAllowed ? "is now public" : "wasn't added")")
+                    return isAllowed
+                } catch {
+                    await LogCenter.shared.append(
+                        source: "safety-check", stream: .stderr,
+                        text: "Allow This Number: couldn't change \(PublicPhoneNumbers.relativePath): \(error)")
+                    return false
+                }
+            })
+    }
+
     /// Asks the preview page to find, mark and select the finding (#2306). The page never returns
     /// the value, so the log line records only what was found.
     @MainActor
@@ -2629,7 +2416,7 @@ final class SiteWindowModel {
         // (it can be in a link address or hidden data), say so rather than leave the owner
         // looking for a mark that isn't there.
         if !result.exact {
-            contentActionError = ContentActionFailure.plain(String(localized: "Anglesite opened the page, but couldn't find the exact place on it. The item may be in a link or in hidden page data."))
+            contentActions.report(String(localized: "Anglesite opened the page, but couldn't find the exact place on it. The item may be in a link or in hidden page data."))
         }
     }
 
@@ -2810,468 +2597,30 @@ final class SiteWindowModel {
         preview.reloadPreview()
     }
 
-    /// `contentCreation`'s successful create already rescans `SiteContentGraph` and publishes a
-    /// change event, but the Navigator consumes that event on its own long-running observer `Task`
-    /// (`SiteNavigatorModel.start()`) — decoupled from this call, so nothing guarantees it has
-    /// drained and rebuilt `sections` before the New-content sheet reads `.created` and dismisses
-    /// itself. Force-refreshing here closes that race, same as `createComponent` already did (#586).
-    func createPage(
-        title: String,
-        route: String?,
-        template: ContentScaffold.PageTemplate
-    ) async -> ContentCreateResult {
-        guard let site else { return .siteNotFound }
-        let result = await contentCreation.createPage(
-            siteID: site.id,
-            title: title,
-            route: route,
-            template: template
-        )
-        if case .created(let filePath, _) = result {
-            await refreshAfterContentMutation()
-            registerContentUndo(
-                actionName: ContentUndoCoordinator.createActionName("Page"),
-                relativePath: filePath, before: nil, after: createdContents(at: filePath))
-        }
-        return result
-    }
-
-    /// Opens the New Collection sheet with the types that this site's content config declares.
-    func presentNewCollectionEntry() async {
-        guard let sourceDirectory = site?.sourceDirectory else { return }
-        newEntryTypes = await Task.detached(priority: .userInitiated) {
-            ContentTypeRegistry.newEntryTypes(siteDirectory: sourceDirectory)
-        }.value
-        newCollectionPresented = true
-    }
-
-    /// Opens the New Post sheet or, on a site with no blog, the New Collection sheet: a post has
-    /// nowhere to go there, and the site's own collections are what the owner can add to (#2675).
-    func presentNewPost() async {
-        guard let sourceDirectory = site?.sourceDirectory else { return }
-        let hasBlog = await Task.detached(priority: .userInitiated) {
-            PostCollectionResolver.resolve(siteDirectory: sourceDirectory) != .noBlogCollection
-        }.value
-        if hasBlog {
-            newPostPresented = true
-        } else {
-            await presentNewCollectionEntry()
-        }
-    }
-
-    /// See `createPage`'s force-refresh note (#586) — same race, same fix.
-    func createCollectionEntry(
-        title: String,
-        slug: String?,
-        descriptor: ContentTypeDescriptor,
-        fieldValues: [String: String] = [:]
-    ) async -> ContentCreateResult {
-        guard let site else { return .siteNotFound }
-        let result = await contentCreation.createTyped(
-            siteID: site.id,
-            typeID: descriptor.id,
-            title: title,
-            slug: slug,
-            fieldValues: fieldValues
-        )
-        if case .created(let filePath, _) = result {
-            await refreshAfterContentMutation()
-            registerContentUndo(
-                actionName: ContentUndoCoordinator.createActionName(descriptor.displayName),
-                relativePath: filePath, before: nil, after: createdContents(at: filePath))
-        }
-        return result
-    }
-
-    /// See `createPage`'s force-refresh note (#586) — same race, same fix.
-    func createLinkPost(
-        title: String, urlString: String, commentary: String, imageURL: String?, draft: Bool
-    ) async -> ContentCreateResult {
-        guard let site else { return .siteNotFound }
-        let result = await contentCreation.createTyped(
-            siteID: site.id,
-            typeID: "bookmark",
-            title: title,
-            slug: nil,
-            fieldValues: LinkPostCreation.fieldValues(urlString: urlString, commentary: commentary, draft: draft)
-        )
-        if case .created(let filePath, _) = result {
-            // Before the refresh and the undo snapshot, not after: the capture adds `image:` to
-            // the file, and `createdContents(at:)` below is what Undo restores — reading it first
-            // would register an "after" state that no longer matches disk (#1451).
-            _ = await LinkPostImageCapture().capture(
-                imageURL: imageURL, createResult: result, siteDirectory: site.sourceDirectory)
-            await refreshAfterContentMutation()
-            registerContentUndo(
-                actionName: ContentUndoCoordinator.createActionName("Link Post"),
-                relativePath: filePath, before: nil, after: createdContents(at: filePath))
-        }
-        return result
-    }
-
-    /// See `createPage`'s force-refresh note (#586) — same race, same fix. `collection: nil` is
-    /// deliberate: the native service resolves it to the site's declared blog collection
-    /// (`PostCollectionResolver` — `blog` on the shipped template, not a hardcoded `posts`, #1716).
-    func createPost(title: String) async -> ContentCreateResult {
-        guard let site else { return .siteNotFound }
-        let result = await contentCreation.createPost(siteID: site.id, title: title, collection: nil, slug: nil)
-        if case .created(let filePath, _) = result {
-            await refreshAfterContentMutation()
-            registerContentUndo(
-                actionName: ContentUndoCoordinator.createActionName("Post"),
-                relativePath: filePath, before: nil, after: createdContents(at: filePath))
-        }
-        return result
-    }
-
-    /// Whether this site can publish restricted (`visibility: contacts`) posts right now — a
-    /// resolvable Micropub session must exist (#1566 design §5.1). Gates the New Post sheet's
-    /// visibility picker.
-    func canPublishRestrictedPosts() async -> Bool {
-        guard let site else { return false }
-        return await restrictedPostPublisher.isAvailable(siteID: site.id, sourceDirectory: site.sourceDirectory)
-    }
-
-    /// Creates a restricted post directly via Micropub — never touches `Source/`, so unlike
-    /// `createPost(title:)` this never calls `refreshAfterContentMutation()` or
-    /// `registerContentUndo(...)`, both of which assume a `Source/`-relative file path.
-    func createRestrictedPost(title: String, body: String) async -> ComposerCreateOutcome {
-        guard let site else { return .siteNotFound }
-        return await restrictedPostPublisher.createPost(
-            title: title, body: body, siteID: site.id, sourceDirectory: site.sourceDirectory)
-    }
-
-    /// Components aren't tracked in `SiteContentGraph` at all, so there's no change-stream event to
-    /// race with — this force-refresh is the *only* way the Navigator learns about a new component.
-    /// Same reasoning as `deleteCleanupCandidate`'s force-refresh for non-graph-tracked files.
-    func createComponent(name: String) async -> ContentCreateResult {
-        guard let site else { return .siteNotFound }
-        let result = await contentCreation.createComponent(siteID: site.id, name: name)
-        if case .created(let filePath, _) = result {
-            await refreshAfterContentMutation()
-            registerContentUndo(
-                actionName: ContentUndoCoordinator.createActionName("Component"),
-                relativePath: filePath, before: nil, after: createdContents(at: filePath))
-        }
-        return result
-    }
-
-    /// Duplicates the component at `relativePath` (design spec §6.3: "duplicate-and-modify" —
-    /// surfaced on the Component Editor's own palette, since project components aren't tracked
-    /// in `SiteContentGraph` or shown in the page-only Navigator). Same force-refresh reasoning
-    /// as `createComponent`.
-    func duplicateComponent(relativePath: String) async -> ContentCreateResult {
-        guard let site else { return .siteNotFound }
-        let result = await contentCreation.duplicateComponent(siteID: site.id, relativePath: relativePath)
-        if case .created(let filePath, let identifier) = result {
-            await refreshAfterContentMutation()
-            registerContentUndo(
-                actionName: ContentUndoCoordinator.duplicateActionName(identifier),
-                relativePath: filePath, before: nil, after: createdContents(at: filePath))
-        }
-        return result
-    }
-
-    /// Registers a completed structural content operation for Edit ▸ Undo / Redo (#675). One line
-    /// per call site; everything about stack mechanics lives in `ContentUndoCoordinator`.
-    /// `before`/`after` are the file's contents on either side of the operation, `nil` meaning the
-    /// file did not exist. A `nil` contents read (unreadable encoding, permissions) simply means
-    /// no undo record — never a blocked operation.
-    private func registerContentUndo(
-        actionName: String, relativePath: String, before: String?, after: String?
-    ) {
-        guard before != nil || after != nil else { return }
-        // A create/duplicate: the file didn't exist a moment ago, so nothing can be owed to it.
-        // Drops any snapshot an earlier, never-undone delete of this same path left behind.
-        if before == nil { closedSurfaces[relativePath] = nil }
-        contentUndoCoordinator.register(ContentUndoCoordinator.Mutation(
-            relativePath: relativePath, before: before, after: after, actionName: actionName))
-    }
-
-    /// Reads the contents a create/duplicate just wrote, so the operation's redo side is captured.
-    /// Best-effort, per `registerContentUndo`.
-    private func createdContents(at relativePath: String) -> String? {
-        guard let site else { return nil }
-        return try? String(
-            contentsOf: site.sourceDirectory.appendingPathComponent(relativePath), encoding: .utf8)
-    }
-
-    /// Closes any editor/inspector open on `url` and snapshots what was closed under
-    /// `relativePath`, so a later restore of that file can reopen it. Shared by `confirmDelete()`
-    /// and `applyContentUndo`'s delete branch, which must both close surfaces *before* the delete
-    /// call — a suspended editor flush across the git calls would otherwise resurrect the file.
-    @discardableResult
-    private func closeSurfaces(for url: URL, relativePath: String) -> ClosedFileSurfaces {
-        var editor: ActiveEditor?
-        let mode = mainPaneMode
+    /// Closes the editor and the inspector that are open on `url`, for a delete (``contentActions``),
+    /// and returns what it closed.
+    private func closeSurfaces(on url: URL) -> ClosedFileSurfaces {
+        var closed = ClosedFileSurfaces(mode: mainPaneMode)
         if activeEditorFile?.url == url, let open = activeEditor {
-            editor = open
+            closed.editor = open
             activeEditor = nil
             mainPaneMode = .preview
         }
-        var inspector: InspectorContext?
         if inspectorContext?.model.file.url == url {
-            inspector = inspectorContext
+            closed.inspector = inspectorContext
             inspectorContext = nil
         }
-        let closed = ClosedFileSurfaces(mode: mode, editor: editor, inspector: inspector)
-        // Assigned unconditionally, `nil` included: closing nothing has to *clear* any snapshot a
-        // previous delete of this same path left behind unconsumed, or a later restore would
-        // reopen an editor holding a long-dead buffer for a file that has since been recreated.
-        closedSurfaces[relativePath] = closed.isEmpty ? nil : closed
         return closed
     }
 
-    /// Reopens whatever `closeSurfaces(for:relativePath:)` snapshotted for `relativePath`, and
-    /// forgets it. No-op when nothing was open.
-    private func reopenSurfaces(for relativePath: String) {
-        guard let closed = closedSurfaces.removeValue(forKey: relativePath) else { return }
+    /// Opens again what ``closeSurfaces(on:)`` closed, when the delete failed or was undone.
+    private func reopen(_ closed: ClosedFileSurfaces) {
         if let editor = closed.editor {
             activeEditor = editor
             mainPaneMode = closed.mode
         }
         if let inspector = closed.inspector {
             inspectorContext = inspector
-        }
-    }
-
-    /// Shared by every content-action failure path below whose `contentCreation` call resolves
-    /// `.siteNotFound` (#987) — matches `NewContentSheets`' wording for the same case, so a user
-    /// who hits this from a create flow and a content-action flow sees consistent text.
-    private static var siteNotFoundMessage: String { String(localized: "This site is no longer available.") }
-
-    /// Reports a Navigator row that outlived its `SiteContentGraph` entry (#987) — a page/post
-    /// deleted outside the app, or a rescan racing the action. Falls back to a generic phrase
-    /// when `navigator` itself no longer has the row either (e.g. no `loadAndStart()` ran, as in
-    /// most of this file's own tests).
-    private func reportUnresolvedRow(id: String) {
-        contentActionError = ContentActionFailure.plain(String(localized: "\(navigator?.item(for: id)?.title ?? "This item") is no longer part of this site's content."))
-    }
-
-    /// The `ContentUndoCoordinator` applier: realize `mutation.before` at its path — write those
-    /// exact bytes, or delete the file when `before` is nil. Both halves route through
-    /// `contentCreation`, so an undo commits and rescans the content graph exactly like the
-    /// operation it reverses; the Navigator is force-refreshed for the same reason the create and
-    /// delete paths do it (its observer task is decoupled from this call, #586).
-    /// Internal rather than private only so `SiteWindowModelTests` can drive it directly.
-    @MainActor
-    func applyContentUndo(
-        _ mutation: ContentUndoCoordinator.Mutation
-    ) async -> ContentUndoCoordinator.ApplyOutcome {
-        contentActionKind = .undo
-        guard let site else { return .failed }
-        let url = site.sourceDirectory.appendingPathComponent(mutation.relativePath)
-        // The change being undone may still be on its way into the site's history (#2679), and the
-        // undo is committed on top of it.
-        await SettingsCommitter.settled(in: site.sourceDirectory)
-
-        guard let contents = mutation.before else {
-            closeSurfaces(for: url, relativePath: mutation.relativePath)
-            switch await contentCreation.deleteContent(
-                siteID: site.id, relativePath: mutation.relativePath) {
-            case .deleted:
-                await refreshAfterContentMutation()
-                // Resolved against the *rebuilt* tree rather than by comparing paths up front:
-                // whatever row backed this file is simply gone now, and a selection pointing at a
-                // node that no longer exists leaves the sidebar highlighting nothing openable.
-                if let selection = navigator?.selection, navigator?.item(for: selection) == nil {
-                    navigator?.selection = nil
-                }
-                return .applied
-            case .failed(let reason, let kind):
-                contentActionError = ContentActionFailure.failure(.undo, reason: reason, kind: kind)
-                // The delete never touched the file, so put back what closing it took away.
-                reopenSurfaces(for: mutation.relativePath)
-                return .failed
-            case .siteNotFound:
-                contentActionError = ContentActionFailure.plain(Self.siteNotFoundMessage)
-                reopenSurfaces(for: mutation.relativePath)
-                return .failed
-            }
-        }
-
-        switch await contentCreation.restoreContent(
-            siteID: site.id, relativePath: mutation.relativePath, contents: contents) {
-        case .created:
-            await refreshAfterContentMutation()
-            reopenSurfaces(for: mutation.relativePath)
-            return .applied
-        case .failed(let reason, let kind):
-            contentActionError = ContentActionFailure.failure(.undo, reason: reason, kind: kind)
-            // `restoreContent` reports `.failed` both when the write itself failed and when only
-            // its recommit did — reopen iff the file actually made it back to disk, matching the
-            // check the retired one-shot undo affordance used.
-            if FileManager.default.fileExists(atPath: url.path) {
-                await refreshAfterContentMutation()
-                reopenSurfaces(for: mutation.relativePath)
-            }
-            return .failed
-        case .siteNotFound:
-            contentActionError = ContentActionFailure.plain(Self.siteNotFoundMessage)
-            return .failed
-        }
-    }
-
-    /// Resolves `deleteConfirmation` to its page/post record, deletes via
-    /// `contentCreation.deleteContent`, and clears the confirmation. Mirrors
-    /// `deleteCleanupCandidate`'s ordering: editor/inspector state open on the file being deleted
-    /// is discarded *before* the delete call (not after), so a suspended flush across the git
-    /// subprocess calls can't resurrect the file. Unlike `deleteCleanupCandidate` (dead assets,
-    /// rarely under active edit), pages/posts routinely are — so the discarded state is snapshotted
-    /// and restored on `.failed`, rather than silently dropped, since a failed delete never
-    /// actually touched the file (PR #585 review); on success it's kept keyed by path so a ⌘Z
-    /// restore reopens it (#675).
-    @MainActor
-    func confirmDelete() async {
-        contentActionKind = .delete
-        guard let item = deleteConfirmation else { return }
-        deleteConfirmation = nil
-        guard let site, case .route = item.target else { return }
-
-        let relPath: String
-        // Captured before the delete call, not derived after: `.deleted(filePath:)` doesn't carry
-        // a route. Both pages and posts are redirect-offer candidates (#584) — a post's route is
-        // derived via `postAddress(for:)`, the same helper the navigator uses to give posts a
-        // `.route` target in the first place.
-        var deletedRoute: String?
-        if let page = await contentGraph.page(id: item.id) {
-            relPath = page.filePath
-            deletedRoute = page.route
-        } else if let post = await contentGraph.post(id: item.id) {
-            relPath = post.filePath
-            deletedRoute = postAddress(for: post)
-        } else {
-            // Reachable whenever the row outlived the graph entry behind it (a page deleted
-            // outside the app, a rescan mid-dialog). Reported rather than returned silently:
-            // an unexplained no-op here is exactly what #968 was raised about.
-            contentActionError = ContentActionFailure.plain(String(localized: "\(item.title) is no longer part of this site's content."))
-            return
-        }
-
-        let deletedURL = site.sourceDirectory.appendingPathComponent(relPath)
-        // Read before the delete call, not after: the file is gone from disk once the delete
-        // succeeds. Best-effort — a read failure (unreadable encoding, permissions) just means no
-        // ⌘Z record, not a blocked delete.
-        let savedContents = try? String(contentsOf: deletedURL, encoding: .utf8)
-        closeSurfaces(for: deletedURL, relativePath: relPath)
-
-        let result = await contentCreation.deleteContent(siteID: site.id, relativePath: relPath)
-        switch result {
-        case .deleted:
-            if navigator?.selection == item.id { navigator?.selection = nil }
-            // `deleteContent` only rescans `SiteContentGraph`; the Navigator's own consumption of
-            // that change is a decoupled async observer task, so nothing guarantees it has rebuilt
-            // `sections` yet — force it, same race/fix as the create paths (#586).
-            await refreshAfterContentMutation()
-            registerContentUndo(
-                actionName: ContentUndoCoordinator.deleteActionName(item.title),
-                relativePath: relPath, before: savedContents, after: nil)
-            if let deletedRoute {
-                pendingRedirectOfferRoute = deletedRoute
-            }
-        case .failed(let reason, let kind):
-            contentActionError = ContentActionFailure.failure(.delete, reason: reason, kind: kind)
-            // A failed delete never touched the file, so put back what closing it took away.
-            reopenSurfaces(for: relPath)
-        case .siteNotFound:
-            contentActionError = ContentActionFailure.plain(Self.siteNotFoundMessage)
-            reopenSurfaces(for: relPath)
-        }
-    }
-
-    /// Duplicates the page/post at `id`. Non-destructive, so no confirmation. On success, refreshes
-    /// the Navigator (deterministic — doesn't rely on `SiteContentGraph`'s change-stream having
-    /// already been drained by the time this returns) and selects the new item, whose id follows
-    /// the documented `SiteContentGraph.Page`/`Post` format (`"{siteID}:page:{route}"` /
-    /// `"{siteID}:post:{slug}"`) — `identifier` in `ContentCreateResult.created` is exactly the
-    /// route (page) or slug (post, with its collection in front for one of the site's own) per
-    /// that type's own doc comment.
-    @MainActor
-    func duplicate(id: String) async {
-        contentActionKind = .duplicate
-        guard let site else { return }
-
-        let result: ContentCreateResult
-        let isPost: Bool
-        let sourceTitle: String
-        if let page = await contentGraph.page(id: id) {
-            isPost = false
-            sourceTitle = page.title ?? page.route
-            result = await contentCreation.duplicatePage(
-                siteID: site.id, relativePath: page.filePath, title: sourceTitle)
-        } else if let post = await contentGraph.post(id: id) {
-            isPost = true
-            sourceTitle = post.title
-            result = await contentCreation.duplicatePost(
-                siteID: site.id, relativePath: post.filePath, collection: post.collection, title: sourceTitle)
-        } else {
-            reportUnresolvedRow(id: id)
-            return
-        }
-
-        switch result {
-        case .created(let filePath, let identifier):
-            await refreshAfterContentMutation()
-            navigator?.selection = isPost ? "\(site.id):post:\(identifier)" : "\(site.id):page:\(identifier)"
-            // Named for the *source* item, not the generated "About Copy" — "Undo Duplicate
-            // “About”" is what the user recognizes as the action they just took.
-            registerContentUndo(
-                actionName: ContentUndoCoordinator.duplicateActionName(sourceTitle),
-                relativePath: filePath, before: nil, after: createdContents(at: filePath))
-        case .failed(let reason, let kind):
-            contentActionError = ContentActionFailure.failure(.duplicate, reason: reason, kind: kind)
-        case .siteNotFound:
-            contentActionError = ContentActionFailure.plain(Self.siteNotFoundMessage)
-        }
-    }
-
-    /// Publishes the post at `id` (#798): sets `draft: false`, re-stamping `publishDate` only on
-    /// a first publish. Non-destructive (Unpublish reverses it), so no confirmation — same
-    /// no-confirmation precedent as `duplicate(id:)`.
-    @MainActor
-    func publish(id: String) async {
-        contentActionKind = .publish
-        guard let site else { return }
-        guard let post = await contentGraph.post(id: id) else {
-            reportUnresolvedRow(id: id)
-            return
-        }
-        let result = await contentCreation.publish(
-            siteID: site.id, relativePath: post.filePath, collection: post.collection)
-        switch result {
-        case .created:
-            await refreshAfterContentMutation()
-        case .failed(let reason, let kind):
-            contentActionError = ContentActionFailure.failure(.publish, reason: reason, kind: kind)
-            // The file changed on disk even though history missed it: refresh so the list
-            // matches the "saved" message (#2448 review).
-            if kind == .savedButNotCommitted { await refreshAfterContentMutation() }
-        case .siteNotFound:
-            contentActionError = ContentActionFailure.plain(Self.siteNotFoundMessage)
-        }
-    }
-
-    /// Unpublishes the post at `id` (#798): sets `draft: true`, leaving `publishDate` untouched.
-    @MainActor
-    func unpublish(id: String) async {
-        contentActionKind = .unpublish
-        guard let site else { return }
-        guard let post = await contentGraph.post(id: id) else {
-            reportUnresolvedRow(id: id)
-            return
-        }
-        let result = await contentCreation.unpublish(
-            siteID: site.id, relativePath: post.filePath, collection: post.collection)
-        switch result {
-        case .created:
-            await refreshAfterContentMutation()
-        case .failed(let reason, let kind):
-            contentActionError = ContentActionFailure.failure(.unpublish, reason: reason, kind: kind)
-            // The file changed on disk even though history missed it: refresh so the list
-            // matches the "saved" message (#2448 review).
-            if kind == .savedButNotCommitted { await refreshAfterContentMutation() }
-        case .siteNotFound:
-            contentActionError = ContentActionFailure.plain(Self.siteNotFoundMessage)
         }
     }
 
@@ -3412,17 +2761,8 @@ final class SiteWindowModel {
             // this pass began (design doc "Runtime refresh").
             preview.restartDevServer()
         }
-        styleGuide = ProjectConventionsModel(
-            engine: conventionsEngine,
-            siteID: resolved.id,
-            siteDirectory: resolved.sourceDirectory,
-            configDirectory: resolved.configDirectory
-        )
-        // Seed the shared engine from any persisted override BEFORE preview.open() below
-        // triggers the runtime's own boot-time rebuild — engine.seed(...) is a no-op once a
-        // value is present, so seeding order matters: seed first, or a restored override is
-        // silently discarded by the runtime's fresh scan (#313).
-        await styleGuide?.seedFromDisk()
+        // Before preview.open() below: see `SiteAssistants.start(for:)` for why the order matters (#313).
+        await assistants.start(for: currentSite)
         preview.open(site: currentSite)
         // #1959: publish this window's runtime as where the source push gate verifies and scans
         // this site — `BackupModel`/`PublishModel` (and a Siri backup of an open site) route
@@ -3482,7 +2822,7 @@ final class SiteWindowModel {
         // inline edit, also reached from File ▸ Rename…), so the navigator registers its own ⌘Z
         // record through this hook rather than duplicating the coordinator (#675).
         navModel.registerUndo = { [weak self] mutation in
-            self?.contentUndoCoordinator.register(mutation)
+            self?.contentActions.undoCoordinator.register(mutation)
         }
         navModel.start(site: currentSite)
         navigator = navModel
@@ -3504,7 +2844,7 @@ final class SiteWindowModel {
             knowledgeIndex: knowledgeIndex,
             semanticRanker: semanticRanker,
             conventionsEngine: conventionsEngine,
-            integrationService: integrationOps,
+            integrationService: assistants.integrationService,
             proposals: assistantProposals,
             editReviewer: makeEditReviewer(
                 sourceDirectory: currentSite.sourceDirectory, configDirectory: currentSite.configDirectory,

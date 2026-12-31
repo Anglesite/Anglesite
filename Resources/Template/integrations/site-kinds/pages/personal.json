@@ -1,0 +1,277 @@
+{
+  "words": {
+    "blog": "Blog",
+    "about": "There is a person behind this site. You can meet them here soon.",
+    "about line": "The person behind this site.",
+    "resume": "Resume",
+    "resume text": "The full list will be here soon.",
+    "resume line": "What I did, and what I can do.",
+    "ask": "Write to me",
+    "ask line": "What is it about?",
+    "go": "Read the blog",
+    "go page": "news"
+  },
+  "pages": [
+    {
+      "id": "home",
+      "path": "/",
+      "title": "{heading}",
+      "description": "{intro}",
+      "sections": [
+        {
+          "type": "hero",
+          "heading": "{heading}",
+          "text": ["{intro}"],
+          "actions": [
+            {"label": "{go}", "page": "news"},
+            {"label": "About me", "page": "about"}
+          ]
+        }
+      ],
+      "note": {
+        "title": "Make it yours",
+        "items": [
+          {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+          {"name": "Say it in one line", "text": "What do you do, and for whom? That is your headline."},
+          {"name": "Add a photo", "text": "Drag it from Finder onto the page."},
+          {"name": "Use your own words", "text": "Click the headline and type."}
+        ]
+      }
+    },
+    {"id": "news", "path": "/blog/", "label": "{blog}", "title": "{blog}", "description": "", "sections": []},
+    {
+      "id": "about",
+      "path": "/about/",
+      "label": "About",
+      "title": "About",
+      "description": "{about line}",
+      "sections": [
+        {"type": "intro", "heading": "About", "text": ["{about}"]},
+        {"type": "form", "heading": "{ask}", "text": ["{ask line}"], "button": "Send"}
+      ],
+      "note": {
+        "title": "Three things to say",
+        "items": [
+          {"name": "Who", "text": "Your name, and how to say it."},
+          {"name": "What", "text": "What do you care about, and why?"},
+          {
+            "name": "How to reach you",
+            "text": "The form hides your address from robots. Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+          }
+        ]
+      }
+    }
+  ],
+  "extras": {
+    "home-with-resume": {
+      "id": "home",
+      "path": "/",
+      "title": "{heading}",
+      "description": "{intro}",
+      "sections": [
+        {
+          "type": "hero",
+          "heading": "{heading}",
+          "text": ["{intro}"],
+          "actions": [
+            {"label": "{resume}", "page": "resume"},
+            {"label": "Write to me", "page": "about"}
+          ]
+        }
+      ],
+      "note": {
+        "title": "Make it yours",
+        "items": [
+          {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+          {"name": "Say it in one line", "text": "What do you do, and for whom? That is your headline."},
+          {"name": "Add a photo", "text": "Drag it from Finder onto the page."},
+          {"name": "Use your own words", "text": "Click the headline and type."}
+        ]
+      }
+    },
+    "resume": {
+      "id": "resume",
+      "path": "/experience/",
+      "label": "{resume}",
+      "title": "{resume}",
+      "description": "{resume line}",
+      "sections": [{"type": "intro", "heading": "{resume}", "text": ["{resume text}"]}],
+      "note": {
+        "title": "Your work",
+        "items": [
+          {"name": "Newest first", "text": "For each job: the place, the years, and one thing that got better."},
+          {"name": "Leave out", "text": "Your street, your birthday, and your phone number if you don't want calls."},
+          {"name": "A file too?", "text": "Is your résumé on the web as a PDF? Link to it here."}
+        ]
+      }
+    },
+    "brands": {
+      "id": "resume",
+      "path": "/work-with-me/",
+      "label": "Work With Me",
+      "title": "Work With Me",
+      "description": "For brands and for the press.",
+      "sections": [
+        {
+          "type": "intro",
+          "heading": "Work With Me",
+          "text": ["The numbers and the prices will be here soon. Until then, write to me."]
+        },
+        {
+          "type": "form",
+          "heading": "Your idea",
+          "text": ["What do you make, what do you have in mind, and by when?"],
+          "button": "Send"
+        }
+      ],
+      "note": {
+        "title": "For brands",
+        "items": [
+          {"name": "Your numbers", "text": "How many people see it, and where you count them. Write the date."},
+          {"name": "Say what is paid", "text": "In the US, UK and EU, the law asks you to mark paid posts clearly."},
+          {
+            "name": "The form",
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+          }
+        ]
+      }
+    },
+    "wedding-home": {
+      "id": "home",
+      "path": "/",
+      "title": "{heading}",
+      "description": "{intro}",
+      "sections": [
+        {
+          "type": "hero",
+          "heading": "{heading}",
+          "text": ["{intro}"],
+          "actions": [
+            {"label": "Tell us if you come", "page": "reply"},
+            {"label": "The day", "page": "day"}
+          ]
+        },
+        {"type": "events", "heading": "The day", "empty": "The date will be here soon.", "limit": 3}
+      ],
+      "note": {
+        "title": "Make it yours",
+        "items": [
+          {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+          {
+            "name": "Only for guests?",
+            "text": "Anybody with the address can read this site. Leave out what a stranger should not know, such as the hours when nobody is home."
+          },
+          {"name": "Use your own words", "text": "Click the headline and type."}
+        ]
+      }
+    },
+    "the-day": {
+      "id": "day",
+      "path": "/the-day/",
+      "label": "The Day",
+      "title": "The Day",
+      "description": "What happens, and when.",
+      "sections": [
+        {"type": "intro", "heading": "The Day", "text": []},
+        {"type": "events", "heading": "What happens", "empty": "The plan for the day will be here soon."}
+      ],
+      "note": {
+        "title": "The plan",
+        "items": [
+          {
+            "name": "Add a date",
+            "text": "Choose **Page ▸ Collections ▸ New Collection…** and the type **Event**. Give it a place and a time."
+          },
+          {"name": "Say it", "text": "What to wear, if children come, and when the music stops."}
+        ]
+      }
+    },
+    "travel": {
+      "id": "travel",
+      "path": "/getting-there/",
+      "label": "Getting There",
+      "title": "Getting There",
+      "description": "The way there, and where to sleep.",
+      "sections": [
+        {
+          "type": "intro",
+          "heading": "Getting There",
+          "text": ["The way there, and places to sleep, will be here soon."]
+        }
+      ],
+      "note": {
+        "title": "Help your guests",
+        "items": [
+          {"name": "The place", "text": "Give the name and the address, with a link to Apple Maps."},
+          {"name": "Sleep", "text": "Name two or three places, one of them cheap."}
+        ]
+      }
+    },
+    "reply": {
+      "id": "reply",
+      "path": "/reply/",
+      "label": "Reply",
+      "title": "Reply",
+      "description": "Tell us if you come.",
+      "sections": [
+        {"type": "intro", "heading": "Reply", "text": []},
+        {
+          "type": "form",
+          "heading": "Do you come?",
+          "text": ["Your names, how many you are, and anything that you can't eat."],
+          "button": "Send"
+        }
+      ],
+      "note": {
+        "title": "Replies",
+        "items": [
+          {
+            "name": "The form",
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+          },
+          {"name": "By when?", "text": "Give a date. Then call the ones who forgot."}
+        ]
+      }
+    }
+  },
+  "kinds": {
+    "job-seeker": {
+      "words": {"heading": "Hello. I am looking for work.", "intro": "Here is what I can do."},
+      "with": ["home-with-resume", "resume"]
+    },
+    "freelancer": {
+      "words": {
+        "heading": "Hello. I can help with that.",
+        "intro": "What I do, and how to ask me.",
+        "resume": "Work",
+        "ask line": "What do you need, and by when?"
+      },
+      "with": ["home-with-resume", "resume"]
+    },
+    "student": {
+      "words": {"heading": "I make things between classes", "intro": "And I write down what I learn."},
+      "with": ["home-with-resume", "resume"]
+    },
+    "blogger": {"words": {"heading": "I write things down", "intro": "New posts come when they are ready."}},
+    "hobby": {"words": {"heading": "This is what I do after work", "intro": "Notes, failures and the odd success."}},
+    "wedding": {
+      "words": {"heading": "We are getting married", "intro": "Bring good shoes. There will be dancing."},
+      "with": ["wedding-home", "the-day", "travel", "reply"],
+      "without": ["news", "about"],
+      "events": [
+        {"name": "The ceremony", "location": "The garden", "inDays": 120, "hour": 15, "hours": 1},
+        {"name": "Dinner", "location": "The long table", "inDays": 120, "hour": 18, "hours": 2},
+        {"name": "Dancing", "location": "The barn", "inDays": 120, "hour": 20, "hours": 4}
+      ]
+    },
+    "influencer": {
+      "words": {
+        "heading": "Come and see what I found",
+        "intro": "I say what I like, and who paid.",
+        "blog": "Posts",
+        "go": "See the posts"
+      },
+      "with": ["brands"]
+    }
+  }
+}

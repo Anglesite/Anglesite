@@ -1,33 +1,38 @@
 ---
 import BaseLayout from "../layouts/BaseLayout.astro";
+import OwnerNote from "../components/OwnerNote.astro";
 import { assessIndieMark } from "../lib/indiemark.ts";
 import { gatherIndieMarkInputs } from "../lib/indiemark-astro.ts";
 
-const results = assessIndieMark(await gatherIndieMarkInputs());
+// For the owner's note only: which features are on. Visitors get the text below.
+const names: Record<string, string> = {
+  Identity: "Contact card",
+  "Search discoverability": "Search engines",
+  "Webmention (receiving)": "Webmention",
+  Micropub: "Micropub",
+  WebSub: "WebSub",
+  "Syndication (POSSE)": "Copies on other networks",
+};
+const features = import.meta.env.DEV ? assessIndieMark(await gatherIndieMarkInputs()) : [];
+const list = (present: boolean) =>
+  features.filter((f) => f.present === present && names[f.axis]).map((f) => names[f.axis]).join(", ");
+const more = [
+  { name: "On now", text: ["Feeds", list(true)].filter(Boolean).join(", ") },
+  { name: "Off now", text: list(false) },
+].filter(({ text }) => text);
 ---
 
 <BaseLayout
-  title="IndieMark self-assessment"
-  description="How this site measures up against the IndieWeb community's IndieMark self-assessment guide."
+  title="IndieWeb"
+  description="This site belongs to the person who makes it, not to a social network."
 >
-  <h1>IndieMark self-assessment</h1>
-
-  <p>
-    <a href="https://indieweb.org/IndieMark">IndieMark</a> is the IndieWeb community's own guide
-    to independent-web features, organized into axes like identity, posting, and syndication. It's
-    explicitly informal and still in progress — the wiki itself asks that it not be used to decide
-    whether a site "is a member of the IndieWeb." Treat what follows as a snapshot of where this
-    site and the Anglesite platform stand today, not a certification.
-  </p>
-
-  {
-    results.map((result) => (
-      <section>
-        <h2>{result.axis}</h2>
-        <p>
-          <strong>{result.label}.</strong> {result.detail}
-        </p>
-      </section>
-    ))
-  }
+  <h1>IndieWeb</h1>
+  <p>This site belongs to the person who makes it, not to a social network. That's the idea of the <a href="https://indieweb.org/">IndieWeb</a>.</p>
+  <h2>What works here</h2>
+  <ul>
+    <li><strong>Feeds.</strong> Follow the blog in any feed reader. No account is necessary.</li>
+    <li><strong>Open format.</strong> Other sites and apps can read the posts here.</li>
+    <li><strong>Own address.</strong> Links to this site don't depend on a social network.</li>
+  </ul>
+  <OwnerNote note="indieweb" more={more} />
 </BaseLayout>

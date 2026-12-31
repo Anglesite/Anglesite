@@ -1,0 +1,310 @@
+{
+  "from": "service",
+  "kinds": {
+    "plumber": {
+      "words": {
+        "heading": "Water where it belongs",
+        "intro": "Tell us what leaks, drips or won't drain.",
+        "safety": "Water everywhere? Close the main valve first.",
+        "book": "Book a Visit",
+        "go": "Ask for a visit",
+        "ask line": "What leaks, where is it, and in which town?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "Do you work on weekends? How fast can you come?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Leaking tap", "price": "$120", "text": "New washer or cartridge, parts included."},
+        {"name": "Blocked drain", "price": "from $160", "text": "Kitchen, bath or outdoor."},
+        {"name": "Water heater", "price": "from $90", "text": "Check, repair or replace."}
+      ]
+    },
+    "electrician": {
+      "words": {
+        "heading": "Safe wires, warm lights",
+        "intro": "Tell us what flickers, trips or went dark.",
+        "safety": "Do you smell burning? Switch off the main breaker. If you see fire, go outside and call {emergency}.",
+        "book": "Book a Visit",
+        "go": "Ask for a visit",
+        "ask line": "What went wrong, and in which town?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "Do I need a permit? Will the power be off all day?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Find a fault", "price": "from $130", "text": "A breaker that trips, a light that flickers."},
+        {"name": "New outlets", "price": "from $180", "text": "With the wall closed again."},
+        {"name": "Car charger", "price": "from $900", "text": "Parts, permit and inspection."}
+      ]
+    },
+    "hvac-tech": {
+      "words": {
+        "heading": "Warm in January, cool in July",
+        "intro": "Heating and cooling: repair, a check, or a new one.",
+        "safety": "Do you smell gas? Go outside first. Then call the gas company or {emergency}.",
+        "book": "Book a Visit",
+        "go": "Ask for a visit",
+        "ask line": "What is it about, how old is it, and in which town?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "How often must I change the filter? Do you work on my brand?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Yearly check", "price": "$110", "text": "Filters, coils and a safety test."},
+        {"name": "Repair", "price": "from $140", "text": "You see the price first."},
+        {"name": "Heat pump", "price": "Ask us", "text": "Sized for your house, not by guess."}
+      ]
+    },
+    "construction": {
+      "words": {
+        "heading": "From a drawing to a door",
+        "intro": "Kitchens, porches and whole houses.",
+        "safety": "Is something unsafe? Keep people away from it.",
+        "ask line": "What would you like to build, and where?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "Who gets the permit? What if it takes longer?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Kitchen", "price": "from $28,000", "text": "From the old floor to the last handle."},
+        {"name": "Porch or deck", "price": "from $9,500", "text": "Drawings and permit included."},
+        {"name": "New house", "price": "Ask us", "text": "We start with your land and your budget."}
+      ]
+    },
+    "home-repair": {
+      "words": {
+        "heading": "Send your list",
+        "intro": "The small jobs that wait at home: write them down, and send them.",
+        "safety": "Water or power in the wrong place? Turn it off first.",
+        "book": "Send Your List",
+        "go": "Send your list",
+        "ask line": "What is on your list, and in which town?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "Do you bring the parts? What do you not do?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Two hours", "price": "$160", "text": "Bring as many small jobs as fit."},
+        {"name": "Half a day", "price": "$290", "text": "The whole list."},
+        {"name": "Put it together", "price": "from $70", "text": "Bed, desk or swing."}
+      ]
+    },
+    "roofer": {
+      "words": {
+        "heading": "Rain stays outside",
+        "intro": "A leak, a repair or a new roof.",
+        "safety": "Is it raining in? Put a bucket under it, and stay off the roof.",
+        "ask line": "Where does it leak, and how old is the roof?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "How long does a roof last? Will insurance pay?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Find a leak", "price": "$150", "text": "With photos."},
+        {"name": "Repair", "price": "from $380", "text": "Up to ten feet."},
+        {"name": "New roof", "price": "from $9,800", "text": "Old one taken away."}
+      ]
+    },
+    "painter": {
+      "words": {
+        "heading": "A new color on the wall",
+        "intro": "Rooms, cabinets and the outside of your house.",
+        "safety": "Is your house old? Old paint can have lead. Don't sand it.",
+        "ask line": "Which rooms, and which town?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "Who buys the paint? Does it smell?",
+        "safety heading": "Before you start"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "One room", "price": "from $420", "text": "Walls, two coats."},
+        {"name": "Outside", "price": "from $3,800", "text": "Wash, repair, paint."},
+        {"name": "Cabinets", "price": "from $1,900", "text": "Like new, for less."}
+      ]
+    },
+    "carpenter": {
+      "words": {
+        "heading": "Wood that fits",
+        "intro": "Shelves, cabinets, and the door that won't close.",
+        "ask line": "What should fit where? Give a width and a height.",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "Which wood is best? May we see your shop?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Built-in shelves", "price": "from $1,600", "text": "One wall."},
+        {"name": "Kitchen cabinets", "price": "from $8,500", "text": "Drawn for your kitchen."},
+        {"name": "One door", "price": "$190", "text": "So that it closes."}
+      ]
+    },
+    "flooring-and-tile": {
+      "words": {
+        "heading": "You notice it with bare feet",
+        "intro": "Wood, tile and stairs.",
+        "safety": "Water under the floor? Stop the water first.",
+        "ask line": "Which rooms, how large, and in which town?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "Can I walk on it the same day? What about pets?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Tile", "price": "from $14", "text": "By the square foot, laid."},
+        {"name": "Wood", "price": "from $5", "text": "Sand and finish."},
+        {"name": "Stairs", "price": "from $60", "text": "Each step."}
+      ]
+    },
+    "concrete-and-masonry": {
+      "words": {
+        "heading": "Built to stay",
+        "intro": "Walls, steps, driveways and old brick.",
+        "safety": "Is a wall or a chimney leaning? Keep people away from it.",
+        "ask line": "What is it, how large, and in which town?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "Can you work in winter? Will it crack?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Driveway", "price": "from $9", "text": "By the square foot."},
+        {"name": "Brick repair", "price": "from $450", "text": "New mortar, same color."},
+        {"name": "Steps", "price": "from $1,800", "text": "Three, with a rail."}
+      ]
+    },
+    "drywall-and-insulation": {
+      "words": {
+        "heading": "Quiet, warm and flat",
+        "intro": "Walls, ceilings and what is behind them.",
+        "safety": "Is the drywall wet? Stop the water first.",
+        "ask line": "A hole, a room or a whole house? In which town?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "How much will I save on heat? Is there asbestos?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "A hole", "price": "from $140", "text": "Closed and ready for paint."},
+        {"name": "One room", "price": "from $900", "text": "Hang, tape, sand."},
+        {"name": "Attic", "price": "from $1,500", "text": "Insulation, blown in."}
+      ]
+    },
+    "fence-and-deck-builder": {
+      "words": {
+        "heading": "A fence, a gate, a place to sit",
+        "intro": "Wood, wire or iron.",
+        "safety": "Before anybody digs, ask where the pipes and wires are.",
+        "ask line": "How long, how high, and in which town?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "Where is my property line? Do I need a permit?",
+        "safety heading": "Before you dig"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Fence", "price": "from $38", "text": "Wood, by the foot."},
+        {"name": "Deck", "price": "from $35", "text": "By the square foot."},
+        {"name": "Gate that drags", "price": "$120", "text": "Fixed in an hour."}
+      ]
+    },
+    "window-and-glass": {
+      "words": {
+        "heading": "Clear glass, closed windows",
+        "intro": "Windows, showers and shop fronts.",
+        "safety": "Broken glass? Put shoes on, and keep children away.",
+        "book": "Book a Visit",
+        "go": "Ask for a visit",
+        "ask line": "What broke, how large is it, and in which town?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "Why is there water between the panes? Can you do it from inside?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "One pane", "price": "from $140", "text": "Measured and set."},
+        {"name": "New window", "price": "from $480", "text": "Old one taken away."},
+        {"name": "Shower door", "price": "from $900", "text": "Made to size."}
+      ]
+    },
+    "garage-door-repair": {
+      "words": {
+        "heading": "It opens. It closes.",
+        "intro": "Springs, openers and new doors.",
+        "safety": "Is a spring broken? Leave the door closed. It is heavier than it looks.",
+        "book": "Book a Visit",
+        "go": "Ask for a visit",
+        "ask line": "What does the door do, or not do?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "Can I open it by hand? Why is it so loud?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Spring", "price": "from $220", "text": "Both, with parts."},
+        {"name": "Opener", "price": "from $380", "text": "With two remotes."},
+        {"name": "New door", "price": "from $1,100", "text": "Old one taken away."}
+      ]
+    },
+    "solar-installer": {
+      "words": {
+        "heading": "Your roof has a second job",
+        "intro": "Panels, batteries and a charger for the car.",
+        "safety": "Storm damage? Don't touch the panels. They make power in the light.",
+        "ask line": "Which way does your roof face, and in which town?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "What happens when the power is out? How long until it pays back?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Is my roof good?", "price": "Free", "text": "We measure sun and shade."},
+        {"name": "Panels", "price": "from $14,000", "text": "For a normal house."},
+        {"name": "Car charger", "price": "from $900", "text": "With the permit."}
+      ]
+    },
+    "smart-home-installer": {
+      "words": {
+        "heading": "A house that listens to you",
+        "intro": "Lights, locks, heat and a good network.",
+        "book": "Book a Visit",
+        "go": "Ask for a visit",
+        "ask line": "What should your house do? In which town?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "Does it work without the cloud? Who can see my cameras?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "First visit", "price": "$90", "text": "We walk through the house with you."},
+        {"name": "Lights and heat", "price": "from $1,200", "text": "Ten switches and a thermostat."},
+        {"name": "Clean network", "price": "from $450", "text": "Good Wi-Fi in each room."}
+      ]
+    },
+    "appliance-repair": {
+      "words": {
+        "heading": "Fix it before you buy a new one",
+        "intro": "Washers, dryers, ovens and refrigerators.",
+        "safety": "Do you smell gas? Go outside, and call the gas company.",
+        "book": "Book a Visit",
+        "go": "Ask for a visit",
+        "ask line": "What is it, which brand, and what does it do?",
+        "contact": "Hours and Area",
+        "hours": "Hours and phone",
+        "questions": "Is it worth it? Which brands?"
+      },
+      "with": ["area"],
+      "items": [
+        {"name": "Visit and find it", "price": "$79", "text": "Taken off the repair price."},
+        {"name": "Washer or dryer", "price": "from $160", "text": "Parts included."},
+        {"name": "Refrigerator", "price": "from $190", "text": "We come the same day."}
+      ]
+    }
+  }
+}

@@ -1,0 +1,99 @@
+---
+// The site's events: the ones to come, the next one first, then the past ones. The page at
+// `/events/` is one of these, and a theme's home page can show the next few. Each event links to
+// its own page.
+//
+// The build decides what is past, so an event moves down with the next publish. The heading above
+// the coming ones is the page's own for that reason, and each event shows its full date.
+//
+// The class names and the weight of the styles are as in `ItemList.astro`.
+import { getCollection } from "astro:content";
+import DraftBadge from "./DraftBadge.astro";
+import { eventData, eventTimes, machineDate, splitEvents } from "../lib/events.ts";
+import { siteTimeZone } from "../../scripts/config.ts";
+
+interface Props {
+  /** Only the next events, this many, and none of the past ones. */
+  next?: number;
+  /** A heading above the coming events, where the page has other parts too. */
+  heading?: string;
+  /** What visitors read while nothing is planned. */
+  empty?: string;
+}
+
+const { next, heading: comingHeading, empty = "Nothing is planned right now." } = Astro.props;
+const timeZone = siteTimeZone();
+const entries = await getCollection("events", ({ data }) => (import.meta.env.PROD ? !data.draft : true));
+const events = entries.map((entry) => ({ id: entry.id, data: eventData(entry) }));
+const { coming, past } = splitEvents(events, new Date(), timeZone);
+const lists = next === undefined
+  ? [{ heading: comingHeading, events: coming }, { heading: "Past events", events: past }]
+  : [{ heading: comingHeading, events: coming.slice(0, next) }];
+---
+
+{
+  coming.length === 0 && (
+    <section class="section events">
+      {comingHeading && <h2>{comingHeading}</h2>}
+      <p>{import.meta.env.DEV ? "Add an event with Page ▸ Collections, and it shows here." : empty}</p>
+    </section>
+  )
+}
+{
+  lists.filter(({ events }) => events.length > 0).map(({ heading, events }) => (
+    <section class="section events">
+      {heading && <h2>{heading}</h2>}
+      <ul class="card-grid">
+        {events.map((event) => {
+          const { name, start, end, location, draft } = event.data;
+          const times = eventTimes(event.data, timeZone);
+          return (
+            <li class="card h-event">
+              <DraftBadge draft={draft} />
+              <p class="card-title p-name"><a class="u-url" href={`/events/${event.id}/`}>{name}</a></p>
+              {/* One element, because a theme can give the card's text a place of its own. */}
+              <div class="card-body">
+                <p>
+                  <time class="dt-start" datetime={machineDate(start, event.data)}>{times.start}</time>
+                  {end && times.end && <>{" "}to <time class="dt-end" datetime={machineDate(end, event.data)}>{times.end}</time></>}
+                </p>
+                {location && <p class="p-location">{location}</p>}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  ))
+}
+
+<style>
+  :where(.events) {
+    margin-block-start: calc(var(--spacing-unit) * 8);
+  }
+
+  :where(.events h2) {
+    margin-block-end: calc(var(--spacing-unit) * 3);
+  }
+
+  /* For a site whose own stylesheet has no card grid, such as an older one. This has no weight, so the
+     rule of a theme or of the site wins. */
+  :global(:where(ul.card-grid)) {
+    display: grid;
+    gap: calc(var(--spacing-unit) * 4);
+    list-style: none;
+    padding: 0;
+  }
+
+  :where(.card > *) {
+    margin: 0;
+  }
+
+  :where(.card-title) {
+    font-weight: 600;
+  }
+
+  :where(.card-body) {
+    color: var(--color-text-muted);
+  }
+</style>

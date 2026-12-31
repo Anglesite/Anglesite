@@ -406,6 +406,42 @@ struct ContactsModelTests {
 
         #expect(model.privateFeedAddress == nil)
     }
+
+    // MARK: - Bluesky accounts (#1237)
+
+    nonisolated private static let alice = ContactAccount(did: "did:plc:ewvi7nxzyoun6zhxrhs64oiz", handle: "alice.example.com")
+
+    @Test("a typed handle becomes the account behind it, and is saved with the contact")
+    func addsAccount() async throws {
+        let model = ContactsModel(
+            contactsProvider: FakeContactsProvider(result: .success([])), pushAllowlist: { _ in },
+            resolveAccount: { identifier in
+                #expect(identifier == "alice.example.com")
+                return Self.alice
+            })
+        model.configure(site: try Self.makeSite())
+        await model.reload()
+
+        let account = try await model.account(for: "alice.example.com", current: nil)
+        await model.add(me: nil, account: account, displayName: "Alice")
+
+        #expect(model.contacts.map(\.account) == [Self.alice])
+        #expect(model.contacts.first?.me == nil)
+    }
+
+    @Test("an edit that leaves the handle alone keeps the account without a lookup")
+    func keepsAccount() async throws {
+        let model = ContactsModel(
+            contactsProvider: FakeContactsProvider(result: .success([])), pushAllowlist: { _ in },
+            resolveAccount: { _ in throw ATProtoOAuthError.network("offline") })
+        let current = Self.alice
+
+        #expect(try await model.account(for: "alice.example.com", current: current) == current)
+        #expect(try await model.account(for: current.did, current: current) == current)
+        await #expect(throws: ATProtoOAuthError.self) {
+            try await model.account(for: "bob.example.com", current: current)
+        }
+    }
 }
 
 /// Records `pushAllowlist` invocations from a detached `Task`, and lets a test await the Nth

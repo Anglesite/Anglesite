@@ -2,9 +2,9 @@
    lightness clamped so the marks they draw (Steps' circles and line, Callout's and Badge's
    variant borders, Tabs' selected bar) keep at least 3:1 against the page (WCAG 1.4.11).
 
-   Theme packs, and the built-in themes on the template's own palette, keep --color-primary and
-   --color-accent at one value in both schemes (ThemeApplier rewrites them file-wide), so the raw
-   tokens can vanish on a dark page, and a pale accent can vanish on a light one. These keep the
+   Theme packs, and the built-in themes on the template's own palette, keep --color-primary at one
+   value in both schemes (ThemeApplier rewrites it file-wide), and a site can have one accent for
+   both, so the raw tokens can vanish on a dark page, and a pale accent can vanish on a light one. These keep the
    hue and chroma and move only OKLCH lightness: down to 0.55 at most on a light page, up to 0.72
    at least on a dark one, in either scheme (see the light rule below). Over the whole sRGB
    cube, either bound holds 3.4:1 or better against every background and surface the template, its

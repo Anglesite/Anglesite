@@ -36,8 +36,10 @@ export interface Issue {
  *   published on purpose.
  * - `typeset-source`: fix the plain punctuation in the Markdown `file` itself
  *   (`scripts/typography-check.ts --fix`, #2557). Only on the opt-in `typography-source` warning.
+ * - `allow-phone`: add a phone number that the owner wants everyone to see to the site's list of
+ *   public ones (`public-phone-numbers/`).
  */
-export type IssueFix = "ignore-file" | "mailto-link" | "typeset-source";
+export type IssueFix = "ignore-file" | "mailto-link" | "typeset-source" | "allow-phone";
 
 /** A 1-based line and column (UTF-16 code units, as JavaScript counts them) plus a masked excerpt. */
 export interface IssueLocation {
@@ -91,8 +93,8 @@ export function locateMatch(
 // export ever serialized raw properties).
 const RESTRICTED_VISIBILITY_PATTERN = /"?visibility"?\s*:\s*(\[\s*)?"?contacts"?/i;
 
-/** The contact details in the site's own profile, which the owner put there for everyone to see
- * (#2676). `emails` are lower case; `phones` are the last ten digits of each number. */
+/** The contact details that the owner made public: the ones in the site's own profile (#2676), and
+ * the phone numbers in its list of public ones. `emails` are lower case; `phones` are the last ten digits of each number. */
 export interface PublishedContacts {
   emails: ReadonlySet<string>;
   phones: ReadonlySet<string>;
@@ -219,7 +221,7 @@ function blankLinkCoordinates(content: string): string {
   });
 }
 
-/** The first phone number in `content` that isn't the one in the site's profile. */
+/** The first phone number in `content` that the owner didn't make public. */
 function findPhone(content: string, published: PublishedContacts): Match | null {
   for (const m of content.matchAll(PHONE)) {
     if (!published.phones.has(m[0].replace(/\D/g, ""))) return { index: m.index, length: m[0].length };
@@ -242,7 +244,10 @@ const PII_PATTERNS: Array<{ name: string; find: (content: string, published: Pub
 //
 // Anchored at the start of the relative path, so an owner-authored page that merely has
 // "pagefind" somewhere in its route is scanned normally.
-const VENDORED_EMAIL_EXEMPT = [/^dist\/pagefind\//];
+//
+// The license of a theme's font names the people who drew it, often with an address, and it must stay
+// beside the font as it is. `ThemeFiles` (AnglesiteCore) puts it there with these names.
+const VENDORED_EMAIL_EXEMPT = [/^dist\/pagefind\//, /^dist\/fonts\/[^/]+-(?:OFL|LICENSE)\.txt$/];
 
 /**
  * The pages that the app makes from the archive of an old Mastodon account (#2693), in
@@ -469,10 +474,10 @@ function blankFediverseCreator(content: string): string {
  *
  * What the owner published on purpose is not accidental exposure, so these pass: a `mailto:`
  * link's target (e.g. a contact-form fallback the owner deliberately configured), an address that is
- * the text of its own `mailto:` link anywhere in the file, and the email and phone number in
- * `published`, from the site's own profile (#2676). A fediverse handle isn't an email at all, and
- * a coordinate in a link isn't a phone number (#2775). Files under a `VENDORED_EMAIL_EXEMPT`
- * directory skip the email check entirely, at directory scale, and `OLD_POSTS_PAGE` files skip the
+ * the text of its own `mailto:` link anywhere in the file, and the email and phone numbers in
+ * `published`, from the site's own profile (#2676) and its list of public phone numbers. A fediverse handle isn't an email at all, and
+ * a coordinate in a link isn't a phone number (#2775). Files that `VENDORED_EMAIL_EXEMPT`
+ * names skip the email check entirely, and `OLD_POSTS_PAGE` files skip the
  * phone check. The SSN pattern is unaffected by any of these.
  */
 export function checkPII(content: string, file: string, published: PublishedContacts = NOTHING_PUBLISHED): Issue[] {

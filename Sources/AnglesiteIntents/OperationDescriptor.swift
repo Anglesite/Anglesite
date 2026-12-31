@@ -164,7 +164,7 @@ public enum AnglesiteOperations {
             resultShape: .entity("PageEntity")
         ),
         OperationDescriptor(
-            // Asks only where the collection has no drafts, such as announcements (#2755).
+            // Asks only where the collection has no drafts, such as members (#2755).
             operationID: "add-post", displayName: "Add Post",
             intentTypeName: "AddPostIntent", sideEffect: .createsContent,
             requiresConfirmation: true, isCancellable: true,
@@ -252,6 +252,13 @@ public enum AnglesiteOperations {
             intentTypeName: "ApplyThemeIntent", sideEffect: .modifiesContent,
             requiresConfirmation: true, isCancellable: false,
             resultShape: .none
+        ),
+        OperationDescriptor(
+            // Mac only: the app for iPhone and iPad has no help book.
+            operationID: "site-help", displayName: "Get Help with a Site",
+            intentTypeName: "SiteHelpIntent", sideEffect: .readOnly,
+            requiresConfirmation: false, isCancellable: false,
+            resultShape: .value("String")
         ),
         OperationDescriptor(
             operationID: "review-copy", displayName: "Review Site Copy",

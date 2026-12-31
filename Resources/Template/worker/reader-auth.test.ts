@@ -23,8 +23,12 @@ describe("handleReaderSignin", () => {
     expect(form.headers.get("content-security-policy")).toContain("form-action 'self' https:;");
   });
 
-  it("falls back to / for an unsafe redirect target", async () => {
-    const request = new Request("https://site.example/contacts/signin?redirect=https://evil.example/");
+  it.each([
+    "https://evil.example/", "//evil.example/", "/\\evil.example/",
+    // A browser leaves these characters out of an address.
+    "/\t/evil.example/", "/\n/evil.example/", "/\r/evil.example/", "/\t\\evil.example/",
+  ])("falls back to / for the unsafe redirect target %j", async (target) => {
+    const request = new Request(`https://site.example/contacts/signin?redirect=${encodeURIComponent(target)}`);
     const response = await handleReaderSignin(request, { TOKEN_SIGNING_KEY: SIGNING_KEY });
     const body = await response.text();
     expect(body).toContain('value="/"');

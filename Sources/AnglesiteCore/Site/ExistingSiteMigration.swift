@@ -6,7 +6,7 @@ import Foundation
 /// `EnvSchemaMigration` (#2374: the names-only list of the site's secrets),
 /// `EmDashBuildMigration` (#2081: an EmDash site's build scripts and `.gitignore` for adapter 15),
 /// `MarkdownTypographyMigration` (#2605: a Markdown site's Astro config runs the typography plugin),
-/// `EntrySettingsMigration` (#2741, #2766: every entry of a Markdown site can set its typography and language),
+/// `EntrySettingsMigration` (#2741, #2766: every entry of a Markdown site can set its typography and language, and be a draft),
 /// `ProfileLinksLayoutMigration` (#2695: the home page links to the owner's profiles),
 /// `StandardSiteLayoutMigration` (#2819: each page names the right Standard.site record),
 /// `EffectComponentsRefresh` (#2753: the site's unchanged copies of the effects get the template's repairs),
@@ -265,7 +265,7 @@ public enum ExistingSiteMigration {
                 if !outcome.without.isEmpty {
                     await logCenter.append(
                         source: source, stream: .stdout,
-                        text: "Existing-site migration left these collections in \(EntrySettingsMigration.configPath) as they are, because they aren't written as the template's: \(outcome.without.joined(separator: ", ")). Without these fields, a `lang` or `typography` key in one of their entries can stop the site's build. To use it there, add the field to the collection."
+                        text: "Existing-site migration left these collections in \(EntrySettingsMigration.configPath) as they are, because they aren't written as the template's: \(outcome.without.joined(separator: ", ")). Without these fields, a `lang`, `typography` or `draft` key in one of their entries can stop the site's build. To use it there, add the field to the collection."
                     )
                 }
             } catch {

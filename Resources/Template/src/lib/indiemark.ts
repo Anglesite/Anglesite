@@ -28,6 +28,8 @@ export interface IndieMarkInputs {
   hasProfile: boolean;
   postTypeCounts: Record<string, number>;
   homeIndexable: boolean;
+  /** Whether the site has its `/search/` page yet. A new site gets one when it has more to search. */
+  hasSearchPage: boolean;
   webmentionReceiveEnabled: boolean;
   micropubEnabled: boolean;
   websubEnabled: boolean;
@@ -142,7 +144,9 @@ export function assessIndieMark(inputs: IndieMarkInputs): AxisResult[] {
     supported("Security (HTTPS)", "Every Anglesite site is served over HTTPS by Cloudflare — there's no per-site toggle to check."),
     supported(
       "Own-site search backend",
-      "Every Anglesite site ships a Pagefind-powered search index at /search/, built from your own content — no third-party service involved. The index only exists after a production build, so this page can't probe it directly.",
+      inputs.hasSearchPage
+        ? "This site has a Pagefind-powered search at /search/, built from your own content — no third-party service involved. The index only exists after a production build, so this page can't probe it directly."
+        : "Every build makes a Pagefind-powered search index from your own content — no third-party service involved. This site has no /search/ page. Anglesite adds one when the site has ten or more posts in its own files.",
     ),
     supported(
       "Microformats2 markup",

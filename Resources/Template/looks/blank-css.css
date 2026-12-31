@@ -1,0 +1,92 @@
+/* Blank CSS: almost no style, for an owner who writes their own.
+   Website ▸ Apply a Theme… replaces this file, so put your own rules in global.css. Delete each rule
+   here that is in your way.
+
+   The rules only take away what the page parts bring. Colors and sizes are the values in global.css,
+   and light and dark mode come with them. */
+:root:root body {
+  a {
+    text-decoration: underline;
+  }
+
+  .neon-sign,
+  .site-header::after {
+    display: none;
+  }
+
+  .under-construction {
+    margin-inline: 0;
+  }
+
+  .site-header .site-header-inner {
+    justify-content: start;
+    padding-block: 1rem 0;
+    font: inherit;
+  }
+
+  .site-header .site-header-name {
+    font-size: inherit;
+    font-weight: 700;
+  }
+
+  main,
+  main:has(> .neon-sign:first-child) {
+    padding-block: 1rem 2rem;
+  }
+
+  .hero {
+    display: block;
+    padding: 0;
+    text-align: start;
+  }
+
+  .hero-text > .actions {
+    justify-content: start;
+  }
+
+  .hero h1 {
+    margin: 0;
+    font-size: var(--font-size-h1, 2em);
+  }
+
+  .hero p {
+    max-width: none;
+    margin-inline: 0;
+    color: inherit;
+    font-size: inherit;
+  }
+
+  .hero-image {
+    margin-block-start: 1rem;
+
+    img {
+      border-radius: 0;
+      aspect-ratio: auto;
+    }
+  }
+
+  :is(.section, .call-to-action) {
+    margin-block-start: 2rem;
+  }
+
+  .card-grid,
+  .card {
+    display: block;
+  }
+
+  :is(.card, .embed-card, .blog-posts li) {
+    margin-block-end: 1rem;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .card-image {
+    inline-size: auto;
+    max-inline-size: 100%;
+    margin: 0;
+    border-radius: 0;
+  }
+}

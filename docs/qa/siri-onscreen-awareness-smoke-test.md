@@ -74,6 +74,7 @@ For each run, record:
 | 5. Scroll refreshes annotations |  |  |
 | 6. Navigation refreshes annotations |  |  |
 | 7. Multiple windows stay scoped to the correct site |  |  |
+| 8. Siri uses the element selected in the block editor |  |  |
 
 Use `PASS`, `FAIL`, or `N/A`, and explain any `N/A`.
 
@@ -231,6 +232,35 @@ Expected:
 
 Fail if Siri or the edit router crosses site IDs, uses a stale provider from a closed/background window, or mutates the wrong package.
 
+### 8. Use The Element Selected In The Block Editor
+
+1. Turn on **Site > Edit Page**.
+2. Select a paragraph that is not the first text on the page. Its words must have no link or bold text in them.
+3. Invoke Siri and say:
+
+```text
+What does this say?
+```
+
+4. Invoke Siri again and say:
+
+```text
+Make this shorter with Anglesite
+```
+
+5. Read the confirmation, then decline the edit.
+6. Scroll the page a little and repeat step 4 with the same paragraph selected.
+7. Click an empty part of the page, so that nothing is selected, and repeat step 4.
+
+Expected:
+
+- Siri uses the selected paragraph, not a heading or the page.
+- The confirmation shows all of the paragraph's words, not only the first ones.
+- After the scroll, Siri still uses the paragraph.
+- With nothing selected, Siri does not use the paragraph. It can ask what to change.
+
+Fail if Siri uses another element, or asks which element while one is selected.
+
 ## Sandbox-Specific Checks
 
 The `Anglesite` scheme is the sandboxed Mac App Store target, so the full table above already exercises the sandboxed build.
@@ -244,6 +274,6 @@ Additional expected behavior:
 
 The issue can be closed when:
 
-- All seven cases pass on `Anglesite`, or any limitation is documented with a follow-up issue.
+- All eight cases pass on `Anglesite`, or any limitation is documented with a follow-up issue.
 - The run record includes the build/commit, site fixture, and notes for any failures or retries.
 - The edit case has evidence that the write went through `EditContentIntent` and `apply_edit` after confirmation.

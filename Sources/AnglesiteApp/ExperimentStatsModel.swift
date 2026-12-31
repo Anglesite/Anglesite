@@ -130,7 +130,7 @@ final class ExperimentStatsModel: Identifiable {
     /// Fetches live counts for the site's running experiment and prefills the manual form, if
     /// available. A no-op (fields stay owner-editable, empty/zeroed as usual) when there's no
     /// running experiment, no provisioned D1 database, or no Cloudflare token — the manual-entry
-    /// path is unaffected either way. Called once, right after presentation (see `SiteWindowModel
+    /// path is unaffected either way. Called once, right after presentation (see `SiteAssistants
     /// .presentExperimentStats()`), same fire-and-forget shape as other async-prefill models — it
     /// runs regardless of which `step` the sheet opens in, so the manual form already has live
     /// counts by the time `returnToManual()` reaches it from `.running`.
@@ -483,7 +483,7 @@ final class ExperimentStatsModel: Identifiable {
 
     /// The conclude action awaiting owner confirmation, or `nil` when none is pending — drives
     /// `ExperimentRunningStatusView`'s `.confirmationDialog`, same optional-state-driven shape as
-    /// `SiteWindowModel.deleteConfirmation`.
+    /// `SiteContentActions.deleteConfirmation`.
     var pendingConclude: ExperimentHistoryStore.Outcome.Decision?
 
     /// Set while `confirmConclude()`'s async work is in flight — gates the sheet's Done button and

@@ -3,8 +3,8 @@ import AnglesiteCore
 
 /// Plays (or doesn't) the synthesized dial-up modem sound effect
 /// (`DialupModemSoundEffect`) while a "loading" operation is in flight — dev-server startup,
-/// deploy. `play()` checks `AppSettings.shared.playsDialupSoundEffect` first and never touches
-/// the audio engine when the setting is off.
+/// or a publish the owner asked for. `play()` checks `AppSettings.shared.playsDialupSoundEffect`
+/// first and never touches the audio engine when the setting is off.
 @MainActor
 protocol DialupSoundEffectPlaying {
     /// Starts one modem call if the setting is on and no call is in progress. The call plays once
@@ -13,6 +13,15 @@ protocol DialupSoundEffectPlaying {
     func play()
     /// Stops playback, also in the middle of the call. Idempotent while already stopped.
     func stop()
+}
+
+extension DialupSoundEffectPlaying {
+    /// Plays for the publish that `deploy` has just started, unless it is an automatic one: that
+    /// follows every saved edit, so the modem would dial while the owner writes.
+    func play(forPublishOf deploy: DeployModel) {
+        guard !deploy.isAutomaticPublish else { return }
+        play()
+    }
 }
 
 /// Thin `AVFoundation` glue by design — deliberately untested directly (mirrors

@@ -1,0 +1,60 @@
+---
+import type { CollectionEntry } from "astro:content";
+import { itemDescription } from "../lib/items.ts";
+import { hasPage } from "../lib/site-pages.ts";
+import BaseLayout from "./BaseLayout.astro";
+import DraftBadge from "../components/DraftBadge.astro";
+import SyndicationLinks from "../components/SyndicationLinks.astro";
+
+// No schema.org data: an item can be a product, a dish, a service or a plan, and only the owner
+// knows which. Search engines report a wrong type, or a `Product` with no currency, as an error.
+interface Props {
+  entry: CollectionEntry<"items">;
+}
+
+const { entry } = Astro.props;
+const d = entry.data;
+---
+
+<BaseLayout
+  title={d.name}
+  description={itemDescription(d, entry.body)}
+  lang={d.lang || undefined}
+  typography={d.typography}
+  image={d.image || undefined}
+>
+  <article class="h-product">
+    <DraftBadge draft={d.draft} />
+    <h1 class="p-name">{d.name}</h1>
+    {d.section && <p class="p-category">{d.section}</p>}
+    {d.price && <p class="p-price">{d.price}</p>}
+    {d.image && <img class="u-photo" src={d.image} alt={d.imageAlt || undefined} decoding="async" />}
+    <div class="e-description"><slot /></div>
+    <SyndicationLinks urls={d.syndication} />
+    <data class="u-url" value={Astro.url.pathname} />
+    {hasPage("/items/") && <p><a href="/items/">All items</a></p>}
+  </article>
+</BaseLayout>
+
+<style>
+  .p-category {
+    color: var(--color-text-muted);
+  }
+
+  .p-price {
+    font-size: var(--font-size-h3, 1.17em);
+    font-weight: 600;
+  }
+
+  .u-photo {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    border-radius: var(--radius-md);
+    margin-block: calc(var(--spacing-unit) * 4);
+  }
+
+  .e-description {
+    margin-block: calc(var(--spacing-unit) * 4);
+  }
+</style>

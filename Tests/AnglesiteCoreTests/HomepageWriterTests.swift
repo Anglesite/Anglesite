@@ -39,22 +39,36 @@ struct HomepageWriterTests {
     @Test("escapes attribute and markup characters")
     func escapesAttributeAndMarkup() {
         let out = HomepageWriter.fill(astro, headline: "Tom & \"Jerry\"", blurb: "1 < 2 & 3", tagline: "")
-        #expect(out.contains(#"title="Tom &amp; &quot;Jerry&quot;""#))
+        // Astro gives a component these characters as they are, and escapes them itself.
+        #expect(out.contains(#"title='Tom & "Jerry"'"#))
+        #expect(out.contains(#"description="1 < 2 & 3""#))
         #expect(out.contains("<h1>Tom &amp; &quot;Jerry&quot;</h1>"))
         #expect(out.contains("<p>1 &lt; 2 &amp; 3</p>"))
     }
 
-    // DRIFT GUARD: the real scaffolded index.astro must still contain the exact strings
+    // DRIFT GUARD: each home page that the app can scaffold must still contain the exact strings
     // HomepageWriter replaces. If the template changes them, fill() would silently no-op
     // and ship template copy instead of the owner's content.
-    @Test("the real index.astro contains all sentinels")
-    func realIndexAstroContainsAllSentinels() throws {
-        let url = Self.realIndexAstroURL()
-        let src = try String(contentsOf: url, encoding: .utf8)
-        #expect(src.contains(HomepageWriter.titleLine), "titleLine sentinel drifted from template")
-        #expect(src.contains(HomepageWriter.h1Line),    "h1Line sentinel drifted from template")
-        #expect(src.contains(HomepageWriter.descLine),  "descLine sentinel drifted from template")
-        #expect(src.contains(HomepageWriter.introLine), "introLine sentinel drifted from template")
+    @Test("the home page of the template, of an EmDash site and of each theme pack has all its placeholders",
+          arguments: ["", "emdash/first-pages/", "packs/astropaper/", "packs/astroplate/", "packs/astrowind/", "packs/cactus/", "packs/starfolio/"])
+    func realIndexAstroContainsAllPlaceholders(folder: String) throws {
+        let src = try String(contentsOf: Self.templateURL().appendingPathComponent(folder.hasSuffix("first-pages/") ? "\(folder)pages/index.astro" : "\(folder)src/pages/index.astro"), encoding: .utf8)
+        let placeholders = folder.hasPrefix("packs/") ? HomepageWriter.pack : HomepageWriter.template
+        #expect(src.contains(placeholders.title))
+        #expect(src.contains(placeholders.heading))
+        #expect(src.contains(placeholders.description))
+        #expect(src.contains(placeholders.intro))
+    }
+
+    @Test("the owner's words replace the text of the template's home page")
+    func fillsTheTemplatesOwnHomePage() throws {
+        let src = try String(contentsOf: Self.templateURL().appendingPathComponent("src/pages/index.astro"), encoding: .utf8)
+        let out = HomepageWriter.fill(src, headline: "Blue Bottle", blurb: "Coffee in Oakland.", tagline: "")
+        #expect(out.contains(#"title="Blue Bottle""#))
+        #expect(out.contains(#"description="Coffee in Oakland.""#))
+        #expect(out.contains("<h1>Blue Bottle</h1>"))
+        #expect(out.contains("<p>Coffee in Oakland.</p>"))
+        #expect(!out.contains("brand new") && !out.contains("Hello, internet"))
     }
 
     // Injection coverage: markup-breaking chars in the headline must be escaped in the <h1>.
@@ -66,10 +80,10 @@ struct HomepageWriterTests {
         #expect(!out.contains("<script>"))
     }
 
-    /// Resolve the real index.astro from the in-repo template (Resources/Template/).
-    static func realIndexAstroURL() -> URL {
+    /// The in-repo template (Resources/Template/).
+    static func templateURL() -> URL {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        return repoRoot.appendingPathComponent("Resources/Template/src/pages/index.astro")
+        return repoRoot.appendingPathComponent("Resources/Template")
     }
 }

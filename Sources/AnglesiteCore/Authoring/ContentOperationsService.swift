@@ -12,7 +12,7 @@ public protocol ContentOperationsService: Sendable {
     /// collection (`PostCollectionResolver`, #1716); a `nil` slug is derived from `title`.
     func createPost(siteID: String, title: String, collection: String?, slug: String?, onProgress: ProgressHandler?) async -> ContentCreateResult
     /// Whether a new entry in `collection` starts as a draft, so that visitors don't see it. Not
-    /// every collection has drafts: the template's `announcements` has none. `nil`/empty
+    /// every collection has drafts: the template's `members` has none. `nil`/empty
     /// `collection` means the one that ``createPost(siteID:title:collection:slug:onProgress:)``
     /// picks. Ask the owner first when this is `false` and nothing else shows them the entry (#2755).
     func newEntryIsDraft(siteID: String, collection: String?) async -> Bool

@@ -61,6 +61,15 @@ struct DesignSettingsView: View {
                         }
                     }
                 }
+                if model.offersPhotoColors {
+                    Section {
+                        Toggle("Match photos to the theme", isOn: $model.matchesPhotos)
+                    } header: {
+                        Text("Photos")
+                    } footer: {
+                        Text("Turn this off to show your photos in their own colors.")
+                    }
+                }
                 if model.offersSizes {
                     if !model.heldBackSizeTokens.contains("content-width") {
                         Section("Layout") {

@@ -38,7 +38,7 @@ final class ProjectConventionsModel {
     }
 
     /// Opens the sheet. `seedFromDisk()` should already have run before the site's runtime
-    /// booted (see `SiteWindowModel.loadAndStart`); this call is a safety net in case a caller
+    /// booted (see `SiteAssistants.start(for:)`); this call is a safety net in case a caller
     /// opens the sheet through some other path that skipped it.
     func presentSheet() async {
         await seedFromDisk()

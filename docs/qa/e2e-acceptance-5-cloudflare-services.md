@@ -31,6 +31,8 @@
 | 15 | Drafts: share one, and the live site stays the same |  |  |
 | 16 | Drafts: the draft can't reach the live site's data |  |  |
 | 17 | Drafts: delete one, and sites that can't have drafts |  |  |
+| 18 | Bluesky sign-in: a contact reads a restricted post |  |  |
+| 19 | Bluesky sign-in: anyone else doesn't |  |  |
 
 ## Site copy (Cloudflare Artifacts, #1266)
 
@@ -330,6 +332,42 @@ Expected:
 - Each of the other two sites says why it can't have a draft, and **Share a Draft** is off. The dashboard has no new Worker.
 
 Choose **Website ▸ Resume Publishing** when you finish.
+
+## Bluesky sign-in for contacts (#1237)
+
+**Needs:** two Bluesky accounts that the tester controls, A and B, and a web browser that isn't signed in to the site. The site has its public address on `https`, as each published site has.
+**Makes:** two tables in the site's database, and one contact. The site keeps no access to either Bluesky account.
+**Remove afterwards:** delete the contact, turn off **Atmosphere sign-in** and publish.
+
+### 18. A contact reads a restricted post
+
+1. In **Site Settings ▸ Workers**, turn on **Atmosphere sign-in**.
+2. Choose **Website ▸ Contacts…**, click **Add Contact…**, and type a name and the handle of account A with an `@` in front. Leave the website empty. Click **Save**.
+3. Publish the site. Then choose **Website ▸ Connect for CMS Mode…** and sign in to the site as its owner.
+4. Make a post with **Restricted to Contacts**.
+5. In the other browser, open `/contacts/feed` on the live site. Click **Sign in**, type the handle of account A under **Or use your Bluesky account**, and approve on Bluesky's page.
+
+Expected:
+
+- The contact shows the handle and no website. With the network off, step 2 says that Anglesite couldn't look up the account, and the sheet stays open.
+- Before the sign-in, the page answers "Sign in required" and shows nothing of the post.
+- Bluesky's page names the site's address, and asks only for the account's identity.
+- After the approval, the browser shows the feed with the post. It also shows it after a restart of the browser.
+- Account A's list of connected apps doesn't have the site, because the site gives its access back immediately.
+
+### 19. Anyone else doesn't
+
+1. In a private window, open `/contacts/feed` and sign in with account B.
+2. Type a handle that doesn't exist, such as `no-such-account-1237.bsky.social`.
+3. Delete the contact in Anglesite, wait one minute, and load the feed again in the browser of case 18.
+4. Turn off **Atmosphere sign-in**, publish, and open `/contacts/signin`.
+
+Expected:
+
+- Step 1 says that you're signed in as account B, but that the site doesn't have you as a contact.
+- Step 2 says that no account with that handle was found.
+- Step 3 answers "Sign in required" again.
+- Step 4 shows only the form for a website, and `/oauth-client-metadata.json` answers 404.
 
 ## Run closeout
 

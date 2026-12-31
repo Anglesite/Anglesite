@@ -32,6 +32,23 @@ struct AcknowledgmentsViewModelTests {
         #expect(model.unavailableSources.isEmpty)
     }
 
+    @Test("the photos have their credits, and the search finds a title or an author")
+    func photos() async {
+        let photo = StarterPhotoCredit(
+            id: "bakery", title: "Bread", author: "Maria Example", license: "CC BY 4.0",
+            licenseURL: URL(string: "https://creativecommons.org/licenses/by/4.0/"), source: nil)
+        let other = StarterPhotoCredit(id: "bar", title: "Bar", author: "Sam", license: "CC0", licenseURL: nil, source: nil)
+        let model = AcknowledgmentsViewModel(load: { _ in [] }, loadPhotos: { [photo, other] }, log: { _ in })
+        await model.loadAll()
+        #expect(model.filteredPhotos == [photo, other])
+        model.searchText = "maria"
+        #expect(model.filteredPhotos == [photo])
+        model.searchText = "bread"
+        #expect(model.filteredPhotos == [photo])
+        model.searchText = "swift"
+        #expect(model.filteredPhotos.isEmpty)
+    }
+
     @Test("filtered matches case-insensitively by substring")
     func filteredMatchesCaseInsensitiveSubstring() async {
         let catalogs = makeCatalogs()
