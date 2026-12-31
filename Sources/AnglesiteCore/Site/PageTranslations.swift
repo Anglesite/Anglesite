@@ -349,15 +349,17 @@ public struct PageTranslationsEditor: Sendable {
     static let filesTheLayoutLoads = ["src/lib/LanguageLinks.astro", "src/lib/translations.ts"]
 
     /// The template's change to the layout, as text edits: every template and theme pack since July
-    /// 2026 has each of these lines exactly once.
+    /// 2026 has each of these lines exactly once. None of them comes between the lines of
+    /// ``ProfileLinksLayoutMigration``, so that a site can get the two changes in either order.
     static let layoutEdits: [StandardSiteLayoutMigration.Edit] = [
         .init(
-            old: "\n// anglesite:imports — ",
+            old: "\nimport { readConfig, siteLang } from \"../../scripts/config\";\n",
             new: """
 
+                import { readConfig, siteLang } from "../../scripts/config";
                 import LanguageLinks from "../lib/LanguageLinks.astro";
                 import { pageTranslations } from "../lib/translations.ts";
-                // anglesite:imports —\u{20}
+
                 """),
         .init(
             old: "\nconst effectiveLang = lang || frontmatter?.lang || siteLang();\n",
@@ -371,10 +373,10 @@ public struct PageTranslationsEditor: Sendable {
             old: "\n    <slot name=\"head\" />\n",
             new: """
 
+                    <slot name="head" />
                     {translations.alternates.map(({ hreflang, path }) => (
                       <link rel="alternate" hreflang={hreflang} href={new URL(path, Astro.site ?? Astro.url).href} />
                     ))}
-                    <slot name="head" />
 
                 """),
         .init(

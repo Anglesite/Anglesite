@@ -10,6 +10,8 @@ import Rights from "../components/Rights.astro";
 import SiteHeader from "../components/SiteHeader.astro";
 import SiteFooter from "../components/SiteFooter.astro";
 import { readConfig, siteLang } from "../../scripts/config";
+import LanguageLinks from "../lib/LanguageLinks.astro";
+import { pageTranslations } from "../lib/translations.ts";
 import { readAnglesiteConfig, pickRunningExperiment } from "../../scripts/anglesite-config";
 import { GOAL_BEACON_SCRIPT_PATH } from "../../scripts/experiments-paths.ts";
 import { licensingPolicy, siteLicense } from "../lib/licensing-data.ts";
@@ -20,8 +22,6 @@ import { pageShareImage } from "../lib/share-image.ts";
 import { standardSiteDocumentURI, standardSitePublicationURI } from "../../scripts/standard-site.ts";
 import { typeset } from "../../scripts/typography.ts";
 import { relMeLinks } from "../lib/profile-links.ts";
-import LanguageLinks from "../lib/LanguageLinks.astro";
-import { pageTranslations } from "../lib/translations.ts";
 // anglesite:imports — integration component imports are injected here on setup
 
 interface Props {
@@ -211,10 +211,10 @@ const siteName = readConfig("SITE_NAME");
       />
     )}
     {relMeLinks(Astro.url.pathname).map((href) => <link rel="me" href={href} />)}
+    <slot name="head" />
     {translations.alternates.map(({ hreflang, path }) => (
       <link rel="alternate" hreflang={hreflang} href={new URL(path, Astro.site ?? Astro.url).href} />
     ))}
-    <slot name="head" />
     <!-- anglesite:head-end -->
   </head>
   <body>
