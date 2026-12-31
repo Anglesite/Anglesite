@@ -8,6 +8,13 @@ public struct ThemeSuggestion: Sendable, Equatable {
     public let others: [Theme]
     /// The colors that the words ask for, before the theme made them readable.
     public let colors: ThemeColors
+
+    /// The same suggestion with `theme` as the pick, in the same colors.
+    func startingWith(_ theme: Theme) -> ThemeSuggestion {
+        let rest = ([self.theme] + others).filter { $0.id != theme.id }
+        return ThemeSuggestion(
+            theme: theme.recolored(colors), others: Array(rest.prefix(ThemeFinder.limit - 1)), colors: colors)
+    }
 }
 
 /// Finds the theme that fits an owner's description, such as "a concert hall at night: dark wood,
@@ -56,23 +63,30 @@ public struct ThemeFinder: Sendable {
     ///
     /// - Parameters:
     ///   - description: What the owner typed.
-    ///   - current: The theme that the owner has. It stays when the words name only colors. With
-    ///     `nil`, such words give the first themes of the list in these colors.
+    ///   - current: The theme that the owner has. It stays when the words name only colors and there
+    ///     is no logo. With `nil`, such words give the first themes of the list in these colors.
+    ///   - logo: The owner's logo. Its colors win over the ones in a description, but not over words
+    ///     that name only colors. Its forms choose the theme when the words say nothing about a look.
+    ///     Give the finder a chooser that sees the same logo.
     /// - Returns: `nil` when nothing fits, or when the request was cancelled.
-    public func suggestion(for description: String, current: Theme? = nil) async -> ThemeSuggestion? {
+    public func suggestion(
+        for description: String, current: Theme? = nil, logo: LogoLook? = nil
+    ) async -> ThemeSuggestion? {
         let text = String(description.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maximumDescriptionLength))
-        guard !text.isEmpty else { return nil }
-        // The model is not asked about a look when there is none in the text: it can answer all the same.
+        guard !text.isEmpty || logo != nil else { return nil }
+        // The model is not asked about a look when there is none to see: it can answer all the same.
         let onlyColors = words.namesOnlyColors(text)
         var ids = onlyColors && current != nil ? [] : words.looks(in: text)
-        var colors = words.colors(in: text)
+        if let logo, text.isEmpty || onlyColors { ids = looks(for: logo) }
+        let named = words.colors(in: text).map(\.hex)
+        var colors = onlyColors ? named : logo?.colors ?? named
         var page = words.pages(in: text).first
-        if let choose, !onlyColors {
+        if let choose, !onlyColors || logo != nil {
             do {
-                ids = try await pickThemes(for: text, choose: choose) + ids
+                ids = try await pickThemes(for: text, hasLogo: logo != nil, choose: choose) + ids
                 // A color that the owner names needs no interpretation.
-                if colors.isEmpty { colors = try await pickColors(for: text, choose: choose) }
-                if page == nil { page = try await pickPage(for: text, choose: choose) }
+                if colors.isEmpty { colors = try await pickColors(for: text, choose: choose).map(\.hex) }
+                if page == nil, !text.isEmpty { page = try await pickPage(for: text, choose: choose) }
             } catch is CancellationError {
                 return nil
             } catch {
@@ -83,7 +97,7 @@ public struct ThemeFinder: Sendable {
         }
 
         let wanted = ThemeColors(
-            main: colors.first?.hex, accent: colors.dropFirst().first?.hex, paper: page?.paper, night: page?.night)
+            main: colors.first, accent: colors.dropFirst().first, paper: page?.paper, night: page?.night)
         var seen = Set<String>()
         var fitting = ids.filter { seen.insert($0).inserted }.compactMap { id in themes.first { $0.id == id } }
         if fitting.isEmpty, !wanted.isEmpty { fitting = current.map { [$0] } ?? themes }
@@ -94,24 +108,63 @@ public struct ThemeFinder: Sendable {
             colors: wanted)
     }
 
+    /// Whether the logo belongs to a well-known company, team, product or character.
+    ///
+    /// Then the app suggests no theme from it, and shows all the themes. Only the model can tell, so
+    /// this is `false` without one, and it can be wrong.
+    public func isKnownLogo() async -> Bool {
+        guard let choose else { return false }
+        let known = "well-known"
+        do {
+            let answer = try await choose(
+                """
+                The picture is a logo. Is it the logo of a well-known company, team, product or \
+                character, or a close copy of one? Answer \(known) only when you can name it. A logo \
+                that you don't know, or a small business with a common picture, is unknown.
+                """, [known, "unknown"], 1)
+            return answer == [known]
+        } catch {
+            if !(error is CancellationError), !Task.isCancelled { await log("couldn't ask the model about the logo: \(error)") }
+            return false
+        }
+    }
+
     /// Whether `text` names a color or a kind of page, so that it says more than a theme's name.
     func namesColors(_ text: String) -> Bool {
         !words.colors(in: text).isEmpty || !words.pages(in: text).isEmpty
     }
 
+    /// Whether `text` names colors and nothing else, as "make it purple" does.
+    func namesOnlyColors(_ text: String) -> Bool { words.namesOnlyColors(text) }
+
+    /// The themes closest to the logo's forms and colors. A style of one decade or mood comes after the
+    /// others: measured forms can't tell that a logo belongs there, but the model and the owner can.
+    private func looks(for logo: LogoLook) -> [String] {
+        let ids = words.looks(for: logo)
+        let styles = Set(themes.filter { [.century, .nineties, .millennium, .moods].contains($0.group) }.map(\.id))
+        return ids.filter { !styles.contains($0) } + ids.filter(styles.contains)
+    }
+
     // MARK: - The questions for the model
 
-    private func pickThemes(for text: String, choose: Chooser) async throws -> [String] {
-        let list = themes.map { theme in
-            let look = words.looks.first { $0.id == theme.id }?.words.prefix(Self.wordsInQuestion) ?? []
-            return "\(theme.id): \(theme.name). \(look.joined(separator: ", "))"
+    private func pickThemes(for text: String, hasLogo: Bool, choose: Chooser) async throws -> [String] {
+        let list = themes.compactMap { theme in
+            words.looks.first { $0.id == theme.id }.map { look in
+                "\(theme.id): \(theme.name). \(look.letters) letters, \(look.shape.rawValue) and "
+                    + "\(look.weight.rawValue) forms. "
+                    + look.words.prefix(Self.wordsInQuestion).joined(separator: ", ")
+            }
         }
+        let source = hasLogo
+            ? "The picture is an owner's logo, and the website must fit it. Look at its letters, its forms and its mood."
+                + (text.isEmpty ? "" : " The owner also describes the look. Where the two differ, the description decides.")
+            : "An owner describes how a website must look."
         return try await ask(
             """
-            An owner describes how a website must look. The text can be in any language. Choose the \
-            themes whose letters, shapes and mood are closest, best first. The colors don't matter: \
-            they can change. When the text names a company, a film or a person, think only of the \
-            general look. Choose none if the text says nothing about a look, a mood or a place.
+            \(source) A text can be in any language. Choose the themes whose letters, shapes and \
+            mood are closest, best first. The colors don't matter: they can change. When the text \
+            names a company, a film or a person, think only of the general look. Choose none if \
+            nothing here shows a look, a mood or a place.
             """,
             list: list, text: text, options: themes.map(\.id), limit: Self.limit, choose: choose)
     }
@@ -148,10 +201,7 @@ public struct ThemeFinder: Sendable {
 
             The list:
             \(list.joined(separator: "\n"))
-
-            The owner's text:
-            \(text)
-            """, options, limit)
+            """ + (text.isEmpty ? "" : "\n\nThe owner's text:\n\(text)"), options, limit)
         // The chooser runs to its end when the owner types on, so stop here: requests share one queue.
         try Task.checkCancellation()
         return answer
@@ -167,14 +217,17 @@ extension ThemeFinder {
     ///   - siteID: The site that the request is for.
     ///   - siteDirectory: The site's source folder, or the folder that a new site goes into.
     ///   - log: Where a swallowed failure leaves a trace.
+    ///   - logoURL: The owner's logo, which the model looks at.
     /// - Returns: `nil` when the template has no word list, as one from an older version.
     public static func onThisMac(
-        catalog: ThemeCatalog, siteID: String, siteDirectory: URL, log: @escaping @Sendable (String) async -> Void
+        catalog: ThemeCatalog, siteID: String, siteDirectory: URL, logoURL: URL? = nil,
+        log: @escaping @Sendable (String) async -> Void
     ) -> ThemeFinder? {
         guard let template = catalog.themes.first?.templateURL,
               let words = try? ThemeWordList.load(templateDirectory: template) else { return nil }
         return ThemeFinder(
             catalog: catalog, words: words,
-            choose: EffectClosestMatcher.onDeviceChooser(siteID: siteID, siteDirectory: siteDirectory), log: log)
+            choose: EffectClosestMatcher.onDeviceChooser(
+                siteID: siteID, siteDirectory: siteDirectory, imageURL: logoURL), log: log)
     }
 }

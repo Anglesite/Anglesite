@@ -4,8 +4,8 @@ name: macOS self-hosted nightly
 # night:
 #
 # - The container suites gated on ANGLESITE_CONTAINER_TESTS, which no ci.yml lane sets (#1822,
-#   owner decision 2026-09-04), together with the rest of the package's tests. (ci.yml's
-#   xcode27-compile lane runs AnglesiteAppTests and AnglesiteIntentsTests on every Swift PR.)
+#   owner decision 2026-09-04), together with the rest of the package's tests. (ci.yml runs
+#   the rest on every Swift PR, with fewer rounds of the abandoned model stream test, #201.)
 # - The full Mac app build (#1825). ci.yml leaves the container out of its builds and has no
 #   `xcodebuild` of the `Anglesite` scheme, so nothing there builds the app with its container,
 #   the Anglesite Remote helper or the Quick Look, Share and Safari extensions. The iPhone

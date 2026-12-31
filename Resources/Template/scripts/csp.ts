@@ -9,7 +9,7 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { readConfigFromString } from "./config";
+import { funraiseForm, readConfigFromString } from "./config";
 import { readLicensingPolicy } from "./edge-artifacts.ts";
 import { parseFrameHosts } from "../src/lib/embed-frame.ts";
 import { rslFileUrl, rslPublished } from "../src/lib/rsl.ts";
@@ -63,8 +63,8 @@ export function parseFrameAllow(configContent: string): string[] {
   return parseFrameHosts(readConfigFromString(configContent, "FRAME_ALLOW"));
 }
 
-/** Compose the Content-Security-Policy header value. */
-export function buildCSP(configContent: string): string {
+/** Compose the Content-Security-Policy header value. `more` adds sources for one page. */
+export function buildCSP(configContent: string, more: Record<string, string[]> = {}): string {
   const domains = parseAllowedDomains(configContent);
   const directives: Record<string, string[]> = {};
   for (const name of DIRECTIVE_ORDER) directives[name] = [...BASE[name]];
@@ -85,10 +85,23 @@ export function buildCSP(configContent: string): string {
     frames.push("www.youtube-nocookie.com");
   }
   directives["frame-src"] = [...new Set([...directives["frame-src"], ...frames])];
+  for (const [name, sources] of Object.entries(more)) {
+    directives[name] = [...new Set([...directives[name], ...sources])];
+  }
   return DIRECTIVE_ORDER.map((name) =>
     directives[name].length ? `${name} ${directives[name].join(" ")}` : name,
   ).join("; ");
 }
+
+/** The Permissions-Policy value. `payment` is who may ask the browser for Apple Pay or Google Pay. */
+function buildPermissionsPolicy(payment = "()"): string {
+  return `camera=(), microphone=(), geolocation=(), payment=${payment}, usb=(), interest-cohort=()`;
+}
+
+/** Where Funraise's script, its settings and the frame of its form come from. The page itself needs no
+ *  other host: what the form loads, a payment service included, is in the frame, under Funraise's own
+ *  policy. */
+const FUNRAISE_HOST = "assets.funraise.io";
 
 /**
  * Compose the full public/_headers file body.
@@ -144,7 +157,7 @@ export function buildHeaders(
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
+  Permissions-Policy: ${buildPermissionsPolicy()}
   Cross-Origin-Opener-Policy: same-origin-allow-popups
   Cross-Origin-Resource-Policy: same-site
   Strict-Transport-Security: ${hsts}
@@ -170,6 +183,19 @@ export function buildHeaders(
   Content-Type: text/x-opml; charset=utf-8
   Access-Control-Allow-Origin: *
 `;
+  // Funraise's code runs on the page (#2943), so only the Donate page permits it. `! Name` takes off the
+  // header of the `/*` rule. Without that line, Cloudflare sends both, and a browser goes by the
+  // stricter one (https://developers.cloudflare.com/workers/static-assets/headers/).
+  if (funraiseForm((key) => readConfigFromString(configContent, key))) {
+    const funraise = [FUNRAISE_HOST];
+    out += `
+/donate/
+  ! Content-Security-Policy
+  ! Permissions-Policy
+  Content-Security-Policy: ${buildCSP(configContent, { "script-src": funraise, "connect-src": funraise, "frame-src": funraise, "img-src": funraise })}
+  Permissions-Policy: ${buildPermissionsPolicy(`(self "https://${FUNRAISE_HOST}")`)}
+`;
+  }
   // Sanitized: `_headers` is newline-delimited, so a path containing one would open an extra
   // header block for a route the site owner never chose.
   for (const entry of noindexEntries) {
