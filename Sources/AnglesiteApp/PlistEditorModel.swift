@@ -12,7 +12,9 @@ final class PlistEditorModel {
     /// `PlistEditorView`. The view applies it and clears it back to `nil` — see its
     /// `onChange(of: model.requestedTab)`.
     var requestedTab: SettingsTab?
-    private let initialWebsiteTitle: String
+    /// The site's name, as the Title field shows it after a load. ``siteWasRenamed(to:)`` keeps it
+    /// current when the owner renames the site elsewhere while Settings is open.
+    private var initialWebsiteTitle: String
     private let analyticsProvider: any CloudflareWebAnalyticsProviding
     private let rumAnalyticsProvider: any CloudflareRUMAnalyticsProviding
     private let customAnalyticsValidator: any CustomAnalyticsHTMLValidating
@@ -454,6 +456,16 @@ final class PlistEditorModel {
             if entries[index].value != .string(newValue) { titleAwaitingRename = true }
             entries[index].value = .string(newValue)
         }
+    }
+
+    /// Shows a name that the site got elsewhere (the Website inspector, the Sites list), so that Title
+    /// is the same value in each place. A title that the owner is changing here stays.
+    func siteWasRenamed(to name: String) {
+        initialWebsiteTitle = name
+        guard let index = entries.firstIndex(where: Self.isWebsiteTitleEntry),
+              let savedIndex = savedEntries.firstIndex(where: Self.isWebsiteTitleEntry) else { return }
+        if entries[index] == savedEntries[savedIndex] { entries[index].value = .string(name) }
+        savedEntries[savedIndex].value = .string(name)
     }
 
     init(file: FileRef, websiteTitle: String, sourceDirectory: URL,

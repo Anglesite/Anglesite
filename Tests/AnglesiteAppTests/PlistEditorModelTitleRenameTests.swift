@@ -127,4 +127,27 @@ struct PlistEditorModelTitleRenameTests {
         #expect(renamer.titles == ["New Name"])
         #expect(model.titleRenameFailure == nil)
     }
+
+    @Test("a rename elsewhere changes Title in Settings, and a reload keeps it")
+    func renamedElsewhere() async throws {
+        let model = try await makeLoadedModel()
+
+        model.siteWasRenamed(to: "New Name")
+
+        #expect(model.websiteTitle == "New Name")
+        #expect(!model.isDirty)
+        await model.load()
+        #expect(model.websiteTitle == "New Name")
+    }
+
+    @Test("a rename elsewhere leaves a title that the owner is changing in Settings")
+    func renamedElsewhereWhileEditing() async throws {
+        let model = try await makeLoadedModel()
+        model.websiteTitle = "My Edit"
+
+        model.siteWasRenamed(to: "New Name")
+
+        #expect(model.websiteTitle == "My Edit")
+        #expect(model.isDirty)
+    }
 }

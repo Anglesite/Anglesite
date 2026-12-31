@@ -1586,6 +1586,7 @@ final class SiteWindowModel {
             }
             if entry.name != site?.name {
                 site?.name = entry.name
+                siteNameDidChange()
             }
         }
     }
@@ -2551,7 +2552,13 @@ final class SiteWindowModel {
     @MainActor
     func ensureWebsiteInspectorLoaded() {
         guard websiteInspector == nil, let site else { return }
-        let inspector = WebsiteInspectorModel(packageURL: site.packageURL)
+        // The id is this site's own: a title that is saved as the window moves to another site must
+        // not rename that one.
+        let siteID = site.id
+        let inspector = WebsiteInspectorModel(packageURL: site.packageURL) { [weak self] title in
+            guard let self else { return await SiteWindowModel.storeName(title, for: siteID).error }
+            return await self.renameSite(siteID, to: title)
+        }
         websiteInspector = inspector
         Task { await inspector.load() }
     }
@@ -2564,22 +2571,56 @@ final class SiteWindowModel {
     nonisolated static let healthAssistantPrompt =
         "Audit this site for issues and suggest improvements to make it deploy-ready. Review the available site content and call out concrete files or sections when relevant."
 
-    /// Renames the site in the Sites list, the window title and Open Recent after Website
-    /// Settings saved its title. Returns the error when that failed, for the Title field's note
-    /// (#2430); the Debug pane gets it too.
+    /// Renames the site in its page header, the Sites list, the window title and Open Recent after
+    /// Website Settings saved its title. Returns the error when that failed, for the Title field's
+    /// note (#2430); the Debug pane gets it too.
     @discardableResult
     func saveWebsiteTitle(_ title: String) async -> (any Error)? {
         guard let id = site?.id else { return nil }
+        return await renameSite(id, to: title)
+    }
+
+    /// The one rename behind both Title fields, in Website Settings and in the Website inspector.
+    private func renameSite(_ id: String, to title: String) async -> (any Error)? {
+        let (renamed, error) = await Self.storeName(title, for: id)
+        if let renamed, site?.id == id {
+            site = renamed
+            siteNameDidChange()
+        }
+        return error
+    }
+
+    /// The name that the running preview shows in the page header: `SITE_NAME` from when it started.
+    @ObservationIgnored private var previewedSiteName: String?
+
+    /// Shows the site's new name in both Title fields and in the preview. The dev server reads
+    /// `SITE_NAME` once, so the preview restarts, and only when that name changed.
+    private func siteNameDidChange() {
+        guard let site, !isClosed else { return }
+        websiteInspector?.siteWasRenamed(to: site.name)
+        if case .plist(let model) = activeEditor { model.siteWasRenamed(to: site.name) }
+        let pageName = Self.pageHeaderName(in: site.sourceDirectory)
+        guard pageName != previewedSiteName else { return }
+        previewedSiteName = pageName
+        preview.requestDevServerRestart()
+    }
+
+    private static func pageHeaderName(in sourceDirectory: URL) -> String? {
+        let config = try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: sourceDirectory)
+        return config.flatMap { SiteConfigFile.value(forKey: "SITE_NAME", in: $0) }
+    }
+
+    private static func storeName(
+        _ title: String, for id: String
+    ) async -> (site: SiteStore.Site?, error: (any Error)?) {
         do {
-            guard let updated = try await SiteStore.shared.setDisplayName(title, for: id) else { return nil }
-            site = updated
-            return nil
+            return (try await SiteStore.shared.setDisplayName(title, for: id), nil)
         } catch {
             await LogCenter.shared.append(
                 source: "editor", stream: .stderr,
                 text: "Saving website title failed: \(OwnerPhrasing.technicalDetail(for: error))"
             )
-            return error
+            return (nil, error)
         }
     }
 
@@ -2763,6 +2804,7 @@ final class SiteWindowModel {
         }
         // Before preview.open() below: see `SiteAssistants.start(for:)` for why the order matters (#313).
         await assistants.start(for: currentSite)
+        previewedSiteName = Self.pageHeaderName(in: currentSite.sourceDirectory)
         preview.open(site: currentSite)
         // #1959: publish this window's runtime as where the source push gate verifies and scans
         // this site — `BackupModel`/`PublishModel` (and a Siri backup of an open site) route
