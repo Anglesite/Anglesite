@@ -146,7 +146,8 @@ section:
   check that the training is a hiss with power in every band. They also check
   the order, the length, the peak level and that the output is deterministic.
 - No test can say that it sounds right. A person must listen to it.
-- `DialupSoundEffectPlayer` and the `StartupProgressModel` wiring stay untested directly, matching the existing convention in this
+- `DialupSoundEffectPlayer` and the `StartupProgressModel` wiring stay
+  untested directly, matching the existing convention in this
   codebase — neither `StartupProgressModel` nor `SiteWindowModel`'s hook
   composition closures (e.g. the existing `backupHook`/`deployHook` layering)
   have dedicated unit tests today; only the pure `StartupProgressEstimator`
