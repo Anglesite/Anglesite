@@ -51,17 +51,22 @@ public struct EmbedFrameCheck: Sendable {
 
     private static func refuses(contentSecurityPolicy: String?, frameOptions: String?, siteHost: String?) -> Bool {
         // Policies are joined with commas, and each one must allow the frame.
-        let ancestors = (contentSecurityPolicy ?? "").split(separator: ",").compactMap { policy in
-            policy.split(separator: ";")
-                .map { $0.split(whereSeparator: \.isWhitespace).map { $0.lowercased() } }
-                .first { $0.first == "frame-ancestors" }
-                .map { Array($0.dropFirst()) }
-        }
+        let policies = (contentSecurityPolicy ?? "").split(separator: ",")
+        let ancestors: [[String]] = policies.compactMap { frameAncestors(in: $0) }
         if !ancestors.isEmpty {
             return !ancestors.allSatisfy { allows($0, siteHost: siteHost) }
         }
-        let options = Set((frameOptions ?? "").split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces).lowercased() })
+        let options: [String] = (frameOptions ?? "").lowercased().split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
         return options.contains("deny") || options.contains("sameorigin")
+    }
+
+    /// The sites that `policy` lets show the page, or `nil` when it doesn't say.
+    private static func frameAncestors(in policy: Substring) -> [String]? {
+        for directive in policy.split(separator: ";") {
+            let words: [String] = directive.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+            if words.first == "frame-ancestors" { return Array(words.dropFirst()) }
+        }
+        return nil
     }
 
     private static func allows(_ sources: [String], siteHost: String?) -> Bool {

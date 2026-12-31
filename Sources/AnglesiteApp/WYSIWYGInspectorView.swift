@@ -165,36 +165,8 @@ struct WYSIWYGInspectorView: View {
     /// can't be used. The question about a new service is an alert, because it changes the whole site.
     private func embedAddressControl(for descriptor: WYSIWYGPropDescriptor) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            TextField(descriptor.label, text: $model.embedText)
-                .focused($focusedField, equals: descriptor.name)
-                .onSubmit { Task { await model.useEmbedText() } }
-                .onChange(of: model.embedText) { old, new in
-                    // A paste is ready to use. Typed text waits for Return.
-                    guard new.count > old.count + 8 else { return }
-                    Task { await model.useEmbedText() }
-                }
-                .onChange(of: focusedField) { old, new in
-                    guard old == descriptor.name, new != descriptor.name else { return }
-                    Task { await model.useEmbedText() }
-                }
-            if let problem = model.embedProblem {
-                embedNote(Text(problem))
-            } else if model.isCheckingEmbed {
-                embedNote(Text("Checking the address…"))
-            } else if let host = model.embedAddress?.host {
-                if model.isEmbedRefused {
-                    embedNote(Text("\(host) doesn't let other sites show this page, so visitors get a link. Look for Share or Embed on \(host), and paste that code."))
-                } else if model.isEmbedLink {
-                    embedNote(Text("Visitors get a link to \(host)."))
-                    Button("Show It on the Page…") { Task { await model.showEmbed() } }
-                } else if model.isEmbedAllowed {
-                    embedNote(Text("Your site can show \(host)."))
-                    Button("Stop Allowing…") { isConfirmingEmbedStop = true }
-                } else {
-                    embedNote(Text("Visitors get a link, because your site can't show \(host) yet."))
-                    Button("Allow…") { Task { await model.showEmbed() } }
-                }
-            }
+            embedField(for: descriptor)
+            embedStatus
         }
         .alert(
             Text("Let your site show \(model.embedQuestion?.host ?? "")?"),
@@ -215,6 +187,43 @@ struct WYSIWYGInspectorView: View {
             Button("Stop Allowing") { Task { await model.stopAllowingEmbed() } }
         } message: {
             Text("Each block that shows it becomes a link.")
+        }
+    }
+
+    private func embedField(for descriptor: WYSIWYGPropDescriptor) -> some View {
+        TextField(descriptor.label, text: $model.embedText)
+            .focused($focusedField, equals: descriptor.name)
+            .onSubmit { Task { await model.useEmbedText() } }
+            .onChange(of: model.embedText) { old, new in
+                // A paste is ready to use. Typed text waits for Return.
+                guard new.count > old.count + 8 else { return }
+                Task { await model.useEmbedText() }
+            }
+            .onChange(of: focusedField) { old, new in
+                guard old == descriptor.name, new != descriptor.name else { return }
+                Task { await model.useEmbedText() }
+            }
+    }
+
+    /// What visitors get from the block now, and how to change it.
+    @ViewBuilder private var embedStatus: some View {
+        if let problem = model.embedProblem {
+            embedNote(Text(problem))
+        } else if model.isCheckingEmbed {
+            embedNote(Text("Checking the address…"))
+        } else if let host = model.embedAddress?.host {
+            if model.isEmbedRefused {
+                embedNote(Text("\(host) doesn't let other sites show this page, so visitors get a link. Look for Share or Embed on \(host), and paste that code."))
+            } else if model.isEmbedLink {
+                embedNote(Text("Visitors get a link to \(host)."))
+                Button("Show It on the Page…") { Task { await model.showEmbed() } }
+            } else if model.isEmbedAllowed {
+                embedNote(Text("Your site can show \(host)."))
+                Button("Stop Allowing…") { isConfirmingEmbedStop = true }
+            } else {
+                embedNote(Text("Visitors get a link, because your site can't show \(host) yet."))
+                Button("Allow…") { Task { await model.showEmbed() } }
+            }
         }
     }
 
