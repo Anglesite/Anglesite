@@ -118,7 +118,8 @@ public enum SiteMenuPages {
         guard let paths = fileManager.enumerator(atPath: root.path) else { return [] }
         var routes = Set<String>()
         for case let path as String in paths {
-            let parts = path.split(separator: "/").map(String.init)
+            // Windows has the other slash.
+            let parts = path.split { $0 == "/" || $0 == "\\" }.map(String.init)
             guard let file = parts.last, !parts.contains(where: { $0.hasPrefix("_") || $0.hasPrefix(".") || $0.contains("[") }),
                   let dot = file.lastIndex(of: "."), ["astro", "md", "mdx", "html"].contains(file[file.index(after: dot)...])
             else { continue }
