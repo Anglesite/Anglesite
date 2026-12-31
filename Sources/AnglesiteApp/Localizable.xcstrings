@@ -362,6 +362,9 @@
     "%lld incoming references" : {
 
     },
+    "^[%lld link](inflect: true)" : {
+
+    },
     "^[%lld media file](inflect: true) (%@) will be added too." : {
       "localizations" : {
         "en" : {
@@ -498,6 +501,9 @@
     "A BCP 47 language tag, e.g. \"en\", \"fr-CA\", \"es\". Screen readers and search engines use this to pronounce and index your content correctly." : {
 
     },
+    "A folder in the menu has no title." : {
+
+    },
     "A mailbox service, such as iCloud+ or Fastmail, keeps this mail apart and lets you reply from your new address. Most of them cost money each month." : {
 
     },
@@ -616,6 +622,9 @@
     "A team, in EmDash" : {
 
     },
+    "A visitor can't open the address of the link “%@”." : {
+
+    },
     "A website for a team of writers" : {
 
     },
@@ -626,6 +635,9 @@
 
     },
     "ACP Agents" : {
+
+    },
+    "Add to Menu" : {
 
     },
     "Adding a hit counter. You are visitor 000001…" : {
@@ -994,6 +1006,9 @@
     "Anglesite" : {
 
     },
+    "Anglesite can't add the menu, because this site's layout is your own." : {
+
+    },
     "Anglesite can't publish to it, because it stores data in a way that Anglesite can't keep. With a new name, that site stays as it is." : {
 
     },
@@ -1001,6 +1016,9 @@
 
     },
     "Anglesite can't read this sign-in" : {
+
+    },
+    "Anglesite can't read this site's menu. The menu can't be changed here until its file is repaired." : {
 
     },
     "Anglesite can't share a draft of a site that uses EmDash yet. EmDash adds the articles when someone opens a page, so a copy of the site doesn't have them." : {
@@ -1055,6 +1073,9 @@
 
     },
     "Anglesite couldn't save the kind of website." : {
+
+    },
+    "Anglesite couldn't save the menu." : {
 
     },
     "Anglesite couldn't save this. Try again." : {
@@ -2645,7 +2666,16 @@
     "Close this sheet, then open it again to see whether automatic renewal is on." : {
 
     },
+    "Correct the line, then save again." : {
+
+    },
     "Element" : {
+
+    },
+    "Folder" : {
+
+    },
+    "Folder title" : {
 
     },
     "If you pay Cloudflare for usage, it can email you when those charges pass an amount you choose. The email comes about a day later and doesn't stop your sites." : {
@@ -4250,9 +4280,6 @@
     "Each block that shows it becomes a link." : {
 
     },
-    "Element" : {
-
-    },
     "Enthusiasm level: over 9000…" : {
       "comment" : "Joke: a power level in an animated series."
     },
@@ -5165,6 +5192,9 @@
     "In the Cloudflare dashboard, go to Security ▸ Settings and filter by Bot traffic. Open AI Crawler and Agent access policies, choose an action for Search, Agents, and Training, turn on Enable Bot Preference Sync, and save." : {
 
     },
+    "In the folder %@" : {
+
+    },
     "In the Google Admin console, open Apps, then Google Workspace, then Gmail, then Authenticate email. Choose Generate new record, then copy the TXT record value. A new key can take up to 72 hours to appear." : {
 
     },
@@ -5598,7 +5628,16 @@
     "Link copied" : {
 
     },
+    "Link title" : {
+
+    },
     "Link to" : {
+
+    },
+    "Link to a Page" : {
+
+    },
+    "Link to Another Site" : {
 
     },
     "Linked to a Fediverse follower" : {
@@ -5771,6 +5810,9 @@
     "MCP port" : {
 
     },
+    "Menu" : {
+
+    },
     "Moods" : {
       "comment" : "Theme chooser: the heading over themes that give a feeling more than a time, such as Goth."
     },
@@ -5779,6 +5821,9 @@
     },
     "More Confident" : {
       "comment" : "Block editor: suggests the selected text in a more confident tone."
+    },
+    "Move in Menu" : {
+
     },
     "MTA-STS" : {
 
@@ -5981,6 +6026,12 @@
     "Narrow" : {
 
     },
+    "Navigation Menu" : {
+
+    },
+    "Navigation Menu…" : {
+
+    },
     "New style" : {
 
     },
@@ -6132,6 +6183,9 @@
 
     },
     "No kind of website matches your search. Try another word." : {
+
+    },
+    "No links yet. Add one below." : {
 
     },
     "No password on this Mac" : {
@@ -6695,6 +6749,9 @@
     "Opening GitHub…" : {
 
     },
+    "Opens" : {
+
+    },
     "Opens %@" : {
 
     },
@@ -6771,6 +6828,9 @@
 
     },
     "Overview of the whole graph — click to jump to a node" : {
+
+    },
+    "Page or web address" : {
 
     },
     "Page width" : {
@@ -7329,6 +7389,9 @@
     "quote, quotation, citation" : {
       "comment" : "Block editor / menu: other words that find Blockquote. Give the words an owner may type in your language, with commas."
     },
+    "Remove from Menu" : {
+
+    },
     "Remove Logo" : {
       "comment" : "Theme chooser: button that forgets the owner's logo."
     },
@@ -7803,6 +7866,9 @@
 
     },
     "Show" : {
+
+    },
+    "Show Details names the comment that the layout needs." : {
 
     },
     "Show General Help" : {
@@ -8843,7 +8909,16 @@
     "The help then has examples for your kind of website. Your pages don't change." : {
 
     },
+    "The link to %@ has no title." : {
+
+    },
+    "The link “%@” doesn't open anything yet." : {
+
+    },
     "The log has no lines yet." : {
+
+    },
+    "The menu on your site is unchanged." : {
 
     },
     "The table was pasted as lines of text." : {
@@ -8892,6 +8967,9 @@
 
     },
     "This site's files changed after Anglesite asked, so it didn't add the server code." : {
+
+    },
+    "This site's header is your own, so the menu shows beside what is in it." : {
 
     },
     "title, section" : {
@@ -10024,6 +10102,9 @@
 
     },
     "Visitors see the last version you published. New changes won't be published until you resume." : {
+
+    },
+    "Visitors see these links at the top of every page. A press on a folder's title opens its links." : {
 
     },
     "Visitors see this version now." : {

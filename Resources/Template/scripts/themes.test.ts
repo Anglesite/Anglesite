@@ -320,3 +320,11 @@ test("bold text looks bold: a body font with one weight doesn't claim to have th
     }
   }
 });
+
+test("a theme's rules for the menu also reach a folder's title, and not the links in its card", () => {
+  const folder = join(TEMPLATE_ROOT, "looks");
+  for (const file of readdirSync(folder).filter((name) => name.endsWith(".css"))) {
+    // A rule for `nav a` alone gives each link in an open folder the look of the menu (#2945).
+    assert.doesNotMatch(readFileSync(join(folder, file), "utf8"), /\bnav (?:> )?a\s*[,{]/, file);
+  }
+});
