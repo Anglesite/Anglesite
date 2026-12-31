@@ -8644,6 +8644,9 @@
     "The log has no lines yet." : {
 
     },
+    "The menu of your old site isn't in the new one." : {
+
+    },
     "The menu on your site is unchanged." : {
 
     },
@@ -10273,6 +10276,9 @@
 
     },
     "Your live site doesn't recognize this Mac." : {
+
+    },
+    "Your menu doesn't have these links, because the new site doesn't have their pages: %@." : {
 
     },
     "Your new address" : {

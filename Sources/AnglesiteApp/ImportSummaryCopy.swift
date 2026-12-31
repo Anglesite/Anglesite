@@ -27,6 +27,10 @@ enum ImportSummaryCopy {
         if !counts.isEmpty { lines.append(counts) }
         if let attentionLine = summary.attentionLine { lines.append(attentionLine) }
         if let skippedLine = summary.skippedLine { lines.append(skippedLine) }
+        if let leftOut = report.menuLinksLeftOut, !leftOut.isEmpty {
+            let links = leftOut.map(DisplayString.safe).formatted(.list(type: .and))
+            lines.append(String(localized: "Your menu doesn't have these links, because the new site doesn't have their pages: \(links)."))
+        }
 
         let notSaved = summary.notSaved
         guard !notSaved.isEmpty else {
@@ -55,6 +59,9 @@ enum ImportSummaryCopy {
         }
         if notSaved.settings {
             sentences.append(String(localized: "Your site's name and settings from the export weren't saved."))
+        }
+        if notSaved.menu {
+            sentences.append(String(localized: "The menu of your old site isn't in the new one."))
         }
         return sentences.joined(separator: " ")
     }
