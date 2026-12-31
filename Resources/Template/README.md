@@ -112,7 +112,7 @@ A new site's menu has links to its first pages. To make your own menu, put a lis
   without the file still does.
 
 `src/lib/site-menu.ts` reads the file, and `src/components/SiteMenu.astro` shows it. The folders are
-[popovers](https://developer.mozilla.org/en-US/docs/Web/API/Popover_API), so they need no script.
+[popovers](https://developer.mozilla.org/en-US/docs/Web/API/Popover_API), so they open without a script.
 
 ## Feeds you follow
 

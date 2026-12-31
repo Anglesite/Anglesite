@@ -1,7 +1,7 @@
 ---
 // The links of the site's menu, with folders one level deep (#2945). The page header shows it.
 //
-// A folder is a button that opens a popover, so it needs no script: the browser closes it with
+// A folder is a button that opens a popover, so it opens without a script: the browser closes it with
 // Escape, with a press outside it, or when another folder opens. It follows the W3C pattern for site
 // navigation, which has buttons and lists and no `menu` role:
 // https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/examples/disclosure-navigation/
@@ -21,7 +21,6 @@ interface Props {
 const { links } = Astro.props;
 const here = Astro.url.pathname;
 const collapsed = collapses(links);
-const jumps = collapsed && links.flatMap((entry) => (isFolder(entry) ? entry.links : [entry])).some(({ path }) => path.includes("#"));
 ---
 
 {links.length > 0 && (
@@ -53,15 +52,20 @@ const jumps = collapsed && links.flatMap((entry) => (isFolder(entry) ? entry.lin
         <li><a class="nav-item" href={entry.path} aria-current={currentState(entry.path, here)}>{entry.label}</a></li>
       ))}
     </ul>
-    {jumps && (
+    {collapsed && (
       <script>
-        // A link to a place on this page loads no page, so the open list would stay in front of it.
-        for (const list of document.querySelectorAll<HTMLElement>(".site-menu [popover]")) {
+        // The menu opens and closes without this. It closes an open list in two cases where the browser
+        // leaves it open: after a press on a link to a place on this page, which loads no page, and when
+        // the window becomes wide enough for the row of links.
+        const lists = document.querySelectorAll<HTMLElement>(".site-menu [popover]");
+        const close = (list: HTMLElement) => list.matches(":popover-open") && list.hidePopover();
+        for (const list of lists) {
           list.addEventListener("click", (event) => {
             const link = event.target instanceof Element && event.target.closest("a");
-            if (link && link.hash && link.pathname === location.pathname && list.matches(":popover-open")) list.hidePopover();
+            if (link && link.hash && link.pathname === location.pathname) close(list);
           });
         }
+        matchMedia("(min-width: 48rem)").addEventListener("change", () => lists.forEach(close));
       </script>
     )}
   </nav>
@@ -80,6 +84,7 @@ const jumps = collapsed && links.flatMap((entry) => (isFolder(entry) ? entry.lin
      values take away what a browser gives to a popover. */
   .nav-menu {
     position: static;
+    inset: auto;
     display: inherit;
     flex: 1 1 auto;
     flex-flow: inherit;
@@ -167,6 +172,7 @@ const jumps = collapsed && links.flatMap((entry) => (isFolder(entry) ? entry.lin
     width: max-content;
     min-width: 12rem;
     max-width: min(20rem, 100vw - 2rem);
+    max-height: calc(100dvh - 6rem);
     margin: 0.3rem 0;
     padding: 0.3rem;
     list-style: none;
@@ -175,6 +181,8 @@ const jumps = collapsed && links.flatMap((entry) => (isFolder(entry) ? entry.lin
   @supports (position-area: block-end) {
     .nav-folder {
       inset: auto;
+      /* 100% is the space on the side of the title where the folder opens. */
+      max-height: calc(100% - 0.6rem);
     }
   }
 
@@ -263,6 +271,7 @@ const jumps = collapsed && links.flatMap((entry) => (isFolder(entry) ? entry.lin
       width: auto;
       max-width: none;
       height: auto;
+      max-height: none;
       margin: 0 0 0.5rem;
       padding: 0;
       border: 0;

@@ -17,6 +17,9 @@ interface FirstLink {
   needs?: CollectionKey;
 }
 
+/** Whether the header of the page asks for the menu. An older site's header doesn't know the file. */
+let headerHasMenu = false;
+
 /**
  * The menu in the page header: the owner's own, or the links to the site's first pages
  * (`src/data/first-links.json`; an EmDash site and a theme pack have their own). Only a first page
@@ -26,6 +29,7 @@ interface FirstLink {
  * A site with the older `MENU_ITEM_` settings gets nothing here, because `Nav.astro` shows those.
  */
 export async function headerMenu(own: MenuEntry[] | undefined = ownMenu): Promise<MenuEntry[]> {
+  headerHasMenu = true;
   if (own) return own;
   if (settingsMenu(readConfig).length > 0) return [];
   const links: MenuEntry[] = [];
@@ -35,4 +39,13 @@ export async function headerMenu(own: MenuEntry[] | undefined = ownMenu): Promis
     links.push({ path, label });
   }
   return links;
+}
+
+/**
+ * The menu at the place where the older settings' menu is (`Nav.astro`): the links of the settings, or
+ * the owner's own menu when the header doesn't show it. The header runs first, because this place is in it.
+ */
+export function navMenu(settings: MenuEntry[], own: MenuEntry[] | undefined = ownMenu): MenuEntry[] {
+  if (!own) return settings;
+  return headerHasMenu ? [] : own;
 }

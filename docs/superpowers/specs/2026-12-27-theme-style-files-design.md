@@ -103,7 +103,7 @@ The parts of the menu, in `.site-header` (`SiteMenu.astro`):
 | Name | What it is |
 |---|---|
 | `nav` | The menu. Its list takes the layout that a style file gives to `nav`: a row, a column or a grid. |
-| `.nav-item` | A link, or the title of a folder, which is a button. Write `nav > a, nav .nav-item`: a site from before the menu had folders has links alone in `nav`. |
+| `.nav-item` | A link, or the title of a folder, which is a button. Write `nav a:not(.nav-folder a), nav .nav-item`: a site from before the menu had folders has links without that name, and it can still get a new theme. |
 | `.nav-folder` | The open folder, a card with links. It has a plain layout in every theme, and it uses the colors of the theme's surface and text. |
 | `--nav-folder-area` | Where a folder opens, a value of [`position-area`](https://developer.mozilla.org/en-US/docs/Web/CSS/position-area). The first choice is under its title. A theme with the menu at the side sets `inline-end span-block-end`. |
 | `--nav-list-area` | Where the phone's list opens. The first choice is under the Menu button. |

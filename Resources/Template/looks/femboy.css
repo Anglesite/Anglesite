@@ -50,7 +50,7 @@
       font-size: 1.6rem;
     }
 
-    nav > a,
+    nav a:not(.nav-folder a),
     nav .nav-item {
       color: var(--color-text);
       font-family: var(--font-body);
@@ -232,7 +232,7 @@
     .site-header nav {
       column-gap: 0.5rem;
 
-      > a,
+      a:not(.nav-folder a),
       .nav-item {
         padding-inline: 1.1rem;
         border: 2px solid var(--look-pink);

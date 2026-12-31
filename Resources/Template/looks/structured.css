@@ -45,12 +45,12 @@
     }
 
     .site-header-name,
-    nav > a,
+    nav a:not(.nav-folder a),
     nav .nav-item {
       font-weight: 700;
     }
 
-    nav > a,
+    nav a:not(.nav-folder a),
     nav .nav-item {
       color: var(--color-text);
     }

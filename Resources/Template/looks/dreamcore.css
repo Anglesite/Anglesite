@@ -39,7 +39,7 @@
       font-size: 1.4rem;
     }
 
-    nav > a,
+    nav a:not(.nav-folder a),
     nav .nav-item {
       color: var(--color-text);
       font-family: var(--font-body);
