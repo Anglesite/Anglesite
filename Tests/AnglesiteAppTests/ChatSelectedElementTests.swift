@@ -85,12 +85,14 @@ struct ChatSelectedElementTests {
 
     @Test("the sign names the element in the owner's words")
     func sign() {
-        #expect(SelectedElementCopy.title(of: Self.heading) == "Heading: Fresh bread")
+        #expect(SelectedElementCopy.title(of: Self.heading) == "Heading 1: Fresh bread")
         #expect(SelectedElementCopy.title(of: Self.image) == "Image: A loaf")
         let block = SelectedElement(id: "n3", file: "a.astro", tag: "Callout", blockName: "Callout")
         #expect(SelectedElementCopy.title(of: block) == "Callout")
         let long = SelectedElement(id: "n4", file: "a.astro", tag: "p", text: String(repeating: "word ", count: 40) + "\nend")
-        #expect(SelectedElementCopy.title(of: long).count <= "Text: ".count + 60)
+        #expect(SelectedElementCopy.title(of: long).count <= "Paragraph: ".count + 60)
+        #expect(SelectedElementCopy.kind(of: .init(id: "n5", file: "a.astro", tag: "blockquote")) == "Blockquote")
+        #expect(SelectedElementCopy.kind(of: .init(id: "n6", file: "a.astro", tag: "text")) == "Text")
     }
 }
 
