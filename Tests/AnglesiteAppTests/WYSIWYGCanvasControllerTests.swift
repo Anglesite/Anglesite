@@ -340,8 +340,23 @@ struct WYSIWYGCanvasControllerTests {
         for item in items {
             #expect(!item.title.isEmpty && !item.symbolName.isEmpty && !item.keywords.isEmpty, "\(item.id)")
         }
-        #expect(WYSIWYGSlashMenuItems.turnIntoItems.map(\.id) == ["p", "h2", "h3", "ul", "ol", "blockquote"])
+        #expect(WYSIWYGSlashMenuItems.pageItems.map(\.id) == ["p", "h2", "h3", "ul", "ol", "dl", "blockquote", "pre", "address", "hr", "table"])
+        #expect((WYSIWYGSlashMenuItems.textTypes + WYSIWYGSlashMenuItems.listTypes).allSatisfy { WYSIWYGSlashMenuItems.title(of: $0) != $0 })
+        // The words that these blocks had before still find them.
+        let old = ["bul": "ul", "num": "ol", "quote": "blockquote", "code": "pre", "div": "hr", "sub": "h3", "dict": "dl"]
+        for (query, id) in old {
+            #expect(WYSIWYGSlashMenuItems.pageItems.matching(query).first?.id == id, "\(query)")
+        }
         #expect(WYSIWYGSlashMenuItems.heading(5).block == .init(kind: .text, componentName: "h5"))
+    }
+
+    @Test("the choice of a checked list or quote ends it, as in other Mac text editors")
+    func choosesTextType() {
+        #expect(WYSIWYGSlashMenuItems.result(ofChoosing: "ul", current: "ul") == "p")
+        #expect(WYSIWYGSlashMenuItems.result(ofChoosing: "blockquote", current: "blockquote") == "p")
+        #expect(WYSIWYGSlashMenuItems.result(ofChoosing: "ol", current: "ul") == "ol")
+        #expect(WYSIWYGSlashMenuItems.result(ofChoosing: "h2", current: "h2") == "h2")
+        #expect(WYSIWYGSlashMenuItems.result(ofChoosing: "ul", current: nil) == "ul")
     }
 
     @Test("the canvas offers the site's own blocks after the text blocks")

@@ -32,10 +32,6 @@ final class DeployModel {
     }
 
     private(set) var phase: Phase = .idle
-    /// Whether the running publish, or the last one, came from the automatic-publish queue. It
-    /// follows an edit, so nothing should draw the owner's attention while it runs. Resume
-    /// Publishing hands its changes to the same queue, so that publish counts as automatic too.
-    @ObservationIgnored private(set) var isAutomaticPublish = false
     /// True while the running publish is one the owner started and can still stop (#2315): bound
     /// to a `PublishCancellation` gate that hasn't committed to the upload yet. Cleared the moment
     /// the gate commits (its `onCommit`), not when the upload milestone arrives, which can follow
@@ -1468,7 +1464,6 @@ final class DeployModel {
             cancelRequested = false
             stopCameTooLate = false
         }
-        isAutomaticPublish = publishOrigin == .edit
         transition(siteID: siteID, to: .running(siteID: siteID, since: Date()))
         wasFirstDeploy = await !CloudflareDeployTarget.hasDeployedBefore(configDirectory: configDirectory)
         logLines = []

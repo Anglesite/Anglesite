@@ -48,8 +48,8 @@ declare global {
     __anglesiteWysiwygKeyboardNav?: KeyboardNavigation;
     /** The host calls its `choose` when the owner clicks an item in the native list. */
     __anglesiteWysiwygSlashMenu?: SlashMenu;
-    /** The host calls its `turnInto` for Turn Into and Format ▸ Heading, and its `indent` for
-     *  Format ▸ Text ▸ Increase and Decrease Indent Level. */
+    /** The host calls its `turnInto` for the text types in the Format menu, and its `indent` for
+     *  Format ▸ Increase and Decrease List Level. */
     __anglesiteWysiwygBlockTyping?: BlockTyping;
     /** The host calls its `pasteText` for Paste and Match Style. */
     __anglesiteWysiwygPaste?: PasteHandler;
@@ -223,7 +223,7 @@ function renderSelectionHandle(engine: WysiwygEngine, dragReorder: Pick<DragReor
     document.removeEventListener("pointercancel", endPress);
   };
   handle.addEventListener("pointerdown", onPointerDown);
-  // The press must not take the focus from the text being edited: Turn Into goes on in it.
+  // The press must not take the focus from the text being edited: the menu that opens acts on it.
   const onMouseDown = (event: MouseEvent) => event.preventDefault();
   handle.addEventListener("mousedown", onMouseDown);
 
