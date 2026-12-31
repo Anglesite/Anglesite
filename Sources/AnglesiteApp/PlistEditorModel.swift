@@ -453,7 +453,8 @@ final class PlistEditorModel {
         }
         set {
             guard let index = entries.firstIndex(where: Self.isWebsiteTitleEntry) else { return }
-            if entries[index].value != .string(newValue) { titleAwaitingRename = true }
+            // Nothing is owed when the owner types the site's present name again.
+            if entries[index].value != .string(newValue) { titleAwaitingRename = newValue != initialWebsiteTitle }
             entries[index].value = .string(newValue)
         }
     }
@@ -466,6 +467,7 @@ final class PlistEditorModel {
               let savedIndex = savedEntries.firstIndex(where: Self.isWebsiteTitleEntry) else { return }
         if entries[index] == savedEntries[savedIndex] { entries[index].value = .string(name) }
         savedEntries[savedIndex].value = .string(name)
+        if websiteTitle == name { titleAwaitingRename = false }
     }
 
     init(file: FileRef, websiteTitle: String, sourceDirectory: URL,

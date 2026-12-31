@@ -549,6 +549,10 @@ final class SiteWindowModel {
         self.search = SiteSearchModel(index: knowledgeIndex, graph: contentGraph)
         self.cleanup = ProjectCleanupModel(knowledgeIndex: knowledgeIndex, contentGraph: contentGraph)
         publishing.host = self
+        preview.isContainerInUse = { [weak self] in
+            guard let self else { return false }
+            return self.siteOperationRunning || self.publishing.isStartingPublish
+        }
         // Wired once here (not per-site in loadAndStart): the hooks capture nothing from self
         // and receive the run's site id from the model, so there is nothing to rebind on
         // window replay — see CompletionNotificationHub's own doc comment.

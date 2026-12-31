@@ -150,4 +150,16 @@ struct PlistEditorModelTitleRenameTests {
         #expect(model.websiteTitle == "My Edit")
         #expect(model.isDirty)
     }
+
+    @Test("leaving Title with no edit owes no rename, also when the owner types the same name again")
+    func unchangedTitleOwesNoRename() async throws {
+        let model = try await makeLoadedModel()
+        #expect(!model.titleAwaitingRename)
+
+        model.websiteTitle = "New Name"
+        #expect(model.titleAwaitingRename)
+
+        model.websiteTitle = "Test Site"
+        #expect(!model.titleAwaitingRename)
+    }
 }

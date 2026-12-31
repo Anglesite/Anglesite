@@ -567,12 +567,27 @@ final class PreviewModel {
     }
 
     /// True when ``requestDevServerRestart()`` arrived while another dev-server command was
-    /// still in flight: one more restart is owed once that command is acknowledged. A flag, not
+    /// still in flight, or while the container was in use: one more restart is owed after that. A flag, not
     /// a count, so a burst of requests during one command costs at most one extra restart.
     /// Cleared when that restart runs, and dropped by Stop, `close()`, or a boot that settles
     /// into `.failed` (nothing is running to show the change; the next Start or Retry reads the
     /// latest files anyway).
     @ObservationIgnored private(set) var devServerRestartPending = false
+
+    /// Whether a publish, a backup or a check runs in the container now. A restart that the app asks
+    /// for waits for it, because a restart ends the container. It must read observable state, so
+    /// that the end of the work is seen.
+    @ObservationIgnored var isContainerInUse: @MainActor () -> Bool = { false }
+
+    /// Runs the owed restart once the work in the container has ended.
+    private func restartWhenContainerIsFree() {
+        withObservationTracking {
+            _ = isContainerInUse()
+        } onChange: { [weak self] in
+            // This comes just before the change, so look again after it.
+            Task { @MainActor in self?.runPendingDevServerRestartIfReady() }
+        }
+    }
 
     /// Whether a site is open enough to (re)start its dev server: both fields are captured by
     /// `open(site:)`, so this is true from first open until `close()`.
@@ -610,7 +625,8 @@ final class PreviewModel {
 
     /// Restarts the preview so it picks up a change to a file the dev server reads only when it
     /// starts (`anglesite.json`'s `typography`, #2557) — the app restarts it rather than asking
-    /// the owner to. Unlike ``restartDevServer()``, a request that arrives while another start,
+    /// the owner to. A publish, a backup or a check that runs in the container ends first
+    /// (``isContainerInUse``). Unlike ``restartDevServer()``, a request that arrives while another start,
     /// stop or restart is still in flight isn't dropped: it is remembered, and exactly one
     /// restart runs once that command is acknowledged and a boot is under way, so the newest
     /// change is always the one the preview ends up showing. Does nothing while no preview is
@@ -620,6 +636,11 @@ final class PreviewModel {
         guard siteOpenForDevServer, !devServerStoppedByUser else { return }
         if devServerCommandInFlight {
             devServerRestartPending = true
+            return
+        }
+        if isContainerInUse() {
+            devServerRestartPending = true
+            restartWhenContainerIsFree()
             return
         }
         switch state {
@@ -645,6 +666,7 @@ final class PreviewModel {
             devServerRestartPending = false
             return
         }
+        guard !isContainerInUse() else { return restartWhenContainerIsFree() }
         switch state {
         case .starting, .ready:
             devServerRestartPending = false
