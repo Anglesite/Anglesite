@@ -12,6 +12,10 @@ public enum SiteConfigFile {
     /// the template folds into its Content-Security-Policy.
     public static let cspKey = "SCRIPT_ALLOW"
 
+    /// The `.site-config` key holding the hosts that an Embed block may show in a frame (#2944). They go
+    /// to the policy's `frame-src` only, so unlike ``cspKey`` they can't run code on the page.
+    public static let frameKey = "FRAME_ALLOW"
+
     /// One lock per `.site-config` path. The publish, the Settings tabs and the update of an older site
     /// all change this file, and each holds its own keys in it.
     private static let fileLocks = SharedInstanceCache<NSLock>()
@@ -89,6 +93,29 @@ public enum SiteConfigFile {
         let existingLine = contents.split(separator: "\n").first { $0.hasPrefix("\(cspKey)=") }
         return existingLine.map { String($0.dropFirst(cspKey.count + 1)) }
             .map { $0.split(separator: ",").map(String.init) } ?? []
+    }
+
+    /// The hosts that an Embed block may show in a frame. What isn't a host name is left out, as the
+    /// site's own build does.
+    public static func frameHosts(in contents: String) -> [String] {
+        (value(forKey: frameKey, in: contents) ?? "").split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            .filter(EmbedAddress.isHost)
+    }
+
+    /// Lets an Embed block show `host` in a frame. Changes nothing when it already may, or when `host`
+    /// isn't a host name.
+    public static func allowFrameHost(_ host: String, in contents: String) -> String {
+        let hosts = frameHosts(in: contents), host = host.lowercased()
+        guard EmbedAddress.isHost(host), !hosts.contains(host) else { return contents }
+        return upsert([(frameKey, (hosts + [host]).joined(separator: ","))], into: contents)
+    }
+
+    /// Takes the permission of ``allowFrameHost(_:in:)`` back. The key goes with its last host.
+    public static func disallowFrameHost(_ host: String, in contents: String) -> String {
+        let hosts = frameHosts(in: contents), left = hosts.filter { $0 != host.lowercased() }
+        guard left != hosts else { return contents }
+        return left.isEmpty ? remove([frameKey], from: contents) : upsert([(frameKey, left.joined(separator: ","))], into: contents)
     }
 
     /// Removes any `KEY=value` lines for `keys`, preserving unrelated lines and their order — the

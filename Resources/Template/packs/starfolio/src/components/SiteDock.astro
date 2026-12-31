@@ -5,23 +5,20 @@
 // a plain <nav> of text links in a pinned, blurred pill.
 //
 // The slot receives whatever BaseLayout places at the `<!-- anglesite:nav -->` anchor (the
-// menu integration's injected <Nav />, which brings its own <nav class="site-nav">), so an
-// owner's configured menu items dock alongside the built-in links instead of floating above
-// the page. The wrapper is a <div>, not a <nav>, so the two never nest as landmarks.
+// menu integration's injected <Nav />, which brings its own <nav>), so an owner's menu docks
+// here instead of floating above the page. The wrapper is a <div>, not a <nav>, so the two never nest as landmarks.
 import { readConfig } from "../../scripts/config";
-import { hasPage } from "../lib/site-pages.ts";
+import { headerMenu } from "../lib/site-menu-astro.ts";
+import SiteMenu from "./SiteMenu.astro";
 
 const siteName = readConfig("SITE_NAME") ?? "Home";
+const links = await headerMenu();
 ---
 
 <div class="sf-dock-wrap">
   <div class="sf-dock">
-    <nav aria-label="Site">
-      <a class="sf-dock-brand" href="/">{siteName}</a>
-      <a href="/about/">About</a>
-      <a href="/blog/">Blog</a>
-      {hasPage("/search/") && <a href="/search/">Search</a>}
-    </nav>
+    <a class="sf-dock-brand" href="/">{siteName}</a>
+    <SiteMenu links={links} />
     <slot />
   </div>
 </div>
@@ -57,26 +54,31 @@ const siteName = readConfig("SITE_NAME") ?? "Home";
     box-shadow: 0 8px 30px -12px rgb(0 0 0 / 25%);
   }
 
-  nav {
+  .sf-dock :global(.site-menu) {
+    /* The dock is at the foot of the window, so its folders open upward. */
+    --nav-folder-area: block-start span-inline-end;
+    --nav-list-area: block-start span-all;
+
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
     gap: calc(var(--spacing-unit) * 2) calc(var(--spacing-unit) * 5);
   }
 
-  nav a {
+  .sf-dock :global(.nav-item) {
     font-size: 0.875rem;
     font-weight: 500;
     color: var(--color-text-muted);
   }
 
-  nav a:hover {
+  .sf-dock :global(.nav-item:hover) {
     color: var(--color-text);
     text-decoration: none;
   }
 
   .sf-dock-brand {
     font-family: var(--font-heading);
+    font-size: 0.875rem;
     font-weight: 600;
     letter-spacing: -0.02em;
     color: var(--color-text);

@@ -4,19 +4,17 @@
 // (e.g. the menu integration's injected <Nav />), so integration nav items land inside
 // this header instead of floating above it.
 import { readConfig } from "../../scripts/config";
-import { hasPage } from "../lib/site-pages.ts";
+import { headerMenu } from "../lib/site-menu-astro.ts";
+import SiteMenu from "./SiteMenu.astro";
 
 const siteName = readConfig("SITE_NAME") ?? "Home";
+const links = await headerMenu();
 ---
 
 <header class="aw-header">
   <div class="aw-header-inner">
     <a class="aw-brand" href="/">{siteName}</a>
-    <nav aria-label="Site">
-      <a href="/about/">About</a>
-      <a href="/blog/">Blog</a>
-      {hasPage("/search/") && <a href="/search/">Search</a>}
-    </nav>
+    <SiteMenu links={links} />
     <slot />
   </div>
 </header>
@@ -51,18 +49,18 @@ const siteName = readConfig("SITE_NAME") ?? "Home";
     color: var(--color-text);
   }
 
-  nav {
+  .aw-header :global(.site-menu) {
     display: flex;
     flex-wrap: wrap;
     gap: calc(var(--spacing-unit) * 5);
   }
 
-  nav a {
+  .aw-header :global(.nav-item) {
     font-weight: 500;
     color: var(--color-text-muted);
   }
 
-  nav a:hover {
+  .aw-header :global(.nav-item:hover) {
     color: var(--color-text);
     text-decoration: none;
   }

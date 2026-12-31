@@ -62,6 +62,16 @@
     "%@ already moved to another account." : {
 
     },
+    "%@ doesn't let other sites show this page, so visitors get a link. Look for Share or Embed on %@, and paste that code." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ doesn't let other sites show this page, so visitors get a link. Look for Share or Embed on %2$@, and paste that code."
+          }
+        }
+      }
+    },
     "%@ doesn't renew automatically. Your site's address stops working when it expires on %@, unless you renew it." : {
       "localizations" : {
         "en" : {
@@ -939,6 +949,9 @@
     "Allowed. This number no longer stops a publish." : {
 
     },
+    "Allow…" : {
+
+    },
     "Already on your site" : {
 
     },
@@ -1039,6 +1052,9 @@
 
     },
     "Anglesite couldn't save the kind of website." : {
+
+    },
+    "Anglesite couldn't save this. Try again." : {
 
     },
     "Anglesite couldn't save your business details." : {
@@ -2591,6 +2607,9 @@
 
     },
     "Check your internet connection, then try again. If it stops again, your site may be too big: a free Cloudflare account has room for 32 MB for each site and 100 MB in total. GitHub, under Other Options, has more room." : {
+
+    },
+    "Checking the address…" : {
 
     },
     "Choose a mailbox at another address. Mail can't be forwarded to the same domain." : {
@@ -4207,6 +4226,9 @@
     "Duplicate & Modify" : {
 
     },
+    "Each block that shows it becomes a link." : {
+
+    },
     "Element" : {
 
     },
@@ -5504,6 +5526,9 @@
     "Let your devices connect to this Mac" : {
 
     },
+    "Let your site show %@?" : {
+
+    },
     "Lets Anglesite back up your sites and publish them to your GitHub account. Create a fine-grained token at github.com/settings/tokens for All repositories with these permissions: Contents (read and write), Administration (read and write — lets Anglesite create a new project on GitHub when publishing), Pages (read and write — for publishing with GitHub Pages), Repository security advisories (read), and Dependabot alerts (read — both show a site's open security reports). Stored in the macOS Keychain and never written to logs." : {
 
     },
@@ -5945,6 +5970,9 @@
 
     },
     "Needs re-authorization" : {
+
+    },
+    "Never: show a link" : {
 
     },
     "Never use: %@" : {
@@ -7762,6 +7790,15 @@
     "State or region" : {
 
     },
+    "Stop Allowing" : {
+
+    },
+    "Stop Allowing…" : {
+
+    },
+    "Stop showing %@ on your site?" : {
+
+    },
     "Street" : {
 
     },
@@ -8144,6 +8181,9 @@
 
     },
     "Show Inspector" : {
+
+    },
+    "Show It on the Page…" : {
 
     },
     "Show Logs" : {
@@ -8755,10 +8795,22 @@
     "These rules aren't a simple list, so you can change them only in DESIGN.md." : {
 
     },
+    "This address starts with http. Your site can only show one that starts with https." : {
+
+    },
     "This can take a few minutes. It happens one time after you install or update Anglesite." : {
 
     },
+    "This code runs the service's own program on your page, so Anglesite didn't add it. Look for an embed code that starts with “iframe”, or paste the address." : {
+
+    },
     "This form can't show all of this value. Change it in the file yourself." : {
+
+    },
+    "This is a page of your own site. Add a link to it instead." : {
+
+    },
+    "This isn't an address or an embed code. Copy it again from the service." : {
 
     },
     "This site already keeps its history somewhere Anglesite doesn't know." : {
@@ -9638,6 +9690,9 @@
     "Use a design file" : {
 
     },
+    "Use a Link Instead" : {
+
+    },
     "Use a model from another company, one you run yourself, or an agent." : {
 
     },
@@ -9887,6 +9942,12 @@
     "Visitors can only reach it if they already know its address." : {
 
     },
+    "Visitors get a link to %@." : {
+
+    },
+    "Visitors get a link, because your site can't show %@ yet." : {
+
+    },
     "Visitors see the last version you published. New changes won't be published until you resume." : {
 
     },
@@ -9894,6 +9955,9 @@
 
     },
     "Visitors see your latest changes." : {
+
+    },
+    "Visitors who scroll to this block connect to %@. It gets their IP address and can set cookies. It can't read or change your page. You can stop this later in the inspector." : {
 
     },
     "Visits each page your site links to on other sites and reports the ones that are gone. Audits take up to a minute longer, and sites that block automated visitors are reported as not checked rather than broken." : {
@@ -10047,6 +10111,12 @@
 
     },
     "When someone shares a page, it will appear without a picture." : {
+
+    },
+    "When the visitor presses a button" : {
+
+    },
+    "When the visitor scrolls to it" : {
 
     },
     "When you create a page or post, Anglesite uses Apple's on-device model to suggest a short SEO description. Runs locally; requires Apple Intelligence to be enabled. Falls back to a title-derived description when off or unavailable." : {
@@ -10492,6 +10562,9 @@
 
     },
     "Your site already has the posts of %@, from the same server." : {
+
+    },
+    "Your site can show %@." : {
 
     },
     "Your site can't accept followers yet." : {
