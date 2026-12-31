@@ -1,7 +1,7 @@
 ---
 import BaseLayout from "../../src/layouts/BaseLayout.astro";
 import DonationButton from "../components/DonationButton.astro";
-import { readConfig, asDonationsProvider } from "../../scripts/config";
+import { readConfig, asDonationsProvider, funraiseForm } from "../../scripts/config";
 ---
 
 <BaseLayout title="Donate">
@@ -9,5 +9,6 @@ import { readConfig, asDonationsProvider } from "../../scripts/config";
     href={readConfig("DONATIONS_LINK")}
     label={readConfig("DONATIONS_BUTTON_TEXT")}
     provider={asDonationsProvider(readConfig("DONATIONS_PROVIDER"))}
+    funraise={funraiseForm()}
   />
 </BaseLayout>
