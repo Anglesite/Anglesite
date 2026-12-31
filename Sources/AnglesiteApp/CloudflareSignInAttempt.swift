@@ -126,7 +126,7 @@ final class CloudflareSignInAttempt {
                     + "Associated Domains entitlement (com.apple.developer.associated-domains) "
                     + "that OAuth callback matching needs (common on an ad-hoc Debug build). Fix: sign the "
                     + "build with a real Team (see xcconfig/Signing-Debug.local.xcconfig.example) or paste a "
-                    + "legacy Cloudflare API token in Settings ▸ Advanced ▸ Credentials.")
+                    + "legacy Cloudflare API token in Settings ▸ Hosting.")
             // The developer detail is in the Debug-pane line; the owner gets the consequence.
             return .failed(message: Self.signInDidNotOpenMessage)
         } catch let error as ASWebAuthenticationSessionError where error.code == .canceledLogin {
@@ -178,7 +178,7 @@ final class CloudflareSignInAttempt {
     nonisolated static var signInDidNotOpenMessage: String {
         String(localized: """
             Cloudflare sign-in didn't open. Nothing was published, and your edits are saved. Try \
-            again, or paste a Cloudflare API token in Settings ▸ Advanced ▸ Credentials.
+            again, or paste a Cloudflare API token in Settings ▸ Hosting.
             """)
     }
 
@@ -187,7 +187,7 @@ final class CloudflareSignInAttempt {
     nonisolated static var signInRefusedMessage: String {
         String(localized: """
             Cloudflare didn't accept the sign-in. Nothing was published, and your edits are saved. \
-            Try again, or paste a Cloudflare API token in Settings ▸ Advanced ▸ Credentials.
+            Try again, or paste a Cloudflare API token in Settings ▸ Hosting.
             """)
     }
 
@@ -220,6 +220,6 @@ final class CloudflareSignInAttempt {
             + "log show --last 10m --predicate 'process == \"SafariLaunchAgent\" AND category == "
             + "\"AuthenticationSession\"'. Fix: launch a copy installed in /Applications or "
             + "~/Applications so macOS associates it, or paste a legacy Cloudflare API token in "
-            + "Settings ▸ Advanced ▸ Credentials."
+            + "Settings ▸ Hosting."
     }
 }

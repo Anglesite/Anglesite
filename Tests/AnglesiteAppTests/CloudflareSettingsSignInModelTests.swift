@@ -80,12 +80,12 @@ import AnglesiteTestSupport
         model.begin()
         await model.task?.value
         #expect(model.verification == .failed(
-            message: "Cloudflare didn't accept the sign-in. Try again. If it fails again, click Cancel, then Sign Out, and paste a Cloudflare API token under Credentials.",
+            message: "Cloudflare didn't accept the sign-in. Try again. If it fails again, click Cancel, then Sign Out, and paste a Cloudflare API token under Use an API Token Instead.",
             detail: "raw"))
 
         #expect(CloudflareSettingsSignInModel.message(
             for: CloudflareSignInAttempt.signInDidNotOpenMessage, replacingSignIn: false)
-            == "Cloudflare sign-in didn't open. Try again, or click Cancel and paste a Cloudflare API token under Credentials.")
+            == "Cloudflare sign-in didn't open. Try again, or click Cancel and paste a Cloudflare API token under Use an API Token Instead.")
         #expect(CloudflareSettingsSignInModel.message(
             for: CloudflareSignInAttempt.signInFailedMessage, replacingSignIn: true)
             == "Anglesite couldn't sign in to Cloudflare. Try again in a moment.")

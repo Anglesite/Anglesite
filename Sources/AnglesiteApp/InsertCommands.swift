@@ -261,7 +261,7 @@ struct InsertCommands: Commands {
                 PlannedItem("Script")
                 PlannedItem("Canvas")
                 PlannedItem("Inline Frame")
-                PlannedItem("Embed")
+                block("Embed", siteBlock("Embed"))
                 PlannedItem("Details & Summary")
                 PlannedItem("Dialog")
                 PlannedItem("Custom Element…")

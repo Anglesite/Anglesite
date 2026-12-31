@@ -21,7 +21,7 @@ struct GitHubSignInView: View {
         you choose that, and shows GitHub's security reports for it. GitHub asks for access to \
         all your repositories so Anglesite can create new ones for your sites; Anglesite only \
         changes the repositories it creates. The sign-in stays on this Mac. To remove it, use \
-        Sign Out in Settings ▸ Advanced ▸ Credentials.
+        Sign Out in Settings ▸ Hosting.
         """)
 
     var body: some View {

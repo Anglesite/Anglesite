@@ -319,7 +319,7 @@ final class DomainConfigAuditModel {
             message: OwnerPhrasing.compose(
                 happened: CloudflareTokenMessage.notFound,
                 safe: step.safe,
-                next: String(localized: "Open Settings ▸ Advanced to sign in, then try again.")))
+                next: String(localized: "Open Settings ▸ Hosting to sign in, then try again.")))
     }
 
     /// No Cloudflare zone matched the site's address. Nothing was thrown, so the words and the

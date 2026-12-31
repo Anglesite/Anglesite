@@ -110,6 +110,9 @@ struct AISearchSheetView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(reason).foregroundStyle(.secondary)
                 if let detail { FailureDetailsView(detail: detail) }
+                CloudflareSignInPrompt(message: reason) {
+                    model.checkPolicyAndResolveZone(sourceDirectory: sourceDirectory)
+                }
             }
             .padding()
         }

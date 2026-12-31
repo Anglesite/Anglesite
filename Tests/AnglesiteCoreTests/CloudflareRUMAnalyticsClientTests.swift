@@ -82,7 +82,7 @@ import Foundation
             graphqlBody: #"{"errors":[{"message":"Invalid token"}]}"#,
             graphqlStatus: 403))
 
-        await #expect(throws: CloudflareWebAnalyticsError.api("Invalid token")) {
+        await #expect(throws: CloudflareWebAnalyticsError.signInRefused("Invalid token")) {
             try await client.summary(siteTag: "site-tag-1", apiToken: "token", days: 7)
         }
     }

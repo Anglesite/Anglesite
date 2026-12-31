@@ -101,6 +101,80 @@ describe("the header", () => {
   });
 });
 
+describe("the menu", () => {
+  const folder = { label: "Visit", links: [{ label: "Hours", path: "/hours/" }, { label: "Directions", path: "/directions/" }] };
+  const news = { label: "News", path: "/news/" };
+
+  it("has a button for each folder, which opens its list without a script", async () => {
+    const html = await render("SiteMenu", { links: [news, folder] });
+    expect(html).toMatch(/<button[^>]*popovertarget="site-menu-2"[^>]*>\s*Visit/);
+    expect(html).toMatch(/<ul[^>]*id="site-menu-2"[^>]*popover/);
+    for (const path of ["/news/", "/hours/", "/directions/"]) expect(html).toContain(`href="${path}"`);
+    expect(html).not.toContain('role="menu');
+    expect(findings(html)).toEqual([]);
+  });
+
+  it("becomes one Menu button on a phone, when it has a folder or more than four links", async () => {
+    const button = /<button[^>]*popovertarget="site-menu"[^>]*>\s*Menu/;
+    expect(await render("SiteMenu", { links: [news, folder] })).toMatch(button);
+    expect(await render("SiteMenu", { links: Array(5).fill(news) })).toMatch(button);
+    const short = await render("SiteMenu", { links: Array(4).fill(news) });
+    expect(short).not.toMatch(/<button|popover|<script/);
+  });
+
+  it("is not there when it has no links", async () => {
+    expect((await render("SiteMenu", { links: [] })).trim()).not.toContain("<nav");
+  });
+
+  async function withConfig<T>(config: Record<string, string>, run: () => Promise<T>): Promise<T> {
+    vi.resetModules();
+    vi.doMock("../../scripts/config", () => ({ readConfig: (key: string) => config[key] }));
+    try {
+      return await run();
+    } finally {
+      vi.doUnmock("../../scripts/config");
+      vi.resetModules();
+    }
+  }
+
+  it("of the owner's file wins over the older settings and the first pages", async () => {
+    const settings = { MENU_ITEM_1_LABEL: "Prices", MENU_ITEM_1_PATH: "/prices/" };
+    await withConfig(settings, async () => {
+      const { headerMenu } = await import("../lib/site-menu-astro.ts");
+      expect(await headerMenu([news, folder])).toEqual([news, folder]);
+      expect(await headerMenu([])).toEqual([]);
+      expect(await headerMenu(undefined)).toEqual([]);
+    });
+    await withConfig({}, async () => {
+      const { headerMenu } = await import("../lib/site-menu-astro.ts");
+      expect((await headerMenu(undefined)).map(({ label }) => label)).toEqual(["Blog", "Timeline", "About", "IndieWeb"]);
+    });
+  });
+
+  it("shows once: in the header, or at the older menu's place when an older header doesn't have it", async () => {
+    await withConfig({}, async () => {
+      const { headerMenu, navMenu } = await import("../lib/site-menu-astro.ts");
+      expect(navMenu([news], undefined)).toEqual([news]);
+      expect(navMenu([news], [folder])).toEqual([folder]);
+      await headerMenu([folder]);
+      expect(navMenu([news], [folder])).toEqual([]);
+      expect(navMenu([news], undefined)).toEqual([news]);
+    });
+  });
+
+  it("of an older site has the links of its settings", async () => {
+    const container = await AstroContainer.create();
+    // A new site has this file too, but not `integrations/`, so an `import` would stop its build.
+    const navs = import.meta.glob<{ default: Parameters<typeof container.renderToString>[0] }>("../../integrations/components/Nav.astro");
+    const { default: Nav } = await navs["../../integrations/components/Nav.astro"]();
+    const props = { item1Label: "Home", item1Path: "/", item2Label: "Blog", item2Path: "/blog", item3Label: "No address" };
+    const html = await container.renderToString(Nav, { props });
+    expect(html).toContain('href="/blog"');
+    expect(html).not.toContain("No address");
+    expect(findings(html)).toEqual([]);
+  });
+});
+
 describe("the list of events", () => {
   it("has the date and the place in one text, so that a theme can move it", async () => {
     vi.resetModules();

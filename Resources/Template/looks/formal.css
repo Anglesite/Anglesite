@@ -56,7 +56,8 @@
       font: 400 0.84rem var(--look-mono);
     }
 
-    nav a {
+    nav a:not(.nav-folder a),
+    nav .nav-item {
       padding: 0.375rem 1rem;
       border-inline-start: 1px solid var(--look-rule);
       color: var(--color-text);
@@ -302,7 +303,9 @@
   }
 
   @media (max-width: 40rem) {
-    .site-header nav a:first-child {
+    .site-header nav > a:first-child,
+    .site-header nav li:first-child > a:not(.nav-folder a),
+    .site-header nav li:first-child > .nav-item {
       padding-inline-start: 0;
       border-inline-start: 0;
     }

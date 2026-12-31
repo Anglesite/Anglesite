@@ -64,7 +64,7 @@ public enum DomainDialogs {
     public static func failed(_ error: DomainOperationError, action: Action, domain: String) -> String {
         switch error {
         case .noToken:
-            return "You aren't signed in to Cloudflare. Open Anglesite's Settings ▸ Advanced to sign in, then try again."
+            return "You aren't signed in to Cloudflare. Open Anglesite's Settings ▸ Hosting to sign in, then try again."
         case .zoneNotFound(let zone):
             return "Anglesite can't find \(zone) in your Cloudflare account. Check the spelling, then try again."
         case .connection:
@@ -83,7 +83,7 @@ public enum DomainDialogs {
             let next: String
             switch cause {
             case .unauthorized:
-                next = "Your Cloudflare sign-in doesn't allow this. Sign in again in Anglesite's Settings ▸ Advanced, then try again."
+                next = "Your Cloudflare sign-in doesn't allow this. Sign in again in Anglesite's Settings ▸ Hosting, then try again."
             case .http(let status) where status == 429 || status >= 500:
                 next = "Try again in a few minutes."
             case .malformedResponse:
