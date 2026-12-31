@@ -144,7 +144,10 @@ struct StaticSiteDeployTests {
         defer { try? FileManager.default.removeItem(at: package.url) }
         try Self.installTools(in: package.sourceURL, buildStatus: 7)
         let result = try await Self.publish(package)
-        #expect(result.status == 7)
+        // Not the build's own status: the app then took this for an upload that Cloudflare refused.
+        #expect(CloudflareInvocation.stopReason(exitCode: result.status, output: result.output)
+            == CloudflareInvocation.staticSiteWorkerBuildFailedReason)
+        #expect(OwnerPhrasing.operationKind(for: CloudflareInvocation.staticSiteWorkerBuildFailedReason) == .buildFailed)
         #expect(!result.output.contains("deploy"))
     }
 

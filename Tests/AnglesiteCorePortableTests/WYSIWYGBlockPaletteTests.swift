@@ -28,8 +28,9 @@ struct WYSIWYGBlockPaletteTests {
         #expect(entries.prefix(2).map(\.id) == ["p", "img"])
         let names = Set(manifest.blocks.map(\.name))
         #expect(names.count >= 27)
-        // A badge goes in a line of text, and only the template's pages have a note for the owner.
-        #expect(names.subtracting(entries.map(\.id)) == ["Badge", "Owner Note"])
+        // A badge goes in a line of text, only the template's pages have a note for the owner, and this
+        // site has no forms.
+        #expect(names.subtracting(entries.map(\.id)) == ["Badge", "Owner Note", "Form"])
         #expect(Set(entries.map(\.id)).count == entries.count)
         let firstEffect = try #require(entries.firstIndex { $0.group == .effect })
         #expect(entries[firstEffect...].allSatisfy { $0.group == .effect })
@@ -44,7 +45,7 @@ struct WYSIWYGBlockPaletteTests {
     @Test("a new block that holds others starts with a place to type", arguments: [
         ("Callout", "Callout(p)"), ("Tabs", "Tabs(Tab(p),Tab(p))"), ("Card Grid", "CardGrid(Card(p),Card(p))"),
         ("Gallery", "Gallery(GalleryImage)"), ("Steps", "Steps(li)"), ("Audio Player", "AudioPlayer"),
-        ("Diagram", "MermaidDiagram"),
+        ("Diagram", "MermaidDiagram"), ("Embed", "Embed"),
     ])
     func startingContent(id: String, expected: String) throws {
         func shape(_ block: WYSIWYGSlashMenuItem.Block) -> String {
@@ -67,6 +68,7 @@ struct WYSIWYGBlockPaletteTests {
         #expect(variant.defaultValue == "note")
         #expect(WYSIWYGBlockPalette.props(of: "RaisedSign", in: entries).map(\.kind).contains(.themeColor))
         #expect(WYSIWYGBlockPalette.props(of: "Accordion", in: entries).map(\.label) == ["Summary", "Open", "Group"])
+        #expect(WYSIWYGBlockPalette.props(of: "Embed", in: entries).map(\.kind) == [.embedAddress, .text, .number, .embedLoading])
         // Also for a block that is on the page of a site with no manifest.
         #expect(WYSIWYGBlockPalette.props(of: "Callout", in: []).count == 2)
         #expect(WYSIWYGBlockPalette.props(of: "Mine", in: entries).isEmpty)

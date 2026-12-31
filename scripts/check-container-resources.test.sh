@@ -6,8 +6,11 @@
 # multi-arch index blob -> manifest) — and still reject a layout that reaches neither, or a
 # nested layout whose index blob doesn't hash to the pinned index digest.
 #
+# Also exercises check_image_source(): the image must carry the source label that its
+# vendor-manifest.json claims, so an old image under a new version stamp is caught.
+#
 # Runs the whole script against fixture layouts via the ANGLESITE_CONTAINER_* overrides and
-# asserts only on the vminit line, so the image/kernel checks' own warnings don't matter here.
+# asserts only on the line of the check under test, so the other checks' warnings don't matter.
 #
 # Runs in CI's linux-build-test lane (ci.yml). The swift:6.3.3-noble image has no jq, so `jq` is
 # stubbed on PATH: it answers the two `.vminit.*` lock paths from the fixture digests and "null"
@@ -103,5 +106,48 @@ run_case "nested layout with an altered index blob" "$tmp/tampered" reject
 mkdir -p "$tmp/other"
 echo '{"manifests":[{"digest":"sha256:0000000000000000000000000000000000000000000000000000000000000000"}]}' > "$tmp/other/index.json"
 run_case "layout for some other image" "$tmp/other" reject
+
+# --- The image is the one its stamp claims ----------------------------------------------------
+# $1 case name, $2 stamped sidecar version, $3 stamped source ("" = no stamp), $4 source label in
+# the image, $5 configuration, $6 "accept" or "reject".
+run_image_case() {
+  local name="$1" version="$2" stamp="$3" actual="$4" configuration="$5" want="$6"
+  local dir="$tmp/image-source" out got status=0
+  rm -rf "$dir"; mkdir -p "$dir/blobs/sha256"
+  echo '{}' > "$dir/index.json"
+  printf '{"config":{"Labels":{"io.dwk.anglesite.source":"%s"}}}' "$actual" > "$dir/blobs/sha256/config"
+  {
+    echo '{'
+    [ -z "$stamp" ] || echo "  \"imageSource\": \"$stamp\","
+    echo "  \"sidecarVersion\": \"$version\""
+    echo '}'
+  } > "$dir/vendor-manifest.json"
+  out="$(PATH="$tmp/bin:$PATH" \
+    ANGLESITE_CONTAINER_IMAGE="$dir" \
+    ANGLESITE_CONTAINER_KERNEL="$tmp/vmlinux" \
+    ANGLESITE_CONTAINER_INITFS="$tmp/flat" \
+    CONFIGURATION="$configuration" \
+    bash "$TARGET" 2>&1)" || status=$?
+  if grep -q "ANGLESITE_CONTAINER_IMAGE.*imageSource" <<<"$out"; then got="reject"; else got="accept"; fi
+  # The fixture has no protocol stamp, so a Release run always fails and a Debug run never does.
+  if [ "$configuration" = Debug ] && [ "$status" -ne 0 ]; then got="aborted (exit $status)"; fi
+  if [ "$configuration" = Release ] && ! grep -q "^error: ANGLESITE_CONTAINER_IMAGE.*imageSource" <<<"$out"; then
+    got="$got without an error line"
+  fi
+  if [ "$got" = "$want" ]; then
+    echo "PASS [$name]: $got"
+  else
+    echo "FAIL [$name]: got $got, want $want"
+    echo "$out" | sed 's/^/    /'
+    overall_status=1
+  fi
+}
+
+run_image_case "image matches its stamp" 1.17.0 1.17.0-aaa 1.17.0-aaa Debug accept
+run_image_case "old image under a new stamp" 1.17.0 1.17.0-aaa 1.16.0-bbb Debug reject
+run_image_case "old image under a new stamp, Release" 1.17.0 1.17.0-aaa 1.16.0-bbb Release reject
+run_image_case "same version from other sources" 1.17.0 1.17.0-aaa 1.17.0-bbb Debug reject
+run_image_case "version stamp disagrees with the source stamp" 1.17.0 1.16.0-bbb 1.16.0-bbb Debug reject
+run_image_case "vendored before the source stamp existed" 1.17.0 "" 1.17.0-aaa Debug reject
 
 exit "$overall_status"

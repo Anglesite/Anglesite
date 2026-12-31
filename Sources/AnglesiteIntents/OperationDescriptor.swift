@@ -254,6 +254,14 @@ public enum AnglesiteOperations {
             resultShape: .none
         ),
         OperationDescriptor(
+            // Read-only, like the design interview: it opens a window, and only Create there makes a site.
+            // Mac only: the app for iPhone and iPad has no New Site window.
+            operationID: "new-site", displayName: "Start a New Site",
+            intentTypeName: "NewSiteIntent", sideEffect: .readOnly,
+            requiresConfirmation: false, isCancellable: false,
+            resultShape: .none
+        ),
+        OperationDescriptor(
             // Mac only: the app for iPhone and iPad has no help book.
             operationID: "site-help", displayName: "Get Help with a Site",
             intentTypeName: "SiteHelpIntent", sideEffect: .readOnly,

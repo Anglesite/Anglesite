@@ -33,7 +33,10 @@ public enum CloudflareWebAnalyticsError: Error, LocalizedError, Sendable, Equata
     case noMatchingSite(String)
     /// A 2xx response whose body didn't decode as the expected envelope.
     case invalidResponse
-    /// A non-2xx response; carries Cloudflare's own error message when one was decodable, else a
+    /// Cloudflare doesn't accept the token, so only a new sign-in helps; carries Cloudflare's own
+    /// message, like ``api(_:)``.
+    case signInRefused(String)
+    /// Any other non-2xx response; carries Cloudflare's own error message when one was decodable, else a
     /// generic HTTP-status message.
     case api(String)
 
@@ -48,8 +51,22 @@ public enum CloudflareWebAnalyticsError: Error, LocalizedError, Sendable, Equata
             return "Cloudflare Web Analytics is not enabled for \(host)."
         case .invalidResponse:
             return "Cloudflare returned an unexpected Web Analytics response."
-        case .api(let message):
+        case .api(let message), .signInRefused(let message):
             return message
+        }
+    }
+
+    /// The failure that a non-2xx response is. Both clients only read, so a 400 is a token that
+    /// Cloudflare can't read, not a mistake in what was asked.
+    static func forResponse(status: Int, message: String) -> CloudflareWebAnalyticsError {
+        [400, 401, 403].contains(status) ? .signInRefused(message) : .api(message)
+    }
+
+    /// Whether a new Cloudflare sign-in is the way on.
+    public var needsSignIn: Bool {
+        switch self {
+        case .missingToken, .noAccount, .signInRefused: return true
+        case .noMatchingSite, .invalidResponse, .api: return false
         }
     }
 }
@@ -122,7 +139,7 @@ public struct CloudflareWebAnalyticsClient: CloudflareWebAnalyticsProviding {
         if !(200..<300).contains(http.statusCode) {
             let message = (try? JSONDecoder().decode(ErrorEnvelope.self, from: data).errors.first?.message)
                 ?? "Cloudflare API request failed with HTTP \(http.statusCode)."
-            throw CloudflareWebAnalyticsError.api(message)
+            throw CloudflareWebAnalyticsError.forResponse(status: http.statusCode, message: message)
         }
         do {
             return try JSONDecoder().decode(T.self, from: data)

@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import Observation
 import AnglesiteCore
 import AnglesiteTestSupport
 @testable import AnglesiteAppCore
@@ -37,6 +38,13 @@ private actor GatedSiteRuntime: SiteRuntime {
             waiters.removeFirst().resume()
         }
     }
+}
+
+/// Work that runs in the site's container, such as a publish.
+@MainActor
+@Observable
+private final class ContainerWork {
+    var isRunning = false
 }
 
 /// `PreviewModel.requestDevServerRestart()` (#2557): the restart the Typography settings ask for
@@ -95,6 +103,30 @@ struct PreviewModelRestartRequestTests {
         try await waitUntil("the restart to settle") {
             await runtime.startReturns == 2 && !model.devServerCommandInFlight
         }
+        model.close()
+    }
+
+    @Test("a request during a publish waits for its end, then restarts once")
+    func requestWaitsForPublish() async throws {
+        let runtime = GatedSiteRuntime()
+        let model = try await openReadyModel(runtime)
+        let work = ContainerWork()
+        model.isContainerInUse = { work.isRunning }
+        work.isRunning = true
+
+        for _ in 0..<3 { model.requestDevServerRestart() }
+        #expect(model.devServerRestartPending)
+        #expect(!model.devServerCommandInFlight)
+        #expect(await runtime.startCalls == 1, "only the opening boot ran")
+
+        work.isRunning = false
+        try await waitUntil("the owed restart to reach the runtime") { await runtime.startCalls == 2 }
+        #expect(!model.devServerRestartPending)
+        await runtime.releaseStart()
+        try await waitUntil("the restart to settle") {
+            await runtime.startReturns == 2 && !model.devServerCommandInFlight
+        }
+        #expect(await runtime.startCalls == 2)
         model.close()
     }
 

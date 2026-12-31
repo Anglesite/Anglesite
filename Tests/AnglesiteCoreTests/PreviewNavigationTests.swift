@@ -87,4 +87,58 @@ struct PreviewNavigationTests {
         #expect(matches.count == 1)
         #expect(matches.first?.value == "unprocessed")
     }
+
+    // MARK: - Which page is open
+
+    @Test("a page's address gives its route back, without the query and the place in the page", arguments: [
+        ("http://localhost:4321", "/"), ("http://localhost:4321/", "/"), ("http://localhost:4321/visit", "/visit"),
+        ("http://localhost:4321/visit/?utm=1#hours", "/visit/"), ("http://localhost:4321/caf%C3%A9", "/caf%C3%A9"),
+    ])
+    func routeOfAddress(address: String, route: String) throws {
+        #expect(PreviewNavigation.route(of: try #require(URL(string: address)), base: Self.base) == route)
+    }
+
+    @Test("an address outside the preview has no route", arguments: [
+        "https://localhost:4321/visit", "http://localhost:4322/visit", "https://example.com/visit", "about:blank",
+    ])
+    func addressElsewhere(address: String) throws {
+        #expect(PreviewNavigation.route(of: try #require(URL(string: address)), base: Self.base) == nil)
+    }
+
+    @Test("a preview below a path keeps that path out of the route")
+    func routeBelowAPath() throws {
+        let base = try #require(URL(string: "https://control.example/__anglesite/preview/a/"))
+        for route in ["/", "/visit"] {
+            #expect(PreviewNavigation.route(of: PreviewNavigation.targetURL(base: base, route: route), base: base) == route)
+        }
+        #expect(PreviewNavigation.route(of: try #require(URL(string: "https://control.example/__anglesite/preview/ab")), base: base) == nil)
+        #expect(PreviewNavigation.route(of: try #require(URL(string: "https://control.example/visit")), base: base) == nil)
+    }
+
+    @Test("a slash at the end and percent-encoding don't make another page")
+    func samePage() {
+        #expect(PreviewNavigation.isSamePage("/visit", "/visit/"))
+        #expect(PreviewNavigation.isSamePage("/café", "/caf%C3%A9/"))
+        #expect(PreviewNavigation.isSamePage("/", ""))
+        #expect(!PreviewNavigation.isSamePage("/", "/visit"))
+        #expect(!PreviewNavigation.isSamePage("/visit", "/visit/hours"))
+    }
+
+    @Test("a page that is open needs no load, unless the target asks for more than the page", arguments: [
+        ("/visit", "/visit", true), ("/visit", "/visit/?utm=1#hours", true), ("/", "", true),
+        ("/visit", "/", false), ("/visit#hours", "/visit", false), ("/visit?preview=1", "/visit", false),
+        ("/visit?esiPreview=unprocessed", "/visit", false), ("/visit", "/visit?esiPreview=unprocessed", false),
+        ("/visit?esiPreview=unprocessed", "/visit?esiPreview=unprocessed", true),
+    ])
+    func isShowing(target: String, shown: String, expected: Bool) throws {
+        let target = try #require(URL(string: "http://localhost:4321" + target))
+        let shown = try #require(URL(string: "http://localhost:4321" + shown))
+        #expect(PreviewNavigation.isShowing(target, in: shown) == expected)
+    }
+
+    @Test("the same page of a restarted server needs a load")
+    func isShowingAnotherPort() throws {
+        let shown = try #require(URL(string: "http://localhost:4322/visit"))
+        #expect(!PreviewNavigation.isShowing(try #require(URL(string: "http://localhost:4321/visit")), in: shown))
+    }
 }

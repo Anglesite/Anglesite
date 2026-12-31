@@ -60,6 +60,35 @@ struct PlistEditorModelUTMCodesTests {
         #expect(loaded.first?.appliesTo == [.blog, .notes])
     }
 
+    @Test("a blank entry alone isn't a change, and saveUTMCodes takes it off the list without writing")
+    func blankEntryAloneIsDropped() async throws {
+        let spy = PlistEditorUTMCodesCommitSpy()
+        let model = try makeModel(commitSettings: { _, rels, msg in for rel in rels { spy.record(rel, msg) }; return "deadbeef" })
+        await model.load()
+        model.utmCampaigns.append(UTMCodesStore.Campaign())
+        #expect(model.isUTMCodesDirty == false)
+
+        let saved = await model.saveUTMCodes()
+
+        #expect(saved == true)
+        #expect(model.utmCampaigns.isEmpty)
+        #expect(spy.paths().isEmpty)
+    }
+
+    @Test("saveUTMCodes saves the filled-in entry and drops the blank one beside it")
+    func blankEntryBesideFilledInIsDropped() async throws {
+        let model = try makeModel()
+        await model.load()
+        let filledIn = UTMCodesStore.Campaign(source: "rss", medium: "feed", campaign: "a", appliesTo: [.blog])
+        model.utmCampaigns = [UTMCodesStore.Campaign(), filledIn]
+
+        #expect(await model.saveUTMCodes() == true)
+
+        #expect(model.utmCampaigns == [filledIn])
+        #expect(model.isUTMCodesDirty == false)
+        #expect(try UTMCodesStore(sourceDirectory: model.sourceDirectory).load() == [filledIn])
+    }
+
     @Test("saveUTMCodes surfaces a validation failure via utmCodesError and leaves isUTMCodesDirty true")
     func saveValidationFailureSurfacesError() async throws {
         let model = try makeModel()

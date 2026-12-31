@@ -6,12 +6,13 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
+import { urlPathForDistPath, walkFiles } from "./broken-links.ts";
 
 const template = join(dirname(fileURLToPath(import.meta.url)), "..");
 let base: string;
@@ -63,6 +64,34 @@ test("each audit of a new site finds nothing", async () => {
     const found = problems(JSON.parse(output.slice(start, output.lastIndexOf("}") + 1)));
     assert.deepEqual(found, [], script);
   }));
+});
+
+test("a new site also works in a folder of a domain", async () => {
+  const built = join(site, "dist");
+  const moved = join(base, "in-a-folder");
+  cpSync(built, moved, { recursive: true });
+  const { code, output } = await run("npx", ["tsx", "scripts/relative-links.ts", "--base", "/shop/", moved]);
+  assert.equal(code, 0, output);
+
+  // Every address of every page and stylesheet, in order, as a browser resolves it.
+  const addresses = (directory: string, folder: string, path: string): string[] => {
+    const text = readFileSync(join(directory, path), "utf8");
+    // A visitor can get the 404 page at any address of the site.
+    const page = path === "404.html" ? "/blog/no-such-post/" : urlPathForDistPath(path);
+    const found = path.endsWith(".css")
+      ? [...text.matchAll(/url\(["']?([^"')]+)/g)].map((match) => match[1])
+      : [...text.matchAll(/\s(?:href|src|action|poster|content="0;url)=["']?([^"'\s>]+)/g)].map((match) => match[1]);
+    return found.map((address) => new URL(address, `https://example.test${folder}${page}`).href);
+  };
+  const files = walkFiles(built).filter((path) => /\.(html|css)$/.test(path));
+  assert.ok(files.includes("404.html") && files.some((path) => path.endsWith(".css")));
+  let onSite = 0;
+  for (const path of files) {
+    const expected = addresses(built, "", path)
+      .map((address) => address.replace(/^https:\/\/example\.test\//, () => { onSite += 1; return "https://example.test/shop/"; }));
+    assert.deepEqual(addresses(moved, "/shop", path), expected, path);
+  }
+  assert.ok(onSite > 50, `only ${onSite} addresses`);
 });
 
 test("the preview of a new site starts and shows each page with no error and no warning", async () => {

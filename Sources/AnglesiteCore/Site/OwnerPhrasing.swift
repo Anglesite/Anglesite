@@ -133,19 +133,78 @@ public enum OwnerPhrasing {
         case nameCheckUnavailable
         /// Anglesite's pre-publish safety check couldn't run at all.
         case safetyCheckUnavailable
+        /// The copy of the site that a publish builds couldn't be made or reached on this Mac.
+        case siteCopyUnavailable
+        /// Cloudflare didn't make or list what the site needs there, such as its database.
+        case cloudflareSetupFailed
+        /// The site's keys couldn't be read from, or saved in, this Mac's keychain.
+        case keysUnavailable
+        /// The site's settings couldn't be read or saved on this Mac.
+        case settingsUnavailable
+        /// Cloudflare can't use the name that the site has there.
+        case siteNameUnusable
+        /// The site's features can't be published together.
+        case featuresConflict
         /// The stored Cloudflare sign-in couldn't be read.
         case cloudflareSignInUnreadable
+        /// Nobody is signed in to Cloudflare, or Cloudflare refused the stored sign-in.
+        case cloudflareSignInNeeded
+        /// The stored Cloudflare sign-in couldn't be renewed now, because Cloudflare didn't answer.
+        case cloudflareUnreachable
         /// The owner canceled.
         case canceled
         /// The reason is already owner-phrased (or unrecognized) — show it as-is.
         case unknown
+
+        /// Whether a new Cloudflare sign-in is the way on.
+        public var needsCloudflareSignIn: Bool {
+            self == .cloudflareSignInNeeded || self == .cloudflareSignInUnreadable
+        }
     }
+
+    /// How the reason starts when a `cf` command that sets up the site on Cloudflare failed. What `cf`
+    /// printed follows.
+    static let cloudflareSetupReason = "couldn't set up this site on Cloudflare: "
+
+    /// The reasons that ``operationKind(for:)`` knows by their start, in lowercase.
+    private static let operationKindsByStart: [(start: String, kind: OperationKind)] = [
+        ("couldn't check the worker name", .nameCheckUnavailable),
+        ("couldn't renew the cloudflare sign-in", .cloudflareUnreachable),
+        ("cloudflare refused the saved sign-in", .cloudflareSignInNeeded),
+        ("no cloudflare_api_token", .cloudflareSignInNeeded),
+        ("anglesite couldn't confirm this site's safety check is intact", .safetyCheckUnavailable),
+        ("couldn't get the site's saved history ready to publish", .siteCopyUnavailable),
+        ("couldn't exec in the container", .siteCopyUnavailable),
+        ("container isn't running", .siteCopyUnavailable),
+        ("site build must run in the container runtime", .siteCopyUnavailable),
+        ("couldn't copy the site's cloudflare settings into the container", .siteCopyUnavailable),
+        (cloudflareSetupReason.lowercased(), .cloudflareSetupFailed),
+        ("cf was terminated", .publishInterrupted),
+        ("cf created ", .cloudflareSetupFailed),
+        ("cf has no d1 database", .cloudflareSetupFailed),
+        ("couldn't read cf's list of", .cloudflareSetupFailed),
+        ("couldn't read the names of the worker's secrets", .cloudflareSetupFailed),
+        ("couldn't look through every kv namespace", .cloudflareSetupFailed),
+        ("couldn't prepare activitypub signing key", .keysUnavailable),
+        ("couldn't prepare solid-oidc signing key", .keysUnavailable),
+        ("couldn't prepare webdav pepper", .keysUnavailable),
+        ("couldn't prepare the secrets for signing in", .keysUnavailable),
+        ("couldn't prepare emdash's encryption key", .keysUnavailable),
+        ("couldn't read this site's settings", .settingsUnavailable),
+        ("couldn't save which endpoints this site has", .settingsUnavailable),
+        ("couldn't write the worker's configuration", .settingsUnavailable),
+        ("couldn't write the emdash worker's configuration", .settingsUnavailable),
+        ("invalid worker name", .siteNameUnusable),
+        ("invalid r2 bucket name", .siteNameUnusable),
+        ("worker route claims are invalid", .featuresConflict),
+    ]
 
     /// Maps a `DeployCommand`/`AuditCommand` failure reason to an ``OperationKind``.
     public static func operationKind(for reason: String) -> OperationKind {
         let r = reason.lowercased()
-        // First, because the site's name and Cloudflare's own words follow, and can hold any of these.
-        if r.hasPrefix("couldn't check the worker name") { return .nameCheckUnavailable }
+        // First, because the site's name and the words of other tools follow these starts, and can
+        // hold any of the words below.
+        if let known = operationKindsByStart.first(where: { r.hasPrefix($0.start) }) { return known.kind }
         if r.contains("canceled") || r.contains("cancelled") { return .canceled }
         if r.contains("cloudflare api token") { return .cloudflareSignInUnreadable }
         if r.contains("pre-deploy scan") || r.contains("pre-deploy check") { return .safetyCheckUnavailable }

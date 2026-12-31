@@ -46,6 +46,9 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     private let webdavPepperSource: SocialWorkerProvisionCommand.WebdavPepperSource
     private let signInSecretStore: any SecretStore
     private let accountIDSource: SocialWorkerProvisionCommand.AccountIDSource
+    private let turnstile: TurnstileWidgets
+    /// The secret of the site's Turnstile widget, from ``prepare(context:)`` until the deploy.
+    private var turnstileSecret: String?
     private let composeInto: ComposeInto?
     public private(set) var resources: WorkerComposition.ProvisionedResources
     /// Whether the site was provisioned without Inbox Capture, because its storage couldn't be made.
@@ -90,6 +93,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         webdavPepperSource: @escaping SocialWorkerProvisionCommand.WebdavPepperSource,
         signInSecretStore: any SecretStore,
         accountIDSource: @escaping SocialWorkerProvisionCommand.AccountIDSource,
+        turnstile: TurnstileWidgets = TurnstileWidgets(),
         composeInto: ComposeInto? = nil
     ) {
         self.cloudflareTarget = cloudflareTarget
@@ -121,6 +125,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         self.webdavPepperSource = webdavPepperSource
         self.signInSecretStore = signInSecretStore
         self.accountIDSource = accountIDSource
+        self.turnstile = turnstile
         self.composeInto = composeInto
     }
 
@@ -142,9 +147,45 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     public func prepare(context: DeployTargetContext) async -> DeployCommand.Result? {
         do {
             try writeEndpointFlags(siteDirectory: context.siteDirectory, afterProvisioning: true)
-            return nil
         } catch {
             return .failed(reason: "couldn't save which endpoints this site has: \(error)", exitCode: nil)
+        }
+        await prepareTurnstile(context: context)
+        return nil
+    }
+
+    /// Makes the Turnstile widget for forms that ask for one (#2946), before the build, because the page
+    /// needs its public key. A failure goes to the log and doesn't stop the publish: the forms then work
+    /// as they did before, with the last key and secret or with none.
+    private func prepareTurnstile(context: DeployTargetContext) async {
+        turnstileSecret = nil
+        let site = context.siteDirectory
+        guard composeInto == nil else { return }
+        let isWanted = inboxCaptureEnabled
+            && ((try? SiteFormsStore(sourceDirectory: site).load()) ?? []).contains(where: \.turnstile)
+        do {
+            var siteKey: String?
+            try SiteConfigFile.update(in: site) { config in
+                siteKey = SiteConfigFile.value(forKey: TurnstileWidgets.siteKeyName, in: config).flatMap { $0.isEmpty ? nil : $0 }
+                guard !isWanted, siteKey != nil else { return }
+                config = SiteConfigFile.removeCSPDomains([TurnstileWidgets.domain], from: config)
+                config = SiteConfigFile.upsert([(TurnstileWidgets.siteKeyName, "")], into: config)
+            }
+            guard isWanted else { return }
+            guard let accountID = await accountIDSource(context.credential) else {
+                throw TurnstileWidgets.Failure.refused(status: 0, message: "Cloudflare didn't say which account has this site")
+            }
+            let widget = try await turnstile.widget(
+                siteName: siteName, siteKey: siteKey, siteURL: siteURL, accountID: accountID, token: context.credential)
+            try SiteConfigFile.update(in: site) { config in
+                config = SiteConfigFile.upsert([(TurnstileWidgets.siteKeyName, widget.siteKey)], into: config)
+                config = SiteConfigFile.addCSPDomains([TurnstileWidgets.domain], into: config)
+            }
+            turnstileSecret = widget.secret
+        } catch {
+            await LogCenter.shared.append(
+                source: "worker-provision:\(context.siteID)", stream: .stderr,
+                text: "couldn't prepare Turnstile for the forms, so this publish doesn't change it: \(error)")
         }
     }
 
@@ -194,6 +235,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
     ///     token's only one.
     public func provision(context: DeployTargetContext, accountID: String?) async -> DeployCommand.Result? {
         deploySecrets = [:]
+        deploySecrets[TurnstileWidgets.secretName] = turnstileSecret
         inboxStorageFailed = false
         var environment = context.baseEnvironment
         environment["CLOUDFLARE_API_TOKEN"] = context.credential
@@ -435,9 +477,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         let result = await context.executor.run(
             step: step, siteDirectory: context.siteDirectory, environment: environment, source: source)
         guard let exitCode = result.exitCode, exitCode == 0 else {
-            return .failure(.failed(
-                reason: result.output.isEmpty ? "cf exited with code \(String(describing: result.exitCode))" : result.output,
-                exitCode: result.exitCode))
+            return .failure(.failed(reason: result.cloudflareSetupFailureReason, exitCode: result.exitCode))
         }
         return .success(result.output)
     }

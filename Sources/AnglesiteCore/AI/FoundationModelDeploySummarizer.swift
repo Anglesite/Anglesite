@@ -23,7 +23,7 @@ public enum DeploySummarizerFactory {
 import FoundationModels
 import os
 
-/// On-device summarizer: runs the digested failure log through the macOS 27 model via guided
+/// On-device summarizer: runs the failed step's log through the macOS 27 model via guided
 /// generation, then maps the result to the non-gated `DeployFailureSummary`. Any failure —
 /// including `AssistantError.unavailable` when Apple Intelligence is off — collapses to `nil`
 /// so the caller falls back to showing the raw log.
@@ -34,16 +34,15 @@ public struct FoundationModelDeploySummarizer: DeployFailureSummarizing {
     /// so one instance can serve every deploy.
     public init() {}
 
-    /// Summarizes a failed deploy's log for a non-expert owner, or returns `nil` on any
-    /// failure (empty log, Apple Intelligence off, generation error) — the protocol contract
+    /// Summarizes a failed publish for a non-expert owner, or returns `nil` on any
+    /// failure (Apple Intelligence off, generation error) — the protocol contract
     /// is best-effort, and the caller's raw-log fallback is always available. Failures are
     /// logged rather than thrown so the deploy UI never blocks on summarization.
-    public func summarize(failureLog: String, siteID: String, siteDirectory: URL) async -> DeployFailureSummary? {
-        guard !failureLog.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+    public func summarize(_ request: DeployFailureSummaryRequest, siteID: String, siteDirectory: URL) async -> DeployFailureSummary? {
         let context = AssistantContext(siteID: siteID, siteDirectory: siteDirectory)
         do {
             let generated = try await FoundationModelAssistant(tier: .onDevice).generateStructured(
-                prompt: Self.prompt(for: failureLog),
+                prompt: Self.prompt(for: request),
                 context: context,
                 resultType: GeneratedDeployFailureSummary.self
             )
@@ -59,12 +58,19 @@ public struct FoundationModelDeploySummarizer: DeployFailureSummarizing {
         }
     }
 
-    static func prompt(for log: String) -> String {
+    static func prompt(for request: DeployFailureSummaryRequest) -> String {
         var sections = [
             """
-            A website deploy to Cloudflare failed. Read the deploy log below and explain the \
-            failure for a non-expert site owner. Be concise and specific to this log — do not \
-            invent details that are not present in the log.
+            A website deploy to Cloudflare failed. Explain the failure for a non-expert site owner. \
+            Be concise and specific to the log below — do not invent details that are not present in \
+            the log.
+
+            The step that failed: \(request.step.name).
+            Why it failed, in the app's own words: \(request.reason)
+
+            Say in the summary that this step failed. Every earlier step finished, and no later step \
+            started, so never name another step as the one that failed. The log below is only from \
+            this step. Name a file, page or feature as the cause only if an error in the log names it.
 
             Prioritize the failing command's actual terminal error — the last "ERROR" line or \
             the reason the process exited non-zero — over earlier informational build warnings \
@@ -72,15 +78,15 @@ public struct FoundationModelDeploySummarizer: DeployFailureSummarizing {
             you are not certain rather than asserting a specific fix.
             """
         ]
-        if let terminalError = DeployLogDigest.terminalError(in: log) {
+        if let terminalError = DeployLogDigest.terminalError(in: request.log) {
             sections.append("""
             The failing command's terminal error (weight this as the primary cause):
             \(terminalError)
             """)
         }
         sections.append("""
-        Deploy log:
-        \(log)
+        Log of the step that failed:
+        \(request.log)
         """)
         return sections.joined(separator: "\n\n")
     }

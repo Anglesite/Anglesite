@@ -7,7 +7,7 @@ public enum IntegrationID: String, Sendable, CaseIterable {
     case booking
     /// Contact form that the site's own Worker receives, a plain mailto link, or Formspree.
     case contact
-    /// Donation button (Stripe, Liberapay, or GitHub Sponsors).
+    /// Donation button (Stripe, Liberapay, GitHub Sponsors, Funraise, or a link to any other service).
     case donations
     /// GitHub-Discussions-backed blog comments.
     case giscus
@@ -113,6 +113,10 @@ public enum FieldKind: Sendable, Equatable {
     /// for fields whose value ends up on a space-delimited line (e.g. `public/_redirects`), where
     /// an unvalidated `.text` value containing a space would silently corrupt the line format.
     case path
+    /// Code that the owner copies from a service, or only the value that is in it. `matching` is a
+    /// regular expression, and the first group that has a match is the answer: the rest of the code
+    /// never reaches the site. With no match, planning fails and says `missing`.
+    case pastedCode(matching: String, missing: String)
     /// One of a fixed set of ``Choice`` options, rendered as a picker; an answer outside the
     /// options is rejected at plan time.
     case choice([Choice])

@@ -19,6 +19,15 @@ import Testing
         #expect(!digest.contains("modules transformed"))
     }
 
+    @Test func dropsTheListOfAppOwnedScripts() {
+        let hash = String(repeating: "0a", count: 32)
+        let digest = DeployLogDigest.extract(from: """
+            \(hash)  scripts/utm-codes.ts
+            \(hash) is not a Worker that this account has
+            """)
+        #expect(digest == "\(hash) is not a Worker that this account has")
+    }
+
     @Test func emptyInputReturnsEmpty() {
         #expect(DeployLogDigest.extract(from: "   \n  ").isEmpty)
     }

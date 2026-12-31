@@ -216,7 +216,7 @@ step; `navigator.list` and `navigator.renameField` are the two identifiers
 involved. The one premise that *can* be checked in-process — that `.focused`
 on the `List` stays true while the descendant rename `TextField` is first
 responder — is a ~60-line `NSHostingView` probe of the same
-List › OutlineGroup › TextField nesting; the click-to-focus gap is not
+List › DisclosureGroup › TextField nesting; the click-to-focus gap is not
 reproducible that way.
 
 ### Cloudflare sign-in (Publish) needs a company-team-signed build
@@ -229,7 +229,7 @@ for smoke runs (#1766, #1767):
 - **Ad-hoc Debug builds can't sign in.** The default `Resources/Anglesite-Debug.entitlements`
   omits Associated Domains (it needs a real provisioning profile), so the session never
   starts — today that surfaces as a spinner that clears with no message. To exercise the
-  deploy pipeline on such a build, paste a legacy API token in **Settings ▸ Advanced ▸
+  deploy pipeline on such a build, paste a legacy API token in **Settings ▸ Hosting ▸
   Cloudflare API token** instead; it's read whenever no OAuth credential is connected.
 - **The team must be `M34HBJZNYA`.** Xcode refuses to provision Associated Domains / iCloud
   for a personal team ("Personal development teams … do not support the Associated Domains

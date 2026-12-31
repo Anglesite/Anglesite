@@ -30,9 +30,11 @@ public struct ImportSummaryModel: Sendable, Equatable {
         public var redirects = false
         /// Whether the imported site name and settings weren't saved.
         public var settings = false
+        /// Whether the old site's menu wasn't saved.
+        public var menu = false
 
         /// Whether nothing failed to write.
-        public var isEmpty: Bool { posts == 0 && images == 0 && !redirects && !settings }
+        public var isEmpty: Bool { posts == 0 && images == 0 && !redirects && !settings && !menu }
 
         /// Creates empty counts.
         public init() {}
@@ -46,6 +48,7 @@ public struct ImportSummaryModel: Sendable, Equatable {
             images = distinct([.imageNotCopied])
             redirects = problems.contains { $0.kind == .redirectsNotSaved }
             settings = problems.contains { $0.kind == .settingsNotSaved }
+            menu = problems.contains { $0.kind == .menuNotSaved }
         }
     }
 

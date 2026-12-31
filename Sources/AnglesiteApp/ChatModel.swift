@@ -146,6 +146,28 @@ final class ChatModel {
     /// the on-device gate in `FoundationModelAssistant.makeSession`. Injectable for tests.
     var isAssistantOn: () -> Bool = { AssistantSwitch.isOn() }
 
+    /// What the owner looks at now: the page and the selected element (`SiteWindowModel.chatSituation`).
+    /// Read again at each use. `send` reads it once and keeps that answer for the whole turn, so a
+    /// later click doesn't change what a message is about.
+    var situation: () -> ChatSituation = { ChatSituation() }
+
+    /// The element that the next message goes with, for the sign above the message field.
+    var selectedElement: SelectedElement? { situation().element }
+
+    /// The selection that the owner left out of the next message. Another selection is not it, so that
+    /// one is included again.
+    private var leftOutElement: SelectedElement.Key?
+
+    var isSelectionLeftOut: Bool {
+        guard let selectedElement else { return false }
+        return leftOutElement == selectedElement.key
+    }
+
+    /// Leaves the selected element out of the next message, or puts it back.
+    func setSelectionLeftOut(_ leftOut: Bool) {
+        leftOutElement = leftOut ? selectedElement?.key : nil
+    }
+
     /// Test/injecting initializer: supply the assistant (typically a stub or fixture conforming to `ConversationalAssistant`)
     /// and an optional history-store override.
     init(siteID: String, siteDirectory: URL, configDirectory: URL, assistant: any ConversationalAssistant, history: ChatHistoryStore? = nil, annotationFeed: AnnotationFeed? = nil, annotationResolver: AnnotationResolver? = nil, undoCommand: UndoCommand? = nil) {
@@ -268,13 +290,25 @@ final class ChatModel {
 
     /// Sends a user prompt to the agent and consumes the resulting event stream. No-op while
     /// a turn is in flight.
-    func send(_ prompt: String, searchOptions: SiteKnowledgeIndex.SearchOptions = .init()) {
+    ///
+    /// The page and the element that are selected at this moment go with it, unless the owner left the
+    /// element out. `includesSelection` is `false` for a message that a button writes about the whole
+    /// site.
+    func send(
+        _ prompt: String, searchOptions: SiteKnowledgeIndex.SearchOptions = .init(), includesSelection: Bool = true
+    ) {
         let trimmed = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isStreaming else { return }
         guard isAssistantOn() else {
             // Nothing is sent to any backend while the owner has turned the assistant off.
             lastError = AssistantSwitch.turnedOffMessage
             return
+        }
+
+        var sent = includesSelection ? situation() : ChatSituation()
+        if includesSelection {
+            if sent.element?.key == leftOutElement { sent.element = nil }
+            leftOutElement = nil // It was for one message.
         }
 
         lastError = nil
@@ -289,7 +323,8 @@ final class ChatModel {
         // Suggestions this turn's tools make belong to it, so Stop can withdraw them (#2330).
         let chatTurn = proposals?.beginChatTurn()
         streamTask = Task { @MainActor [weak self] in
-            await self?.consumeAssistantStream(prompt: trimmed, searchOptions: searchOptions, chatTurn: chatTurn)
+            await self?.consumeAssistantStream(
+                prompt: trimmed, situation: sent, searchOptions: searchOptions, chatTurn: chatTurn)
         }
     }
 
@@ -408,12 +443,14 @@ final class ChatModel {
     // MARK: Event consumption
 
     private func consumeAssistantStream(
-        prompt: String, searchOptions: SiteKnowledgeIndex.SearchOptions = .init(), chatTurn: UUID? = nil
+        prompt: String, situation: ChatSituation, searchOptions: SiteKnowledgeIndex.SearchOptions = .init(),
+        chatTurn: UUID? = nil
     ) async {
         let stream: AsyncStream<AssistantEvent>
         do {
             let context = AssistantContext(
-                siteID: siteID, siteDirectory: siteDirectory, searchOptions: searchOptions, chatTurn: chatTurn)
+                siteID: siteID, siteDirectory: siteDirectory, currentPageRoute: situation.pageRoute,
+                selectedElement: situation.element, searchOptions: searchOptions, chatTurn: chatTurn)
             stream = try await assistant.converse(prompt: prompt, context: context)
         } catch {
             transcript.endTurn()
@@ -455,6 +492,12 @@ final class ChatModel {
                 safe: String(localized: "The edit is still in your site."),
                 next: String(localized: "Try again.")),
             detail: "\(detail) (\(reason))")
+    }
+
+    /// Takes the failure away once a new Cloudflare sign-in has put it right.
+    func clearFailure() {
+        lastError = nil
+        lastErrorDetail = nil
     }
 
     /// Shows an owner-facing failure inline in the chat (#2292): the summary as `lastError`, the

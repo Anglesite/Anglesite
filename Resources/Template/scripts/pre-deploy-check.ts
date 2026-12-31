@@ -42,7 +42,7 @@ import { createHash } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseAllowedDomains } from "./csp";
+import { parseAllowedDomains, parseFrameAllow } from "./csp";
 import { readConfigFromString } from "./config";
 import { isMTAStsMarkerOwned, isSecurityTxtMarkerOwned, normalizeMTAStsMX, readLicensingPolicy, resolveMTAStsMode, resolveSecurityTxtMode } from "./edge-artifacts";
 import { ANGLESITE_CONFIG_RECOGNIZED_VERSIONS } from "./anglesite-config";
@@ -262,8 +262,8 @@ export function cspScriptHash(algorithm: "sha256" | "sha384" | "sha512", body: s
 
 /**
  * Validate the generated CSP. Returns one error Issue per problem:
- * missing _headers, no CSP directive, or a configured SCRIPT_ALLOW domain
- * absent from the CSP.
+ * missing _headers, no CSP directive, or a configured SCRIPT_ALLOW or FRAME_ALLOW
+ * domain absent from the CSP.
  */
 export function checkHeaders(headersContent: string | null, configContent: string): Issue[] {
   const issues: Issue[] = [];
@@ -282,7 +282,7 @@ export function checkHeaders(headersContent: string | null, configContent: strin
       .split(/[\s;]+/)
       .filter((t) => t.length > 0),
   );
-  const allow = parseAllowedDomains(configContent);
+  const allow = new Set([...parseAllowedDomains(configContent), ...parseFrameAllow(configContent)]);
   for (const domain of allow) {
     if (!cspTokens.has(domain)) {
       issues.push({

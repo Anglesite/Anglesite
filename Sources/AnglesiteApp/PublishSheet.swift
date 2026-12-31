@@ -65,7 +65,7 @@ struct PublishSheet: View {
 }
 
 /// The other place a site's copy can go, kept out of the way (#1266): Cloudflare is the default, and
-/// GitHub needs a second account. Changes this site only; Settings ▸ Advanced has the default.
+/// GitHub needs a second account. Changes this site only; Settings ▸ Hosting has the default.
 struct GitHubInsteadView: View {
     let action: () -> Void
 

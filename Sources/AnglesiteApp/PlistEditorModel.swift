@@ -12,7 +12,9 @@ final class PlistEditorModel {
     /// `PlistEditorView`. The view applies it and clears it back to `nil` — see its
     /// `onChange(of: model.requestedTab)`.
     var requestedTab: SettingsTab?
-    private let initialWebsiteTitle: String
+    /// The site's name, as the Title field shows it after a load. ``siteWasRenamed(to:)`` keeps it
+    /// current when the owner renames the site elsewhere while Settings is open.
+    private var initialWebsiteTitle: String
     private let analyticsProvider: any CloudflareWebAnalyticsProviding
     private let rumAnalyticsProvider: any CloudflareRUMAnalyticsProviding
     private let customAnalyticsValidator: any CustomAnalyticsHTMLValidating
@@ -117,6 +119,8 @@ final class PlistEditorModel {
     var redirectsErrorDetail: String? { redirectsFailure?.detail }
     private(set) var isSavingRedirects = false
     private(set) var redirectsLoadFailed = false
+    /// The Menu tab's own model (#2945).
+    let siteMenu: SiteMenuModel
     var utmCampaigns: [UTMCodesStore.Campaign] = []
     private(set) var savedUTMCampaigns: [UTMCodesStore.Campaign] = []
     private(set) var utmCodesFailure: OwnerFacingCopy.Failure?
@@ -424,7 +428,10 @@ final class PlistEditorModel {
         linkArchiveExcludedSites != savedLinkArchiveExcludedSites && loadError == nil && !isLoading
     }
     var isRedirectsDirty: Bool { redirectEntries != savedRedirectEntries && loadError == nil && !isLoading }
-    var isUTMCodesDirty: Bool { utmCampaigns != savedUTMCampaigns && loadError == nil && !isLoading }
+    /// A blank entry is nothing to save, so it doesn't count.
+    var isUTMCodesDirty: Bool {
+        utmCampaigns.filter { !$0.isBlank } != savedUTMCampaigns && loadError == nil && !isLoading
+    }
     var isLicensingDirty: Bool { licensingPolicy != savedLicensingPolicy && loadError == nil && !isLoading }
     var isMtaStsDirty: Bool { mtaStsSettings != savedMtaStsSettings && loadError == nil && !isLoading }
     var isSecurityReportingDirty: Bool {
@@ -451,9 +458,21 @@ final class PlistEditorModel {
         }
         set {
             guard let index = entries.firstIndex(where: Self.isWebsiteTitleEntry) else { return }
-            if entries[index].value != .string(newValue) { titleAwaitingRename = true }
+            // Nothing is owed when the owner types the site's present name again.
+            if entries[index].value != .string(newValue) { titleAwaitingRename = newValue != initialWebsiteTitle }
             entries[index].value = .string(newValue)
         }
+    }
+
+    /// Shows a name that the site got elsewhere (the Website inspector, the Sites list), so that Title
+    /// is the same value in each place. A title that the owner is changing here stays.
+    func siteWasRenamed(to name: String) {
+        initialWebsiteTitle = name
+        guard let index = entries.firstIndex(where: Self.isWebsiteTitleEntry),
+              let savedIndex = savedEntries.firstIndex(where: Self.isWebsiteTitleEntry) else { return }
+        if entries[index] == savedEntries[savedIndex] { entries[index].value = .string(name) }
+        savedEntries[savedIndex].value = .string(name)
+        if websiteTitle == name { titleAwaitingRename = false }
     }
 
     init(file: FileRef, websiteTitle: String, sourceDirectory: URL,
@@ -530,6 +549,9 @@ final class PlistEditorModel {
         self.redirectProbe = redirectProbe
         self.accountResolverTransport = accountResolverTransport
         self.commitSettings = SettingsCommitter(sourceDirectory: sourceDirectory, commit: commitSettings)
+        self.siteMenu = SiteMenuModel(
+            sourceDirectory: sourceDirectory, templateDirectory: templateDirectory,
+            commitSettings: SettingsCommitter(sourceDirectory: sourceDirectory, commit: commitSettings))
         self.hasWebsiteIcons = WebsiteIconInstaller.hasInstalledIcons(in: sourceDirectory)
     }
 
@@ -577,6 +599,7 @@ final class PlistEditorModel {
                 logLoadFailure(file: "redirects.json", error: error)
                 redirectsLoadFailed = true
             }
+            if let error = siteMenu.load() { logLoadFailure(file: SiteMenuStore.path, error: error) }
             do {
                 let campaigns = try UTMCodesStore(sourceDirectory: sourceDirectory).load()
                 utmCampaigns = campaigns
@@ -716,6 +739,9 @@ final class PlistEditorModel {
         if isLinkArchiveDirty {
             guard await saveLinkArchiveExcludedSites() else { return false }
         }
+        if siteMenu.isDirty {
+            guard await siteMenu.save() else { return false }
+        }
         if isRedirectsDirty {
             guard await saveRedirects() else { return false }
         }
@@ -817,7 +843,11 @@ final class PlistEditorModel {
 
     @discardableResult
     func saveAnalytics() async -> Bool {
-        guard isAnalyticsDirty else { return true }
+        guard isAnalyticsDirty else {
+            // Nothing is lost, so what is left is about the Cloudflare switch, on this tab only.
+            analyticsFailure = nil
+            return true
+        }
         guard !isSavingAnalytics else { return false }
         let sourceDirectory = sourceDirectory
         let settings = analyticsSettings
@@ -899,8 +929,10 @@ final class PlistEditorModel {
         }
     }
 
+    /// Saves the UTM codes. An entry that was added and never filled in leaves the list first.
     @discardableResult
     func saveUTMCodes() async -> Bool {
+        if !isSavingUTMCodes { utmCampaigns.removeAll(where: \.isBlank) }
         guard isUTMCodesDirty else {
             utmCodesFailure = nil
             return true
@@ -1547,6 +1579,12 @@ final class PlistEditorModel {
             let siteTag = try await analyticsProvider.siteTag(for: host, apiToken: token)
             analyticsSettings.cloudflareToken = siteTag
             _ = await saveAnalytics()
+        } catch let error as CloudflareWebAnalyticsError where error.needsSignIn {
+            analyticsFailure = OwnerFacingCopy.failure(CloudflareFailureCopy.signInAgainStep, error: error)
+        } catch CloudflareWebAnalyticsError.noMatchingSite(let host) {
+            analyticsFailure = OwnerFacingCopy.failure(
+                String(localized: "Web Analytics isn't set up in your Cloudflare account for \(host)."),
+                next: String(localized: "Click Open Dashboard and add this address there, then turn on the switch again."))
         } catch {
             // The token read, `loadConfig` or the site-tag lookup threw; `saveAnalytics()` reports
             // its own failures. `cloudflareToken` is only set after the lookup succeeds.
@@ -1575,6 +1613,9 @@ final class PlistEditorModel {
             }
             rumSummary = try await rumAnalyticsProvider.summary(
                 siteTag: analyticsSettings.cloudflareToken, apiToken: token, days: 7)
+        } catch let error as CloudflareWebAnalyticsError where error.needsSignIn {
+            rumSummary = nil
+            rumSummaryFailure = OwnerFacingCopy.failure(CloudflareFailureCopy.signInAgainStep, error: error)
         } catch {
             rumSummary = nil
             rumSummaryFailure = OwnerFacingCopy.failure(
@@ -2109,7 +2150,7 @@ final class PlistEditorModel {
             inboxCaptureFailure = OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't read your Cloudflare sign-in."),
                 safe: String(localized: "Nothing was changed."),
-                next: String(localized: "Sign in again in Settings ▸ Advanced, then try again."),
+                next: String(localized: "Sign in again in Settings ▸ Hosting, then try again."),
                 error: error)
             return
         }
@@ -2120,7 +2161,7 @@ final class PlistEditorModel {
             inboxCaptureFailure = OwnerFacingCopy.failure(CloudflareTokenMessage.notFoundWithHint)
             return
         case .notAllowed, .unknown:
-            inboxCaptureFailure = OwnerFacingCopy.failure(String(localized: "Your Cloudflare sign-in doesn't allow Anglesite to store messages. Sign in again in Settings ▸ Advanced, then try again."))
+            inboxCaptureFailure = OwnerFacingCopy.failure(CloudflareTokenMessage.messageStorageNotAllowed)
             return
         }
         let settings: SiteSettings
@@ -2584,6 +2625,7 @@ final class PlistEditorModel {
             DirtyFacet(isDirty: isLinkArchiveDirty, isSaving: isSavingLinkArchive) {
                 await self.saveLinkArchiveExcludedSites()
             },
+            DirtyFacet(isDirty: siteMenu.isDirty, isSaving: siteMenu.isSaving) { await self.siteMenu.save() },
             DirtyFacet(isDirty: isRedirectsDirty, isSaving: isSavingRedirects) { await self.saveRedirects() },
             DirtyFacet(isDirty: isUTMCodesDirty, isSaving: isSavingUTMCodes) { await self.saveUTMCodes() },
             DirtyFacet(isDirty: isLicensingDirty, isSaving: isSavingLicensing) { await self.saveLicensing() },

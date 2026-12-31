@@ -64,6 +64,16 @@ enum ThemeFiles {
         return look.map { withoutComments($0).contains("{") } ?? false
     }
 
+    /// The theme that the site's style file belongs to. Each one starts with its theme's name, and that
+    /// line stays the same when an update changes the rules under it.
+    ///
+    /// - Returns: `nil` when the site's pages take no style file, or when the file is not a theme's.
+    static func theme(ofSiteAt sourceDirectory: URL, css: String, in catalog: ThemeCatalog) -> Theme? {
+        guard takesLook(css), let look = try? String(
+            contentsOf: sourceDirectory.appendingPathComponent(lookRelativePath), encoding: .utf8) else { return nil }
+        return catalog.themes.first { $0.look != nil && look.hasPrefix("/* \($0.name):") }
+    }
+
     private static func importsLook(_ css: String) -> Bool {
         withoutComments(css).range(of: #"@import\s+(url\(\s*)?["']\./look\.css["']"#, options: .regularExpression) != nil
     }

@@ -1,0 +1,52 @@
+---
+// The links from a page to the same page in other languages (#2947), in a row between the header and
+// the page. `BaseLayout.astro` renders it on every page, and it shows nothing on a page with no
+// translation. It is in `src/lib/`, which the app keeps current, so that an older site gets it too.
+import type { LanguageLink } from "./translations.ts";
+
+interface Props {
+  links: LanguageLink[];
+}
+
+const { links } = Astro.props;
+---
+
+{links.length > 0 && (
+  <nav class="language-links" aria-label="Language">
+    <ul>
+      {links.map(({ path, lang, label, current }) => (
+        <li><a href={path} lang={lang} hreflang={lang} aria-current={current ? "page" : undefined}>{label}</a></li>
+      ))}
+    </ul>
+  </nav>
+)}
+
+<style>
+  .language-links {
+    width: 100%;
+    max-width: var(--content-width, 72rem);
+    margin-inline: auto;
+    padding: calc(var(--spacing-unit, 0.25rem) * 2) calc(var(--spacing-unit, 0.25rem) * 6) 0;
+  }
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    column-gap: calc(var(--spacing-unit, 0.25rem) * 5);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  a[aria-current] {
+    color: var(--color-text);
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 6px;
+  }
+</style>

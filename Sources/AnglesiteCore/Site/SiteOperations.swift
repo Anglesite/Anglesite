@@ -117,7 +117,7 @@ public struct SiteOperations: Sendable {
         case .buildFailed:
             return "Anglesite couldn't build this site. Nothing was published, and your edits are saved. Open the site in Anglesite and choose Publish Site to see why."
         case .buildInterrupted:
-            return "Building this site was interrupted. Nothing was published, and your edits are saved."
+            return "Building this site was interrupted. Nothing was published, and your edits are saved. Try again."
         case .publishRejected:
             return "Cloudflare didn't accept this publish. Your site online is unchanged, and your edits are saved. Open the site in Anglesite and choose Publish Site to see why."
         case .publishUnconfirmed:
@@ -127,9 +127,25 @@ public struct SiteOperations: Sendable {
         case .nameCheckUnavailable:
             return "Anglesite couldn't check if another site on your Cloudflare account has this site's name. Nothing was published, and your edits are saved. Check your internet connection and your Cloudflare sign-in, then publish again."
         case .safetyCheckUnavailable:
-            return "Anglesite's safety check couldn't run, so nothing was published. Your edits are saved."
+            return "Anglesite's safety check couldn't run, so nothing was published. Your edits are saved. Try again. If that doesn't help, close the site and open it again."
+        case .siteCopyUnavailable:
+            return "Anglesite couldn't get this site ready to build on this Mac. Nothing was published, and your edits are saved. Close the site and open it again. When its preview shows, try again."
+        case .cloudflareSetupFailed:
+            return "Anglesite couldn't set up what this site needs on Cloudflare. Nothing was published, and your edits are saved. Try again in a few minutes. If that doesn't help, sign in again in Settings ▸ Hosting."
+        case .keysUnavailable:
+            return "Anglesite couldn't get this site's keys from the Keychain on this Mac. Nothing was published, and your edits are saved. Publish again. If macOS asks to use your keychain, click Allow."
+        case .settingsUnavailable:
+            return "Anglesite couldn't read or save this site's settings on this Mac. Nothing was published, and your edits are saved. Make sure that this Mac has free storage, then publish again."
+        case .siteNameUnusable:
+            return "Cloudflare can't use the name that this site has there. Nothing was published, and your edits are saved."
+        case .featuresConflict:
+            return "Anglesite can't publish this site's features together. Nothing was published, and your edits are saved. Turn off the feature that you turned on last, then publish again."
         case .cloudflareSignInUnreadable:
-            return "Anglesite couldn't read your Cloudflare sign-in. Your edits are saved. Sign in again in Settings ▸ Advanced."
+            return "Anglesite couldn't read your Cloudflare sign-in. Your edits are saved. Sign in again in Settings ▸ Hosting."
+        case .cloudflareSignInNeeded:
+            return "Anglesite needs you to sign in to Cloudflare. Nothing was published, and your edits are saved. Open the site in Anglesite and choose Publish Site to sign in."
+        case .cloudflareUnreachable:
+            return "Anglesite couldn't reach Cloudflare. Nothing was published, and your edits are saved. Check your internet connection, then try again."
         case .canceled:
             return "Publishing was canceled."
         case .unknown:

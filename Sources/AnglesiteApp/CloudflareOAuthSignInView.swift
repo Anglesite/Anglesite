@@ -21,6 +21,11 @@ struct CloudflareOAuthSignInView: View {
     /// (#1266). `nil` shows no disclosure.
     var onUseGitHub: (() -> Void)?
 
+    @Environment(\.openURL) private var openURL
+
+    /// Cloudflare's own sign-up page. The account is the owner's to make, so Anglesite only opens it.
+    static let createAccountURL = URL(string: "https://dash.cloudflare.com/sign-up")!
+
     /// What Anglesite does with the Cloudflare access it asks for. Meridian rule: before sending
     /// the owner to another company's sign-in, say why *and* what the app will do with access.
     /// Kept in step with `AnglesiteTokenTemplate.oauthScope` — publishing (Workers, storage),
@@ -34,7 +39,7 @@ struct CloudflareOAuthSignInView: View {
         your Cloudflare account when you ask for one, and run the assistant on Cloudflare if you \
         choose that model. Anglesite buys nothing unless you approve the price first. The \
         sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ \
-        Advanced ▸ Credentials.
+        Hosting.
         """)
 
     /// Sign-in is waiting on Cloudflare (or the system's sign-in window). The button is disabled
@@ -67,12 +72,18 @@ struct CloudflareOAuthSignInView: View {
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)
 
+            Text("Don't have a Cloudflare account? Create one on Cloudflare's website. It's free. Then come back here and sign in.")
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+
             status
                 .frame(minHeight: 16, alignment: .leading)
 
             if let onUseGitHub { GitHubInsteadView(action: onUseGitHub).disabled(isHandingOff) }
 
             HStack {
+                Button("Create Account…") { openURL(Self.createAccountURL) }
+                    .accessibilityHint("Opens Cloudflare's website")
                 Spacer()
                 Button("Cancel") {
                     onCancel()

@@ -9,14 +9,20 @@ public struct WYSIWYGSlashMenuItem: Encodable, Equatable, Identifiable, Sendable
         public var kind: BlockKind
         public var componentName: String
         public var manifestName: String?
+        /// What the new block says from the start, such as which form it shows.
+        public var props: [String: PropValue]
         /// New blocks inside this one, such as the first item of a list. The first one with nothing
         /// inside it gets the text and the caret.
         public var children: [Block]
 
-        public init(kind: BlockKind, componentName: String, manifestName: String? = nil, children: [Block] = []) {
+        public init(
+            kind: BlockKind, componentName: String, manifestName: String? = nil, props: [String: PropValue] = [:],
+            children: [Block] = []
+        ) {
             self.kind = kind
             self.componentName = componentName
             self.manifestName = manifestName
+            self.props = props
             self.children = children
         }
 
@@ -30,7 +36,7 @@ public struct WYSIWYGSlashMenuItem: Encodable, Equatable, Identifiable, Sendable
             try container.encode(componentName, forKey: .componentName)
             try container.encodeIfPresent(manifestName, forKey: .manifestName)
             if !children.isEmpty { try container.encode(children, forKey: .children) }
-            try container.encode([String: String](), forKey: .props)
+            try container.encode(props, forKey: .props)
             try container.encode([String: String](), forKey: .slots)
             try container.encode([0, 0], forKey: .sourceSpan)
         }

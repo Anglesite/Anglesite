@@ -256,8 +256,11 @@ struct FoundationModelAssistantTests {
         // #201 this fired `task.cancel()` in `onTermination`, cancelling `streamResponse` mid-iteration
         // and trapping the process (`brk 1`, signal 5); the drain-and-detach fix lets it finish in the
         // background. The trap is timing-dependent, so loop to make the regression reliable to catch —
-        // against the buggy code this crashes within a handful of iterations.
-        for _ in 0..<10 {
+        // against the buggy code this crashes within a handful of iterations. Each abandoned stream
+        // still runs to its end on the one on-device model, about 18 seconds a round, so CI asks for
+        // fewer rounds when a change is not in this code (build-test's Test step in ci.yml).
+        let rounds = ProcessInfo.processInfo.environment["ANGLESITE_STREAM_ABANDON_ROUNDS"].flatMap { Int($0) } ?? 10
+        for _ in 0..<max(1, rounds) {
             for try await _ in try await assistant.generate(
                 prompt: "Write a long, detailed, multi-paragraph history of typography.",
                 context: makeContext()

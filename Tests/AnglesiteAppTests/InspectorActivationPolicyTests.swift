@@ -116,4 +116,16 @@ struct InspectorActivationPolicyTests {
         #expect(!outcome.armSuppress)
         #expect(!outcome.needsWebsiteModel)
     }
+
+    @Test("the website panel changes to the element that the owner selects, the setup tasks and a hidden panel don't")
+    func followsSelection() {
+        func follows(_ current: ActiveSiteInspector, shown: Bool = true, selected: Bool = true) -> Bool {
+            InspectorActivationPolicy.followsSelection(current: current, shown: shown, hasSelectedElement: selected)
+        }
+        #expect(follows(.website))
+        #expect(!follows(.website, selected: false))
+        #expect(!follows(.website, shown: false))
+        #expect(!follows(.setup))
+        #expect(!follows(.selection))
+    }
 }

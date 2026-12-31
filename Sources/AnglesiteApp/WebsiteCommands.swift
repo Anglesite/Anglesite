@@ -10,7 +10,7 @@ import AnglesiteCore
 struct WebsiteCommands: Commands {
     @FocusedValue(\.siteWindowModel) private var model
 
-    /// Where a site without a copy yet would keep one (Settings ▸ Advanced, #1266).
+    /// Where a site without a copy yet would keep one (Settings ▸ Hosting, #1266).
     @AppStorage(AppSettings.Key.siteCopyHost) private var siteCopyHost: RepoHost = .cloudflareArtifacts
 
     /// Keep a copy on Cloudflare, or publish to GitHub (#1266).
@@ -27,6 +27,8 @@ struct WebsiteCommands: Commands {
             // planned.
             Button("Website Settings…") { model?.openWebsiteSettings() }
                 .keyboardShortcut(",", modifiers: [.command, .shift])
+                .disabled(model?.canOpenWebsiteSettings != true)
+            Button("Navigation Menu…") { model?.openWebsiteSettings(landOn: .menu) }
                 .disabled(model?.canOpenWebsiteSettings != true)
             PlannedItem("Analytics…")
             PlannedItem("Logs…")
@@ -100,6 +102,13 @@ struct WebsiteCommands: Commands {
 
             Button("Followers…") { model?.presentFollowers() }
                 .disabled(model == nil)
+
+            // #2946: only the site's own Worker takes what visitors send.
+            Button("Forms…") { model?.presentForms() }
+                .disabled(model?.social.forms.isAvailable != true)
+
+            Button("Form Messages…") { model?.presentFormMessages() }
+                .disabled(model?.social.formMessages.isAvailable != true)
 
             Button("Contacts…") { model?.presentContacts() }
                 .disabled(model == nil)
@@ -182,7 +191,7 @@ struct WebsiteCommands: Commands {
             }
 
             // The site's private copy (#1266). `origin` decides for a site that has one, so a site on
-            // GitHub stays there; Settings ▸ Advanced decides for the rest, and says Cloudflare
+            // GitHub stays there; Settings ▸ Hosting decides for the rest, and says Cloudflare
             // unless the owner chose GitHub. Menus rebuild on every open, so a state-dependent item
             // is fine here (unlike the customizable toolbar, #519).
             if let remote = model?.publish.existingRemote {

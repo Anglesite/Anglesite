@@ -29,12 +29,13 @@ final class WYSIWYGTextBarPresenter: NSObject {
         self.addLink = addLink
     }
 
-    func update(_ update: WYSIWYGTextBar.Update, in webView: WKWebView) {
-        guard update.revision > lastRevision else { return }
+    /// Returns `false` for an update that is older than the last one.
+    func update(_ update: WYSIWYGTextBar.Update, in webView: WKWebView) -> Bool {
+        guard update.revision > lastRevision else { return false }
         lastRevision = update.revision
         guard let state = update.state else {
             close()
-            return
+            return true
         }
         self.webView = webView
         wasShown = true
@@ -46,6 +47,7 @@ final class WYSIWYGTextBarPresenter: NSObject {
         host.layoutSubtreeIfNeeded()
         panel.show(size: host.fittingSize, .above, state.rect, in: webView)
         announce(state.phase)
+        return true
     }
 
     func close() {

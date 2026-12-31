@@ -40,6 +40,7 @@ const EXPECTED_IDS = [
   "y2k",
   "mcbling",
   "aero",
+  "matanero",
   "webcore",
   "solarpunk",
   "academia",
@@ -318,4 +319,30 @@ test("bold text looks bold: a body font with one weight doesn't claim to have th
       assert.ok(!both || readFont(join(TEMPLATE_ROOT, font.file)).variable, `${theme.id}: ${font.file} has ${font.weight}`);
     }
   }
+});
+
+test("a theme's rules for the menu also reach a folder's title, and not the links in its card", () => {
+  const folder = join(TEMPLATE_ROOT, "looks");
+  for (const file of readdirSync(folder).filter((name) => name.endsWith(".css"))) {
+    // A rule for `nav a` alone gives each link in an open folder the look of the menu (#2945).
+    assert.doesNotMatch(readFileSync(join(folder, file), "utf8"), /\bnav (?:> )?a\s*[,{]/, file);
+  }
+});
+
+test("a theme with the menu at the side keeps a row for the links to a page's translations", () => {
+  const folder = join(TEMPLATE_ROOT, "looks");
+  let sideMenus = 0;
+  for (const file of readdirSync(folder).filter((name) => name.endsWith(".css"))) {
+    const css = readFileSync(join(folder, file), "utf8").replace(/\s+/g, " ");
+    // The menu's column is as high as the page: the page itself, the owner's card and the rights line.
+    if (!/> \.site-header \{ grid-column: 1; grid-row: 1 \/ 4;/.test(css)) continue;
+    sideMenus += 1;
+    // Without it, the links take the row that stretches, and the menu's column ends too soon (#2947).
+    assert.match(
+      css,
+      /&:has\(> \.language-links\) \{ grid-template-rows: auto 1fr auto auto; > \.site-header \{ grid-row-end: 5;/,
+      file,
+    );
+  }
+  assert.ok(sideMenus > 0, "no theme has the menu at the side: remove this test");
 });

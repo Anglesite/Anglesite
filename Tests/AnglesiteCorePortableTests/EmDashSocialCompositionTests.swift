@@ -197,7 +197,7 @@ struct EmDashSocialCompositionTests {
             Issue.record("expected a failure, got \(String(describing: result))")
             return
         }
-        #expect(reason.hasPrefix("More than one account available"))
+        #expect(reason.hasPrefix(OwnerPhrasing.cloudflareSetupReason + "More than one account available"))
         #expect(reason.hasSuffix(EmDashDeployTarget.accountHint))
         #expect(executor.environments["cf d1 create --name news-social"]?["CLOUDFLARE_ACCOUNT_ID"] == nil)
     }

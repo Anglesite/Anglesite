@@ -138,14 +138,15 @@ final class SiteAssistants {
     func openThemeApplyWizard(settings: AppSettings = .shared, bundle: Bundle = .main) {
         guard themeApplyWizardModel == nil, let site = openSite(),
               let catalog = resolvedThemeCatalog(settings: settings, bundle: bundle) else { return }
-        let themeFinder = ThemeFinder.onThisMac(
+        let themeSearch = ThemeSearch.onThisMac(
             catalog: catalog, siteID: site.id, siteDirectory: site.sourceDirectory,
+            copyLogo: ThemeLogoFile.copy(of:),
             log: { await LogCenter.shared.append(source: "themes", stream: .stderr, text: $0) })
         themeApplyWizardModel = ThemeApplyWizardModel(
             catalog: catalog,
             businessType: SiteBusinessType.read(sourceDirectory: site.sourceDirectory) ?? "",
             package: AnglesitePackage(url: site.packageURL),
-            themeSearch: ThemeSearch(finder: themeFinder)
+            themeSearch: themeSearch
         )
     }
 
@@ -209,7 +210,8 @@ final class SiteAssistants {
     /// The form reads the site's own `DESIGN.md` and `global.css`.
     func presentDesignSettings() {
         guard designSettingsModel == nil, let site = openSite() else { return }
-        designSettingsModel = DesignSettingsModel(package: AnglesitePackage(url: site.packageURL))
+        designSettingsModel = DesignSettingsModel(
+            package: AnglesitePackage(url: site.packageURL), themes: resolvedThemeCatalog())
     }
 
     /// Starts to fetch the live counts (#1270 §4/§10 slice 4) right after the sheet opens, and doesn't

@@ -45,6 +45,15 @@ final class WYSIWYGCanvasController {
         webView?.window?.makeFirstResponder(webView)
     }
 
+    /// Selects nothing, here and on the page, and ends an edit in a text, which saves it. A later
+    /// click on the same block then selects it again.
+    func clearSelection() {
+        guard selectedBlockId != nil || isEditingText else { return }
+        selectedBlockId = nil
+        webView?.evaluateJavaScript(
+            "window.__anglesiteWysiwygRichTextEditor?.exit(); window.__anglesiteWysiwygEngine?.selection.clear()")
+    }
+
     /// Assistant suggestions waiting for the owner's decision (#2287) — today, image descriptions
     /// the on-device model wrote for a dropped image. `WYSIWYGInspectorView` shows the one for the
     /// selected block as a `SuggestionCard`; nothing reaches the page until `acceptSuggestion`.
@@ -152,6 +161,16 @@ final class WYSIWYGCanvasController {
         }
     }
 
+    // MARK: - Embeds (#2944)
+
+    // Kept here and not in the inspector's model, which is made again when the block's address changes
+    // and when the owner selects another block.
+
+    /// Addresses whose service said that other sites can't show the page.
+    var refusedEmbedAddresses: Set<String> = []
+    /// What the owner pasted in a block and the page doesn't have yet.
+    var pendingEmbeds: [BlockId: PendingEmbed] = [:]
+
     // MARK: - Media files (#2366)
 
     /// The open site's `Source/` directory, for ``reconcileMedia()`` and ``commitMedia(_:)``. Set by
@@ -252,10 +271,13 @@ final class WYSIWYGCanvasController {
     /// `+` menu and the block palette (#2831).
     let blockPalette: [WYSIWYGBlockPaletteEntry]
 
-    /// `manifest` is the site's own list of blocks.
-    init(initialModel: BlockModel, transport: any WYSIWYGHostTransport, manifest: BlockManifest = BlockManifest(blocks: [])) {
+    /// `manifest` is the site's own list of blocks, and `forms` are the forms that the owner made.
+    init(
+        initialModel: BlockModel, transport: any WYSIWYGHostTransport, manifest: BlockManifest = BlockManifest(blocks: []),
+        forms: [SiteForm] = []
+    ) {
         blockPalette = WYSIWYGBlockPalette.entries(
-            text: WYSIWYGSlashMenuItems.textItems, image: WYSIWYGSlashMenuItems.image, manifest: manifest)
+            text: WYSIWYGSlashMenuItems.pageItems, image: WYSIWYGSlashMenuItems.image, manifest: manifest, forms: forms)
         self.model = initialModel
         self.transport = transport
         addOpAppliedListener { [weak self] op, inverse, _ in
@@ -826,35 +848,72 @@ final class WYSIWYGCanvasController {
         }
     }
 
-    private static let turnableTags: Set = ["p", "h1", "h2", "h3", "h4", "h5", "h6", "li"]
+    private static let turnableTags: Set = ["p", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "address", "li", "dt", "dd"]
 
-    /// What `blockId` is now, as a choice of Turn Into (#2831): its tag, or its quote's. `nil` for all
-    /// that isn't a text, or that can't be edited here.
-    func turnIntoTag(of blockId: BlockId) -> String? {
+    /// What `blockId` is now, as a text type of the Format menu (#2831): its tag, or that of its list or
+    /// its quote. An item in a list that a component makes is only `li`. `nil` for all that isn't a text,
+    /// or that can't be edited here.
+    func textType(of blockId: BlockId) -> String? {
         guard let block = model.blocks[blockId], block.kind == .text, block.textLocked != true,
               Self.turnableTags.contains(block.componentName) else { return nil }
-        return block.componentName == "p" && parent(of: blockId)?.componentName == "blockquote" ? "blockquote" : block.componentName
+        let outer = parent(of: blockId)?.componentName
+        switch block.componentName {
+        case "p": return outer == "blockquote" ? "blockquote" : "p"
+        case "li": return outer == "ul" || outer == "ol" ? outer : "li"
+        case "dt", "dd": return outer == "dl" ? "dl" : nil
+        default: return block.componentName
+        }
     }
 
-    /// Whether Turn Into can make `tag` of the block. A list item can only leave its list, and not when
-    /// that list is in another one. The engine has the same rules (`BlockTyping.turnInto`).
+    /// Whether the Format menu can make `tag` of the block. An item can leave its list, but not when that
+    /// list is in another one, and its list can become the other kind. The engine has the same rules
+    /// (`BlockTyping.turnInto`).
     func canTurn(_ blockId: BlockId, into tag: String) -> Bool {
-        guard let current = turnIntoTag(of: blockId) else { return false }
-        if current == "li" {
-            guard let list = parent(of: blockId) else { return false }
-            return tag == "p" && parent(of: list.id)?.componentName != "li"
+        guard let current = textType(of: blockId), let block = model.blocks[blockId] else { return false }
+        let tag = WYSIWYGSlashMenuItems.result(ofChoosing: tag, current: current)
+        if tag == current { return true }
+        let outer = parent(of: blockId)
+        if tag == "blockquote", outer?.componentName == "blockquote" { return false }
+        switch block.componentName {
+        case "li":
+            guard let outer, current != "li" else { return false }
+            if tag == "p" { return parent(of: outer.id)?.componentName != "li" }
+            return ["ul", "ol"].contains(tag) && children(of: outer).allSatisfy { !$0.componentName.isEmpty }
+        case "dt", "dd":
+            guard let outer else { return false }
+            return tag == "p" && group(of: blockId, in: children(of: outer)).allSatisfy { $0.kind == .text && $0.textLocked != true }
+        case "pre":
+            // A link or a format in code would be lost.
+            return (block.richText ?? []).allSatisfy { [.text, .code].contains($0.kind) && ($0.children ?? []).isEmpty }
+        default:
+            return true
         }
-        return tag != "blockquote" || parent(of: blockId)?.componentName != "blockquote" || current == "blockquote"
+    }
+
+    /// The term or the description with the rest of its group: the terms, and the descriptions after them.
+    private func group(of blockId: BlockId, in items: [BlockNode]) -> ArraySlice<BlockNode> {
+        guard let index = items.firstIndex(where: { $0.id == blockId }) else { return [] }
+        var first = index
+        while first > 0, items[first].componentName == "dd" { first -= 1 }
+        while first > 0, items[first].componentName == "dt", items[first - 1].componentName == "dt" { first -= 1 }
+        var end = first
+        while end < items.count, items[end].componentName == "dt" { end += 1 }
+        while end < items.count, items[end].componentName == "dd" { end += 1 }
+        return items[first..<end]
+    }
+
+    private func children(of block: BlockNode) -> [BlockNode] {
+        block.slots.values.joined().compactMap { model.blocks[$0] }
     }
 
     /// Whether the list item can go in a list in the item before it, or out of the list that it is in
     /// (`BlockTyping.nest` and `unnest`, #2831).
     func canIndent(_ blockId: BlockId, outward: Bool) -> Bool {
-        guard turnIntoTag(of: blockId) == "li", let list = parent(of: blockId), ["ul", "ol"].contains(list.componentName) else { return false }
+        guard let type = textType(of: blockId), ["ul", "ol"].contains(type), let list = parent(of: blockId) else { return false }
         return outward ? parent(of: list.id)?.componentName == "li" : list.slots.values.contains { $0.contains(blockId) && $0.first != blockId }
     }
 
-    /// Increase and Decrease Indent Level: what Tab and Shift-Tab do in the page. Beeps when it can't.
+    /// Increase and Decrease List Level: what Tab and Shift-Tab do in the page. Beeps when it can't.
     func indentBlock(_ blockId: BlockId, outward: Bool) {
         guard let webView else { return }
         focusCanvas()
@@ -873,7 +932,9 @@ final class WYSIWYGCanvasController {
     /// Makes `tag` of the text, in the page, where the owner can go on typing in it. The change comes
     /// back as an op of the engine, so it is one ⌘Z step like any other. Beeps when the page can't.
     func turnBlock(_ blockId: BlockId, into tag: String) {
-        guard let webView, turnIntoTag(of: blockId) != tag else { return }
+        let current = textType(of: blockId)
+        let tag = WYSIWYGSlashMenuItems.result(ofChoosing: tag, current: current)
+        guard let webView, tag != current else { return }
         focusCanvas()
         Task {
             let reply = try? await webView.callAsyncJavaScript(
@@ -899,10 +960,15 @@ final class WYSIWYGCanvasController {
     @ObservationIgnored
     private lazy var textBar = WYSIWYGTextBarPresenter { [weak self] in self?.presentLinkEditor() }
 
+    /// The formats that all of the selected text has, for the check marks in the Format menu.
+    private(set) var selectionFormats: Set<WYSIWYGTextBar.Format> = []
+
     /// Shows, updates or closes the bar. Called by `PreviewView` for each message.
     func updateTextBar(_ update: WYSIWYGTextBar.Update) {
         guard let webView else { return textBar.close() }
-        textBar.update(update, in: webView)
+        guard textBar.update(update, in: webView) else { return }
+        let formats = update.state?.formats ?? []
+        if formats != selectionFormats { selectionFormats = formats }
     }
 
     /// For when the page goes away with the list or the bar open, because then it can't say that it
@@ -910,6 +976,7 @@ final class WYSIWYGCanvasController {
     func closeFloatingPanels() {
         slashMenu.close()
         textBar.close()
+        selectionFormats = []
     }
 
     /// Presents Format ▸ Add Link…'s address popover (#2216). See `WYSIWYGLinkPopoverPresenter`.
@@ -1017,7 +1084,9 @@ final class WYSIWYGCanvasController {
     /// (JS side) labels blocks for VoiceOver (#1589). Two blocks of a site's manifest can have the same
     /// component; the first name wins.
     private var blockDisplayNames: [String: String] {
+        // The palette has the form block once for each form, by the form's name.
         Dictionary(blockPalette.map { ($0.componentName, $0.displayName) }, uniquingKeysWith: { first, _ in first })
+            .merging([WYSIWYGBlockPalette.formComponent: String(localized: "Form")]) { $1 }
     }
 
     /// The `unmount()` counterpart to `mountScript(for:displayNames:)` — no model to encode, so this is just the
@@ -1149,6 +1218,81 @@ extension WYSIWYGCanvasController: WYSIWYGBlockTextAccess {
         let runs = RichTextRun.plain(newText)
         let result = await submit(.editText(blockId: blockId, runs: runs, previousRuns: node.richText ?? []))
         if case .applied = result { return true }
+        return false
+    }
+
+    func element(_ id: String) async -> SelectedElement? { model.selectedElement(id) }
+
+    func canSetAttribute(blockId: String, name: String) async -> Bool {
+        let version = model.version
+        guard let nodeSourceClient,
+              let source = try? await nodeSourceClient.fetchNodeSource(
+                path: model.path, nodeId: blockId, baseVersion: version),
+              model.version == version
+        else { return false }
+        return AstroMarkup.canSetAttribute(name, onTagOf: source.markup)
+    }
+
+    func submitAttribute(blockId: String, name: String, value: String) async -> Bool {
+        guard await canSetAttribute(blockId: blockId, name: name), let node = model.blocks[blockId] else { return false }
+        let result = await submit(.setProp(
+            blockId: blockId, propName: name, value: .string(value), previousValue: node.props[name] ?? .null))
+        if case .applied = result { return true }
+        return false
+    }
+
+    /// A rule for the element's own class, in the page's `<style>`. The element gets a class when it
+    /// has none that is only its own: a rule for a shared class would change other elements too.
+    ///
+    /// Both edits go through `apply(_:)`, which registers no undo step. The chat's suggestion takes a
+    /// snapshot of the page's file, and that is the one ⌘Z step.
+    func submitStyle(blockId: String, property: String, value: String) async -> Bool {
+        guard model.selectedElement(blockId)?.isPlainElement == true,
+              await canSetAttribute(blockId: blockId, name: "class"), let node = model.blocks[blockId]
+        else { return false }
+        let previous = node.props["class"] ?? .null
+        let marker: String
+        var addedMarker = false
+        var rule: ComponentModel.StyleRule?
+        if let own = model.ownStyleClass(of: blockId) {
+            marker = own
+            guard let page = try? await nodeSourceClient?.fetch(path: model.path), page.version == model.version
+            else { return false }
+            rule = page.styles.last { $0.selector == ".\(own)" && $0.media == nil }
+        } else {
+            marker = BlockModel.newStyleClass()
+            let classes: String
+            switch previous {
+            case .string(let current): classes = "\(current) \(marker)"
+            case .null: classes = marker
+            default: return false
+            }
+            guard case .applied = await apply(.op(.setProp(
+                blockId: blockId, propName: "class", value: .string(classes), previousValue: previous))).result
+            else { return false }
+            addedMarker = true
+        }
+        let edit = if let rule {
+            ComponentStyleEditBuilder.setStyleProperty(
+                id: UUID().uuidString, path: model.path, baseVersion: model.version,
+                ruleSpan: [rule.span.start, rule.span.end], property: property, value: value)
+        } else {
+            ComponentStyleEditBuilder.addStyleRule(
+                id: UUID().uuidString, path: model.path, baseVersion: model.version, selector: ".\(marker)", media: nil,
+                declarations: [(property: property, value: value)])
+        }
+        // The transport sends a `.wire` payload to the site as it is, which is what this edit needs too.
+        if let component = edit.component,
+           case .applied = await apply(.wire(WireInverse(op: edit.op, component: component))).result {
+            hasUncommittedOps = true
+            return true
+        }
+        if addedMarker {
+            // Don't leave a class that no rule uses.
+            _ = await apply(.op(.setProp(
+                blockId: blockId, propName: "class", value: previous,
+                previousValue: model.blocks[blockId]?.props["class"] ?? .null)))
+        }
         return false
     }
 }

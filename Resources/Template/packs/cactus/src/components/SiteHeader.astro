@@ -7,21 +7,18 @@
 // integration's injected <Nav />), so integration nav items land inside this header instead
 // of floating above it.
 import { readConfig } from "../../scripts/config";
-import { hasPage } from "../lib/site-pages.ts";
+import { headerMenu } from "../lib/site-menu-astro.ts";
+import SiteMenu from "./SiteMenu.astro";
 
 const siteName = readConfig("SITE_NAME") ?? "Home";
+const links = await headerMenu();
 ---
 
 <header class="cactus-header">
   <div class="cactus-header-inner">
     <a class="cactus-brand" href="/">{siteName}</a>
     <div class="cactus-header-end">
-      <nav aria-label="Site">
-        <a href="/blog/">Posts</a>
-        {hasPage("/notes/") && <a href="/notes/">Notes</a>}
-        <a href="/now/">Now</a>
-        <a href="/about/">About</a>
-      </nav>
+      <SiteMenu links={links} />
       <slot />
     </div>
   </div>
@@ -56,20 +53,20 @@ const siteName = readConfig("SITE_NAME") ?? "Home";
     gap: calc(var(--spacing-unit) * 4);
   }
 
-  nav {
+  .cactus-header :global(.site-menu) {
     display: flex;
     flex-wrap: wrap;
     gap: calc(var(--spacing-unit) * 4);
   }
 
   /* Monospaced nav is the original's most recognisable typographic tic. */
-  nav a {
+  .cactus-header :global(.nav-item) {
     font-family: var(--cactus-mono);
     font-size: 0.875rem;
     color: var(--color-text-muted);
   }
 
-  nav a:hover {
+  .cactus-header :global(.nav-item:hover) {
     color: var(--cactus-link);
   }
 </style>

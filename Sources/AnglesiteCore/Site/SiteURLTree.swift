@@ -24,7 +24,7 @@ public struct URLTreeNode: Identifiable, Sendable, Equatable {
     public let route: String
     /// What the row represents — see ``Kind``.
     public let kind: Kind
-    /// nil for leaves so `List`/`OutlineGroup` hides the disclosure chevron.
+    /// nil for leaves so the sidebar shows no disclosure chevron.
     public let children: [URLTreeNode]?
 
     /// Memberwise initializer; `buildSiteURLTree(pages:posts:feedCollections:contentTypes:)`

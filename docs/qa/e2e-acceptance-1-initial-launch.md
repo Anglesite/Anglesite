@@ -21,7 +21,7 @@ Verify the first-run experience is the empty Sites launcher — no onboarding ga
 | 3 | Menu enablement with no site open |  |  |
 | 4 | Open Recent and Dock menu empty states |  |  |
 | 5 | Settings defaults |  |  |
-| 6 | Siri AI readiness tab |  |  |
+| 6 | Siri readiness section |  |  |
 | 7 | No eager state or provisioning on disk |  |  |
 | 8 | Launcher error/drop affordances |  |  |
 
@@ -79,17 +79,18 @@ Expected:
 
 Open Settings (⌘,).
 
-Expected — fixed-size window with three tabs:
+Expected — fixed-size window with five tabs (General, Hosting, Siri & Agents, iPhone/iPad, Advanced):
 
 - **General**: "Suggest descriptions for dropped images" **ON**; "Auto-suggest descriptions for new pages and posts" **ON**; "Notify when site operations finish" **ON**; "Play dial-up sound while loading" **OFF**; "Announce live updates to VoiceOver" **ON**.
-- **Advanced**: plugin path override empty (placeholder "(use bundled plugin)"); Sites root empty (placeholder for the iCloud "Anglesite" folder, or `~/Sites/` if iCloud is unavailable on the test machine); Credentials section shows the Cloudflare API token row with **no stored token**; "Show Debug Pane menu item" **OFF**; LAN runtime section hidden in Release (no diagnostics opt-in yet).
+- **Hosting**: **Cloudflare** first, with **Account** "Not signed in" and **Sign In to Cloudflare…**; **Use an API Token Instead** closed, with **no stored token** inside; then **GitHub** with no stored token; then **Copies of your sites** on Cloudflare.
+- **Advanced**: plugin path override empty (placeholder "(use bundled plugin)"); Sites root empty (placeholder for the iCloud "Anglesite" folder, or `~/Sites/` if iCloud is unavailable on the test machine); "Show Debug Pane menu item" **OFF**; LAN runtime section hidden in Release (no diagnostics opt-in yet).
 - No runtime-selection toggle exists anywhere (runtime choice is automatic).
 
 Fail if any default differs or a credential appears pre-populated after the fresh-state reset.
 
-### 6. Siri AI readiness tab
+### 6. Siri readiness section
 
-Open Settings ▸ **Siri AI**.
+Open Settings ▸ **Siri & Agents** and scroll to **Siri**.
 
 Expected:
 
