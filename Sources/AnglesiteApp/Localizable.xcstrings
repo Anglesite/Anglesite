@@ -9917,9 +9917,6 @@
     "Visitors can only reach it if they already know its address." : {
 
     },
-    "Visitors see how they may reuse your content. \"All rights reserved\" means that they must ask you first." : {
-
-    },
     "Visitors see the last version you published. New changes won't be published until you resume." : {
 
     },
@@ -10408,6 +10405,9 @@
 
     },
     "Your latest changes will go live when your Mac is back online." : {
+
+    },
+    "Your license tells visitors how they may reuse your content. \"All rights reserved\" means that they must ask you first." : {
 
     },
     "Your list is unchanged." : {

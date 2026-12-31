@@ -84,7 +84,7 @@ struct SetupWizardView: View {
         case .name:
             nameStep
         case .license:
-            page("Choose a License", "Visitors see how they may reuse your content. \"All rights reserved\" means that they must ask you first.") {
+            page("Choose a License", "Your license tells visitors how they may reuse your content. \"All rights reserved\" means that they must ask you first.") {
                 LicenseChoiceTable(selection: $model.license)
             } buttons: {
                 primary("Continue") { Task { await model.saveLicense() } }
