@@ -11,7 +11,7 @@
 | 4 | [e2e-acceptance-4-publish-cloudflare.md](e2e-acceptance-4-publish-cloudflare.md) | Publish to Cloudflare (no custom domain) |
 | 5 | [e2e-acceptance-5-cloudflare-services.md](e2e-acceptance-5-cloudflare-services.md) | Cloudflare services on a real account |
 
-Before a release, also run [control-worker-smoke-test.md](control-worker-smoke-test.md). It is independent of the five parts and needs the Workers Paid plan.
+Before a release, also run the [publish check](publish-check.md), a script that publishes a test site and reads it online. Then run [control-worker-smoke-test.md](control-worker-smoke-test.md). Both are independent of the five parts, and the second one needs the Workers Paid plan.
 
 **Target:** the `Anglesite` scheme (single sandboxed Mac App Store target). Run the parts **in order on the same machine and the same site** — each part's exit state is the next part's precondition.
 
