@@ -352,9 +352,6 @@
         }
       }
     },
-    "^[%lld message](inflect: true)" : {
-
-    },
     "%lld of %lld" : {
       "localizations" : {
         "en" : {
@@ -487,6 +484,9 @@
     "A new handle can take a few minutes. Wait, then publish again." : {
 
     },
+    "Anglesite couldn't get new messages from Cloudflare. They are safe there. Try again later." : {
+
+    },
     "A part of Anglesite then runs in the background whenever you're logged in. You can see and publish your sites from a paired iPhone or iPad while this Mac is on and awake, even when Anglesite is closed." : {
 
     },
@@ -603,6 +603,9 @@
 
     },
     "A ready-made design with pages of its own." : {
+
+    },
+    "Abbreviation" : {
 
     },
     "ACP Agents" : {
@@ -1393,9 +1396,6 @@
 
     },
     "Anglesite couldn't get your site's Agent Readiness score from Cloudflare." : {
-
-    },
-    "Anglesite couldn't get new messages from Cloudflare. They are safe there. Try again later." : {
 
     },
     "Anglesite couldn't give the links their own addresses back." : {
@@ -2239,9 +2239,6 @@
     "Assistant Turned Off" : {
 
     },
-    "Association" : {
-
-    },
     "At least %@, no JavaScript" : {
 
     },
@@ -2276,9 +2273,6 @@
 
     },
     "Audits" : {
-
-    },
-    "Auto-Align Table Cell" : {
 
     },
     "Auto-scroll" : {
@@ -2481,10 +2475,10 @@
 
     },
     "Bulleted List" : {
-      "comment" : "Block editor / menu: a list with a dot before each item."
+
     },
-    "bullets, points" : {
-      "comment" : "Block editor / menu: other words that find Bulleted List. Give the words an owner may type in your language, with commas."
+    "bulleted list, bullets, points" : {
+      "comment" : "Block editor / menu: other words that find Unordered List. Give the words an owner may type in your language, with commas."
     },
     "Bumps to %@" : {
 
@@ -2497,6 +2491,9 @@
     },
     "Business in the US" : {
 
+    },
+    "Button" : {
+      "comment" : "Metadata inspector: the kind of the selected element."
     },
     "Button labels may be hard to read at small sizes" : {
 
@@ -2535,6 +2532,12 @@
     "By default, Anglesite saves new and imported site packages to the Anglesite folder in iCloud Drive, falling back to `~/Sites/` when iCloud is unavailable. Override this for development or testing." : {
 
     },
+    "Caption" : {
+      "comment" : "Metadata inspector: the kind of the selected element, words under a picture or table."
+    },
+    "Check for New Messages" : {
+
+    },
     "Check it on Cloudflare" : {
 
     },
@@ -2553,7 +2556,13 @@
     "Choose a Mailbox Service…" : {
 
     },
+    "Citation" : {
+
+    },
     "City" : {
+
+    },
+    "Class" : {
 
     },
     "Click Save again to finish." : {
@@ -2563,6 +2572,27 @@
 
     },
     "Close this sheet, then open it again to see whether automatic renewal is on." : {
+
+    },
+    "Code Block" : {
+
+    },
+    "Couldn't Delete the Message" : {
+
+    },
+    "Delete the message from %@" : {
+
+    },
+    "Delete this message?" : {
+
+    },
+    "Divider" : {
+
+    },
+    "Form Messages" : {
+
+    },
+    "Form Messages…" : {
 
     },
     "If you pay Cloudflare for usage, it can email you when those charges pass an amount you choose. The email comes about a day later and doesn't stop your sites." : {
@@ -2752,9 +2782,6 @@
 
     },
     "Check for Reports" : {
-
-    },
-    "Check for New Messages" : {
 
     },
     "Check my writing for plain quotes before publishing" : {
@@ -3266,14 +3293,11 @@
     "Code" : {
 
     },
-    "code, preformatted" : {
-      "comment" : "Block editor / menu: other words that find Code Block. Give the words an owner may type in your language, with commas."
-    },
-    "Code Block" : {
-      "comment" : "Block editor / menu: lines of computer code, shown as they are typed."
-    },
     "Code: %@" : {
 
+    },
+    "code block" : {
+      "comment" : "Block editor / menu: other words that find Preformatted Text. Give the words an owner may type in your language, with commas."
     },
     "Collapse DOM" : {
 
@@ -3437,6 +3461,9 @@
     "Connections" : {
 
     },
+    "contact, email, phone" : {
+      "comment" : "Block editor / menu: other words that find Address. Give the words an owner may type in your language, with commas."
+    },
     "Contact forms, comments and sign-in from Anglesite don't work in a draft. A form from another service still sends what people type." : {
 
     },
@@ -3504,9 +3531,6 @@
 
     },
     "Copy Address" : {
-
-    },
-    "Copy Animation" : {
 
     },
     "Copy Details" : {
@@ -3582,9 +3606,6 @@
 
     },
     "Couldn't Delete the Item" : {
-
-    },
-    "Couldn't Delete the Message" : {
 
     },
     "Couldn't Dismiss the Report" : {
@@ -3861,9 +3882,6 @@
     "Discard your changes to the design settings?" : {
 
     },
-    "Divider" : {
-      "comment" : "Block editor / menu: a line across the page between two parts."
-    },
     "DMARC reports go to this address so you'll hear about delivery problems." : {
 
     },
@@ -3882,7 +3900,7 @@
     "Debug builds always show the Debug Pane (View → Show Debug Pane, ⌥⌘D) regardless of this setting." : {
 
     },
-    "Decrease Indent Level" : {
+    "Decrease List Level" : {
 
     },
     "Default Browser" : {
@@ -3890,6 +3908,12 @@
     },
     "Defaults to %@ if blank" : {
 
+    },
+    "Definition" : {
+
+    },
+    "definition list, dictionary, glossary, terms" : {
+      "comment" : "Block editor / menu: other words that find Description List. Give the words an owner may type in your language, with commas."
     },
     "Delete" : {
 
@@ -3921,10 +3945,7 @@
     "Delete the empty repository on GitHub, then try again." : {
 
     },
-    "Delete the message from %@" : {
-
-    },
-    "Delete this message?" : {
+    "Deleted Text" : {
 
     },
     "Dependency Updates" : {
@@ -3944,6 +3965,9 @@
     },
     "Description" : {
 
+    },
+    "Description List" : {
+      "comment" : "Format menu and block menus: the HTML element for a list of terms, each with its description."
     },
     "Deselect All" : {
 
@@ -4034,6 +4058,9 @@
     },
     "Distribute Objects" : {
 
+    },
+    "divider, line, separator" : {
+      "comment" : "Block editor / menu: other words that find Horizontal Rule. Give the words an owner may type in your language, with commas."
     },
     "Do these in any order. Anglesite checks each one for you." : {
 
@@ -4135,6 +4162,9 @@
 
     },
     "Duplicate & Modify" : {
+
+    },
+    "Element" : {
 
     },
     "Enthusiasm level: over 9000…" : {
@@ -4572,6 +4602,9 @@
     "Fonts" : {
 
     },
+    "Footer" : {
+      "comment" : "Metadata inspector: the kind of the selected element, the last part of a page or section."
+    },
     "For the image you just placed on this page." : {
 
     },
@@ -4579,12 +4612,6 @@
 
     },
     "Format" : {
-
-    },
-    "Form Messages…" : {
-
-    },
-    "Form Messages" : {
 
     },
     "Forward" : {
@@ -4765,6 +4792,9 @@
     "Has RSS feed" : {
 
     },
+    "Header" : {
+      "comment" : "Metadata inspector: the kind of the selected element, the top part of a page or section."
+    },
     "Heading" : {
 
     },
@@ -4876,6 +4906,17 @@
     "How many products?" : {
 
     },
+    "htmlElement.address" : {
+      "comment" : "Format menu and block menus: the HTML element for the contact details of a person or a business.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Address"
+          }
+        }
+      }
+    },
     "Hyphens in Russian and Ukrainian" : {
 
     },
@@ -4889,6 +4930,9 @@
 
     },
     "Icons" : {
+
+    },
+    "ID" : {
 
     },
     "If it is, Anglesite can publish to it:" : {
@@ -5047,10 +5091,13 @@
     "Include this site's change history" : {
 
     },
-    "Increase Indent Level" : {
+    "Increase List Level" : {
 
     },
     "Inline Frame" : {
+
+    },
+    "Inline Quotation" : {
 
     },
     "Input" : {
@@ -5063,6 +5110,9 @@
 
     },
     "Insert %@ after the selection" : {
+
+    },
+    "Inserted Text" : {
 
     },
     "Inserts this block after the selected one, or at the end of the page" : {
@@ -5302,6 +5352,9 @@
     "Key Props" : {
 
     },
+    "Keyboard Input" : {
+
+    },
     "Keyword" : {
 
     },
@@ -5375,6 +5428,9 @@
     "Left" : {
 
     },
+    "Left to Right" : {
+
+    },
     "Lemon Squeezy" : {
 
     },
@@ -5414,11 +5470,11 @@
     "Likes" : {
 
     },
-    "line, separator" : {
-      "comment" : "Block editor / menu: other words that find Divider. Give the words an owner may type in your language, with commas."
-    },
     "Lining up the invisible spacer GIFs…" : {
       "comment" : "Joke: early web pages used invisible pictures for layout."
+    },
+    "Link" : {
+      "comment" : "Metadata inspector: the kind of the selected element, or the address that a link opens."
     },
     "Link Post" : {
 
@@ -5487,6 +5543,9 @@
 
     },
     "Live now" : {
+
+    },
+    "^[%lld message](inflect: true)" : {
 
     },
     "Load" : {
@@ -5649,6 +5708,9 @@
 
     },
     "Managed by Anglesite" : {
+
+    },
+    "Marked Text" : {
 
     },
     "Mastodon Apps" : {
@@ -5944,6 +6006,9 @@
     "No kind of website matches your search. Try another word." : {
 
     },
+    "No Messages" : {
+
+    },
     "No password on this Mac" : {
 
     },
@@ -6008,9 +6073,6 @@
 
     },
     "No earlier versions yet" : {
-
-    },
-    "No editable properties" : {
 
     },
     "No effects found" : {
@@ -6118,13 +6180,13 @@
     "No usable MX records were found for %@. Enter the receiving mail hosts manually." : {
 
     },
+    "No value" : {
+
+    },
     "No website details" : {
 
     },
     "No kind of website matches your search. Try another word, or start with a blank website." : {
-
-    },
-    "No Messages" : {
 
     },
     "Nobody can open this draft, because it has no link." : {
@@ -6253,11 +6315,17 @@
     "Notify when site operations finish" : {
 
     },
+    "Numbered List" : {
+
+    },
     "Number ranges, such as 1–5" : {
 
     },
-    "Numbered List" : {
-      "comment" : "Block editor / menu: a list with a number before each item."
+    "numbered list, steps" : {
+      "comment" : "Block editor / menu: other words that find Ordered List. Give the words an owner may type in your language, with commas."
+    },
+    "Optional — also sends each submission to this address by email. Leave blank to keep submissions only in Form Messages." : {
+
     },
     "O RLY? YA RLY…" : {
       "comment" : "Joke: an owl picture that says “Oh, really?” and “Yeah, really.”"
@@ -6529,9 +6597,6 @@
     "Optional" : {
 
     },
-    "Optional — also sends each submission to this address by email. Leave blank to keep submissions only in Form Messages." : {
-
-    },
     "Optional: tls-reports@example.com" : {
 
     },
@@ -6541,8 +6606,8 @@
     "Ordered" : {
 
     },
-    "ordered, steps" : {
-      "comment" : "Block editor / menu: other words that find Numbered List. Give the words an owner may type in your language, with commas."
+    "Ordered List" : {
+      "comment" : "Format menu and block menus: the HTML element for a list with a number before each item."
     },
     "Other Analytics" : {
 
@@ -6655,9 +6720,6 @@
     "Paste" : {
 
     },
-    "Paste Animation" : {
-
-    },
     "Paste Style" : {
 
     },
@@ -6719,6 +6781,9 @@
     "Photos for New Sites" : {
 
     },
+    "Phrase" : {
+
+    },
     "Physical goods" : {
 
     },
@@ -6743,7 +6808,7 @@
     "Play dial-up sound while loading" : {
 
     },
-    "Plays one nostalgic dial-up modem call while the preview starts up or while you publish, then goes quiet. Purely decorative — off by default." : {
+    "Plays one nostalgic dial-up modem call while the preview starts up, then goes quiet. Purely decorative — off by default." : {
 
     },
     "Point at a checkout of the plugin (e.g. `../anglesite`) to iterate without rebuilding the app." : {
@@ -7124,11 +7189,11 @@
     "Quarantined copies" : {
 
     },
-    "quotation, citation" : {
-      "comment" : "Block editor / menu: other words that find Quote. Give the words an owner may type in your language, with commas."
-    },
     "Quote" : {
-      "comment" : "Block editor / menu: a block for words that someone else said or wrote."
+
+    },
+    "quote, quotation, citation" : {
+      "comment" : "Block editor / menu: other words that find Blockquote. Give the words an owner may type in your language, with commas."
     },
     "Renew %@ automatically every year?" : {
 
@@ -7137,6 +7202,12 @@
 
     },
     "Renews automatically each year. Cloudflare charges your account up to 30 days before the domain expires." : {
+
+    },
+    "Reply…" : {
+
+    },
+    "Reply to %@" : {
 
     },
     "Reticulating angle brackets…" : {
@@ -7364,12 +7435,6 @@
     "Replies" : {
 
     },
-    "Reply…" : {
-
-    },
-    "Reply to %@" : {
-
-    },
     "Reported by %@" : {
 
     },
@@ -7474,9 +7539,6 @@
     "Reveal in Finder" : {
 
     },
-    "Reverse Text Direction" : {
-
-    },
     "Revert" : {
 
     },
@@ -7520,6 +7582,9 @@
       "comment" : "Block editor: shown while a suggested rewrite of the selected text is being written."
     },
     "Right" : {
+
+    },
+    "Right to Left" : {
 
     },
     "Rounded" : {
@@ -7573,6 +7638,9 @@
     "Runtime host" : {
 
     },
+    "Sample Output" : {
+
+    },
     "See Cloudflare's current prices" : {
 
     },
@@ -7615,16 +7683,19 @@
     "Signing your own guestbook…" : {
       "comment" : "Joke: guestbooks on early home pages."
     },
+    "Sign in to Cloudflare in Settings to get new messages." : {
+
+    },
     "Site Owner Password" : {
 
     },
     "Small" : {
 
     },
-    "small heading, subtitle" : {
-      "comment" : "Block editor / menu: other words that find Subheading. Give the words an owner may type in your language, with commas."
-    },
     "Soft" : {
+
+    },
+    "Some messages couldn't be saved on this Mac. They are safe on Cloudflare. Try again later." : {
 
     },
     "Something went wrong with that change, so the page was loaded again. Check the last thing you typed." : {
@@ -7638,9 +7709,6 @@
     },
     "Street" : {
 
-    },
-    "Subheading" : {
-      "comment" : "Block editor / menu: a smaller heading, under a Heading."
     },
     "Suggested theme: %@" : {
       "comment" : "Theme chooser: VoiceOver says it when a theme for the owner's description is found. The value is the theme's name."
@@ -8170,9 +8238,6 @@
     "Sign in to Cloudflare so Anglesite can find your EmDash sites." : {
 
     },
-    "Sign in to Cloudflare in Settings to get new messages." : {
-
-    },
     "Sign in to read your feeds" : {
 
     },
@@ -8302,6 +8367,9 @@
     "Slightly rounded" : {
 
     },
+    "small heading, subheading, subtitle" : {
+      "comment" : "Block editor / menu: other words that find Heading 3. Give the words an owner may type in your language, with commas."
+    },
     "Social Media Plan" : {
 
     },
@@ -8332,9 +8400,6 @@
           }
         }
       }
-    },
-    "Some messages couldn't be saved on this Mac. They are safe on Cloudflare. Try again later." : {
-
     },
     "Some of this site's files are missing. Double-click for what to do." : {
 
@@ -8515,6 +8580,9 @@
     "Styles…" : {
 
     },
+    "Subscript" : {
+
+    },
     "Suggest descriptions for dropped images" : {
 
     },
@@ -8558,6 +8626,9 @@
 
     },
     "Summarizing…" : {
+
+    },
+    "Superscript" : {
 
     },
     "Switch between Preview, Editor, and Graph" : {
@@ -8608,6 +8679,12 @@
     "The log has no lines yet." : {
 
     },
+    "The message is still here. Try again." : {
+
+    },
+    "There is no other copy, so you can't get it back." : {
+
+    },
     "The table was pasted as lines of text." : {
       "comment" : "Block editor notice, also read by VoiceOver: the owner pasted a table, and each of its rows is a line of text now."
     },
@@ -8642,7 +8719,7 @@
 
     },
     "title, section" : {
-      "comment" : "Block editor / menu: other words that find Heading. Give the words an owner may type in your language, with commas."
+      "comment" : "Block editor / menu: other words that find Heading 2. Give the words an owner may type in your language, with commas."
     },
     "TLS report mailbox" : {
 
@@ -8670,9 +8747,6 @@
     },
     "TTL" : {
 
-    },
-    "Turn Into" : {
-      "comment" : "Block editor menu: opens a list of what the text can become, such as a heading or a list."
     },
     "Turn Off Automatic Renewal" : {
 
@@ -8887,9 +8961,6 @@
     "The move is finished" : {
 
     },
-    "The message is still here. Try again." : {
-
-    },
     "The new title is saved on the site itself." : {
 
     },
@@ -8993,9 +9064,6 @@
 
     },
     "There are no editable website details." : {
-
-    },
-    "There is no other copy, so you can't get it back." : {
 
     },
     "These accounts haven't accepted yet" : {
@@ -9572,6 +9640,9 @@
     "Unordered" : {
 
     },
+    "Unordered List" : {
+      "comment" : "Format menu and block menus: the HTML element for a list with a dot before each item."
+    },
     "Unprocessed (show fallbacks)" : {
 
     },
@@ -9684,6 +9755,9 @@
 
     },
     "Valid" : {
+
+    },
+    "Variable" : {
 
     },
     "Variant page" : {
@@ -9890,10 +9964,10 @@
     "What's New in Anglesite" : {
 
     },
-    "When a Worker on your site runs into an error in its own code, Anglesite reports it to the Worker's authors so they can fix it. The report is public and contains only the kind of error and where in the Worker's code it happened. The error text, your visitors' requests, and your site's address are never sent. You can turn this off at any time; it stops with your next publish." : {
+    "When a visitor sends the form on your published site, the message comes here. It stays private and never goes into your site's files." : {
 
     },
-    "When a visitor sends the form on your published site, the message comes here. It stays private and never goes into your site's files." : {
+    "When a Worker on your site runs into an error in its own code, Anglesite reports it to the Worker's authors so they can fix it. The report is public and contains only the kind of error and where in the Worker's code it happened. The error text, your visitors' requests, and your site's address are never sent. You can turn this off at any time; it stops with your next publish." : {
 
     },
     "When an AI assistant asks for a page, Cloudflare serves it a markdown version instead of the full HTML — a fraction of the tokens your full page costs. Human visitors see no change. Takes effect on your next deploy to a custom domain." : {
@@ -9990,6 +10064,9 @@
 
     },
     "Writing" : {
+
+    },
+    "Writing Direction" : {
 
     },
     "Written on this Mac by Apple Intelligence. Check it against the details." : {

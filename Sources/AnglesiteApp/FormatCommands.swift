@@ -1,13 +1,13 @@
+import AnglesiteBridgeCore
 import SwiftUI
 
-/// The Format menu (menu-bar spec §2.6). Font items are semantic elements (strong/em/u/s/code),
-/// not visual styling. The Markdown items are live against the focused Markdown editor
-/// (#797/#517) via `EditorFocusRegistry` — a focused-value can't disambiguate two editors in one
-/// window (main pane + inspector body), so the registry is the deliberate departure from the
-/// PlannedItem→focused-value convention. Format doesn't apply to the registry's other case
-/// (`.plainText`, which covers both the plain-text file editor and the Component Editor's
-/// Source-mode `TextEditor`) — those stay PlannedItems here, same as before. Remaining items
-/// stay PlannedItems until their editors land.
+/// The Format menu (menu-bar spec §2.6): the order and the shortcuts of Apple's own text apps, with the
+/// names of the HTML elements. The items act on the editor that has the keyboard, the page or a post,
+/// via `EditorFocusRegistry` — a focused-value can't disambiguate two editors in one window (main pane +
+/// inspector body), so the registry is the deliberate departure from the PlannedItem→focused-value
+/// convention. Format doesn't apply to the registry's other case (`.plainText`, which covers both the
+/// plain-text file editor and the Component Editor's Source-mode `TextEditor`). An item is gray where
+/// that editor can't do it, and a check mark shows what the selected text is now.
 struct FormatCommands: Commands {
     private let registry = EditorFocusRegistry.shared
 
@@ -16,19 +16,74 @@ struct FormatCommands: Commands {
         return nil
     }
 
-    /// The WYSIWYG canvas's controller, when it holds registry focus (#1225 Task 10) — the
-    /// Strong/Emphasis/Add Link buttons below check this alongside `markdownController` so the
-    /// same shortcuts work against whichever editor currently has focus.
+    /// The WYSIWYG canvas's controller, when it holds registry focus (#1225 Task 10) — the items below
+    /// check this alongside `markdownController` so the same shortcuts work against whichever editor
+    /// currently has focus.
     private var wysiwygController: WYSIWYGCanvasController? {
         if case .wysiwygCanvas(let box) = registry.active { return box.value }
         return nil
     }
 
-    /// Whether the text selected on the page can become `tag` (#2831).
-    private func canTurn(into tag: String) -> Bool {
-        guard let wysiwygController, let block = wysiwygController.selectedBlockId else { return false }
-        return wysiwygController.canTurn(block, into: tag)
+    // MARK: - Text types
+
+    /// What the selected text is now, such as `h2` or `ul`.
+    private var currentType: String? {
+        if let wysiwygController { return wysiwygController.selectedBlockId.flatMap(wysiwygController.textType(of:)) }
+        return markdownController?.textType
     }
+
+    private func canChoose(_ tag: String) -> Bool {
+        if let wysiwygController {
+            guard let block = wysiwygController.selectedBlockId else { return false }
+            return wysiwygController.canTurn(block, into: tag)
+        }
+        // Lines of code stay code: Markdown has no mark that would take them out of it.
+        guard let markdownController, markdownController.textType != "pre" || tag == "pre" else { return false }
+        return tag.hasPrefix("h") || WYSIWYGSlashMenuItems.textItems.contains { $0.id == tag }
+    }
+
+    private func choose(_ tag: String) {
+        if let wysiwygController {
+            guard let block = wysiwygController.selectedBlockId else { return }
+            wysiwygController.turnBlock(block, into: tag)
+        } else if let markdownController {
+            if tag.hasPrefix("h"), let level = Int(tag.dropFirst()) {
+                markdownController.perform(.heading(level))
+            } else {
+                markdownController.turnSelection?(tag)
+            }
+        }
+    }
+
+    /// One text type, such as Blockquote, with a check mark when the selected text is that.
+    private func textType(_ tag: String, _ shortcut: KeyEquivalent? = nil, modifiers: EventModifiers = .command) -> some View {
+        Toggle(WYSIWYGSlashMenuItems.title(of: tag), isOn: Binding(get: { currentType == tag }, set: { _ in choose(tag) }))
+            .keyboardShortcut(shortcut.map { KeyboardShortcut($0, modifiers: modifiers) })
+            .disabled(!canChoose(tag))
+    }
+
+    // MARK: - Formats
+
+    /// One format of the selected text. `command` is the page editor's name for it, and `markdown` the
+    /// Markdown editor's. `nil` where that editor doesn't have it.
+    private func format(
+        _ title: LocalizedStringKey, _ shortcut: KeyEquivalent? = nil,
+        page command: WYSIWYGTextBar.Format?, markdown: MarkdownEditorController.FormatCommand?
+    ) -> some View {
+        Toggle(title, isOn: Binding(
+            get: { command.map { wysiwygController?.selectionFormats.contains($0) ?? false } ?? false },
+            set: { _ in
+                if let wysiwygController {
+                    if let command { wysiwygController.applyFormat(command.rawValue) }
+                } else if let markdown {
+                    markdownController?.perform(markdown)
+                }
+            }))
+            .keyboardShortcut(shortcut.map { KeyboardShortcut($0) })
+            .disabled(wysiwygController == nil ? markdownController == nil || markdown == nil : command == nil)
+    }
+
+    // MARK: - List levels
 
     /// Whether the list item selected on the page can move one level in or out (#2831).
     private func canIndent(outward: Bool) -> Bool {
@@ -44,95 +99,81 @@ struct FormatCommands: Commands {
     var body: some Commands {
         CommandMenu("Format") {
             Menu("Font") {
-                Button("Strong") {
-                    if let wysiwygController {
-                        wysiwygController.applyFormat("strong")
-                    } else {
-                        markdownController?.perform(.bold)
-                    }
-                }
-                .keyboardShortcut("b")
-                .disabled(markdownController == nil && wysiwygController == nil)
-                Button("Emphasis") {
-                    if let wysiwygController {
-                        wysiwygController.applyFormat("em")
-                    } else {
-                        markdownController?.perform(.italic)
-                    }
-                }
-                .keyboardShortcut("i")
-                .disabled(markdownController == nil && wysiwygController == nil)
+                format("Strong", "b", page: .strong, markdown: .bold)
+                format("Emphasis", "i", page: .em, markdown: .italic)
                 PlannedItem("Underline", shortcut: "u")
-                Button("Strikethrough") { markdownController?.perform(.strikethrough) }
-                    .disabled(markdownController == nil)
-                Button("Code") {
-                    if let wysiwygController {
-                        wysiwygController.applyFormat("code")
-                    } else {
-                        markdownController?.perform(.inlineCode)
-                    }
-                }
-                .disabled(markdownController == nil && wysiwygController == nil)
+                format("Strikethrough", page: nil, markdown: .strikethrough)
+
+                Divider()
+
+                PlannedItem("Superscript", shortcut: "+", modifiers: [.command, .control])
+                PlannedItem("Subscript", shortcut: "-", modifiers: [.command, .control])
+                PlannedItem("Small")
+                PlannedItem("Marked Text", shortcut: "h", modifiers: [.command, .shift])
+
+                Divider()
+
+                PlannedItem("Copy Style", shortcut: "c", modifiers: [.command, .option])
+                PlannedItem("Paste Style", shortcut: "v", modifiers: [.command, .option])
             }
 
-            Menu("Turn Into") {
-                ForEach(WYSIWYGSlashMenuItems.turnIntoItems, id: \.id) { choice in
-                    Button(choice.title) {
-                        if let wysiwygController, let block = wysiwygController.selectedBlockId {
-                            wysiwygController.turnBlock(block, into: choice.id)
-                        } else {
-                            markdownController?.turnSelection?(choice.id)
-                        }
-                    }
-                    .disabled(markdownController == nil && !canTurn(into: choice.id))
-                }
-            }
+            Menu("Phrase") {
+                format("Code", page: .code, markdown: .inlineCode)
+                PlannedItem("Keyboard Input")
+                PlannedItem("Sample Output")
+                PlannedItem("Variable")
 
-            Menu("Heading") {
-                ForEach(1...6, id: \.self) { level in
-                    Button("Heading \(level)") {
-                        if let wysiwygController, let block = wysiwygController.selectedBlockId {
-                            wysiwygController.turnBlock(block, into: "h\(level)")
-                        } else {
-                            markdownController?.perform(.heading(level))
-                        }
-                    }
-                    .keyboardShortcut(KeyEquivalent(Character("\(level)")), modifiers: [.command, .option])
-                    .disabled(markdownController == nil && !canTurn(into: "h\(level)"))
-                }
+                Divider()
+
+                PlannedItem("Citation")
+                PlannedItem("Inline Quotation")
+                PlannedItem("Definition")
+                PlannedItem("Abbreviation")
+
+                Divider()
+
+                PlannedItem("Inserted Text")
+                PlannedItem("Deleted Text")
             }
 
             Menu("Text") {
                 PlannedItem("Align Left", shortcut: "{")
                 PlannedItem("Align Center", shortcut: "|")
-                PlannedItem("Align Right", shortcut: "}")
                 PlannedItem("Justify")
-                PlannedItem("Auto-Align Table Cell")
+                PlannedItem("Align Right", shortcut: "}")
 
                 Divider()
 
-                // List items on a page (#2831), as with Tab and Shift-Tab.
-                Button("Increase Indent Level") { indent(outward: false) }
-                    .keyboardShortcut("]")
-                    .disabled(!canIndent(outward: false))
-                Button("Decrease Indent Level") { indent(outward: true) }
-                    .keyboardShortcut("[")
-                    .disabled(!canIndent(outward: true))
-
-                Divider()
-
-                PlannedItem("Reverse Text Direction")
+                Menu("Writing Direction") {
+                    PlannedItem("Left to Right")
+                    PlannedItem("Right to Left")
+                }
             }
-
-            PlannedItem("Table")
-            PlannedItem("Image")
 
             Divider()
 
-            PlannedItem("Copy Style", shortcut: "c", modifiers: [.command, .option])
-            PlannedItem("Paste Style", shortcut: "v", modifiers: [.command, .option])
-            PlannedItem("Copy Animation")
-            PlannedItem("Paste Animation")
+            textType("p", "b", modifiers: [.command, .shift])
+            Menu("Heading") {
+                ForEach(1...6, id: \.self) { level in
+                    textType("h\(level)", KeyEquivalent(Character("\(level)")), modifiers: [.command, .option])
+                }
+            }
+            textType("blockquote", "'")
+            textType("pre", "m", modifiers: [.command, .shift])
+            textType("address")
+
+            Divider()
+
+            textType("ul", "7", modifiers: [.command, .shift])
+            textType("ol", "9", modifiers: [.command, .shift])
+            textType("dl")
+            // List items on a page (#2831), as with Tab and Shift-Tab.
+            Button("Increase List Level") { indent(outward: false) }
+                .keyboardShortcut("]")
+                .disabled(!canIndent(outward: false))
+            Button("Decrease List Level") { indent(outward: true) }
+                .keyboardShortcut("[")
+                .disabled(!canIndent(outward: true))
 
             Divider()
 

@@ -74,6 +74,10 @@ struct PreviewView: NSViewRepresentable {
     /// owner clicked *inside* the preview, which `PreviewModel.activeRoute` never learns about.
     var onPreviewNavigated: (URL?) -> Void = { _ in }
 
+    /// Called every time a navigation in the preview fails, before or after it commits, or is
+    /// cancelled. Defaults to a no-op.
+    var onPreviewLoadFailed: (any Error) -> Void = { _ in }
+
     /// Called every time a navigation commits in the preview: the moment the old page, and all of
     /// its injected JS state, is thrown away. Unlike `onPreviewNavigated` this also fires for a
     /// navigation that commits and then fails (`didFail`), which never finishes. The 3D DOM
@@ -147,6 +151,7 @@ struct PreviewView: NSViewRepresentable {
         webView.navigationDelegate = context.coordinator
         context.coordinator.onNavigated = onPreviewNavigated
         context.coordinator.onCommitted = onPreviewCommitted
+        context.coordinator.onLoadFailed = onPreviewLoadFailed
         webView.load(URLRequest(url: url))
         context.coordinator.loadedURL = url
         // Stashed on the coordinator because `dismantleNSView` is static — it has no access to
@@ -279,6 +284,7 @@ struct PreviewView: NSViewRepresentable {
         context.coordinator.onDismantle = onWebViewDismantled
         context.coordinator.onNavigated = onPreviewNavigated
         context.coordinator.onCommitted = onPreviewCommitted
+        context.coordinator.onLoadFailed = onPreviewLoadFailed
 
         // `makeNSView` only ever registers the handler / mounts the JS engine once, at
         // construction — a `PreviewView` whose `wysiwygTransport` flips from nil to non-nil (Site ▸
@@ -304,6 +310,8 @@ struct PreviewView: NSViewRepresentable {
 
         guard context.coordinator.loadedURL != url else { return }
         context.coordinator.loadedURL = url
+        // `url` followed a link that the owner clicked in the page (`PreviewModel.follow(toRoute:)`).
+        if let shown = webView.url, PreviewNavigation.isShowing(url, in: shown) { return }
         webView.load(URLRequest(url: url))
     }
 
@@ -376,6 +384,17 @@ struct PreviewView: NSViewRepresentable {
         /// page bridge's placement-pick mode included — has just been discarded, and which URL
         /// the web view now shows.
         var onNavigated: ((URL?) -> Void)?
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
+            onLoadFailed?(error)
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
+            onLoadFailed?(error)
+        }
+
+        /// Set from `makeNSView`/`updateNSView` (the represented view's `onPreviewLoadFailed`).
+        var onLoadFailed: ((any Error) -> Void)?
 
         /// The old page is gone as soon as a navigation commits, even if it then fails and never
         /// finishes, so state that mirrors the old page's JS resets here, not in `didFinish`.
