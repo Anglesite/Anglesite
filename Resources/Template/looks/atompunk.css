@@ -61,7 +61,8 @@
       font-size: 1.9rem;
     }
 
-    nav a {
+    nav a:not(.nav-folder a),
+    nav .nav-item {
       color: var(--color-text);
       font-family: var(--font-body);
       font-weight: 600;

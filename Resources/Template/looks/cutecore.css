@@ -53,7 +53,8 @@
       font-size: 1.7rem;
     }
 
-    nav a {
+    nav a:not(.nav-folder a),
+    nav .nav-item {
       color: var(--color-text);
       font-family: var(--font-body);
       font-weight: 700;
@@ -245,7 +246,8 @@
     .site-header nav {
       column-gap: 0.625rem;
 
-      a {
+      a:not(.nav-folder a),
+      .nav-item {
         padding-inline: 1.25rem;
         border-radius: 99rem;
         background: var(--look-field);
