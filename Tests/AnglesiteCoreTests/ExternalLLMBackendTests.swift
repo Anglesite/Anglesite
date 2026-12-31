@@ -179,12 +179,13 @@ struct ExternalLLMBackendWireFormatTests {
         #expect(ExternalLLMBackend.turnPrompt(for: "hello", context: context) == "hello")
     }
 
-    @Test("truncatedPageContent caps at 2,000 characters with an ellipsis")
+    @Test("turnPrompt caps the page's content at 2,000 characters with an ellipsis")
     func truncatedPageContentCaps() {
         let long = String(repeating: "a", count: 2_500)
-        let truncated = ExternalLLMBackend.truncatedPageContent(long)
-        #expect(truncated.count == 2_001) // 2000 chars + "…"
-        #expect(truncated.hasSuffix("…"))
+        let context = AssistantContext(
+            siteID: "s1", siteDirectory: URL(fileURLWithPath: "/tmp/s1"), currentPageContent: long)
+        let truncated = ExternalLLMBackend.turnPrompt(for: "hello", context: context)
+        #expect(truncated.hasSuffix("\n" + String(repeating: "a", count: 2_000) + "…\nhello"))
     }
 }
 

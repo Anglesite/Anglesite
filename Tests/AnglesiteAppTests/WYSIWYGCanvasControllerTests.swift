@@ -340,8 +340,23 @@ struct WYSIWYGCanvasControllerTests {
         for item in items {
             #expect(!item.title.isEmpty && !item.symbolName.isEmpty && !item.keywords.isEmpty, "\(item.id)")
         }
-        #expect(WYSIWYGSlashMenuItems.turnIntoItems.map(\.id) == ["p", "h2", "h3", "ul", "ol", "blockquote"])
+        #expect(WYSIWYGSlashMenuItems.pageItems.map(\.id) == ["p", "h2", "h3", "ul", "ol", "dl", "blockquote", "pre", "address", "hr", "table"])
+        #expect((WYSIWYGSlashMenuItems.textTypes + WYSIWYGSlashMenuItems.listTypes).allSatisfy { WYSIWYGSlashMenuItems.title(of: $0) != $0 })
+        // The words that these blocks had before still find them.
+        let old = ["bul": "ul", "num": "ol", "quote": "blockquote", "code": "pre", "div": "hr", "sub": "h3", "dict": "dl"]
+        for (query, id) in old {
+            #expect(WYSIWYGSlashMenuItems.pageItems.matching(query).first?.id == id, "\(query)")
+        }
         #expect(WYSIWYGSlashMenuItems.heading(5).block == .init(kind: .text, componentName: "h5"))
+    }
+
+    @Test("the choice of a checked list or quote ends it, as in other Mac text editors")
+    func choosesTextType() {
+        #expect(WYSIWYGSlashMenuItems.result(ofChoosing: "ul", current: "ul") == "p")
+        #expect(WYSIWYGSlashMenuItems.result(ofChoosing: "blockquote", current: "blockquote") == "p")
+        #expect(WYSIWYGSlashMenuItems.result(ofChoosing: "ol", current: "ul") == "ol")
+        #expect(WYSIWYGSlashMenuItems.result(ofChoosing: "h2", current: "h2") == "h2")
+        #expect(WYSIWYGSlashMenuItems.result(ofChoosing: "ul", current: nil) == "ul")
     }
 
     @Test("the canvas offers the site's own blocks after the text blocks")
@@ -608,6 +623,7 @@ private final class FakeInvertibleTransport: WYSIWYGServerInvertibleTransport, @
     /// Test-only override for `applyServerInverse`'s result — `nil` means "just report `.applied`
     /// against the current `model`" (the default every test but the stale-replay one wants).
     var nextApplyServerInverseResult: OpResult?
+    private(set) var replayed: [WireInverse] = []
 
     init(model: BlockModel) {
         self.model = model
@@ -626,6 +642,7 @@ private final class FakeInvertibleTransport: WYSIWYGServerInvertibleTransport, @
     }
 
     func applyServerInverse(_ inverse: WireInverse, requestId: String) async -> (result: OpResult, serverInverse: WireInverse?) {
+        replayed.append(inverse)
         if let nextApplyServerInverseResult {
             return (nextApplyServerInverseResult, nil)
         }
@@ -719,5 +736,109 @@ extension WYSIWYGCanvasControllerTests {
 
         let lines = await LogCenter.shared.snapshot()
         #expect(lines.contains { $0.source == "wysiwyg" && $0.stream == .stderr && $0.text.contains(marker) })
+    }
+}
+
+/// What the chat does to the element that the owner selected.
+extension WYSIWYGCanvasControllerTests {
+    private static func page(class name: String?) -> BlockModel {
+        let heading = BlockNode(
+            id: "n1", kind: .text, componentName: "h1", props: name.map { ["class": .string($0)] } ?? [:], slots: [:],
+            sourceSpan: [0, 0], richText: [RichTextRun(kind: .text, text: "Hello")])
+        return BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: ["n1"], blocks: ["n1": heading])
+    }
+
+    /// A canvas whose site answers with `markup` for the heading's source, and with a page that has a
+    /// rule for each of `ruleSelectors`.
+    private static func canvas(
+        _ page: BlockModel, transport: any WYSIWYGHostTransport, markup: String, ruleSelectors: [String] = []
+    ) -> WYSIWYGCanvasController {
+        let controller = WYSIWYGCanvasController(initialModel: page, transport: transport)
+        let rules = ruleSelectors.enumerated().map { index, selector in
+            #"{"selector":"\#(selector)","media":null,"span":[\#(index * 10),\#(index * 10 + 9)],"declarations":[]}"#
+        }
+        let model = """
+        {"version":"\(page.version)","path":"\(page.path)","template":{"id":"n0","kind":"fragment"},
+         "frontmatter":null,"styles":[\(rules.joined(separator: ","))],"clientScript":null}
+        """
+        controller.nodeSourceClient = ComponentModelClient(toolCaller: { name, _ in
+            let source = try JSONEncoder().encode(["markup": markup])
+            let text = name == "get_node_source" ? String(decoding: source, as: UTF8.self) : model
+            return MCPClient.ToolCallResult(content: [.init(type: "text", text: text)], isError: false)
+        })
+        return controller
+    }
+
+    @Test("a style gives the element a class of its own, then a rule for that class, and no undo step")
+    func styleAddsOwnClassAndRule() async throws {
+        let page = Self.page(class: "title")
+        let transport = FakeInvertibleTransport(model: page)
+        let controller = Self.canvas(page, transport: transport, markup: #"<h1 class="title">Hello</h1>"#)
+        var undoSteps = 0
+        controller.addOpAppliedListener { _, _, _ in undoSteps += 1 }
+
+        #expect(await controller.submitStyle(blockId: "n1", property: "color", value: "blue"))
+
+        let marker = try #require(controller.model.ownStyleClass(of: "n1"))
+        #expect(controller.model.blocks["n1"]?.props["class"] == .string("title \(marker)"))
+        let rule = try #require(transport.replayed.first)
+        #expect(rule.op == EditMessage.Op.addStyleRule)
+        guard case .object(let component) = rule.component else {
+            Issue.record("expected an object, got \(rule.component)"); return
+        }
+        #expect(component["path"] == .string("src/pages/index.astro"))
+        #expect(component["selector"] == .string(".\(marker)"))
+        #expect(undoSteps == 0)
+    }
+
+    @Test("a second style changes the rule of the class that the element has")
+    func styleReusesOwnClass() async throws {
+        let page = Self.page(class: "ang-1a2b3c")
+        let transport = FakeInvertibleTransport(model: page)
+        let controller = Self.canvas(
+            page, transport: transport, markup: #"<h1 class="ang-1a2b3c">Hello</h1>"#, ruleSelectors: ["h1", ".ang-1a2b3c"])
+        #expect(await controller.submitStyle(blockId: "n1", property: "color", value: "blue"))
+        #expect(controller.model.blocks["n1"]?.props["class"] == .string("ang-1a2b3c"))
+        #expect(transport.replayed.map(\.op) == [EditMessage.Op.setStyleProperty])
+        guard case .object(let component)? = transport.replayed.first?.component else {
+            Issue.record("expected an object"); return
+        }
+        #expect(component["ruleSpan"] == .array([.int(10), .int(19)]))
+    }
+
+    @Test("a class or an attribute that is the owner's code is never written over", arguments: [
+        "<h1 class={cls}>Hello</h1>", "<h1 {...props}>Hello</h1>",
+    ])
+    func keepsExpressions(markup: String) async {
+        // The page model gives an expression as text, the same as a quoted value.
+        let page = Self.page(class: "cls")
+        let transport = FakeInvertibleTransport(model: page)
+        let controller = Self.canvas(page, transport: transport, markup: markup)
+        #expect(await !controller.submitStyle(blockId: "n1", property: "color", value: "blue"))
+        #expect(await !controller.submitAttribute(blockId: "n1", name: "class", value: "big"))
+        #expect(controller.model == page)
+        #expect(transport.replayed.isEmpty)
+    }
+
+    @Test("a style that the site refuses leaves no class behind")
+    func refusedStyleTakesClassBack() async {
+        let page = Self.page(class: "title")
+        let transport = FakeInvertibleTransport(model: page)
+        transport.nextApplyServerInverseResult = .rejected(reason: .hostError, message: "no", freshModel: nil)
+        let controller = Self.canvas(page, transport: transport, markup: #"<h1 class="title">Hello</h1>"#)
+        #expect(await !controller.submitStyle(blockId: "n1", property: "color", value: "blue"))
+        #expect(controller.model.blocks["n1"]?.props["class"] == .string("title"))
+    }
+
+    @Test("an attribute is one undoable edit, and the assistant then sees it")
+    func attribute() async {
+        let page = Self.page(class: nil)
+        let controller = Self.canvas(page, transport: StubWYSIWYGHostTransport(model: page), markup: "<h1>Hello</h1>")
+        var undoSteps = 0
+        controller.addOpAppliedListener { _, _, _ in undoSteps += 1 }
+        #expect(await controller.submitAttribute(blockId: "n1", name: "id", value: "top"))
+        #expect(undoSteps == 1)
+        #expect(await controller.element("n1")?.attribute("id") == "top")
+        #expect(await !controller.submitAttribute(blockId: "gone", name: "id", value: "top"))
     }
 }

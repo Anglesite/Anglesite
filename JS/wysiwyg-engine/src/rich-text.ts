@@ -108,6 +108,11 @@ export function codeOf(pre: Element): HTMLElement | null {
   return code;
 }
 
+/** Whether the code block holds only text, with no links or formats in it. */
+export function isPlainCode(pre: Element): boolean {
+  return !pre.querySelector(":not(code, br)") && pre.querySelectorAll("code").length <= 1;
+}
+
 /** Lines of code for a text such as a list item, where only a line break and these spaces show. */
 export function codeLines(text: string, doc: Document): Node[] {
   return text.trimEnd().split("\n").flatMap((line, i) => {

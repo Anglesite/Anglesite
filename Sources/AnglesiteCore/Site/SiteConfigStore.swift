@@ -13,6 +13,15 @@ public struct SiteSettings: Sendable, Codable, Equatable {
     /// Owner-facing display name override. `nil` falls back to the package marker's displayName.
     public var displayName: String?
 
+    /// ``displayName`` when it holds a name, trimmed. `nil` when it is missing or blank, and the
+    /// package marker's displayName is the site's name.
+    public var displayNameOverride: String? {
+        guard let name = displayName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else {
+            return nil
+        }
+        return name
+    }
+
     /// Mastodon server origin used for POSSE, for example `https://mastodon.social`.
     /// The access token is stored separately in the platform secret store.
     public var mastodonBaseURL: String?

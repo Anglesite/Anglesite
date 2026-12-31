@@ -150,7 +150,7 @@ final class SitePublishing {
 
     /// True from Publish Site until `deploy` takes over, while the page list is read. A site check
     /// from outside the window must not start in between (#2616).
-    @ObservationIgnored private(set) var isStartingPublish = false
+    private(set) var isStartingPublish = false
 
     /// Build, scan, and `cf deploy` — the container control is resolved by `DeployModel`
     /// itself, via the provider below, at the moment the deploy actually runs (#823).
