@@ -5,6 +5,9 @@ import Observation
 /// description, colours, fonts, text size, corners, shadows, page width and "Always"/"Never"
 /// rules, the fields a design-system generator such as the Kunu Labs one asks for.
 ///
+/// Each colour has a value for light mode and one for dark mode. The colour fields' rules (warnings,
+/// the dark version of a new light colour, the theme's own colours) are in an extension.
+///
 /// The pane opens on what the site shows now: the `global.css` values, with `DESIGN.md` filling
 /// any token `global.css` lacks. Saving writes the changed values into `global.css` and into
 /// `DESIGN.md` through ``DesignDocumentEditor``, so the rest of an imported or hand-written
@@ -145,7 +148,7 @@ public final class DesignSettingsModel: Identifiable {
 
     /// One colour field: the template token it sets and its current value.
     public struct ColorField: Identifiable, Sendable, Equatable {
-        /// The template token, e.g. `color-primary`; also the identity.
+        /// The template token, e.g. `color-primary` or `dark-color-primary`; also the identity.
         public let token: String
         /// The value, as hex.
         public var value: String
@@ -159,8 +162,15 @@ public final class DesignSettingsModel: Identifiable {
     public var name: String
     /// One sentence on the design — the front matter's `description`.
     public var summary: String
-    /// The colour fields, in form order.
+    /// The colour fields, in form order: the values for light mode, or for both modes on a site that
+    /// has no dark mode (``offersDarkColors``).
     public var colors: [ColorField]
+    /// The same colours in dark mode, under their `dark-` keys, and `color-link-dark` when the site or
+    /// its theme has a link colour of its own there. A field is empty when dark mode uses the light
+    /// value. No fields on a site that has no dark mode.
+    public var darkColors: [ColorField]
+    /// `true` when the site's `global.css` has a dark palette to write to.
+    public let offersDarkColors: Bool
     /// The heading font list.
     public var headingFont: String
     /// The body font list.
@@ -219,6 +229,16 @@ public final class DesignSettingsModel: Identifiable {
     /// The `## ` section and its aliases that hold the rules.
     static let rulesSection = ["Do's and Don'ts", "Dos and Don'ts", "Do's & Don'ts", "Do and Don't"]
 
+    /// How the dark link colour goes with the dark main colour.
+    enum DarkLink { case none, followsMain, field }
+    let darkLink: DarkLink
+    /// The theme that the site's style file belongs to; `nil` when it has none of the catalog's.
+    let siteTheme: Theme?
+    /// `true` when `global.css` picks the words on a button itself, so that any main colour is readable.
+    let picksButtonLabels: Bool
+    /// The dark versions that ``useDarkVersion(for:)`` set, by field.
+    var appliedDarkVersions: [String: String] = [:]
+
     private let package: AnglesitePackage
     /// `DESIGN.md` as it was when the pane opened; `nil` when the site has none.
     private let originalMarkdown: String?
@@ -227,7 +247,7 @@ public final class DesignSettingsModel: Identifiable {
     private let baseMarkdown: String
     /// The template values the form opened with, to tell which ones the owner changed. The size
     /// values are read again after ``turnOnSizes()`` writes them.
-    private var originalVars: [String: String]
+    private(set) var originalVars: [String: String]
     /// The template values `DESIGN.md` gives, which fill any token `global.css` lacks.
     private let designVars: [String: String]
     private let originalName: String
@@ -242,8 +262,11 @@ public final class DesignSettingsModel: Identifiable {
 
     /// Opens the pane on `package`'s current design.
     ///
-    /// - Parameter package: The site.
-    public init(package: AnglesitePackage) {
+    /// - Parameters:
+    ///   - package: The site.
+    ///   - themes: The themes that the site's can be one of, for ``useThemeColors(dark:)``. Without
+    ///     them the pane can't tell which colours are the theme's.
+    public init(package: AnglesitePackage, themes: ThemeCatalog? = nil) {
         self.package = package
         let designURL = package.sourceURL.appendingPathComponent(DesignApplyService.designContextRelativePath)
         let markdown = try? String(contentsOf: designURL, encoding: .utf8)
@@ -265,6 +288,16 @@ public final class DesignSettingsModel: Identifiable {
         originalSummary = document.description ?? ""
         summary = originalSummary
         colors = Self.colorTokens.map { ColorField(token: $0, value: vars[$0] ?? "") }
+        let siteTheme = themes.flatMap { ThemeFiles.theme(ofSiteAt: package.sourceURL, css: css, in: $0) }
+        self.siteTheme = siteTheme
+        let darkCSS = DesignApplyService.darkRootVars(in: css)
+        offersDarkColors = !darkCSS.isEmpty
+        let darkLink = Self.darkLink(css: darkCSS, theme: siteTheme)
+        self.darkLink = darkLink
+        darkColors = darkCSS.isEmpty ? [] : Self.darkColorTokens(link: darkLink).map {
+            ColorField(token: $0, value: vars[$0] ?? "")
+        }
+        picksButtonLabels = css.contains("--color-on-primary:")
         headingFont = vars["font-heading"] ?? ""
         bodyFont = vars["font-body"] ?? ""
         let corners = Corners.matching(sm: vars["radius-sm"], md: vars["radius-md"], lg: vars["radius-lg"])
@@ -299,9 +332,10 @@ public final class DesignSettingsModel: Identifiable {
     /// (``DesignDocumentTokenMapping``), so a half-typed colour is never written.
     public var cssVars: [String: String] {
         var vars: [String: String] = [:]
-        for field in colors {
+        for field in colors + darkColors {
             if let value = DesignDocumentTokenMapping.checked(field.value, as: .color) { vars[field.token] = value }
         }
+        if darkLink == .followsMain { vars["color-link-dark"] = vars["dark-color-primary"] }
         if let value = DesignDocumentTokenMapping.checked(headingFont, as: .fontFamily) { vars["font-heading"] = value }
         if let value = DesignDocumentTokenMapping.checked(bodyFont, as: .fontFamily) { vars["font-body"] = value }
         if let radii = corners.radii {
@@ -395,26 +429,6 @@ public final class DesignSettingsModel: Identifiable {
         DesignSizeRules.hasBlock(css) ? Set(DesignSizeRules.heldBackTokens(in: css).keys) : []
     }
 
-    /// The colour fields whose text is not a colour Anglesite can use, by token — the pane marks
-    /// them. An empty field is not listed: it just leaves that colour as it is.
-    public var invalidColorTokens: Set<String> {
-        Set(colors.filter { !$0.value.isEmpty && DesignDocumentTokenMapping.checked($0.value, as: .color) == nil }.map(\.token))
-    }
-
-    /// Readability findings for the colours as they stand (#2021). Advisory: they never block
-    /// ``save()``.
-    public var contrastFindings: [DesignTokenContrastFinding] {
-        DesignTokenContrastAudit.findings(for: originalVars.merging(cssVars) { _, new in new })
-    }
-
-    /// Accepts every suggested colour fix.
-    public func fixAllContrast() {
-        let fixed = DesignTokenContrastAudit.applyingAllFixes(to: originalVars.merging(cssVars) { _, new in new })
-        for index in colors.indices {
-            if let value = fixed[colors[index].token], value != colors[index].value { colors[index].value = value }
-        }
-    }
-
     /// The values the owner changed since the pane opened. A size the site doesn't set yet
     /// counts as the template's own, so opening and saving the pane doesn't add one.
     var changedVars: [String: String] {
@@ -428,9 +442,9 @@ public final class DesignSettingsModel: Identifiable {
 
     /// `value` as the form would write it, so a hand-written `#fff` or `Inter` in `global.css`
     /// doesn't count as a change the moment the pane opens.
-    private static func asWritten(_ token: String, _ value: String?) -> String? {
+    static func asWritten(_ token: String, _ value: String?) -> String? {
         guard let value else { return nil }
-        if token.hasPrefix("color-") { return DesignDocumentTokenMapping.checked(value, as: .color) ?? value }
+        if token.hasPrefix("color-") || token.hasPrefix("dark-color-") { return DesignDocumentTokenMapping.checked(value, as: .color) ?? value }
         if token == "font-heading" || token == "font-body" {
             return DesignDocumentTokenMapping.checked(value, as: .fontFamily) ?? value
         }

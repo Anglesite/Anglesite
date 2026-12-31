@@ -2295,6 +2295,9 @@
     "Articles" : {
 
     },
+    "As in light" : {
+
+    },
     "As in your design file" : {
 
     },
@@ -2613,6 +2616,9 @@
 
     },
     "By Content Type" : {
+
+    },
+    "Card" : {
 
     },
     "By default, Anglesite saves new and imported site packages to the Anglesite folder in iCloud Drive, falling back to `~/Sites/` when iCloud is unavailable. Override this for development or testing." : {
@@ -3992,6 +3998,12 @@
     "Dark" : {
 
     },
+    "Dark Colors" : {
+
+    },
+    "Dark: %@" : {
+
+    },
     "Dashboard" : {
 
     },
@@ -4902,6 +4914,9 @@
     "Hard for search engines to list" : {
 
     },
+    "Hard to read" : {
+
+    },
     "Harden" : {
 
     },
@@ -5607,6 +5622,15 @@
     "Light" : {
 
     },
+    "Light and Dark Colors" : {
+
+    },
+    "Light Colors" : {
+
+    },
+    "Light: %@" : {
+
+    },
     "Likely cause: %@" : {
 
     },
@@ -5646,13 +5670,25 @@
     "Linked to a followed feed" : {
 
     },
+    "Links" : {
+
+    },
     "Links may be hard to read at small sizes" : {
+
+    },
+    "Links on cards" : {
 
     },
     "Links on cards may be hard to read at small sizes" : {
 
     },
     "Links on cards will be hard to read" : {
+
+    },
+    "Links on the page" : {
+
+    },
+    "Links on the page and on cards" : {
 
     },
     "Links to Other Sites" : {
@@ -7823,6 +7859,9 @@
     "Runs one read-only check of the live preview in Safari — console errors, failed network requests, a page-content summary, and a screenshot. It never changes your site." : {
 
     },
+    "Same as main color" : {
+
+    },
     "Say it in your own words, such as “I tune pianos”" : {
       "comment" : "New Site: the field under “What is your website for?”. It finds a kind of website by name or by a description."
     },
@@ -7848,6 +7887,15 @@
 
     },
     "Sample Output" : {
+
+    },
+    "Secondary text on cards" : {
+
+    },
+    "Secondary text on the page" : {
+
+    },
+    "Secondary text on the page and on cards" : {
 
     },
     "See Cloudflare's current prices" : {
@@ -8882,6 +8930,15 @@
     "Teaching the baby to dance…" : {
       "comment" : "Joke: an animation of a dancing baby, 1996."
     },
+    "Text on cards" : {
+
+    },
+    "Text on the page" : {
+
+    },
+    "Text on the page and on cards" : {
+
+    },
     "Text size" : {
 
     },
@@ -8906,6 +8963,9 @@
     "The cost of AI Search depends on how many questions readers ask and how much content your site has." : {
 
     },
+    "The dark color did not change." : {
+
+    },
     "The help then has examples for your kind of website. Your pages don't change." : {
 
     },
@@ -8925,6 +8985,9 @@
       "comment" : "Block editor notice, also read by VoiceOver: the owner pasted a table, and each of its rows is a line of text now."
     },
     "The title is too long. This collection takes %lld characters at most." : {
+
+    },
+    "Theme: %@" : {
 
     },
     "These features stop until you turn them on for this site: %@." : {
@@ -8994,6 +9057,9 @@
       "comment" : "Joke: “leet speak”, which writes letters as digits."
     },
     "Try again in a few minutes, or use GitHub under Other Options. Show Details has Cloudflare's reason." : {
+
+    },
+    "Try another background." : {
 
     },
     "TTL" : {
@@ -9837,6 +9903,9 @@
     "Use a color such as #1a2b3c." : {
 
     },
+    "Use a Dark Version" : {
+
+    },
     "Use a design file" : {
 
     },
@@ -10009,6 +10078,9 @@
 
     },
     "Use the exported file below instead." : {
+
+    },
+    "Use the Theme's Colors" : {
 
     },
     "Use this domain as your Bluesky handle" : {
@@ -10333,6 +10405,9 @@
 
     },
     "Without it, more of your mail goes to spam folders." : {
+
+    },
+    "Words on buttons" : {
 
     },
     "Words or phrases to avoid" : {
@@ -10846,6 +10921,9 @@
     "Your theme wasn't fully applied, so parts of the site use the default look." : {
 
     },
+    "Your website" : {
+
+    },
     "Your website belongs to you. It’s stored on your Mac, and you can take it anywhere." : {
 
     },
@@ -10877,6 +10955,9 @@
 
     },
     "Your website's own design file was kept, with its colors and fonts updated." : {
+
+    },
+    "Your website's style sheet has no dark mode. Visitors see these colors at all times." : {
 
     },
     "Your writers keep signing in to your EmDash site as they do now. Its articles stay in EmDash, and the website shows them with the design you choose here, starting the first time you publish it." : {

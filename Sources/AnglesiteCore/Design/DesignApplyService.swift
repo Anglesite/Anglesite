@@ -377,8 +377,8 @@ public enum DesignApplyService {
     ///
     /// Callers that apply a whole design (a built-in theme, the design interview, a freedesignmd
     /// system, a design file) pass their tokens through this before rendering `DESIGN.md` and
-    /// applying; Design Settings, which adjusts single values, doesn't, so its saves leave the
-    /// dark block alone.
+    /// applying; Design Settings, which adjusts single values, doesn't, so a save there
+    /// changes only the dark colours that the owner changed.
     ///
     /// Only a stylesheet whose dark block is the base template's (it has the
     /// `--color-link: var(--color-link-dark)` line) is changed, and only the names that block
