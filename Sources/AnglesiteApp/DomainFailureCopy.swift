@@ -72,7 +72,7 @@ enum DomainFailureCopy {
     /// Reached with an OAuth sign-in stored (a search otherwise offers sign-in instead — see
     /// `BuyDomainModel.shouldOfferSignIn(for:)`), or on a purchase (#2290).
     static var registrarTokenStep: String {
-        String(localized: "Remove the Cloudflare sign-in or saved token in Settings ▸ Advanced ▸ Credentials, then search again.")
+        String(localized: "Remove the Cloudflare sign-in or saved token in Settings ▸ Hosting, then search again.")
     }
 
     static func registrar(_ error: RegistrarOperationError, action: RegistrarAction, hostname: String? = nil) -> OwnerFacingCopy.Failure {

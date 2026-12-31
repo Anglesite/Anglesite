@@ -27,7 +27,7 @@ struct InboxKVClientTests {
             return (Data(), Self.response(404))
         })
 
-        let submissions = try await client.listStagedSubmissions()
+        let submissions = try await client.listStagedSubmissions().submissions
         #expect(submissions.count == 2)
         #expect(submissions.contains { $0.id == "abc" && $0.subject == "Hello" })
         #expect(submissions.contains { $0.id == "def" && $0.subject == "Question" })
@@ -58,7 +58,7 @@ struct InboxKVClientTests {
             return (Data(), Self.response(404))
         })
 
-        let submissions = try await client.listStagedSubmissions()
+        let submissions = try await client.listStagedSubmissions().submissions
         #expect(submissions.count == 2)
         #expect(submissions.contains { $0.id == "abc" })
         #expect(submissions.contains { $0.id == "def" })
@@ -79,7 +79,7 @@ struct InboxKVClientTests {
             return (Data(), Self.response(404))
         })
 
-        let submissions = try await client.listStagedSubmissions()
+        let submissions = try await client.listStagedSubmissions().submissions
         #expect(submissions == [
             InboxKVClient.Submission(id: "abc", subject: "Hello", from: "a@example.com", message: "Hi there",
                                       receivedAt: "2026-07-10T00:00:00Z")
@@ -102,7 +102,7 @@ struct InboxKVClientTests {
             return (Data(), Self.response(404))
         })
 
-        let submissions = try await client.listStagedSubmissions()
+        let submissions = try await client.listStagedSubmissions().submissions
         #expect(submissions == [
             InboxKVClient.Submission(id: "ok", subject: "Fine", from: "a@example.com", message: "ok",
                                       receivedAt: "2026-07-10T00:00:00Z")

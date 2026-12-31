@@ -10,7 +10,7 @@ enum CloudflareFailureCopy {
     /// or a permission the owner can't pick by name (#2291). Cloudflare's reply stays in
     /// `detail`, behind Show Details.
     static var signInAgainStep: String {
-        String(localized: "Your Cloudflare sign-in doesn't allow this. Sign in again in Settings ▸ Advanced, then try again.")
+        String(localized: "Your Cloudflare sign-in doesn't allow this. Sign in again in Settings ▸ Hosting, then try again.")
     }
 
     /// - `.unauthorized`: `tokenStep`, which is ``signInAgainStep`` except where a flow has a

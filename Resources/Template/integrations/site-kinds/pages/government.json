@@ -136,7 +136,7 @@
           },
           {
             "name": "The form",
-            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Read them in **Website ▸ Form Messages…**. They stay private, outside the site's files."
           },
           {"name": "Public records", "text": "A message can be a public record. Say so here, if your law says so."}
         ]

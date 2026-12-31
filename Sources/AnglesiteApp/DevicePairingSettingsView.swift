@@ -6,11 +6,11 @@ import ServiceManagement
 /// "Anglesite on iPhone/iPad" Settings pane (#1208 P2 design spec §6 Settings UI) — the owner-facing
 /// half of Anywhere-runtime pairing. Shows a QR code that hands a phone this Mac's pairing identity
 /// (`{deviceID, publicKey}`), plus the list of already-paired devices with a Revoke action. Mirrors
-/// `AgentsSettingsView`'s `Form { Section { ... } }` shape and `ForEach`/`Button("Remove")` row
+/// `SiriAndAgentsSettingsView`'s `Form { Section { ... } }` shape and `ForEach`/`Button("Remove")` row
 /// pattern (`Sources/AnglesiteApp/SettingsView.swift`) exactly, substituting "Revoke" for "Remove"
 /// per the design spec's own wording.
 ///
-/// Unlike `AgentsSettingsView.remove(_:)`, revoking a paired device does **not** touch the Keychain:
+/// Unlike `SiriAndAgentsSettingsView.remove(_:)`, revoking a paired device does **not** touch the Keychain:
 /// `PairedDevice.pinnedPublicKey` is not a secret (integrity, not confidentiality, is what a pinned
 /// key protects — design spec §Pairing and security), so there is nothing to clear beyond the
 /// `PairedDeviceStore` record itself.

@@ -118,8 +118,8 @@ import { EmailMessage } from "cloudflare:email";
  * endpoint (#587) that does NOT depend on any @dwk/* package — Webmention's link-verification
  * shape and Micropub's IndieAuth-gated shape don't fit a public "visitor sends us a message"
  * form, so this route is bespoke. It stages submissions into the `INBOX_KV` namespace for the
- * app to pull and commit into the site's git working copy the next time it opens
- * (Sources/AnglesiteCore/InboxSubmissionSync.swift).
+ * app to move to the owner's Mac, outside the site's git repository
+ * (Sources/AnglesiteCore/Social/InboxSubmissionSync.swift).
  *
  * Static assets are served by the assets that cloudflare.config.ts sets; this Worker handles the
  * social + inbox endpoint paths, a running A/B experiment's routes, and (#1576) the read-only
@@ -3137,7 +3137,7 @@ export function buildInboxForwardRaw(
 }
 
 /** Best-effort — callers must swallow rejections; see `handleInbox`'s comment on why an email
- *  failure must never affect the KV/git capture path. */
+ *  failure must never affect the KV capture path. */
 async function forwardInboxSubmissionByEmail(
   sendEmail: SendEmail,
   toAddress: string,
@@ -3196,7 +3196,7 @@ export async function handleInbox(
   await env.INBOX_KV.put(`inbox:${id}`, JSON.stringify(submission));
 
   // #1570: additionally forwards to the owner's email, reconciling #587 with the email-as-DM
-  // decision — KV above (→ git commit-back via `InboxSubmissionSync`) stays the structured
+  // decision — KV above (→ the owner's Mac via `InboxSubmissionSync`) stays the structured
   // record regardless of whether this succeeds. Best-effort only: a bounced/misconfigured
   // destination address or an Email Routing binding that isn't fully verified yet must never
   // roll back the KV write or turn a successfully captured submission into an error response.

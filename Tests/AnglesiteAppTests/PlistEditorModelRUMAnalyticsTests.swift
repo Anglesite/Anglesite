@@ -20,6 +20,11 @@ struct PlistEditorModelRUMAnalyticsTests {
         }
     }
 
+    private struct FakeAnalyticsProvider: CloudflareWebAnalyticsProviding {
+        let result: Result<String, Error>
+        func siteTag(for host: String, apiToken: String) async throws -> String { try result.get() }
+    }
+
     private struct Fixture {
         let model: PlistEditorModel
         let keychainCleanup: () -> Void
@@ -28,6 +33,7 @@ struct PlistEditorModelRUMAnalyticsTests {
     private func makeFixture(
         token: String? = "test-token",
         siteTag: String = "",
+        siteTagResult: Result<String, Error> = .success("site-tag-1"),
         rumResult: Result<RUMAnalyticsSummary, Error> = .success(
             RUMAnalyticsSummary(totalPageviews: 100, totalVisits: 40, dailyPageviews: []))
     ) async throws -> Fixture {
@@ -48,6 +54,7 @@ struct PlistEditorModelRUMAnalyticsTests {
             websiteTitle: "My Test Site",
             sourceDirectory: sourceDir,
             configDirectory: configDir,
+            analyticsProvider: FakeAnalyticsProvider(result: siteTagResult),
             rumAnalyticsProvider: FakeRUMAnalyticsProvider(result: rumResult),
             keychain: scratchKeychain.store)
         model.analyticsSettings.cloudflareToken = siteTag
@@ -113,5 +120,38 @@ struct PlistEditorModelRUMAnalyticsTests {
 
         #expect(fixture.model.rumSummary == nil)
         #expect(fixture.model.rumSummaryError == CloudflareTokenMessage.notFoundWithHint)
+    }
+
+    @Test("a sign-in that Cloudflare refuses asks for a new one, for the switch and for the numbers")
+    func refusedSignIn() async throws {
+        let refused = CloudflareWebAnalyticsError.signInRefused("Invalid access token")
+        let fixture = try await makeFixture(siteTagResult: .failure(refused), rumResult: .failure(refused))
+        defer { fixture.keychainCleanup() }
+        let model = fixture.model
+
+        await model.setCloudflareAnalyticsEnabled(true)
+        #expect(!model.cloudflareAnalyticsEnabled)
+        #expect(CloudflareSignInNeed.isNamed(in: model.analyticsError))
+        #expect(model.analyticsErrorDetail?.contains("Invalid access token") == true)
+
+        // Leaving the tab with nothing to save takes the message away, so no other tab shows it.
+        #expect(await model.saveAnalytics())
+        #expect(model.analyticsError == nil)
+
+        model.analyticsSettings.cloudflareToken = "site-tag-1"
+        await model.loadRUMSummary()
+        #expect(CloudflareSignInNeed.isNamed(in: model.rumSummaryError))
+    }
+
+    @Test("an address with no Web Analytics on Cloudflare says so, and doesn't ask for a sign-in")
+    func noMatchingSite() async throws {
+        let fixture = try await makeFixture(siteTagResult: .failure(CloudflareWebAnalyticsError.noMatchingSite("example.com")))
+        defer { fixture.keychainCleanup() }
+
+        await fixture.model.setCloudflareAnalyticsEnabled(true)
+
+        let error = fixture.model.analyticsError
+        #expect(error?.contains("example.com") == true)
+        #expect(!CloudflareSignInNeed.isNamed(in: error))
     }
 }

@@ -494,6 +494,12 @@ final class ChatModel {
             detail: "\(detail) (\(reason))")
     }
 
+    /// Takes the failure away once a new Cloudflare sign-in has put it right.
+    func clearFailure() {
+        lastError = nil
+        lastErrorDetail = nil
+    }
+
     /// Shows an owner-facing failure inline in the chat (#2292): the summary as `lastError`, the
     /// thrown error under Show Details as `lastErrorDetail`.
     private func recordFailure(_ failure: OwnerFacingCopy.Failure) {

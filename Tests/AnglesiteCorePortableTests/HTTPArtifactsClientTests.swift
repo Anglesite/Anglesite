@@ -190,7 +190,7 @@ final class ArtifactsAPIStub: @unchecked Sendable {
         for (secret, again) in [(refused, true), (signedOut, false)] {
             guard case .failure(let failure) = secret.result else { Issue.record("expected a failure"); continue }
             #expect(failure.text.contains(again
-                ? "sign in to Cloudflare again in Settings ▸ Advanced" : "sign in to Cloudflare in Settings ▸ Advanced"))
+                ? "sign in to Cloudflare again in Settings ▸ Hosting" : "sign in to Cloudflare in Settings ▸ Hosting"))
             #expect(!failure.text.contains("GitHub"))
         }
     }
