@@ -2,6 +2,11 @@
 
 Issue: [#1182](https://github.com/Anglesite/Anglesite/issues/1182). Follow-up to [#1071](https://github.com/Anglesite/Anglesite/issues/1071) / [#1183](https://github.com/Anglesite/Anglesite/pull/1183) (the new-site chooser that scaffolds every site as "Untitled").
 
+> **Changed on 2026-12-31:** `SITE_NAME` now follows every rename, after the first publish and with a
+> hand-made project name too, because the page header shows it. Only `CF_PROJECT_NAME` keeps the
+> guard conditions below. Title in the Website inspector renames the site by the same path as Title in
+> Website Settings, and the open preview restarts to show the new name.
+
 ## Problem
 
 The template chooser scaffolds every new site with `SITE_NAME=Untitled` and `CF_PROJECT_NAME=untitled` in `.site-config` (`SiteScaffolder.appendSiteConfig`). `SiteStore.setDisplayName` — the only path that renames a site today — writes just a `Config/settings.plist` display-name override; it never touches `.site-config` or `wrangler.toml`. Consequences:

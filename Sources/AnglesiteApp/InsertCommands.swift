@@ -37,7 +37,13 @@ struct InsertCommands: Commands {
                 Task { await wysiwygCanvas.insertBlock(item) }
             }
         }
-        .disabled(item == nil || (markdownController == nil ? wysiwygCanvas == nil : item?.block.manifestName != nil))
+        .disabled(item == nil || (markdownController == nil ? wysiwygCanvas == nil : !isInPosts(item)))
+    }
+
+    /// Whether Markdown has the block: not a block of the site, nor a description list.
+    private func isInPosts(_ item: WYSIWYGSlashMenuItem?) -> Bool {
+        guard let item, item.block.manifestName == nil else { return false }
+        return item.id.hasPrefix("h") || WYSIWYGSlashMenuItems.textItems.contains { $0.id == item.id }
     }
 
     /// The owner's forms (#2946). Website ▸ Forms… makes them, so with none the item is gray.
@@ -57,7 +63,7 @@ struct InsertCommands: Commands {
 
     /// One of the blocks that each site has, by its tag.
     private func textBlock(_ title: LocalizedStringKey, _ tag: String) -> some View {
-        block(title, WYSIWYGSlashMenuItems.textItems.first { $0.id == tag })
+        block(title, WYSIWYGSlashMenuItems.pageItems.first { $0.id == tag })
     }
 
     /// `Insert ▸ Image…`'s action: pick a file, write it through the same `insert-image` op the
@@ -216,7 +222,7 @@ struct InsertCommands: Commands {
             Menu("List") {
                 textBlock("Ordered", "ol")
                 textBlock("Unordered", "ul")
-                PlannedItem("Association")
+                textBlock("Description", "dl")
                 Divider()
                 PlannedItem("List Item")
             }
