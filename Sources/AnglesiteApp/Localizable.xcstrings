@@ -72,16 +72,6 @@
         }
       }
     },
-    "%@ doesn't let other sites show this page. Look for Share or Embed on %@, and paste that code." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@ doesn't let other sites show this page. Look for Share or Embed on %2$@, and paste that code."
-          }
-        }
-      }
-    },
     "%@ doesn't renew automatically. Your site's address stops working when it expires on %@, unless you renew it." : {
       "localizations" : {
         "en" : {
@@ -5891,6 +5881,9 @@
     "Needs re-authorization" : {
 
     },
+    "Never: show a link" : {
+
+    },
     "Never use: %@" : {
 
     },
@@ -8081,6 +8074,9 @@
     "Show Inspector" : {
 
     },
+    "Show It on the Page…" : {
+
+    },
     "Show Logs" : {
 
     },
@@ -9814,6 +9810,9 @@
 
     },
     "Visitors can only reach it if they already know its address." : {
+
+    },
+    "Visitors get a link to %@." : {
 
     },
     "Visitors get a link, because your site can't show %@ yet." : {

@@ -153,8 +153,11 @@ struct WYSIWYGInspectorView: View {
             ) {
                 Text("When the visitor scrolls to it").tag("scroll")
                 Text("When the visitor presses a button").tag("button")
+                Text("Never: show a link").tag("link")
             }
             .focused($focusedField, equals: descriptor.name)
+            // The note under the address says why.
+            .disabled(model.isEmbedRefused)
         }
     }
 
@@ -179,14 +182,17 @@ struct WYSIWYGInspectorView: View {
             } else if model.isCheckingEmbed {
                 embedNote(Text("Checking the address…"))
             } else if let host = model.embedAddress?.host {
-                if model.isEmbedAllowed {
+                if model.isEmbedRefused {
+                    embedNote(Text("\(host) doesn't let other sites show this page, so visitors get a link. Look for Share or Embed on \(host), and paste that code."))
+                } else if model.isEmbedLink {
+                    embedNote(Text("Visitors get a link to \(host)."))
+                    Button("Show It on the Page…") { Task { await model.showEmbed() } }
+                } else if model.isEmbedAllowed {
                     embedNote(Text("Your site can show \(host)."))
                     Button("Stop Allowing…") { isConfirmingEmbedStop = true }
                 } else {
-                    embedNote(model.isEmbedRefused
-                        ? Text("\(host) doesn't let other sites show this page, so visitors get a link. Look for Share or Embed on \(host), and paste that code.")
-                        : Text("Visitors get a link, because your site can't show \(host) yet."))
-                    Button("Allow…") { model.askToAllowEmbed() }
+                    embedNote(Text("Visitors get a link, because your site can't show \(host) yet."))
+                    Button("Allow…") { Task { await model.showEmbed() } }
                 }
             }
         }

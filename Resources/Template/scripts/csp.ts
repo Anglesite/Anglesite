@@ -75,18 +75,16 @@ export function buildCSP(configContent: string): string {
   }
   // The services that the owner allowed for the Embed block (#2944) can be in a frame and nothing
   // else: their code never runs on the page itself.
-  for (const host of parseFrameAllow(configContent)) {
-    if (!directives["frame-src"].includes(host)) directives["frame-src"].push(host);
-  }
+  const frames = parseFrameAllow(configContent);
   // Inline video (#682) is opt-in and narrow: a lazily-loaded youtube-nocookie player only, and
   // only frame-src. The player is requested when it scrolls into view, so a visitor who never
   // reaches it makes no third-party request. The default card is a thumbnail link with no
   // third-party request at all, so the baseline policy stays untouched.
   // Exact "true" only — matching HSTS_PRELOAD's deliberate strictness above.
   if ((readConfigFromString(configContent, "EMBED_VIDEO_INLINE") ?? "").trim().toLowerCase() === "true") {
-    const host = "www.youtube-nocookie.com";
-    if (!directives["frame-src"].includes(host)) directives["frame-src"].push(host);
+    frames.push("www.youtube-nocookie.com");
   }
+  directives["frame-src"] = [...new Set([...directives["frame-src"], ...frames])];
   return DIRECTIVE_ORDER.map((name) =>
     directives[name].length ? `${name} ${directives[name].join(" ")}` : name,
   ).join("; ");

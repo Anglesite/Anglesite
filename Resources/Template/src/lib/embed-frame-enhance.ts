@@ -6,8 +6,8 @@
  *
  * The visitor gets a button first, and nothing loads without it, when:
  * - the owner chose that for the block (`load="button"`);
- * - the site's consent banner has the Embeds category and the visitor hasn't allowed it. The frame
- *   loads without the button once they do;
+ * - the site's consent banner has the Embeds category and doesn't allow it for this visitor. The
+ *   frame loads without the button once they allow it;
  * - the site has no such category and the browser sends Global Privacy Control
  *   (https://globalprivacycontrol.org/);
  * - the browser can't tell when the block is in view.
@@ -25,19 +25,23 @@
  */
 export const FRAME_SANDBOX = "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox";
 
-/** Whether the visitor allowed embeds in the site's consent banner, or `undefined` when the site
- *  doesn't ask. Reads what `public/scripts/consent-banner.js` saved. */
-function embedConsent(doc: Document): boolean | undefined {
+/**
+ * Whether the site's consent banner allows embeds for this visitor, or `undefined` when the site
+ * doesn't ask. The visitor's own answer is in the banner's cookie. Without one, the site's policy
+ * decides: `public/scripts/consent-banner.js` runs before this and says on the banner what it
+ * allows. A policy isn't an answer, so Global Privacy Control counts for more.
+ */
+function embedConsent(doc: Document, optedOut: boolean): boolean | undefined {
   const banner = doc.getElementById("consent-banner");
   if (!banner || !(banner.dataset.consentCategories ?? "").split(",").includes("embeds")) return undefined;
   const saved = /(?:^|;\s*)consent=([^;]*)/.exec(doc.cookie)?.[1];
-  if (!saved) return false;
   try {
-    const { version, grants } = JSON.parse(decodeURIComponent(saved));
-    return version === banner.dataset.consentVersion && grants?.embeds === true;
+    const { version, grants } = JSON.parse(decodeURIComponent(saved ?? ""));
+    if (version === banner.dataset.consentVersion) return grants?.embeds === true;
   } catch {
-    return false;
+    // No answer, or one that this banner didn't write.
   }
+  return !optedOut && (banner.dataset.consentGrants ?? "").split(",").includes("embeds");
 }
 
 function enhance(embed: HTMLElement): void {
@@ -84,8 +88,8 @@ function enhance(embed: HTMLElement): void {
 
   button.addEventListener("click", () => show(true));
   const canWatch = typeof view.IntersectionObserver === "function" && embed.dataset.embedLoad !== "button";
-  const consent = embedConsent(doc);
   const optedOut = (view.navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl === true;
+  const consent = embedConsent(doc, optedOut);
   if (canWatch && (consent ?? !optedOut)) {
     showInView();
     return;
@@ -97,7 +101,7 @@ function enhance(embed: HTMLElement): void {
     if (!(event.target as Element | null)?.closest?.("[data-consent-action]")) return;
     // After the banner's own listener has saved the choice.
     view.setTimeout(() => {
-      if (embedConsent(doc)) showInView();
+      if (embedConsent(doc, optedOut)) showInView();
     }, 0);
   });
 }

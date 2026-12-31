@@ -68,15 +68,17 @@ struct WYSIWYGEmbedInspectorTests {
         await model.useEmbedText()
         await model.linkEmbed(try #require(model.embedQuestion))
 
-        #expect(fixture.props == ["src": .string(Self.page)])
+        #expect(fixture.props == ["src": .string(Self.page), "load": .string("link")])
         #expect(!fixture.config.contains("FRAME_ALLOW"))
         #expect(await fixture.spy.commits.isEmpty)
         // Later, the inspector can ask again.
         let later = fixture.model()
         #expect(!later.isEmbedAllowed)
-        later.askToAllowEmbed()
+        #expect(later.isEmbedLink)
+        await later.showEmbed()
         await later.allowEmbed(try #require(later.embedQuestion))
         #expect(later.isEmbedAllowed)
+        #expect(!later.isEmbedLink)
     }
 
     @Test("Cancel leaves the block as it was")
@@ -111,22 +113,95 @@ struct WYSIWYGEmbedInspectorTests {
         model.embedText = Self.page
         await model.useEmbedText()
         #expect(model.embedQuestion == nil)
-        #expect(fixture.props == ["src": .string(Self.page)])
+        #expect(fixture.props == ["src": .string(Self.page), "load": .string("link")])
         #expect(fixture.model().isEmbedRefused)
         #expect(!fixture.config.contains("FRAME_ALLOW"))
     }
 
-    @Test("a page that refuses frames, from a service that the site shows, changes nothing")
-    func refusedByAllowedService() async throws {
-        let fixture = try Fixture(config: "FRAME_ALLOW=calendar.example.com\n")
-        defer { fixture.remove() }
-        let model = fixture.model(refuses: true)
-        model.embedText = Self.page
-        await model.useEmbedText()
+    @Test("a refused page stays a link when the site shows its service, before or after")
+    func refusedThenAllowed() async throws {
+        for config in ["FRAME_ALLOW=calendar.example.com\n", "SITE_NAME=Shop\n"] {
+            let fixture = try Fixture(config: config)
+            defer { fixture.remove() }
+            let model = fixture.model(refuses: true)
+            model.embedText = Self.page
+            await model.useEmbedText()
+            // Another block gets the permission for the same service.
+            try SiteConfigFile.update(in: fixture.site) { $0 = SiteConfigFile.allowFrameHost("calendar.example.com", in: $0) }
 
-        #expect(model.embedProblem != nil)
-        #expect(model.embedQuestion == nil)
+            let later = fixture.model(refuses: true)
+            #expect(later.isEmbedAllowed)
+            #expect(later.isEmbedRefused)
+            #expect(later.isEmbedLink)
+            // The service still refuses.
+            await later.showEmbed()
+            #expect(later.isEmbedLink)
+            #expect(later.isEmbedRefused)
+
+            // The right address of the same service.
+            let fixed = fixture.model()
+            fixed.embedText = "https://calendar.example.com/share"
+            await fixed.useEmbedText()
+            #expect(fixture.props == ["src": .string("https://calendar.example.com/share"), "load": .string("scroll")])
+        }
+    }
+
+    /// Holds each answer until the test lets it go.
+    private actor SlowService {
+        private var waiting: [String: CheckedContinuation<Void, Never>] = [:]
+        func wait(for url: String) async { await withCheckedContinuation { waiting[url] = $0 } }
+        func answer(_ url: String) async {
+            while waiting[url] == nil { await Task.yield() }
+            waiting.removeValue(forKey: url)?.resume()
+        }
+    }
+
+    private func slowModel(_ fixture: Fixture, _ service: SlowService) -> WYSIWYGInspectorModel {
+        WYSIWYGInspectorModel(
+            controller: fixture.controller, blockId: "b1", sourceDirectory: fixture.site,
+            embedCheck: EmbedFrameCheck(transport: { request in
+                await service.wait(for: request.url!.absoluteString)
+                return (Data(), HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: [:])!)
+            }))
+    }
+
+    @Test("the newest paste wins over one that the app still checks")
+    func newestWins() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let service = SlowService()
+        let model = slowModel(fixture, service)
+        model.embedText = "https://wrong.example.com/"
+        let first = Task { await model.useEmbedText() }
+        while !model.isCheckingEmbed { await Task.yield() }
+        model.embedText = Self.page
+        let second = Task { await model.useEmbedText() }
+        await service.answer(Self.page)
+        await second.value
+        #expect(model.embedQuestion?.host == "calendar.example.com")
+        await service.answer("https://wrong.example.com/")
+        await first.value
+        #expect(model.embedQuestion?.host == "calendar.example.com")
         #expect(fixture.props.isEmpty)
+    }
+
+    @Test("the question waits when the owner selects another block during the check")
+    func questionOutlivesTheModel() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let service = SlowService()
+        let model = slowModel(fixture, service)
+        model.embedText = Self.page
+        let check = Task { await model.useEmbedText() }
+        while !model.isCheckingEmbed { await Task.yield() }
+        await service.answer(Self.page)
+        await check.value
+
+        let later = fixture.model()
+        #expect(later.embedText == Self.page)
+        await later.allowEmbed(try #require(later.embedQuestion))
+        #expect(fixture.props == ["src": .string(Self.page)])
+        #expect(later.isEmbedAllowed)
     }
 
     @Test("text that can't be used changes nothing, and says why")

@@ -207,7 +207,8 @@ Without that, the block is a link to the service.
 - `title`: what the service shows. Screen readers say it.
 - `height`: in pixels, from 120 to 2000. The default is 480.
 - `load`: `"scroll"` (the default) loads the service when the visitor scrolls to it. `"button"` waits
-  until they press a button.
+  until they press a button. `"link"` shows a link and no frame, for a page that its service doesn't let
+  other sites show.
 
 What the service gets and can do:
 
@@ -217,8 +218,8 @@ What the service gets and can do:
   doesn't get the address of the page.
 - **The visitor decides** when their browser sends
   [Global Privacy Control](https://globalprivacycontrol.org/), or when the consent banner has the
-  Embeds category. The block then shows a button first. With the banner, it loads by itself once the
-  visitor allows embeds.
+  Embeds category. The block then shows a button first. With the banner, it loads by itself when
+  the visitor allows embeds, or when the banner's `geo` policy allows them without asking.
 - **It can't touch your page.** `FRAME_ALLOW` goes to `frame-src` in the security policy and nowhere
   else, so the service's code runs only in its own frame. (`SCRIPT_ALLOW`, which integrations use, also
   lets a service run code on the page.) The frame is

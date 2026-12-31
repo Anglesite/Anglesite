@@ -795,6 +795,10 @@ describe("Embed", () => {
   it("asks the visitor first when the owner chose the button", async () => {
     await allow("calendar.example.com");
     expect(await render("Embed", { src: "https://calendar.example.com/", title: "x", load: "button" }, "")).toContain('data-embed-load="button"');
+    // A link stays a link when the site may show the service.
+    const link = await render("Embed", { src: "https://calendar.example.com/", title: "x", load: "link" }, "");
+    expect(link).not.toMatch(/data-embed-src|embed-box/);
+    expect(link).toContain("Open x in a new tab");
   });
 
   it("is a link to a service that the owner hasn't allowed", async () => {
