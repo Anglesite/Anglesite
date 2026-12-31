@@ -83,7 +83,7 @@ least 12.
 4. A theme from a logo and its colors, in the same chooser.
 5. Siri and the chat use the same code. "Make it look like an old library in green" in the chat shows
    the theme on a card first, and Siri asks before it changes the site. Words that name only colors
-   keep the site's theme. The "Start a New Site" action in Shortcuts opens New Site with the owner's
+   change only the site's colors, and its fonts, corners and style file stay. The "Start a New Site" action in Shortcuts opens New Site with the owner's
    words in the search field, and only Create makes the site.
 
 ## Not now

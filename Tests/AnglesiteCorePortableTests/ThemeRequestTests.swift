@@ -6,33 +6,42 @@ import Testing
 @Suite("ThemeRequest")
 struct ThemeRequestTests {
     private static let catalog = try! ThemeCatalog.load(templateURL: SiteKindDescriptions.templateDirectory)
+    private static let words = try! ThemeWordList.load(templateDirectory: SiteKindDescriptions.templateDirectory)
 
-    /// A site folder with these files, for one test.
-    private static func withSite<T>(_ files: [String: String] = [:], _ body: (URL) async throws -> T) async throws -> T {
+    private static func theme(_ id: String) throws -> Theme { try #require(catalog.theme(id: id)) }
+
+    /// The template's own stylesheet.
+    private static let templateCSS = try! String(
+        contentsOf: SiteKindDescriptions.templateDirectory.appendingPathComponent(DesignApplyService.globalCSSRelativePath),
+        encoding: .utf8)
+
+    /// A site folder with the template's stylesheet, or another one, for one test.
+    private static func withSite<T>(css: String = templateCSS, _ body: (URL) async throws -> T) async throws -> T {
         let site = FileManager.default.temporaryDirectory.appendingPathComponent("theme-request-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
+        let file = site.appendingPathComponent(DesignApplyService.globalCSSRelativePath)
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: site) }
-        for (name, text) in files {
-            try text.write(to: site.appendingPathComponent(name), atomically: true, encoding: .utf8)
-        }
+        try css.write(to: file, atomically: true, encoding: .utf8)
         return try await body(site)
     }
 
-    private static func answer(
-        to words: String, files: [String: String] = [:], choose: ThemeFinder.Chooser? = nil
-    ) async throws -> ThemeRequest.Answer? {
-        let list = try ThemeWordList.load(templateDirectory: SiteKindDescriptions.templateDirectory)
-        let finder = ThemeFinder(catalog: catalog, words: list, choose: choose)
-        return try await withSite(files) {
-            await ThemeRequest(catalog: catalog, finder: finder, sourceDirectory: $0).answer(to: words)
-        }
+    private static func request(_ site: URL, choose: ThemeFinder.Chooser? = nil) -> ThemeRequest {
+        ThemeRequest(
+            catalog: catalog, finder: ThemeFinder(catalog: catalog, words: words, choose: choose), sourceDirectory: site)
     }
 
-    /// The design document that the app writes when it applies `id`.
-    private static func design(applied id: String?) -> [String: String] {
-        ["DESIGN.md": DesignContextDocument.render(
-            axes: nil, cssVars: ["color-primary": "#112233"], brandVoicePreamble: nil, freedesignmdSystem: nil,
-            appliedThemeOrPackID: id)]
+    private static func answer(to words: String, choose: ThemeFinder.Chooser? = nil) async throws -> ThemeRequest.Answer? {
+        try await withSite { await request($0, choose: choose).answer(to: words) }
+    }
+
+    /// The template values that `site`'s stylesheet has now.
+    private static func values(_ site: URL) throws -> [String: String] {
+        DesignApplyService.siteVars(in: try String(
+            contentsOf: site.appendingPathComponent(DesignApplyService.globalCSSRelativePath), encoding: .utf8))
+    }
+
+    private static func apply(_ answer: ThemeRequest.Answer, to site: URL) throws -> AppliedDesign {
+        try DesignApplyService.apply(answer.input(sourceDirectory: site), to: site).get()
     }
 
     /// A model that must not be asked.
@@ -44,90 +53,166 @@ struct ThemeRequestTests {
     @Test("a name gives that theme as it is, and no model is asked", arguments: [
         ("Cyberpunk", "neon"), ("glass", "glass"), ("friendly", "friendly"),
         ("the Cyberpunk theme, please", "neon"), ("Use Glassmorphism", "glass"),
+        ("Apply the Cyberpunk theme", "neon"), ("switch to Cyberpunk", "neon"),
+        ("Could you change my site's look to Glassmorphism?", "glass"),
     ])
     func names(words: String, id: String) async throws {
-        let answer = try #require(await Self.answer(to: words, choose: Self.noModel))
-        #expect(answer.theme == Self.catalog.theme(id: id))
-        #expect(!answer.hasNewColors)
+        #expect(try await Self.answer(to: words, choose: Self.noModel) == .theme(Self.theme(id), hasNewColors: false))
     }
 
-    @Test("a name with a color gives that theme in that color, whatever theme the site has")
-    func nameWithColor() async throws {
-        let answer = try #require(await Self.answer(
-            to: "Glassmorphism in purple", files: Self.design(applied: "formal"), choose: Self.noModel))
-        let own = try #require(Self.catalog.theme(id: "glass"))
-        #expect(answer.theme.id == "glass" && answer.hasNewColors)
-        #expect(answer.theme.cssVars["color-primary"] != own.cssVars["color-primary"])
+    @Test("a name with a color gives that theme in that color", arguments: [
+        "Glassmorphism in purple", "change the theme to Glassmorphism in purple", "I'd like a purple Glassmorphism",
+    ])
+    func nameWithColor(words: String) async throws {
+        let expected = try Self.theme("glass").recolored(ThemeColors(main: "#6d28d9"))
+        #expect(try await Self.answer(to: words, choose: Self.noModel) == .theme(expected, hasNewColors: true))
     }
 
     @Test("a description gives the theme that fits, in the colors of the words")
     func description() async throws {
-        let answer = try #require(await Self.answer(to: "an old library in green", files: Self.design(applied: "neon")))
-        #expect(answer.theme.id == "formal" && answer.hasNewColors)
+        guard case .theme(let theme, hasNewColors: true) = try await Self.answer(to: "an old library in green") else {
+            Issue.record("no theme in new colors")
+            return
+        }
+        #expect(theme.id == "formal")
     }
 
     @Test("a name inside a description of another look is only one of its words")
     func nameInDescription() async throws {
-        let answer = try #require(await Self.answer(to: "a goth bakery", choose: { _, options, _ in
+        let answer = try await Self.answer(to: "a goth bakery", choose: { _, options, _ in
             options.contains("friendly") ? ["friendly"] : []
-        }))
-        #expect(answer.theme.id == "friendly")
+        })
+        guard case .theme(let theme, _) = answer else {
+            Issue.record("no theme")
+            return
+        }
+        #expect(theme.id == "friendly")
     }
 
-    @Test("a color alone keeps the theme that was applied last, not the one that the site started with")
-    func colorKeepsAppliedTheme() async throws {
-        let files = Self.design(applied: "glass").merging([".site-config": "THEME=neon\n"]) { first, _ in first }
-        let answer = try #require(await Self.answer(to: "make it purple", files: files, choose: Self.noModel))
-        #expect(answer.theme.id == "glass" && answer.hasNewColors)
+    @Test("a color alone changes only colors, and no model is asked", arguments: [
+        "make it purple", "change the color to purple", "switch to purple", "I'd like purple", "Purple instead, please",
+        "make my site's colors purple", "Change the color scheme of my website to purple", "go with purple links",
+    ])
+    func onlyColors(words: String) async throws {
+        guard case .colors(let vars) = try await Self.answer(to: words, choose: Self.noModel) else {
+            Issue.record("no colors")
+            return
+        }
+        #expect(vars["color-primary"] == "#6d28d9")
+        #expect(Set(vars.keys) == [
+            "color-primary", "color-accent", "color-link-dark", "dark-color-primary", "dark-color-accent",
+        ])
     }
 
-    @Test("a site with no theme applied since has the one that it started with")
-    func colorKeepsFirstTheme() async throws {
-        let answer = try #require(await Self.answer(to: "make it purple", files: [".site-config": "THEME=friendly\n"]))
-        #expect(answer.theme.id == "friendly")
+    @Test("a color that asks for a page changes the page and its text too")
+    func pageColors() async throws {
+        guard case .colors(let vars) = try await Self.answer(to: "make it cream", choose: Self.noModel) else {
+            Issue.record("no colors")
+            return
+        }
+        #expect(vars["color-background"] != nil && vars["dark-color-background"] != nil)
     }
 
-    @Test("a color alone gives nothing when the site has a design of its own")
-    func colorWithoutTheme() async throws {
-        // An interview wrote the design after the site started with a theme.
-        let interview = Self.design(applied: nil).merging([".site-config": "THEME=neon\n"]) { first, _ in first }
-        #expect(try await Self.answer(to: "make it purple", files: interview, choose: Self.noModel) == nil)
-        #expect(try await Self.answer(to: "make it purple") == nil)
-        let pack = try #require(Self.catalog.themes.first { $0.pack != nil })
-        #expect(try await Self.answer(to: "make it purple", files: Self.design(applied: pack.id)) == nil)
+    @Test("a color alone keeps the owner's fonts, corners and page, whichever theme came last")
+    func colorsKeepTheDesign() async throws {
+        try await Self.withSite { site in
+            // A theme, a change by the owner as Design Settings makes it, and another theme.
+            _ = try Self.apply(.theme(Self.theme("neon"), hasNewColors: false), to: site)
+            func settings(_ vars: [String: String]) throws {
+                _ = try DesignApplyService.apply(DesignApplyInput(
+                    cssVars: vars, rationaleMarkdown: nil, brandSummary: "", sourceLabel: "Design settings",
+                    recordsBrandEntry: false), to: site).get()
+                // Design Settings takes the marker out of a document that it changes.
+                let design = site.appendingPathComponent("DESIGN.md")
+                let text = try String(contentsOf: design, encoding: .utf8)
+                try (text + "\nMy own note.\n").write(to: design, atomically: true, encoding: .utf8)
+            }
+            try settings(["font-heading": "Georgia, serif"])
+            _ = try Self.apply(.theme(Self.theme("glass"), hasNewColors: false), to: site)
+            try settings(["font-heading": "Futura, sans-serif", "radius-md": "3px", "color-background": "#fffdf5"])
+            let before = try Self.values(site)
+            let look = try? String(contentsOf: site.appendingPathComponent(ThemeFiles.lookRelativePath), encoding: .utf8)
+
+            let answer = try #require(await Self.request(site, choose: Self.noModel).answer(to: "make it purple"))
+            let applied = try Self.apply(answer, to: site)
+
+            let after = try Self.values(site)
+            let changed = Set(after.filter { before[$0.key] != $0.value }.keys)
+            #expect(changed.isSubset(of: [
+                "color-primary", "color-accent", "color-link-dark", "dark-color-primary", "dark-color-accent",
+            ]))
+            #expect(after["color-primary"] != before["color-primary"] && after["font-heading"] == "Futura, sans-serif")
+            #expect(before.keys.allSatisfy { after[$0] != nil })
+            #expect(!applied.writtenFiles.contains("docs/brand.md") && !applied.writtenFiles.contains("PRODUCT.md"))
+            #expect((try? String(contentsOf: site.appendingPathComponent(ThemeFiles.lookRelativePath), encoding: .utf8)) == look)
+        }
+    }
+
+    @Test("a stylesheet without readable colors has nothing to change")
+    func noColorsToChange() async throws {
+        for css in ["", ":root {\n  --brand: red;\n}\n"] {
+            let answer = try await Self.withSite(css: css) { await Self.request($0).answer(to: "make it purple") }
+            #expect(answer == nil)
+        }
+    }
+
+    @Test("a color with words that no theme fits changes the colors, not the theme")
+    func colorWithUnknownWords() async throws {
+        guard case .colors = try await Self.answer(to: "a purple wurble") else {
+            Issue.record("replaced the theme")
+            return
+        }
+    }
+
+    @Test("words that ask for no look and no color get the list, and no model is asked", arguments: [
+        "use another theme", "make it darker", "change the look of my site", "  ",
+    ])
+    func saysNothing(words: String) async throws {
+        #expect(try await Self.answer(to: words, choose: Self.noModel) == nil)
+    }
+
+    @Test("a word that asks for a look is not a filler word")
+    func fillerWords() {
+        for look in Self.words.looks {
+            for phrase in look.words where Self.words.saysNothing(phrase) { Issue.record("\(look.id): \(phrase)") }
+        }
+        for theme in Self.catalog.offeredForExistingSite {
+            for part in theme.name.components(separatedBy: " / ") where Self.words.saysNothing(part) {
+                Issue.record("\(theme.id): \(part)")
+            }
+        }
+        for phrase in Self.words.colors.flatMap(\.phrases) + Self.words.pages.flatMap(\.phrases)
+        where Self.words.saysNothing(phrase) { Issue.record("\(phrase)") }
     }
 
     @Test("words that nothing fits, and a site with no word list, get the list of themes")
     func unknown() async throws {
         #expect(try await Self.answer(to: "asdf qwer") == nil)
-        #expect(try await Self.answer(to: "  ") == nil)
         let namesOnly = ThemeRequest(catalog: Self.catalog, finder: nil, sourceDirectory: URL(fileURLWithPath: "/nowhere"))
         #expect(await namesOnly.answer(to: "an old library in green") == nil)
-        #expect(await namesOnly.answer(to: "Cyberpunk")?.theme.id == "neon")
+        #expect(await namesOnly.answer(to: "Cyberpunk") == .theme(try Self.theme("neon"), hasNewColors: false))
         #expect(namesOnly.unknownReply.hasPrefix("I don't recognize that theme. Available themes: "))
         #expect(namesOnly.unknownReply.contains("Cyberpunk"))
     }
 
-    @Test("the question and the reply say that the colors fit the words, but only then")
+    @Test("the question, the card and the reply say what changes")
     func wording() throws {
-        let theme = try #require(Self.catalog.theme(id: "neon"))
-        let plain = ThemeRequest.Answer(theme: theme, hasNewColors: false)
-        let colored = ThemeRequest.Answer(theme: theme, hasNewColors: true)
+        let theme = try Self.theme("neon")
+        let plain = ThemeRequest.Answer.theme(theme, hasNewColors: false)
+        let colored = ThemeRequest.Answer.theme(theme, hasNewColors: true)
+        let colors = ThemeRequest.Answer.colors(["color-primary": "#6d28d9"])
         let done: Result<AppliedDesign, DesignApplyError> = .success(AppliedDesign(updatedVars: [:], writtenFiles: []))
         #expect(plain.question(siteName: "Portfolio") == "Apply the Cyberpunk theme to Portfolio?")
         #expect(colored.question(siteName: "Portfolio")
             == "Apply the Cyberpunk theme, in colors that fit your words, to Portfolio?")
+        #expect(colors.question(siteName: "Portfolio") == "Change only the colors of Portfolio, to fit your words?")
         #expect(plain.reply(for: done) == "Applied the Cyberpunk theme.")
         #expect(colored.reply(for: done) == "Applied the Cyberpunk theme. The colors fit your words.")
-        #expect(!colored.reply(for: .failure(.missingGlobalCSS)).contains("fit your words"))
+        #expect(colors.reply(for: done).hasPrefix("Changed the site's colors"))
+        for answer in [colored, colors] {
+            #expect(!answer.reply(for: .failure(.missingGlobalCSS)).contains("fit your words"))
+        }
         #expect(plain.summary == theme.blurb && colored.summary.hasPrefix(theme.blurb))
-    }
-
-    @Test("the design document gives back the theme that was applied")
-    func appliedTheme() {
-        #expect(DesignContextDocument.appliedThemeOrPackID(in: Self.design(applied: "glass")["DESIGN.md"]!) == "glass")
-        #expect(DesignContextDocument.appliedThemeOrPackID(in: Self.design(applied: nil)["DESIGN.md"]!) == nil)
-        #expect(DesignContextDocument.appliedThemeOrPackID(in: "### Applied theme") == nil)
-        #expect(DesignContextDocument.appliedThemeOrPackID(in: "### Applied theme\r\n\r\nNo theme.\r\n") == nil)
+        #expect(plain.proposalKind == .theme(name: "Cyberpunk") && colors.proposalKind == .siteColors)
     }
 }

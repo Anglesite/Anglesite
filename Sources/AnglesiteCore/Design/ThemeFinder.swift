@@ -137,6 +137,9 @@ public struct ThemeFinder: Sendable {
     /// Whether `text` names colors and nothing else, as "make it purple" does.
     func namesOnlyColors(_ text: String) -> Bool { words.namesOnlyColors(text) }
 
+    /// Whether `text` names no look and no color, as "use another theme" does.
+    func saysNothing(_ text: String) -> Bool { words.saysNothing(text) }
+
     /// The theme that `text` calls by its name or by one part of it, when the rest of the text says nothing
     /// about another look: "the Cyberpunk theme" and "Glassmorphism in purple", but not "a goth bakery".
     ///

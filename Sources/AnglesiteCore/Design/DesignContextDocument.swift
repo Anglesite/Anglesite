@@ -14,18 +14,6 @@ import Foundation
 /// hand-authored-file gate) is ``DesignApplyService``'s job, same division of labor as
 /// ``DesignTokenWriter``.
 public enum DesignContextDocument {
-    private static let appliedThemeHeading = "### Applied theme"
-
-    /// The built-in theme or pack id that ``render(axes:cssVars:brandVoicePreamble:freedesignmdSystem:appliedThemeOrPackID:)``
-    /// wrote into `markdown`. `nil` for a design that came from somewhere else.
-    static func appliedThemeOrPackID(in markdown: String) -> String? {
-        let lines = markdown.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-        guard let heading = lines.firstIndex(of: appliedThemeHeading),
-              let id = lines[(heading + 1)...].first(where: { !$0.isEmpty }),
-              id.count > 2, id.hasPrefix("`"), id.hasSuffix("`") else { return nil }
-        return String(id.dropFirst().dropLast())
-    }
-
     /// Template token → design.md token path, in the order the front matter lists them — the
     /// same paths ``DesignDocumentSync`` keeps in step later. Template tokens with no entry
     /// (`color-link`, which holds a `var()`; the decoration lightness range, which follows the
@@ -84,7 +72,7 @@ public enum DesignContextDocument {
             """)
         }
         if let appliedThemeOrPackID {
-            overview.append("\(appliedThemeHeading)\n\n`\(appliedThemeOrPackID)`")
+            overview.append("### Applied theme\n\n`\(appliedThemeOrPackID)`")
         }
         if !overview.isEmpty {
             sections.append((["## Overview"] + overview).joined(separator: "\n\n"))

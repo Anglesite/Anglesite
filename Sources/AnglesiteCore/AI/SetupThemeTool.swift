@@ -87,29 +87,7 @@ public struct SetupThemeTool: Tool, Sendable {
     /// `ThemeRequest.Answer.reply(for:)`.
     public func call(arguments: Arguments) async throws -> String {
         guard let answer = await request.answer(to: arguments.look) else { return request.unknownReply }
-        let theme = answer.theme
-        let businessType = SiteBusinessType.read(sourceDirectory: sourceDirectory)
-        // A whole design: the dark palette goes back to the template's (#2555).
-        let cssVars = DesignApplyService.wholeDesignVars(
-            DesignTokenWriter.templateCSSVars(for: theme), sourceDirectory: sourceDirectory, theme: theme)
-        let input = DesignApplyInput(
-            cssVars: cssVars,
-            rationaleMarkdown: nil,
-            brandSummary: theme.blurb,
-            sourceLabel: "Built-in theme: \(theme.name)",
-            designContextMarkdown: DesignContextDocument.render(
-                axes: nil, cssVars: DesignApplyService.designContextVars(cssVars, sourceDirectory: sourceDirectory),
-                brandVoicePreamble: BrandVoiceGuidance.preamble(conventions: nil, businessType: businessType),
-                freedesignmdSystem: nil, appliedThemeOrPackID: theme.id
-            ),
-            productContextMarkdown: ProductContextDocument.render(
-                displayName: SiteConfigValues.siteName(sourceDirectory: sourceDirectory),
-                businessType: businessType,
-                siteType: SiteConfigValues.siteType(sourceDirectory: sourceDirectory),
-                audienceAndIntentNotes: []
-            ),
-            theme: theme
-        )
+        let input = answer.input(sourceDirectory: sourceDirectory)
         guard let reviewer else {
             let result = DesignApplyService.apply(input, to: sourceDirectory)
             await SettingsCommitter.commitDesign(result, in: sourceDirectory).value
@@ -118,7 +96,7 @@ public struct SetupThemeTool: Tool, Sendable {
         // The app snapshots every file the theme writes, so the accept is one ⌘Z step.
         let box = AssistantResultBox<Result<AppliedDesign, DesignApplyError>>()
         let proposal = AssistantProposal(
-            kind: .theme(name: theme.name), text: answer.summary,
+            kind: answer.proposalKind, text: answer.summary,
             filePaths: DesignApplyService.relativePaths(writtenBy: input))
         let outcome = await reviewer(proposal) { [sourceDirectory] _ in
             let result = DesignApplyService.apply(input, to: sourceDirectory)

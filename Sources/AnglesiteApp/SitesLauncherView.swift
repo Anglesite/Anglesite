@@ -77,6 +77,10 @@ struct SitesLauncherView: View {
     /// Guards `presentNewCommunity()` against a double-trigger while it is preparing — mirrors
     /// `preparingNewSite`'s note above.
     @State private var preparingNewCommunity = false
+    /// The owner's words for the New Site window that is being prepared. The last ones win.
+    @State private var preparingPurpose = ""
+    /// Whether `onFirstAppear()` has looked for a request that came before this window did.
+    @State private var hasCheckedRequests = false
     @State private var sitesRootScopedURL: URL?
     @State private var router = WindowRouter.shared
     /// The selected row's site id (#1641). Rows used to be `Button`s in a selection-less `List`,
@@ -106,7 +110,8 @@ struct SitesLauncherView: View {
         .task { await onFirstAppear() }
         .task { await observeChanges() }
         .onChange(of: router.newSiteRequested) { _, requested in
-            guard requested else { return }
+            // At launch, `onFirstAppear()` takes the request, so that it doesn't open the last site too.
+            guard requested, hasCheckedRequests else { return }
             let purpose = router.consumeNewSiteRequest()
             Task { await presentNewSite(purpose: purpose) }
         }
@@ -592,9 +597,14 @@ struct SitesLauncherView: View {
     @MainActor
     private func presentNewSite(purpose: String = "") async {
         if let open = newSiteSession { open.model.search(for: purpose) }
-        guard newSiteSession == nil, !preparingNewSite else { return }
+        guard newSiteSession == nil else { return }
+        if !purpose.isEmpty { preparingPurpose = purpose }
+        guard !preparingNewSite else { return }
         preparingNewSite = true
-        defer { preparingNewSite = false }
+        defer {
+            preparingNewSite = false
+            preparingPurpose = ""
+        }
         // A File ▸ New Site that follows hot on a just-dismissed wizard (Esc, then immediately
         // reopening) can land this sheet's presentation transaction on top of the previous one's
         // still-settling dismissal — back-to-back `.sheet(item:)` presentations, the same macOS 27
@@ -617,7 +627,7 @@ struct SitesLauncherView: View {
                     log: { await LogCenter.shared.append(source: "new-site", stream: .stderr, text: $0) })
             },
             isNameTaken: context.isNameTaken, themeSearch: themeSearch)
-        model.search(for: purpose)
+        model.search(for: preparingPurpose)
         newSiteSession = NewSiteSession(
             model: model, emdashSignIn: EmDashSignInModel(search: model.emdashSearch),
             scaffolder: context.scaffolder, templateURL: context.templateURL)
@@ -641,6 +651,7 @@ struct SitesLauncherView: View {
 
     private func onFirstAppear() async {
         await refreshSites()
+        hasCheckedRequests = true
 
         // A File ▸ New Site that opened this launcher set the flag before our `.task` ran;
         // `.onChange` won't fire for that initial value, so consume it here.

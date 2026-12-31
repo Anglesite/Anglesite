@@ -141,13 +141,20 @@ public struct ThemeWordList: Sendable {
         PlainWords.words(in: text).allSatisfy(Self.wordsWithoutLook.contains)
     }
 
-    /// Words that say nothing about a look when they are next to a color.
+    /// Words that say nothing about a look when they are next to a color or to a theme's name. The letters
+    /// are what an apostrophe leaves of "I'd" and "site's".
     private static let wordsWithoutLook = Set(PlainWords.words(in: """
-        a an the and or but with in on of to for from my our me we i it is be are was this that all some any only just \
-        make turn paint use give have want need would should could can like love prefer please mostly mainly lots much \
-        more less very really bit little touch something anything everything site website page web theme design look \
-        color colour colored coloured shade tone hue accent link button background light lighter dark darker bright \
-        brighter pale deep
+        a an the and or but with in on of to for from into as at by so than my our your me us we i you it its them they \
+        he she is be are was were am this that these those there here all every whole entire some any only just also \
+        too both one other another new different same current own main primary secondary first second \
+        make turn paint use give have has had want need would should could can may might must will shall let like love \
+        prefer please thanks thank hi hey hello ok okay yes now again instead maybe perhaps kindly \
+        change changed changing switch set go put get apply pick choose select try add update replace redo keep show see \
+        do does did help mostly mainly lots lot much more most less very really quite rather bit little touch something \
+        anything everything thing kind sort type site website page web homepage blog business company shop store \
+        theme design look style feel scheme palette version color colour colored coloured shade tone hue tint accent \
+        link button heading headline title menu header footer background text light lighter dark darker bright \
+        brighter pale deep s d m t ll re ve
         """))
 
     /// Longer phrases win, so "red velvet" is wine red and not also red.

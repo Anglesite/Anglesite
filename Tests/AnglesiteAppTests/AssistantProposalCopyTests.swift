@@ -13,6 +13,7 @@ struct AssistantProposalCopyTests {
         .blockRewrite(original: "Old text"),
         .imageDescription,
         .theme(name: "Warm"),
+        .siteColors,
         .socialCalendar(weeks: 4, pillars: ["Recipes", "Events"]),
         .syndication(postTitle: "Hello"),
         .integration(name: "Comments"),
