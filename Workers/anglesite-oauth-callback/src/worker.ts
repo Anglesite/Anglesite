@@ -33,6 +33,11 @@ const ATPROTO_CALLBACK_PATH = "/atproto-callback";
 /// `ATProtoOAuthClientMetadataTests` evaluates `ORIGIN` and the two path constants above
 /// against the app's values.
 ///
+/// There is no `client_uri` on purpose. It is optional, and an authorization server refuses the
+/// whole document when it isn't on the `client_id`'s origin: `https://anglesite.dwk.io` failed
+/// every sign-in with `invalid_client_metadata`. This host has no home page to name instead.
+/// See https://atproto.com/specs/oauth (Client ID Metadata Document).
+///
 /// `scope` is granular (#2347): only the collections the app writes, plus image blobs.
 /// It must equal `ATProtoOAuthScope.requested` in
 /// `Sources/AnglesiteCore/ATProtoOAuthClient.swift` character for character — an
@@ -43,7 +48,6 @@ const ATPROTO_CALLBACK_PATH = "/atproto-callback";
 const ATPROTO_CLIENT_METADATA = {
   client_id: `${ORIGIN}${ATPROTO_CLIENT_METADATA_PATH}`,
   client_name: "Anglesite",
-  client_uri: "https://anglesite.dwk.io",
   redirect_uris: [`${ORIGIN}${ATPROTO_CALLBACK_PATH}`],
   grant_types: ["authorization_code", "refresh_token"],
   response_types: ["code"],
