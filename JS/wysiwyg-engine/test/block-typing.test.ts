@@ -11,7 +11,7 @@ import { showsInPlace } from "../src/model-ops.js";
 import type { BlockModel, BlockNode, BlockSpec } from "../src/types.js";
 import { NumberingHost, numbered } from "./numbering-host.js";
 
-const TEXT = "p, h1, h2, li, dt, dd, figcaption, button";
+const TEXT = "p, h1, h2, li, dt, dd, figcaption, button, address, pre";
 let cleanUp: (() => void)[] = [];
 afterEach(() => {
   for (const clean of cleanUp.splice(0)) clean();
@@ -31,7 +31,7 @@ function setUp(html: string) {
       id, kind: isText ? "text" : "element", componentName: el.matches("x-value") ? "" : el.tagName.toLowerCase(),
       props: Object.fromEntries(Array.from(el.attributes).filter((a) => a.name !== BLOCK_ID_ATTR).map((a) => [a.name, a.value])),
       slots: {}, sourceSpan: [0, 0],
-      ...(isText ? { richText: (listsIn(el).length > 0 ? blockRuns : runsFromElement)(el, { keepLastBreak: true }) } : {}),
+      ...(isText ? { richText: (listsIn(el).length > 0 || el.matches("pre") ? blockRuns : runsFromElement)(el, { keepLastBreak: true }) } : {}),
     };
     blocks[id] = block;
     const inside = isText ? listsIn(el) : Array.from(el.children);
@@ -735,12 +735,15 @@ describe("a block from the app's menus (#2831)", () => {
   });
 });
 
-describe("Turn Into (#2831)", () => {
+describe("The text types in the Format menu (#2831)", () => {
   it.each([
     ["h2", `<h2 class="x" id="a">One <em>two</em></h2>`],
     ["h4", `<h4 class="x" id="a">One <em>two</em></h4>`],
     ["ul", `<ul id="a"><li>One <em>two</em></li></ul>`],
     ["blockquote", `<blockquote id="a"><p>One <em>two</em></p></blockquote>`],
+    ["address", `<address class="x" id="a">One <em>two</em></address>`],
+    ["dl", `<dl id="a"><dt>One <em>two</em></dt><dd><br></dd></dl>`],
+    ["pre", `<pre id="a"><code>One two</code></pre>`],
   ])("makes a %s, and keeps what still fits", async (tag, html) => {
     const { host, engine, richText, typing } = setUp(`<p id="a" class="x">One <em>two</em></p><p>End</p>`);
     engine.selection.select(document.querySelector("p")!.getAttribute(BLOCK_ID_ATTR)!);
@@ -751,7 +754,8 @@ describe("Turn Into (#2831)", () => {
     expect(host.sent).toHaveLength(1);
     const op = host.sent[0]!.op;
     const made = op.kind === "replaceBlocks" ? op.inserted[0]! : undefined;
-    expect(tag.startsWith("h") ? made?.attrsFrom : made?.props).toEqual(tag.startsWith("h") ? "n1" : { id: "a" });
+    const keepsAll = tag.startsWith("h") || tag === "address";
+    expect(keepsAll ? made?.attrsFrom : made?.props).toEqual(keepsAll ? "n1" : { id: "a" });
     if (tag !== "h4") expectInStep(host); // the helper doesn't know an h4
   });
 
@@ -772,6 +776,113 @@ describe("Turn Into (#2831)", () => {
     expect(typing.turnInto("p", id)).toBe(true);
     expect(document.querySelector("blockquote")!.textContent).toBe("a");
     await settled();
+    expectInStep(host);
+  });
+
+  it.each([
+    ["p", `<p>a<br>&nbsp;&nbsp;b</p>`],
+    ["h2", `<h2>a<br>&nbsp;&nbsp;b</h2>`],
+    ["ul", `<ul><li>a<br>&nbsp;&nbsp;b</li></ul>`],
+  ])("makes a %s of code, with its lines", async (tag, html) => {
+    const { host, richText, typing } = setUp(`<pre class="x"><code>a\n  b\n</code></pre>`);
+    expect(typing.turnInto(tag, "n1")).toBe(true);
+    expect(document.body.innerHTML.replace(/ (data-|content|tab|aria)[a-z-]*="[^"]*"/g, "")).toBe(html);
+    const made = tag === "ul" ? "li" : tag;
+    expect(richText.activeElement?.localName).toBe(made);
+    await settled();
+    expect(saved(host.model)).toEqual([`${made}:a\n\u00a0\u00a0b`]);
+  });
+
+  it("leaves code with a link in it alone", async () => {
+    const { host, typing } = setUp(`<pre><code>a <a href="/x">b</a></code></pre>`);
+    expect(typing.turnInto("p", "n1")).toBe(false);
+    await settled();
+    expect(host.sent).toEqual([]);
+  });
+
+  it("makes the other kind of list of the list that the item is in, with its lists", async () => {
+    const { host, richText, typing } = setUp(`<ul class="x" id="l"><li>a</li><li>b<ul><li>c</li></ul></li></ul>`);
+    const item = caretIn(richText, "li", 1, 1);
+    expect(typing.turnInto("ol", item.getAttribute(BLOCK_ID_ATTR))).toBe(true);
+    expect(outline()).toBe(`<ol class="x" id="l"><li>a</li><li>b<ul><li>c</li></ul></li></ol>`);
+    type(richText, "!");
+    expect(ownText(item)).toBe("b!");
+    richText.exit();
+    await settled();
+    expect(host.sent[0]!.op.kind).toBe("replaceBlocks");
+    expectInStep(host);
+    expect(typing.turnInto("ul", document.querySelector("ul li")!.getAttribute(BLOCK_ID_ATTR))).toBe(true);
+  });
+
+  it("changes only the inner list for an item of that", async () => {
+    const { host, typing } = setUp(`<ul><li>a<ul><li>b</li></ul></li></ul>`);
+    expect(typing.turnInto("ol", document.querySelector("ul ul li")!.getAttribute(BLOCK_ID_ATTR))).toBe(true);
+    expect(outline()).toBe(`<ul><li>a<ol><li>b</li></ol></li></ul>`);
+    await settled();
+    expectInStep(host);
+  });
+
+  it("takes the numbering off a list that gets bullets", async () => {
+    const { host, typing } = setUp(`<ol start="3" class="x"><li>a</li></ol>`);
+    expect(typing.turnInto("ul", "n2")).toBe(true);
+    expect(outline()).toBe(`<ul class="x"><li>a</li></ul>`);
+    await settled();
+    const op = host.sent[0]!.op;
+    expect(op.kind === "replaceBlocks" && op.inserted[0]).toMatchObject({ componentName: "ul", props: { class: "x" } });
+    expect(op.kind === "replaceBlocks" && op.inserted[0]!.attrsFrom).toBeUndefined();
+    expectInStep(host);
+  });
+
+  const TERMS = `<dl class="x" id="l"><dt>A</dt><dd>a</dd><dt>B</dt><dd>b1</dd><dd>b2</dd><dt>C</dt><dd>c</dd></dl>`;
+  it.each([
+    ["dt", 0, ["p:A", "p:a", "dt:B", "dd:b1", "dd:b2", "dt:C", "dd:c"], 1],
+    ["dd", 2, ["dt:A", "dd:a", "p:B", "p:b1", "p:b2", "dt:C", "dd:c"], 2],
+    ["dt", 2, ["dt:A", "dd:a", "dt:B", "dd:b1", "dd:b2", "p:C", "p:c"], 1],
+  ])("takes a %s out of its list with its group (%i)", async (selector, index, texts, lists) => {
+    const { host, richText, typing } = setUp(TERMS);
+    const el = caretIn(richText, selector, document.querySelectorAll(selector)[index]!.textContent!.length, index);
+    const was = el.textContent;
+    expect(typing.turnInto("p", el.getAttribute(BLOCK_ID_ATTR))).toBe(true);
+    expect(shown()).toEqual(texts);
+    expect(document.querySelectorAll("dl")).toHaveLength(lists);
+    expect(document.querySelectorAll("dl.x")).toHaveLength(lists);
+    expect(document.querySelectorAll("#l")).toHaveLength(1);
+    type(richText, "!");
+    expect(richText.activeElement?.textContent).toBe(`${was}!`);
+    richText.exit();
+    await settled();
+    expect(saved(host.model)).toEqual(shown());
+    expectInStep(host);
+  });
+
+  it("drops an empty description with the last term of a list", async () => {
+    const { host, typing } = setUp(`<p>x</p><dl><dt>A</dt><dd></dd></dl>`);
+    expect(typing.turnInto("p", document.querySelector("dt")!.getAttribute(BLOCK_ID_ATTR))).toBe(true);
+    expect(outline()).toBe(`<p>x</p><p>A</p>`);
+    await settled();
+    expectInStep(host);
+  });
+
+  it("does nothing else with a term, and leaves one that isn't directly in the list alone", async () => {
+    const { host, typing } = setUp(`<dl><dt>A</dt><dd>a</dd></dl><dl><div><dt>B</dt><dd>b</dd></div></dl>`);
+    const [first, second] = Array.from(document.querySelectorAll("dt"), (el) => el.getAttribute(BLOCK_ID_ATTR));
+    expect(typing.turnInto("ul", first)).toBe(false);
+    expect(typing.turnInto("p", second)).toBe(false);
+    await settled();
+    expect(host.sent).toEqual([]);
+  });
+
+  it("ends a description list with Return in an empty last term", async () => {
+    const { host, richText } = setUp(`<dl><dt>A</dt><dd>a</dd></dl>`);
+    caretIn(richText, "dd", 1);
+    key(richText, "Enter");
+    expect(shown()).toEqual(["dt:A", "dd:a", "dt:"]);
+    key(richText, "Enter");
+    expect(shown()).toEqual(["dt:A", "dd:a", "p:"]);
+    type(richText, "x");
+    richText.exit();
+    await settled();
+    expect(saved(host.model)).toEqual(["dt:A", "dd:a", "p:x"]);
     expectInStep(host);
   });
 

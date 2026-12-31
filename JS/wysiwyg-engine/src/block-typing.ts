@@ -6,14 +6,14 @@ import { ROOT_PARENT_ID } from "./types.js";
 import { BLOCK_ID_ATTR } from "./hit-test.js";
 import { placeOf, showsInPlace } from "./model-ops.js";
 import { generateBlockId } from "./drag-drop.js";
-import { blockRuns, codeLines, codeOf, codeRuns, endsWithBreak, fillCode, listsIn, plainSpaceBefore, plainText, sameRuns } from "./rich-text.js";
+import { blockRuns, codeLines, codeOf, codeRuns, endsWithBreak, fillCode, isPlainCode, listsIn, plainSpaceBefore, plainText, sameRuns } from "./rich-text.js";
 import { findBlockElement } from "./selection.js";
 import { isAtEdge } from "./text-navigation.js";
 
 /** What comes after a block when Return is pressed at its end. Return in the middle always makes
  *  two of the same. A block that isn't here (a button, a caption) can't be split or joined. */
 const NEXT_TAG: Record<string, string> = {
-  p: "p", li: "li", dt: "dd", dd: "dt", h1: "p", h2: "p", h3: "p", h4: "p", h5: "p", h6: "p",
+  p: "p", li: "li", dt: "dd", dd: "dt", h1: "p", h2: "p", h3: "p", h4: "p", h5: "p", h6: "p", address: "p",
 };
 
 /** The attributes the editor puts on a block's element, which a new block must not get, and `id`,
@@ -23,15 +23,18 @@ const OWN_ATTRIBUTES = new Set([
   "data-astro-source-file", "data-astro-source-loc",
 ]);
 
-/** What a block that isn't a text itself holds first. */
-const FIRST_CHILD: Partial<Record<string, string>> = { ul: "li", ol: "li", blockquote: "p" };
+/** What a new block that isn't a text itself holds. */
+const NEW_CHILDREN: Partial<Record<string, string[]>> = { ul: ["li"], ol: ["li"], dl: ["dt", "dd"], blockquote: ["p"] };
+
+/** Attributes of a numbered list that no other list has. */
+const NUMBERING = ["start", "reversed", "type"];
 
 /** A new, empty text block: a paragraph, a heading, or a list or quote with its first text. */
 export function textBlock(tag: string): BlockSpec {
-  const inside = FIRST_CHILD[tag];
+  const inside = NEW_CHILDREN[tag];
   return {
     kind: inside ? "element" : "text", componentName: tag, props: {}, slots: {}, sourceSpan: [0, 0],
-    ...(inside ? { children: [textBlock(inside)] } : {}),
+    ...(inside ? { children: inside.map(textBlock) } : {}),
   };
 }
 
@@ -143,24 +146,132 @@ export class BlockTyping {
   }
 
   /**
-   * Turn Into in the host's menus: makes the text block a paragraph, a heading, a list or a quote
-   * (`tag`), and the edit goes on in it. A list item can only leave its list, as a paragraph, and a
-   * paragraph in a quote leaves the quote.
+   * The text types in the host's Format menu: makes the text block a paragraph, a heading, code, an
+   * address, a list or a quote (`tag`), and the edit goes on in it. A list item leaves its list as a
+   * paragraph, or its whole list becomes the other kind, bulleted or numbered. A term or a description
+   * leaves its list with the rest of its group. A paragraph in a quote leaves the quote.
    * Without `blockId`, the selected block. Returns `false`, and changes nothing, where it can't.
    */
   turnInto(tag: string, blockId: BlockId | null = this.#engine.selection.current): boolean {
     const block = blockId === null ? undefined : this.#engine.modelSync.getBlock(blockId);
     if (blockId === null || block?.kind !== "text" || block.textLocked) return false;
     const isItem = block.componentName === "li";
-    if (isItem && tag !== "p") return false;
+    const isTerm = block.componentName === "dt" || block.componentName === "dd";
+    if ((isItem && !["p", "ul", "ol"].includes(tag)) || (isTerm && tag !== "p")) return false;
     this.#richText.enter(blockId, this.#doc);
     const active = this.#active();
     if (active?.block.id !== blockId) return false;
     this.#richText.flush(); // what was typed is an Undo step of its own
+    if (isItem && tag !== "p") return this.#changeList(tag);
+    if (isTerm) return this.#takeGroupOut();
     const inQuote = this.#engine.modelSync.current.blocks[active.place.parentId]?.componentName === "blockquote";
     if (isItem || (inQuote && tag === "p" && block.componentName === "p")) return this.#takeOut(active);
-    if (!this.canPut() || (inQuote && tag === "blockquote")) return false;
-    this.put(textBlock(tag), { keepsAttributes: true });
+    const isCode = active.el.localName === "pre";
+    if (!(isCode ? isPlainCode(active.el) : this.canPut()) || (inQuote && tag === "blockquote")) return false;
+    this.#put(textBlock(tag), !isCode && tag !== "pre");
+    return true;
+  }
+
+  /** Makes the list that the item is in a `ul` or an `ol`. The lists in it stay what they are. */
+  #changeList(tag: string): boolean {
+    const active = this.#savedItem();
+    const list = active && this.#block(active.place.parentId);
+    const place = list && placeOf(this.#engine.modelSync.current, list.id);
+    const listEl = active?.el.parentElement;
+    if (!list || !place || !isList(list) || !this.#canRebuild(list) || listEl?.getAttribute(BLOCK_ID_ATTR) !== list.id) return false;
+    if (list.componentName === tag) return true;
+    let changed: NewBlock = { ...this.#rebuilt(list), componentName: tag };
+    if (NUMBERING.some((name) => name in list.props)) {
+      // The rest is written again from the model, which must have all of it.
+      const props = Object.fromEntries(Object.entries(list.props).filter(([name]) => !NUMBERING.includes(name)));
+      if (list.commentInside || Object.values(props).some((value) => typeof value !== "string")) return false;
+      const { attrsFrom, ...own } = changed;
+      void attrsFrom;
+      changed = { ...own, props };
+    }
+    this.#moveItem(active, () => {
+      this.#replace(place, [list], [{ ...changed, children: this.#childrenOf(list) }]);
+      const newEl = this.#emptyCopy(listEl, tag, true);
+      for (const name of NUMBERING) newEl.removeAttribute(name);
+      if (listEl.id) newEl.id = listEl.id;
+      newEl.setAttribute(BLOCK_ID_ATTR, list.id);
+      newEl.append(...Array.from(listEl.childNodes));
+      listEl.replaceWith(newEl);
+    });
+    return true;
+  }
+
+  /**
+   * Takes a term and its descriptions out of a description list, as paragraphs. They go together,
+   * because a description with no term, or a term with none, isn't a list that a reader can follow. An
+   * empty one just goes away, but not the one that is being edited.
+   */
+  #takeGroupOut(): boolean {
+    this.#richText.flush();
+    const active = this.#active();
+    const model = this.#engine.modelSync.current;
+    const list = active && this.#block(active.place.parentId);
+    const outerPlace = list && placeOf(model, list.id);
+    const listEl = active?.el.parentElement;
+    if (!list || !outerPlace || list.componentName !== "dl" || list.commentInside || !takesBlocks(model, outerPlace.parentId)) return false;
+    if (listEl?.getAttribute(BLOCK_ID_ATTR) !== list.id || !this.#canRebuild(list)) return false;
+
+    const { siblings, index } = active.place;
+    const tagAt = (i: number): string | undefined => this.#block(siblings[i])?.componentName;
+    let first = index;
+    while (tagAt(first) === "dd" && first > 0) first--;
+    while (tagAt(first - 1) === "dt" && tagAt(first) === "dt") first--;
+    let end = first;
+    while (tagAt(end) === "dt") end++;
+    while (tagAt(end) === "dd") end++;
+    const group = siblings.slice(first, end).map((id) => ({ block: this.#block(id)!, el: findBlockElement(id, this.#doc) as HTMLElement | null }));
+    if (group.some(({ block, el }) => block.kind !== "text" || block.textLocked || !el)) return false;
+
+    const { node, offset } = this.#caretIn(active);
+    const kept = group.filter(({ block }) => block.id === active.block.id || (block.richText ?? []).length > 0);
+    const paragraphs = kept.map(({ block, el }) => {
+      const target = this.#emptyCopy(el!, "p", false);
+      const id = generateBlockId();
+      const props = { ...slotOnly(list.props), ...idOnly(el!, block) };
+      if (props.id) target.id = el!.id;
+      target.setAttribute(BLOCK_ID_ATTR, id);
+      return { el: target, from: el!, block: { ...PARAGRAPH, id, props, richText: block.richText ?? [] } satisfies NewBlock };
+    });
+    const before = siblings.slice(0, first);
+    const after = siblings.slice(end);
+    const tailId = before.length > 0 ? generateBlockId() : list.id;
+    const part = (ids: BlockId[], id: BlockId): NewBlock => ({
+      ...this.#rebuilt(list), id, ...(id === list.id ? {} : { props: withoutId(list.props) }),
+      children: ids.map((child) => ({ ...(model.blocks[child] as BlockNode), existing: true })),
+    });
+    const current = paragraphs[kept.findIndex(({ block }) => block.id === active.block.id)]!;
+
+    this.#richText.exit(); // moving the element would take the focus from it
+    this.#replace(outerPlace, [list], [
+      ...(before.length > 0 ? [part(before, list.id)] : []),
+      ...paragraphs.map((paragraph) => paragraph.block),
+      ...(after.length > 0 ? [part(after, tailId)] : []),
+    ]);
+    const afterEls = after.map((id) => findBlockElement(id, this.#doc)).filter((el) => el !== null);
+    for (const { el, from, block } of paragraphs) {
+      el.append(...Array.from(from.childNodes));
+      keepOpen(el, block.richText.length === 0);
+    }
+    for (const { el } of group) el!.remove();
+    const shown: Element[] = paragraphs.map((paragraph) => paragraph.el);
+    if (after.length > 0 && before.length > 0) {
+      const tail = this.#emptyCopy(listEl, "dl");
+      tail.setAttribute(BLOCK_ID_ATTR, tailId);
+      tail.append(...afterEls);
+      shown.push(tail);
+    }
+    if (before.length > 0) listEl.after(...shown);
+    else {
+      listEl.before(...shown);
+      if (after.length === 0) listEl.remove();
+    }
+    this.#edit(current.block.id, current.el, 0);
+    if (current.block.richText.length > 0) this.#caretAt(node === active.el ? current.el : node, offset);
     return true;
   }
 
@@ -173,7 +284,7 @@ export class BlockTyping {
     const { el, place } = active;
     if (/^h[1-6]$/i.test(el.tagName)) {
       if (!this.canPut()) return false;
-      this.put(PARAGRAPH, { keepsAttributes: true });
+      this.#put(PARAGRAPH, true);
       return true;
     }
     return (el.tagName === "LI" || place.index === 0) && this.#leave(active);
@@ -198,6 +309,7 @@ export class BlockTyping {
 
   /** A list item in a list item moves out one level. Any other leaves its list. */
   #leave(active: ActiveBlock): boolean {
+    if (active.el.tagName === "DT") return this.#takeGroupOut();
     return this.unnest() || this.#takeOut(active);
   }
 
@@ -207,7 +319,7 @@ export class BlockTyping {
   }
 
   /**
-   * Increase and Decrease Indent Level in the host's menu, which do what Tab and Shift-Tab do. Without
+   * Increase and Decrease List Level in the host's menu, which do what Tab and Shift-Tab do. Without
    * `blockId`, for the selected block. Returns `false`, and changes nothing, where it can't.
    */
   indent(direction: "in" | "out", blockId: BlockId | null = this.#engine.selection.current): boolean {
@@ -504,15 +616,22 @@ export class BlockTyping {
    * the place of an empty paragraph, or goes after one with text. The edit goes on in a new table, any
    * other block is selected, and after a line the edit goes on in a new paragraph.
    *
-   * The block that takes over the text keeps its `id`, for the links to it. With `keepsAttributes`,
-   * another paragraph or heading also keeps the class and the rest.
+   * The block that takes over the text keeps its `id`, for the links to it.
    */
-  put(spec: BlockSpec, { keepsAttributes = false } = {}): void {
+  put(spec: BlockSpec): void {
+    if (this.canPut()) this.#put(spec, false);
+  }
+
+  /** `put` for the text types of the menu too, which also change code. With `keepsAttributes`, another
+   *  paragraph or heading also keeps the class and the rest. */
+  #put(spec: BlockSpec, keepsAttributes: boolean): void {
     const active = this.#active();
-    if (!active || !this.canPut()) return;
+    if (!active) return;
     const { el, block, place } = active;
     const oldRuns = block.richText ?? [];
-    const runs = blockRuns(el, { keepLastBreak: endsWithBreak(oldRuns) });
+    const isCode = el.localName === "pre";
+    const content = isCode ? linesOf(el) : null;
+    const runs = content ? blockRuns(content) : blockRuns(el, { keepLastBreak: endsWithBreak(oldRuns) });
     const leaf = firstLeaf(spec);
     const props = { ...spec.props, ...slotOnly(block.props), ...(leaf.kind === "text" ? idOnly(el, block) : {}) };
     const id = generateBlockId();
@@ -538,6 +657,10 @@ export class BlockTyping {
           leafEl = partEl;
           return { block: { ...own, id: partId, richText: newRuns }, el: partEl };
         }
+        if (part.kind === "text") {
+          keepOpen(partEl, true); // such as the description of a new term
+          return { block: { ...own, id: partId, richText: [] }, el: partEl };
+        }
         const inside = (children ?? []).map((child) => build(child, generateBlockId()));
         partEl.append(...inside.map((child) => child.el));
         return { block: { ...own, id: partId, children: inside.map((child) => child.block) }, el: partEl };
@@ -545,7 +668,7 @@ export class BlockTyping {
       const built = build(spec, id);
       const target = leafEl as unknown as HTMLElement;
       if (code === null) {
-        target.append(...Array.from(el.childNodes));
+        target.append(...Array.from((content ?? el).childNodes));
         keepOpen(target, runs.length === 0);
       } else {
         fillCode(target, code);
@@ -555,7 +678,7 @@ export class BlockTyping {
       el.after(built.el);
       this.#edit(target.getAttribute(BLOCK_ID_ATTR) as BlockId, target, 0);
       if (code) this.#caretAt(codeOf(target)!, 1);
-      else if (runs.length > 0) this.#caretAt(caretNode === el ? target : caretNode, caretOffset);
+      else if (runs.length > 0 && !content) this.#caretAt(caretNode === el ? target : caretNode, caretOffset);
       el.remove();
       return;
     }
@@ -755,7 +878,7 @@ export class BlockTyping {
   /** Not in a list: a heading or a picture can't stand between list items. */
   canPut(): boolean {
     const active = this.#active();
-    return active !== null && /^(p|h[1-6])$/i.test(active.el.tagName);
+    return active !== null && /^(p|h[1-6]|address)$/i.test(active.el.tagName);
   }
 
   #replace(place: BlockPlace, removed: BlockNode[], inserted: NewBlock[]): void {
@@ -855,6 +978,18 @@ function itemsOf(pieces: HTMLElement[]): HTMLElement[] {
     item.append(...(piece.localName === "pre" ? codeLines(piece.textContent ?? "", piece.ownerDocument) : Array.from(piece.childNodes)));
     return [item];
   });
+}
+
+/** The text of a code block as the content of another text, with a line break for each line. The spaces
+ *  at the start of a line show there too. */
+function linesOf(pre: HTMLElement): HTMLElement {
+  const holder = pre.ownerDocument.createElement("p");
+  blockRuns(pre).map((run) => run.text).join("").split("\n").forEach((line, i) => {
+    if (i > 0) holder.append(pre.ownerDocument.createElement("br"));
+    const shown = line.trimEnd().replace(/^[ \t]+/, (indent) => "\u00a0".repeat(indent.replaceAll("\t", "  ").length));
+    if (shown !== "") holder.append(shown);
+  });
+  return holder;
 }
 
 /** The first block inside `spec` that has nothing inside it. */

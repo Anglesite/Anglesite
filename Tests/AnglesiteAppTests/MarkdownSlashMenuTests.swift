@@ -90,7 +90,17 @@ struct MarkdownSlashMenuTests {
         }
     }
 
-    @Test("Turn Into changes the selected lines, and keeps them selected")
+    @Test("the menu knows what the text at the caret is")
+    func knowsTextType() {
+        let (textView, menu) = setUp("Text\n- Milk")
+        #expect(menu.textType == "ul")
+        textView.setSelectedRange(NSRange(location: 1, length: 0))
+        #expect(menu.textType == "p")
+        menu.attach(to: nil)
+        #expect(menu.textType == nil)
+    }
+
+    @Test("a text type changes the selected lines, and keeps them selected")
     func turnsSelection() {
         let (textView, menu) = setUp("Milk\nEggs")
         textView.setSelectedRange(NSRange(location: 1, length: 5))

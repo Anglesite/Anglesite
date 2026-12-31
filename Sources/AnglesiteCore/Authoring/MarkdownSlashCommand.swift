@@ -37,7 +37,13 @@ public struct MarkdownSlashCommand: Equatable, Sendable {
         range = NSRange(location: caret - length, length: length)
     }
 
+    private enum Surroundings { case text, code, frontmatter }
+
     private static func isInCodeOrFrontmatter(lineAt location: Int, of text: NSString, isWholeFile: Bool) -> Bool {
+        surroundings(ofLineAt: location, in: text, isWholeFile: isWholeFile) != .text
+    }
+
+    private static func surroundings(ofLineAt location: Int, in text: NSString, isWholeFile: Bool) -> Surroundings {
         var fence: String?
         var isFrontmatter = false
         var start = 0
@@ -55,7 +61,33 @@ public struct MarkdownSlashCommand: Equatable, Sendable {
             }
             start = NSMaxRange(range)
         }
-        return isFrontmatter || fence != nil
+        return isFrontmatter ? .frontmatter : fence != nil ? .code : .text
+    }
+
+    /// What the line at `caret` is, as the id of a block of the `/` menu, or `h1` to `h6`: the check mark
+    /// in the Format menu. `nil` in a table, in the frontmatter, and on a line across the page.
+    public static func textType(at caret: Int, in text: NSString, isWholeFile: Bool) -> String? {
+        guard caret >= 0, caret <= text.length else { return nil }
+        let place = Lines.line(of: text, at: caret).line
+        let line = text.substring(with: place)
+        switch surroundings(ofLineAt: place.location, in: text, isWholeFile: isWholeFile) {
+        case .frontmatter: return nil
+        case .code: return "pre"
+        case .text: break
+        }
+        if isFence(line) { return "pre" }
+        if isWholeFile, place.location == 0, line.hasPrefix("---") { return nil }
+        if line.range(of: "^[ ]{0,3}([-*_])[ \\t]*(\\1[ \\t]*){2,}$", options: .regularExpression) != nil { return nil }
+        if lastRow(ofTableAt: place.location, in: text) != nil { return nil }
+        if let marks = line.range(of: "^[ ]{0,3}#{1,6}(?=[ \\t]|$)", options: .regularExpression) {
+            return "h\(line[marks].filter { $0 == "#" }.count)"
+        }
+        switch kind(of: line) {
+        case .bullets: return "ul"
+        case .numbers: return "ol"
+        case .quote: return "blockquote"
+        case .blank, .other: return "p"
+        }
     }
 
     /// The last line of the table that the line at `location` is in, or `nil` outside a table. The names
@@ -97,7 +129,7 @@ public struct MarkdownSlashCommand: Equatable, Sendable {
         Self.edit(choosing: id, in: text, command: range)
     }
 
-    /// Format ▸ Turn Into: each line of `selection` becomes the block `id`, by the same rules. `nil` in
+    /// The text types of the Format menu: each line of `selection` becomes the block `id`, by the same rules. `nil` in
     /// code and in the frontmatter.
     public static func turn(_ selection: NSRange, into id: String, in text: NSString, isWholeFile: Bool) -> Edit? {
         let all = text.lineRange(for: selection)
@@ -119,6 +151,16 @@ public struct MarkdownSlashCommand: Equatable, Sendable {
               !lines.contains(where: {
                   isFence(text.substring(with: $0)) || lastRow(ofTableAt: $0.location, in: text) != nil
               }) else { return nil }
+
+        if id == "pre", lines.count > 1 {
+            // The lines are one block of code, and stay as they are in it.
+            let whole = NSRange(location: lines[0].location, length: end.location - lines[0].location)
+            let opening = Lines(text: text, at: whole.location).gapBefore(.other, indent: "") + "```\n"
+            let closing = "\n```" + Lines(text: text, at: end.location).gapAfter(.other, indent: "")
+            return Edit(
+                range: whole, replacement: opening + text.substring(with: whole) + closing,
+                caret: max(selection.location, whole.location) + opening.utf16.count)
+        }
 
         let result = NSMutableString(string: text as String)
         var caret = selection.location

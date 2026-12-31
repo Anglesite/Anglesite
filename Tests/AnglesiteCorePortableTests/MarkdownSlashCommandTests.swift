@@ -57,7 +57,7 @@ struct MarkdownSlashCommandTests {
         #expect(try choose(id, marked) == expected)
     }
 
-    @Test("Turn Into changes each line that is selected", arguments: [
+    @Test("a text type changes each line that is selected", arguments: [
         ("ul", "[]Milk", "- Milk"),
         ("ul", "Mi[]lk\nEggs", "- Milk\n\nEggs"),
         ("ul", "[Milk\nEggs\n\nBread]\nMore", "- Milk\n- Eggs\n\n- Bread\n\nMore"),
@@ -67,6 +67,7 @@ struct MarkdownSlashCommandTests {
         ("h1", "## A []\n", "# A \n"),
         ("h6", "[]", "###### "),
         ("ul", "a\n[\n]b", "a\n\n- \n\nb"),
+        ("pre", "a\n[b\n\n  c]\nd", "a\n\n```\nb\n\n  c\n```\n\nd"),
     ])
     func turnsLines(id: String, marked: String, expected: String) throws {
         let start = (marked as NSString).range(of: "[").location, end = (marked as NSString).range(of: "]").location - 1
@@ -76,7 +77,7 @@ struct MarkdownSlashCommandTests {
         #expect(text.replacingCharacters(in: edit.range, with: edit.replacement) == expected)
     }
 
-    @Test("Turn Into keeps the caret in its word, and leaves code and frontmatter as they are")
+    @Test("a text type keeps the caret in its word, and leaves code and frontmatter as they are")
     func turnKeepsPlace() throws {
         let edit = try #require(MarkdownSlashCommand.turn(NSRange(location: 4, length: 0), into: "h2", in: "- Milk", isWholeFile: true))
         #expect(edit.caret == 5)
@@ -88,6 +89,18 @@ struct MarkdownSlashCommandTests {
         #expect(MarkdownSlashCommand.turn(NSRange(location: 0, length: 0), into: "ul", in: post, isWholeFile: true) == nil)
         #expect(MarkdownSlashCommand.turn(NSRange(location: 6, length: 0), into: "ul", in: post, isWholeFile: true) == nil)
         #expect(MarkdownSlashCommand.turn(NSRange(location: 20, length: 0), into: "ul", in: post, isWholeFile: true) != nil)
+    }
+
+    @Test("the text type at the caret", arguments: [
+        ("a[]", "p"), ("", "p"), ("## a[]", "h2"), ("###### []", "h6"), ("#a[]", "p"), ("- a[]", "ul"), ("  12. a[]", "ol"), ("> a[]", "blockquote"),
+        ("a\n```\nb[]\n```", "pre"), ("```[]\nb\n```", "pre"), ("```\nb\n```\na[]", "p"),
+        ("---\nti[]tle: a\n---\nb", nil), ("---[]\ntitle: a\n---", nil), ("---\ntitle: a\n---\n# b[]", "h1"),
+        ("a\n\n---[]", nil), ("* * *[]", nil), ("| a |\n| - |\n| b[] |", nil),
+    ] as [(String, String?)])
+    func findsTextType(marked: String, type: String?) {
+        let caret = (marked as NSString).range(of: "[]").location
+        let text = marked.replacingOccurrences(of: "[]", with: "") as NSString
+        #expect(MarkdownSlashCommand.textType(at: caret == NSNotFound ? 0 : caret, in: text, isWholeFile: true) == type)
     }
 
     @Test("a / in a table is only a character", arguments: [
