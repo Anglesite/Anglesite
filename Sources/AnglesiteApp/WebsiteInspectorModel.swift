@@ -85,8 +85,25 @@ final class WebsiteInspectorModel {
         let stylesheets: [FileRef]
     }
 
-    init(packageURL: URL) {
+    /// Gives the site its new name everywhere else: the page header, the Sites list and Website
+    /// Settings. Returns the error when that failed.
+    typealias Rename = @MainActor (_ title: String) async -> (any Error)?
+    private let rename: Rename?
+
+    /// - Parameters:
+    ///   - packageURL: The `.anglesite` package root.
+    ///   - rename: Runs after `saveTitle()` wrote the title to the package. `nil` renames nothing else.
+    init(packageURL: URL, rename: Rename? = nil) {
         self.packageURL = packageURL
+        self.rename = rename
+    }
+
+    /// Shows a name that the site got elsewhere (Website Settings, the Sites list), so that Title is
+    /// the same value in each place. A title that the owner is changing here stays.
+    func siteWasRenamed(to name: String) {
+        guard loadFailure == nil, !isLoading else { return }
+        if !isTitleDirty { title = name }
+        savedTitle = name
     }
 
     /// Re-entrancy guarded: the view's Try Again could otherwise start overlapping loads that
@@ -126,6 +143,11 @@ final class WebsiteInspectorModel {
            case .string(let value) = entry.value {
             title = value
         }
+        // The same name as the window title, the Sites list and Website Settings.
+        if let configDir = layout.configDir,
+           let name = (try? SiteConfigStore.read(from: configDir))?.displayNameOverride {
+            title = name
+        }
         let configURL = layout.sourceDir.appendingPathComponent(".site-config")
         let config = (try? String(contentsOf: configURL, encoding: .utf8)) ?? ""
         let lang = SiteLanguageAsset.parseSettings(from: config).lang
@@ -138,9 +160,18 @@ final class WebsiteInspectorModel {
         return LoadResult(title: title, lang: lang, domain: domain, workersPaidPlan: workersPaidPlan, stylesheets: stylesheets)
     }
 
+    /// Saves the title and renames the site to it.
+    ///
+    /// The title counts as saved only once both are done, so a failed rename keeps the edit and the
+    /// next save tries again. A blank title puts the saved one back: a site always has a name.
+    ///
+    /// - Parameter evenIfUnchanged: Renames the site again when the title has no edit. The owner's
+    ///   Return in the field asks for this: it repairs a page header that still shows an older name.
     @discardableResult
-    func saveTitle() async -> Bool {
-        guard isTitleDirty else {
+    func saveTitle(evenIfUnchanged: Bool = false) async -> Bool {
+        let newTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if newTitle.isEmpty { title = savedTitle }
+        guard !newTitle.isEmpty, isTitleDirty || evenIfUnchanged else {
             titleFailure = nil
             return true
         }
@@ -152,7 +183,7 @@ final class WebsiteInspectorModel {
             titleFailure = WebsiteInspectorFailure.titleFileDamaged(nil)
             return false
         }
-        let newTitle = title
+        let typed = title
         do {
             try await Task.detached(priority: .userInitiated) {
                 var loaded = try PlistDocumentIO.load(infoPlistURL).entries
@@ -162,6 +193,12 @@ final class WebsiteInspectorModel {
                 loaded[index].value = .string(newTitle)
                 try PlistDocumentIO.save(loaded, to: infoPlistURL)
             }.value
+            if let error = await rename?(newTitle) {
+                titleFailure = PlistEditorModel.makeTitleRenameFailure(for: error)
+                return false
+            }
+            // Text typed while this ran stays, as an unsaved edit.
+            if title == typed { title = newTitle }
             savedTitle = newTitle
             return true
         } catch SaveError.titleEntryMissing {

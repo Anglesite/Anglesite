@@ -76,7 +76,9 @@ struct PlistEditorView: View {
             model.requestedTab = nil
         }
         .onChange(of: titleFocused) { wasFocused, isFocused in
-            if wasFocused && !isFocused {
+            // Only after an edit: the owner who clicks in Title and out again renames nothing. Return
+            // always does, and so repairs a page header that still shows an older name.
+            if wasFocused && !isFocused && model.titleAwaitingRename {
                 Task { await saveWebsiteTitle() }
             }
         }

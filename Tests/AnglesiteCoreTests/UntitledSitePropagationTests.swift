@@ -69,37 +69,48 @@ final class UntitledSitePropagationTests {
         #expect(SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config) == "dave-s-blog")
     }
 
-    @Test("No-ops once the site has deployed (SiteSettings.workerDeployed, #1960)")
-    func noOpWhenDeployed() throws {
+    @Test("After the first publish the pages get the new name and the Worker keeps its own (#1960)")
+    func keepsProjectNameWhenDeployed() throws {
         let dir = makeSiteDirectory(
             siteConfig: "SITE_NAME=Untitled\nCF_PROJECT_NAME=untitled\n", settings: SiteSettings(workerDeployed: true))
 
         propagate("Acme Bakery", in: dir)
 
         let config = try String(contentsOf: dir.appendingPathComponent(".site-config"), encoding: .utf8)
-        #expect(SiteConfigFile.value(forKey: "SITE_NAME", in: config) == "Untitled")
+        #expect(SiteConfigFile.value(forKey: "SITE_NAME", in: config) == "Acme Bakery")
         #expect(SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config) == "untitled")
     }
 
-    @Test("No-ops once the site's Worker name is provisioned (SiteSettings.workerProvisioned, #1960)")
-    func noOpWhenProvisioned() throws {
+    @Test("The Worker keeps its name once that name is provisioned, too (SiteSettings.workerProvisioned, #1960)")
+    func keepsProjectNameWhenProvisioned() throws {
         let dir = makeSiteDirectory(
             siteConfig: "SITE_NAME=Untitled\nCF_PROJECT_NAME=untitled\n", settings: SiteSettings(workerProvisioned: true))
 
         propagate("Acme Bakery", in: dir)
 
         let config = try String(contentsOf: dir.appendingPathComponent(".site-config"), encoding: .utf8)
-        #expect(SiteConfigFile.value(forKey: "SITE_NAME", in: config) == "Untitled")
+        #expect(SiteConfigFile.value(forKey: "SITE_NAME", in: config) == "Acme Bakery")
+        #expect(SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config) == "untitled")
     }
 
-    @Test("No-ops when CF_PROJECT_NAME was hand-customized away from the derived slug")
-    func noOpWhenProjectNameCustomized() throws {
+    @Test("Adds SITE_NAME to a .site-config that has none, so the header no longer falls back")
+    func addsMissingSiteName() throws {
+        let dir = makeSiteDirectory(siteConfig: "CF_PROJECT_NAME=acme\n")
+
+        propagate("Acme Bakery", in: dir)
+
+        let config = try String(contentsOf: dir.appendingPathComponent(".site-config"), encoding: .utf8)
+        #expect(config == "CF_PROJECT_NAME=acme\nSITE_NAME=Acme Bakery\n")
+    }
+
+    @Test("Keeps a CF_PROJECT_NAME that was hand-customized away from the derived slug")
+    func keepsCustomProjectName() throws {
         let dir = makeSiteDirectory(siteConfig: "SITE_NAME=Untitled\nCF_PROJECT_NAME=custom-project-name\n")
 
         propagate("Acme Bakery", in: dir)
 
         let config = try String(contentsOf: dir.appendingPathComponent(".site-config"), encoding: .utf8)
-        #expect(SiteConfigFile.value(forKey: "SITE_NAME", in: config) == "Untitled")
+        #expect(SiteConfigFile.value(forKey: "SITE_NAME", in: config) == "Acme Bakery")
         #expect(SiteConfigFile.value(forKey: "CF_PROJECT_NAME", in: config) == "custom-project-name")
     }
 

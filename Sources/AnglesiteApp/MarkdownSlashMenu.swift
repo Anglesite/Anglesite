@@ -24,6 +24,9 @@ final class MarkdownSlashMenu: NSObject {
     /// Where the `/` is that Escape was pressed on: the menu stays closed there.
     private var dismissedAt: Int?
     private var keyMonitor: Any?
+    /// Gets what the text at the caret is, for the Format menu.
+    var onTextType: ((String?) -> Void)?
+    private var typeCheck: Task<Void, Never>?
 
     init(items: [WYSIWYGSlashMenuItem] = WYSIWYGSlashMenuItems.textItems) {
         allItems = items
@@ -42,7 +45,9 @@ final class MarkdownSlashMenu: NSObject {
         let center = NotificationCenter.default
         center.removeObserver(self)
         textView = newTextView
+        typeCheck?.cancel()
         guard let newTextView else { return }
+        checkTextType()
         center.addObserver(self, selector: #selector(textDidChange), name: NSText.didChangeNotification, object: newTextView)
         center.addObserver(
             self, selector: #selector(placeDidChange), name: NSTextView.didChangeSelectionNotification, object: newTextView)
@@ -63,11 +68,30 @@ final class MarkdownSlashMenu: NSObject {
 
     @objc private func textDidChange() {
         update()
+        checkTextType()
     }
 
     /// The menu goes with the caret's `/`, or closes. It doesn't open for a caret that only moves there.
     @objc private func placeDidChange() {
         if isOpen { update() }
+        checkTextType()
+    }
+
+    /// A moment later, because it reads all of the text before the caret, and typing must stay fast.
+    private func checkTextType() {
+        guard onTextType != nil else { return }
+        typeCheck?.cancel()
+        typeCheck = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled, let self else { return }
+            onTextType?(textType)
+        }
+    }
+
+    /// What the text at the caret is, such as `h2` or `ul`.
+    var textType: String? {
+        guard let textView, let text = textView.textStorage?.mutableString else { return nil }
+        return MarkdownSlashCommand.textType(at: textView.selectedRange().location, in: text, isWholeFile: isWholeFile)
     }
 
     @objc private func viewDidScroll(_ notification: Notification) {
@@ -161,7 +185,8 @@ final class MarkdownSlashMenu: NSObject {
         apply(edit, in: textView)
     }
 
-    /// Format ▸ Turn Into: the lines of the selection become the block `id`.
+    /// The text types of the Format menu: the lines of the selection become the block `id`, or
+    /// paragraphs if they all are that list or quote already.
     func turnSelection(into id: String) {
         guard let textView, textView.isEditable, let text = textView.textStorage?.mutableString else { return }
         let selection = textView.selectedRange()
@@ -170,6 +195,8 @@ final class MarkdownSlashMenu: NSObject {
             return
         }
         close()
+        // A paragraph that stays one is no change, and no Undo step.
+        guard text.substring(with: edit.range) != edit.replacement else { return }
         apply(edit, in: textView)
         if selection.length > 0 {
             textView.setSelectedRange(NSRange(location: edit.range.location, length: edit.replacement.utf16.count))
