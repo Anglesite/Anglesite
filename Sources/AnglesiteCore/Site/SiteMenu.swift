@@ -140,7 +140,8 @@ public struct SiteMenu: Sendable, Equatable {
         // After the removal, the neighbor below has the item's old index.
         let neighbor = direction == .up ? target : place.index
         if items[neighbor].isFolder, !item.isFolder {
-            items[neighbor].links?.insert(item, at: direction == .up ? items[neighbor].links?.count ?? 0 : 0)
+            let end = items[neighbor].links?.count ?? 0
+            items[neighbor].links?.insert(item, at: direction == .up ? end : 0)
         } else {
             items.insert(item, at: target)
         }
