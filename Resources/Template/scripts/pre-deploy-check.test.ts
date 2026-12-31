@@ -36,7 +36,8 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { MTA_STS_MARKER, SECURITY_TXT_MARKER } from "./edge-artifacts";
 import { buildHeaders } from "./csp";
 import { GOAL_BEACON_SCRIPT_PATH } from "./experiments-paths";
@@ -204,6 +205,20 @@ test("checkPII: the vendored exemption does not leak to owner-authored paths", (
   const issues = checkPII("<p>hello@example.com</p>", "dist/blog/pagefind/index.html");
   assert.equal(issues.length, 1);
   assert.equal(issues[0].category, "pii-email");
+});
+
+// A theme brings a font with its license, which names the people who drew the font. Without this, a new
+// site with such a theme can't be published.
+test("checkPII: the license of a theme's font can name its author, and no other file in that folder can", () => {
+  const folder = join(dirname(fileURLToPath(import.meta.url)), "../public/fonts");
+  const licenses = readdirSync(folder).filter((name) => name.endsWith(".txt"));
+  assert.ok(licenses.some((name) => readFileSync(join(folder, name), "utf8").includes("@")), "one has an address");
+  for (const name of licenses) {
+    assert.deepEqual(checkPII(readFileSync(join(folder, name), "utf8"), `dist/fonts/${name}`), [], name);
+  }
+  for (const other of ["dist/fonts/notes.txt", "dist/blog/fonts/Mine-OFL.txt", "dist/fonts/a/Mine-OFL.txt"]) {
+    assert.equal(checkPII("Copyright Jo <jo@example.com>", other).length, 1, other);
+  }
 });
 
 // #2693: the app makes these pages from posts that were public already, and nobody can edit them.

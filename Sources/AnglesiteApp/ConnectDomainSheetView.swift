@@ -92,6 +92,14 @@ struct ConnectDomainSheetView: View {
                         Link("Check it on Cloudflare", destination: BuyDomainModel.cloudflareManageDomainsURL)
                     }
                     .font(.caption)
+                } else if model.canMoveToCloudflare {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("You can leave the domain with the company you bought it from. If you'd rather pay Cloudflare each year, move it there after your site opens at this address. Cloudflare charges for the move, which usually adds one year, and gives no refunds.")
+                            .foregroundStyle(.secondary)
+                        Link("Open Cloudflare's transfer page", destination: ConnectDomainModel.cloudflareTransferDomainsURL)
+                    }
+                    .font(.caption)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
                 Button("Use a Different Domain") { model.beginChangeDomain() }
                     .buttonStyle(.link)

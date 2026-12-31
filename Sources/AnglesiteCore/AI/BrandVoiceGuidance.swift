@@ -23,7 +23,7 @@ public enum BrandVoiceGuidance {
             }
         }
         if let businessType, !businessType.isEmpty {
-            lines.append("This is the website of a \(businessType).")
+            lines.append("Kind of website: \(businessType).")
         }
         guard !lines.isEmpty else { return nil }
         return (["Match this site's voice:"] + lines).joined(separator: "\n")
@@ -124,16 +124,33 @@ public enum BrandVoiceGuidance {
     }
 }
 
-/// Reads `BUSINESS_TYPE` from the site's `Source/.site-config`, the same key the markdown
-/// skills used. `nil` when the file or key is absent.
+/// What kind of business or project a site is for, in words for a prompt. `nil` when the site doesn't
+/// say.
 public enum SiteBusinessType {
-    /// Reads `BUSINESS_TYPE` fresh from disk on every call — the file is tiny and callers only
+    /// Reads `BUSINESS_TYPE`, the key that the markdown skills used, from the site's
+    /// `Source/.site-config`. Without one, it is the name of the site's kind (``StarterPages/kindKey``)
+    /// from the template: `pr-agency` is "PR agency". Not each kind is a business ("Downloads"), so a
+    /// text that uses it says "Kind of website: …" and not "the website of a …".
+    ///
+    /// Reads fresh from disk on every call — the file is tiny and callers only
     /// ask at prompt-build time, so caching would just risk staleness after an external edit
     /// (`.site-config` lives in `Source/`, which the owner can edit outside the app).
-    public static func read(sourceDirectory: URL) -> String? {
+    public static func read(
+        sourceDirectory: URL, template: () -> URL? = { TemplateRuntime.resolve().url }
+    ) -> String? {
         let url = sourceDirectory.appendingPathComponent(".site-config")
         guard let contents = try? String(contentsOf: url, encoding: .utf8) else { return nil }
-        return SiteConfigFile.value(forKey: "BUSINESS_TYPE", in: contents)
+        if let type = SiteConfigFile.value(forKey: "BUSINESS_TYPE", in: contents), !type.isEmpty { return type }
+        guard let kind = SiteConfigFile.value(forKey: StarterPages.kindKey, in: contents), !kind.isEmpty else { return nil }
+        // The app for iPhone and iPad has no template. There, and for an unknown kind, the id has to do.
+        let kinds = template().flatMap { try? SiteKindCatalog.load(templateDirectory: $0).kinds } ?? []
+        return kinds.first { $0.id == kind }?.name ?? kind.replacingOccurrences(of: "-", with: " ")
+    }
+
+    /// The form that the tables of business types use as a key: "Food truck" is `food-truck`.
+    static func key(_ businessType: String) -> String {
+        businessType.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            .trimmingCharacters(in: .whitespaces).replacingOccurrences(of: " ", with: "-")
     }
 }
 

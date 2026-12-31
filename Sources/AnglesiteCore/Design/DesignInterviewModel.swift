@@ -143,7 +143,7 @@ public final class DesignInterviewModel: Identifiable {
         let input = DesignApplyInput(
             cssVars: cssVars,
             rationaleMarkdown: DesignTokenWriter.rationaleMarkdown(for: config),
-            brandSummary: "Generated from a design interview for a \(draft.businessType).",
+            brandSummary: "Generated from a design interview. Kind of website: \(draft.businessType).",
             sourceLabel: "design-interview",
             designContextMarkdown: designContextMarkdown,
             productContextMarkdown: productContextMarkdown

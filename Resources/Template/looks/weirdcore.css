@@ -1,0 +1,231 @@
+/* Weirdcore: a place that you almost remember, in a bad photo from 2003.
+   Website ▸ Apply a Theme… replaces this file, so put your own rules in global.css.
+
+   Colors, fonts and sizes are the values in global.css, and light and dark mode come with them. The
+   first line below makes each rule stronger than the same one in global.css or in a component. */
+:root:root body {
+  --look-serif: "Times New Roman", Tinos, serif;
+  --look-field: color-mix(in oklab, #7fb2ea 34%, var(--color-background));
+  --look-gutter: max(var(--spacing-unit) * 6, 50vw - var(--content-width, 72rem) / 2 + var(--spacing-unit) * 6);
+  overflow-x: clip;
+
+  @media (prefers-color-scheme: dark) {
+    --look-field: color-mix(in oklab, #3f6aa8 14%, var(--color-background));
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 400;
+    text-wrap: balance;
+  }
+
+  /* A long word, such as "Photographers", fits on a small phone. */
+  h1 {
+    font-size: min(var(--font-size-h1, 2em), calc((100vw - 4rem) / 6.6));
+    overflow-wrap: break-word;
+    letter-spacing: -0.06em;
+    line-height: 1.02;
+  }
+
+  :is(h2, h3, .card-title) {
+    font-family: var(--look-serif);
+    font-weight: 700;
+    line-height: 1.12;
+  }
+
+  .site-header {
+    border-block-end: 1px solid var(--color-text-muted);
+
+    &::after {
+      content: none;
+    }
+
+    .site-header-inner .site-header-name {
+      font-weight: 400;
+      font-size: 1.2rem;
+      letter-spacing: 0.3em;
+    }
+
+    nav a {
+      color: var(--color-text);
+      font-family: var(--font-body);
+
+      &:nth-child(2n) {
+        translate: 0 5px;
+      }
+    }
+  }
+
+  /* The sign on the wall becomes a photo of an empty place. */
+  .neon-sign {
+    height: clamp(15rem, 46vw, 30rem);
+    background: url("/images/theme/weirdcore.webp") center / cover no-repeat;
+
+    svg {
+      display: none;
+    }
+
+    &::after {
+      content: none;
+    }
+    image-rendering: pixelated;
+  }
+
+  .neon-sign + .hero {
+    padding-block-start: 2.5rem;
+  }
+
+  main:has(> .hero:first-child > .hero-image) {
+    padding-block-start: 0;
+  }
+
+  .hero:has(> .hero-image) {
+    width: 100vw;
+    margin-inline: calc(50% - 50vw);
+    padding: 2.5rem var(--look-gutter);
+    background: var(--look-field);
+  }
+
+  .hero-image {
+    overflow: clip;
+    border: 3px solid #fff;
+    outline: 1px solid #0008;
+
+    img {
+      aspect-ratio: 4 / 3;
+      border-radius: 0;
+    }
+  }
+
+  .hero-image:not(:where(.true-colors, .true-colors *, :has(.true-colors))) {
+    img {
+      filter: saturate(1.7) contrast(1.5) brightness(1.1) blur(0.7px);
+
+      @media (prefers-color-scheme: dark) {
+        filter: saturate(1.4) contrast(1.6) brightness(0.72) blur(0.7px);
+      }
+    }
+  }
+
+  :is(.card, .embed-card, .blog-posts li) {
+    border: 1px solid var(--color-text-muted);
+    border-radius: 0;
+  }
+
+  .card {
+    padding: 1.25rem;
+  }
+
+  .card-image {
+    inline-size: calc(100% + 2.5rem);
+    max-inline-size: none;
+    margin: -1.25rem -1.25rem 0;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+  }
+
+  .under-construction img {
+    border-radius: 0;
+    filter: saturate(1.6) contrast(1.4);
+  }
+
+  .call-to-action {
+    padding: 2rem clamp(1.25rem, 4vw, 2.25rem);
+    border: 1px solid var(--color-text-muted);
+    background: var(--color-surface);
+  }
+
+  :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button) {
+    padding: 0.7rem 1.4rem;
+    border: 0;
+    border-radius: 0;
+    background: var(--color-link);
+    color: var(--color-background);
+    font: 400 1rem var(--font-body);
+    text-decoration: none;
+    cursor: pointer;
+    border: 2px outset color-mix(in oklab, var(--color-link) 60%, var(--color-background));
+
+    &:active {
+      border-style: inset;
+    }
+  }
+
+  :is(.site-identity, .site-rights) {
+    width: 100%;
+    max-width: var(--content-width, 72rem);
+    margin-inline: auto;
+    padding: 1.25rem calc(var(--spacing-unit) * 6);
+    color: var(--color-text-muted);
+  }
+
+  /* On a wide window, nothing is where you expect it: the cards lose their row. */
+  @media (min-width: 56.25rem) {
+    .site-header .site-header-name {
+      margin-inline-start: 12%;
+    }
+
+    main > .neon-sign:first-child {
+      width: 58%;
+      margin-inline: auto 0;
+      border: 3px solid #fff;
+      outline: 1px solid #0008;
+    }
+
+    main > .neon-sign:first-child + .hero {
+      position: relative;
+      margin-block-start: -9rem;
+      padding-block-start: 0;
+      text-align: start;
+
+      > * {
+        max-width: 38%;
+        margin-inline: 0;
+      }
+
+      > h1 {
+        font-size: min(var(--font-size-h1, 2em), 5.2vw, 4.1rem);
+      }
+    }
+
+    .hero:has(> .hero-image) {
+      grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+      align-items: end;
+    }
+
+    .hero-text > h1 {
+      font-size: min(var(--font-size-h1, 2em), 4.4vw, 3.5rem);
+    }
+
+    .section > h2 {
+      margin-inline-start: 9%;
+    }
+
+    .card-grid {
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 1.1rem 0;
+    }
+
+    .card-grid > .card {
+      grid-column: 1 / 6;
+
+      &:nth-child(3n + 2) {
+        grid-column: 5 / 11;
+      }
+
+      &:nth-child(3n) {
+        grid-column: 8 / -1;
+      }
+
+      &:nth-child(3n + 1):not(:first-child) {
+        grid-column: 2 / 7;
+      }
+    }
+
+    .call-to-action {
+      width: 72%;
+      margin-inline: auto 6%;
+    }
+  }
+}

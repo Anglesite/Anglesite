@@ -296,6 +296,8 @@ final class SiteWindowModel {
     /// One on-demand Safari-backed verification pass against the live preview, over the
     /// already-connected Safari MCP bridge from #1910 (#1911).
     var safariVerification = SafariVerificationModel()
+    /// Help ▸ Help for This Website, and its window for a site that has no kind yet.
+    var kindPicker = SiteKindPickerModel.forSiteWindow()
     var health = HealthModel(runner: DefaultHealthCheckRunner())
     /// Open GitHub security advisories and Dependabot alerts for this site's repo (#975, the
     /// inbound half of #843). Drives `SecurityReportsBadgeView` in the toolbar and the "Open

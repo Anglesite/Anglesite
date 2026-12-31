@@ -187,7 +187,7 @@
       grid-column: 1;
     }
 
-    .hero-text {
+    .hero:has(> .hero-image) > .hero-text {
       position: relative;
       grid-column: 2;
       margin-inline-start: 2.5rem;
@@ -225,9 +225,20 @@
       text-align: center;
     }
 
-    dl.visit {
+    /* A short text stands in the middle too, and the lines of a long one start at one side. */
+    .section > p {
       width: fit-content;
       margin-inline: auto;
+    }
+
+    .section > .contact-form {
+      margin-inline: auto;
+    }
+
+    dl.visit {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
     }
 
     .call-to-action {

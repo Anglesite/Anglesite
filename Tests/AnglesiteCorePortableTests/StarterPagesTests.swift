@@ -58,14 +58,19 @@ struct StarterPagesTests {
         }
     }
 
-    /// An integration doesn't replace a page that is there already, so its own page would be missing.
-    @Test("no page has the address of an integration's page", arguments: kinds)
-    func integrationAddresses(_ kind: SiteKind) throws {
+    /// An integration and a page set (``SitePageSets``) keep a page that is there already, so their
+    /// own page would be missing.
+    @Test("no page has the address of an integration's page or of a page that comes later", arguments: kinds)
+    func otherAddresses(_ kind: SiteKind) throws {
         let taken = Set(IntegrationCatalog.all.flatMap(\.operations).compactMap { operation in
             if case .copyFile(_, let file, _) = operation { file.raw } else { nil }
         })
         #expect(taken.contains("src/pages/book.astro"))
-        for page in try pages(kind).pages where !page.sections.isEmpty {
+        let starter = try pages(kind)
+        let sets = Set(SitePageSets.all.map(\.name)).subtracting(starter.pageSets)
+        #expect(sets.contains("resume"))
+        for page in starter.pages where !page.sections.isEmpty {
+            #expect(!sets.contains(page.path.trimmingCharacters(in: ["/"])), "\(page.path)")
             // Contact Form's own page only has the form, and the starter's form follows its settings.
             guard page.path != "/", page.path != "/contact/" else { continue }
             #expect(!taken.contains("src/pages\(page.path.dropLast()).astro"), "\(page.path)")
@@ -231,6 +236,36 @@ struct StarterPagesTests {
             default: "no free license"
             }
             #expect(path.isEmpty ? picture.licenseURL == nil : picture.licenseURL?.hasPrefix("https://creativecommons.org/\(path)") == true, "\(kind.id)")
+        }
+    }
+
+    @Test("a photo of a real place asks the owner for one of their own, and its text names no place")
+    func realPlaces() throws {
+        let kind = try #require(Self.kinds.first { $0.id == "city" })
+        let starter = try pages(kind)
+        for withPicture in [true, false] {
+            let site = FileManager.default.temporaryDirectory.appendingPathComponent("StarterPages-\(UUID().uuidString)")
+            defer { try? FileManager.default.removeItem(at: site) }
+            _ = try starter.write(into: site, templateDirectory: Self.template, withPicture: withPicture)
+            let note = try String(contentsOf: site.appendingPathComponent("src/owner-notes/index.md"), encoding: .utf8)
+            #expect(note.contains("It shows San Jose City Hall.") == withPicture)
+            let home = try String(contentsOf: site.appendingPathComponent("src/pages/index.astro"), encoding: .utf8)
+            #expect(!home.contains("San Jose"))
+        }
+        for (kind, picture) in try StarterPages.pictures(templateDirectory: Self.template) where picture.shows != nil {
+            #expect(picture.alt.range(of: "San|Santa|Mountain View|Sacramento|Berkeley|Palo Alto|Oakland|California|Mendocino", options: .regularExpression) == nil, "\(kind)")
+        }
+    }
+
+    @Test("the app's credits have each photo, with its author and links")
+    func photoCredits() throws {
+        let credits = try StarterPhotoCredit.load(templateDirectory: Self.template)
+        #expect(Set(credits.map(\.id)) == Set(try StarterPages.pictures(templateDirectory: Self.template).keys))
+        #expect(credits.count > 90)
+        for credit in credits {
+            #expect(!credit.title.isEmpty && !credit.author.isEmpty, "\(credit.id)")
+            #expect(credit.source?.scheme == "https", "\(credit.id)")
+            #expect((credit.licenseURL == nil) == (credit.license == "Public domain"), "\(credit.id)")
         }
     }
 

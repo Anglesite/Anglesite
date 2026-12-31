@@ -1,0 +1,614 @@
+{
+  "words": {
+    "list": "Work",
+    "see list": "See the work",
+    "some": "New work",
+    "list line": "The work, piece by piece.",
+    "empty": "The first pieces will be here soon.",
+    "dates": "Shows",
+    "dates line": "Where to see it, and when.",
+    "next": "Next dates",
+    "next empty": "The next dates will be here soon.",
+    "ask": "Write to me",
+    "ask line": "What is it about, and by when do you need an answer?",
+    "about": "Somebody makes all this. You can meet them here soon.",
+    "about label": "About",
+    "about line": "The person behind the work."
+  },
+  "pages": [
+    {
+      "id": "home",
+      "path": "/",
+      "title": "{heading}",
+      "description": "{intro}",
+      "sections": [
+        {
+          "type": "hero",
+          "heading": "{heading}",
+          "text": ["{intro}"],
+          "actions": [
+            {"label": "{see list}", "page": "list"},
+            {"label": "{dates}", "page": "dates"}
+          ]
+        },
+        {"type": "items", "heading": "{some}", "limit": 4, "empty": "{empty}"},
+        {"type": "events", "heading": "{next}", "empty": "{next empty}", "limit": 3}
+      ],
+      "note": {
+        "title": "Make it yours",
+        "items": [
+          {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+          {"name": "Show a few pieces", "text": "Your six strongest say more than sixty."},
+          {
+            "name": "Replace the samples",
+            "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+          },
+          {"name": "Use your own words", "text": "Click the headline and type."}
+        ]
+      }
+    },
+    {
+      "id": "list",
+      "path": "/work/",
+      "label": "{list}",
+      "title": "{list}",
+      "description": "{list line}",
+      "sections": [
+        {"type": "intro", "heading": "{list}", "text": []},
+        {"type": "items", "empty": "{empty}"}
+      ],
+      "note": {
+        "title": "Your work",
+        "items": [
+          {
+            "name": "Add a piece",
+            "text": "Choose **Page ▸ New Item…**. Give it a title, a year and one line. The picture goes in the inspector, with a description for people who can't see it."
+          },
+          {
+            "name": "Replace the samples",
+            "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+          },
+          {"name": "Prices", "text": "The price field can stay empty."}
+        ]
+      }
+    },
+    {
+      "id": "dates",
+      "path": "/dates/",
+      "label": "{dates}",
+      "title": "{dates}",
+      "description": "{dates line}",
+      "sections": [
+        {"type": "intro", "heading": "{dates}", "text": []},
+        {"type": "events", "heading": "{next}", "empty": "{next empty}"}
+      ],
+      "note": {
+        "title": "Your dates",
+        "items": [
+          {
+            "name": "Add a date",
+            "text": "Choose **Page ▸ Collections ▸ New Collection…** and the type **Event**. Give it a place and a time."
+          },
+          {"name": "Old dates", "text": "They move to a list of past ones by themselves, with the next publish."}
+        ]
+      }
+    },
+    {
+      "id": "about",
+      "path": "/about/",
+      "label": "{about label}",
+      "title": "{about label}",
+      "description": "{about line}",
+      "sections": [
+        {"type": "intro", "heading": "{about label}", "text": ["{about}"]},
+        {"type": "form", "heading": "{ask}", "text": ["{ask line}"], "button": "Send"}
+      ],
+      "note": {
+        "title": "Three things to say",
+        "items": [
+          {"name": "Who", "text": "Your name, a photo, and where you work."},
+          {"name": "How", "text": "How do you make it, and from what?"},
+          {
+            "name": "The form",
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+          }
+        ]
+      }
+    }
+  ],
+  "extras": {
+    "shop": {
+      "id": "list",
+      "path": "/for-sale/",
+      "label": "Shop",
+      "title": "Shop",
+      "description": "What is for sale now, with prices.",
+      "sections": [
+        {"type": "intro", "heading": "Shop", "text": []},
+        {"type": "items", "empty": "{empty}"},
+        {
+          "type": "form",
+          "heading": "Something made for you",
+          "text": ["What would you like, how large, and by when?"],
+          "button": "Ask"
+        }
+      ],
+      "note": {
+        "title": "Your shop",
+        "items": [
+          {
+            "name": "Add a piece",
+            "text": "Choose **Page ▸ New Item…**. Give it a name, a price and its size. The picture goes in the inspector."
+          },
+          {"name": "Sold?", "text": "Turn on **Draft**, and it leaves the list with the next publish."},
+          {
+            "name": "Sell it here",
+            "text": "Choose **Website ▸ Add Integration…** to connect a store. It makes a page: link to it from here. Your site itself takes no payments."
+          }
+        ]
+      }
+    },
+    "stage-home": {
+      "id": "home",
+      "path": "/",
+      "title": "{heading}",
+      "description": "{intro}",
+      "sections": [
+        {
+          "type": "hero",
+          "heading": "{heading}",
+          "text": ["{intro}"],
+          "actions": [
+            {"label": "{see dates}", "page": "dates"},
+            {"label": "Pictures", "page": "list"}
+          ]
+        },
+        {"type": "events", "heading": "{next}", "empty": "{next empty}", "limit": 3},
+        {"type": "items", "heading": "Pictures", "limit": 4, "empty": "{empty}"}
+      ],
+      "note": {
+        "title": "Make it your show",
+        "items": [
+          {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+          {
+            "name": "Put the next date first",
+            "text": "People come here for one thing: when, where, and is there a seat."
+          },
+          {
+            "name": "Replace the samples",
+            "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+          },
+          {"name": "Use your own words", "text": "Click the headline and type."}
+        ]
+      }
+    },
+    "pictures": {
+      "id": "list",
+      "path": "/pictures/",
+      "label": "Pictures",
+      "title": "Pictures",
+      "description": "Pictures from the show.",
+      "sections": [
+        {"type": "intro", "heading": "Pictures", "text": []},
+        {"type": "items", "empty": "The first pictures will be here soon."}
+      ],
+      "note": {
+        "title": "Pictures",
+        "items": [
+          {
+            "name": "Add one",
+            "text": "Choose **Page ▸ New Item…**. The picture goes in the inspector, with a description for people who can't see it."
+          },
+          {"name": "Ask first", "text": "Name the photographer, and ask each person in the picture."}
+        ]
+      }
+    },
+    "stage-dates": {
+      "id": "dates",
+      "path": "/dates/",
+      "label": "{dates}",
+      "title": "{dates}",
+      "description": "{dates line}",
+      "sections": [
+        {"type": "intro", "heading": "{dates}", "text": []},
+        {"type": "events", "heading": "{next}", "empty": "{next empty}"},
+        {"type": "form", "heading": "{ask}", "text": ["{ask line}"], "button": "Send"}
+      ],
+      "note": {
+        "title": "Your dates",
+        "items": [
+          {
+            "name": "Add a date",
+            "text": "Choose **Page ▸ Collections ▸ New Collection…** and the type **Event**. Give it a place and a time."
+          },
+          {"name": "Tickets", "text": "Put the link of your ticket service in the text of each date."},
+          {
+            "name": "Access",
+            "text": "Say it for each date: captions, a loop for hearing aids, steps, seats for wheelchairs."
+          },
+          {"name": "Old dates", "text": "They move to a list of past ones by themselves, with the next publish."}
+        ]
+      }
+    },
+    "stage-about": {
+      "id": "about",
+      "path": "/cast/",
+      "label": "{about label}",
+      "title": "{about label}",
+      "description": "{about line}",
+      "sections": [{"type": "intro", "heading": "{about label}", "text": ["{about}"]}],
+      "note": {
+        "title": "Name everybody",
+        "items": [
+          {"name": "Who", "text": "Also the people behind the stage. Ask how each one writes their name."},
+          {"name": "Rights", "text": "Who wrote it, and who gave you the right to show it?"}
+        ]
+      }
+    }
+  },
+  "kinds": {
+    "designer": {
+      "words": {"heading": "Made to be read", "intro": "Posters, signs and pages."},
+      "items": [
+        {"name": "Transit map"},
+        {"name": "Seed packets"},
+        {"name": "Festival posters"},
+        {"name": "A quiet logo"},
+        {"name": "Tea labels"}
+      ],
+      "events": [
+        {"name": "Talk: signs that work", "location": "City library", "inDays": 23, "hour": 18, "hours": 1},
+        {"name": "Poster workshop", "location": "Print shop", "inDays": 44, "hour": 10, "hours": 3}
+      ]
+    },
+    "visual-artist": {
+      "words": {"heading": "Look a little longer", "intro": "Paintings, drawings and prints."},
+      "items": [
+        {"name": "Red weather"},
+        {"name": "Night swim"},
+        {"name": "Two rooms"},
+        {"name": "Field, folded"},
+        {"name": "Low sun"}
+      ],
+      "events": [
+        {"name": "New paintings", "location": "Corner Gallery", "inDays": 12, "hour": 17, "hours": 3},
+        {"name": "Open studio", "location": "Unit 6", "inDays": 45, "hour": 12, "hours": 5}
+      ]
+    },
+    "writer": {
+      "words": {
+        "heading": "Turn the page",
+        "intro": "Books, stories and readings.",
+        "list": "Books",
+        "see list": "See the books",
+        "some": "Books",
+        "empty": "The first book will be here soon.",
+        "dates": "Readings"
+      },
+      "items": [
+        {"name": "The Tide Table", "price": "$18", "text": "A novel. A town, a ferry and a missing bell."},
+        {"name": "What the Orchard Kept", "price": "$16", "text": "Stories, all in one valley."},
+        {"name": "A Lamp in Each Window", "price": "$19", "text": "Coming in the spring."}
+      ],
+      "events": [
+        {"name": "Reading", "location": "Corner Books", "inDays": 24, "hour": 19, "hours": 1},
+        {"name": "Workshop: the first page", "location": "City library", "inDays": 48, "hour": 12, "hours": 2}
+      ]
+    },
+    "filmmaker": {
+      "words": {"heading": "Lights down", "intro": "Films, and where to see them."},
+      "items": [
+        {"name": "Late Ferry"},
+        {"name": "The Night Baker"},
+        {"name": "Fog Day, 1998"},
+        {"name": "Two Exits"},
+        {"name": "Dust"}
+      ],
+      "events": [
+        {"name": "First screening", "location": "Old cinema", "inDays": 31, "hour": 19, "hours": 2},
+        {"name": "Short film night", "location": "Harbor Hall", "inDays": 53, "hour": 20, "hours": 2}
+      ]
+    },
+    "performer": {
+      "words": {"heading": "Better live", "intro": "Songs, pictures and the next dates."},
+      "items": [
+        {"name": "Live at the pier"},
+        {"name": "Second record"},
+        {"name": "Rehearsal room"},
+        {"name": "Paper lantern tour"},
+        {"name": "One minute songs"}
+      ],
+      "events": [
+        {"name": "Harbor Hall", "location": "Harbor Hall", "inDays": 18, "hour": 20, "hours": 2},
+        {"name": "The Back Room", "location": "The Back Room", "inDays": 26, "hour": 21, "hours": 2},
+        {"name": "Winter Fair", "location": "Main stage", "inDays": 40, "hour": 15, "hours": 1}
+      ]
+    },
+    "photographer": {
+      "words": {"heading": "Wait for the light", "intro": "Photographs, and where they hang."},
+      "items": [
+        {"name": "Harbor, noon"},
+        {"name": "City, late"},
+        {"name": "North wood"},
+        {"name": "Last ridge"},
+        {"name": "One walker"}
+      ],
+      "events": [
+        {"name": "Photographs", "location": "Corner Gallery", "inDays": 20, "hour": 17, "hours": 3},
+        {"name": "Morning photo walk", "location": "Pier gate", "inDays": 49, "hour": 6, "hours": 2}
+      ]
+    },
+    "web-artist": {
+      "words": {"heading": "Made to be clicked", "intro": "Small sites, and other things that move."},
+      "items": [
+        {"name": "Orchard no. 4"},
+        {"name": "Slow cursor"},
+        {"name": "Tile choir"},
+        {"name": "Forty tabs"},
+        {"name": "Rain, in CSS"}
+      ],
+      "events": [
+        {"name": "Browser night", "location": "City library", "inDays": 46, "hour": 19, "hours": 2},
+        {"name": "Talk: small sites", "location": "Online", "inDays": 75, "hour": 18, "hours": 1}
+      ]
+    },
+    "potter": {
+      "words": {
+        "heading": "Made for the hand",
+        "intro": "Cups, bowls and plates.",
+        "see list": "See what is for sale",
+        "some": "For sale",
+        "empty": "The first pieces are on their way.",
+        "dates": "Markets and Classes"
+      },
+      "with": ["shop"],
+      "items": [
+        {"name": "Mug", "price": "$34", "text": "Holds 12 ounces."},
+        {"name": "Teapot", "price": "$110", "text": "It pours without a drip."},
+        {"name": "Dinner plate", "price": "$42", "text": "Dotted by hand."},
+        {"name": "Blue vase", "price": "$68", "text": "For one branch."}
+      ],
+      "events": [
+        {"name": "Kiln opening", "location": "The studio", "inDays": 33, "hour": 17, "hours": 2},
+        {"name": "Class: your first bowl", "location": "The studio", "inDays": 61, "hour": 10, "hours": 3}
+      ]
+    },
+    "woodworker": {
+      "words": {
+        "heading": "Made to be used each day",
+        "intro": "Stools, bowls and boards.",
+        "see list": "See what is for sale",
+        "some": "For sale",
+        "empty": "The first pieces are on their way.",
+        "dates": "Markets and Classes"
+      },
+      "with": ["shop"],
+      "items": [
+        {"name": "Milking stool", "price": "$140", "text": "Ash, no screws."},
+        {"name": "Salad bowl", "price": "$95", "text": "Cherry, 11 inches."},
+        {"name": "Bread board and spoon", "price": "$58", "text": "Maple, oiled."}
+      ],
+      "events": [
+        {"name": "Winter makers fair", "location": "Harbor Hall", "inDays": 20, "hour": 10, "hours": 6},
+        {"name": "Class: carve a spoon", "location": "The workshop", "inDays": 48, "hour": 10, "hours": 3}
+      ]
+    },
+    "blacksmith": {
+      "words": {
+        "heading": "Iron, fire and time",
+        "intro": "Hooks, holders and knives.",
+        "see list": "See what is for sale",
+        "some": "For sale",
+        "empty": "The first pieces are on their way.",
+        "dates": "Markets and Classes"
+      },
+      "with": ["shop"],
+      "items": [
+        {"name": "Coat rack", "price": "$75", "text": "Three hooks, hammered."},
+        {"name": "Candle holder", "price": "$120", "text": "Three arms, waxed black."},
+        {"name": "Kitchen knife", "price": "$210", "text": "Carbon steel, walnut handle."}
+      ],
+      "events": [
+        {"name": "Open forge", "location": "The yard", "inDays": 27, "hour": 11, "hours": 4},
+        {"name": "Class: make a hook", "location": "The yard", "inDays": 63, "hour": 10, "hours": 3}
+      ]
+    },
+    "jeweler": {
+      "words": {
+        "heading": "Small things you keep",
+        "intro": "Rings, earrings and chains.",
+        "see list": "See what is for sale",
+        "some": "For sale",
+        "empty": "The first pieces are on their way.",
+        "dates": "Markets and Classes"
+      },
+      "with": ["shop"],
+      "items": [
+        {"name": "Stone ring", "price": "$380", "text": "Gold, blue topaz."},
+        {"name": "Drop earrings", "price": "$85", "text": "Light enough to forget."},
+        {"name": "Green pendant", "price": "$140", "text": "On a long chain."}
+      ],
+      "events": [
+        {"name": "Open day", "location": "The studio", "inDays": 41, "hour": 10, "hours": 6},
+        {"name": "Class: make a silver ring", "location": "The studio", "inDays": 76, "hour": 10, "hours": 4}
+      ]
+    },
+    "leatherworker": {
+      "words": {
+        "heading": "Better with the years",
+        "intro": "Bags, belts and wallets.",
+        "see list": "See what is for sale",
+        "some": "For sale",
+        "empty": "The first pieces are on their way.",
+        "dates": "Markets and Classes"
+      },
+      "with": ["shop"],
+      "items": [
+        {"name": "Market bag", "price": "$260", "text": "Thick hide, brass clasp."},
+        {"name": "Belt", "price": "$70", "text": "Cut to your size."},
+        {"name": "Wallet", "price": "$55", "text": "Four cards and some notes."}
+      ],
+      "events": [
+        {"name": "Winter makers fair", "location": "Harbor Hall", "inDays": 20, "hour": 10, "hours": 6},
+        {"name": "Class: sew a card case", "location": "The workshop", "inDays": 55, "hour": 12, "hours": 3}
+      ]
+    },
+    "clothing-maker": {
+      "words": {
+        "heading": "Made one at a time",
+        "intro": "Sweaters, hats and scarves.",
+        "see list": "See what is for sale",
+        "some": "For sale",
+        "empty": "The first pieces are on their way.",
+        "dates": "Markets and Classes"
+      },
+      "with": ["shop"],
+      "items": [
+        {"name": "Harbor sweater", "price": "$190", "text": "Wool, five sizes."},
+        {"name": "Hat", "price": "$38", "text": "One size, with a pompom."},
+        {"name": "Striped scarf", "price": "$64", "text": "Six feet long."}
+      ],
+      "events": [
+        {"name": "Winter makers fair", "location": "Harbor Hall", "inDays": 20, "hour": 10, "hours": 6},
+        {"name": "Mending evening", "location": "The studio", "inDays": 39, "hour": 18, "hours": 2}
+      ]
+    },
+    "craft-supplies": {
+      "words": {
+        "heading": "For hands that can't sit still",
+        "intro": "Yarn, thread and fabric.",
+        "see list": "See what is for sale",
+        "some": "For sale",
+        "empty": "The first pieces are on their way.",
+        "dates": "Markets and Classes"
+      },
+      "with": ["shop"],
+      "items": [
+        {"name": "Hand-dyed yarn", "price": "$29", "text": "Wool, 400 yards."},
+        {"name": "Linen thread", "price": "$7", "text": "Six colors."},
+        {"name": "Fabric bundle", "price": "$32", "text": "Four prints, half a yard each."}
+      ],
+      "events": [
+        {"name": "Knitting table", "location": "The shop", "inDays": 16, "hour": 18, "hours": 2},
+        {"name": "Dye day", "location": "The yard", "inDays": 54, "hour": 11, "hours": 4}
+      ]
+    },
+    "paper-goods": {
+      "words": {
+        "heading": "Say it on paper",
+        "intro": "Prints, cards and notebooks.",
+        "see list": "See what is for sale",
+        "some": "For sale",
+        "empty": "The first pieces are on their way.",
+        "dates": "Markets and Classes"
+      },
+      "with": ["shop"],
+      "items": [
+        {"name": "Sun and hills print", "price": "$45", "text": "Two colors, by hand press."},
+        {"name": "Card", "price": "$6", "text": "Blank inside."},
+        {"name": "Notebook", "price": "$22", "text": "Sewn, 96 pages."}
+      ],
+      "events": [
+        {"name": "Print evening", "location": "The studio", "inDays": 31, "hour": 18, "hours": 2},
+        {"name": "Paper market", "location": "Old cinema", "inDays": 41, "hour": 10, "hours": 6}
+      ]
+    },
+    "toy-maker": {
+      "words": {
+        "heading": "Made to be held",
+        "intro": "Bears, cars and blocks.",
+        "see list": "See what is for sale",
+        "some": "For sale",
+        "empty": "The first pieces are on their way.",
+        "dates": "Markets and Classes"
+      },
+      "with": ["shop"],
+      "items": [
+        {"name": "Bear", "price": "$72", "text": "Wool inside and out."},
+        {"name": "Wood car", "price": "$28", "text": "Beech, with safe wax."},
+        {"name": "Blocks", "price": "$36", "text": "Thirty pieces."}
+      ],
+      "events": [
+        {"name": "Winter makers fair", "location": "Harbor Hall", "inDays": 20, "hour": 10, "hours": 6},
+        {"name": "Bear repair day", "location": "The studio", "inDays": 83, "hour": 12, "hours": 4}
+      ]
+    },
+    "theater-stage": {
+      "words": {
+        "heading": "The curtain goes up",
+        "intro": "A play, live, in a room with you.",
+        "dates": "Dates",
+        "see dates": "See the dates",
+        "about label": "Cast and Crew",
+        "about": "The people of this show will be here soon.",
+        "about line": "The people of this show.",
+        "ask": "Write to us",
+        "ask line": "Is it about the press, a group or a school? Name the date."
+      },
+      "with": ["stage-home", "pictures", "stage-dates", "stage-about"],
+      "items": [
+        {"name": "The first storm"},
+        {"name": "Rehearsal, with real rain"},
+        {"name": "The lamp"},
+        {"name": "Costume drawings"},
+        {"name": "The poster"}
+      ],
+      "events": [
+        {"name": "Opening night", "location": "Coach House Stage", "inDays": 25, "hour": 19, "hours": 2},
+        {"name": "With captions", "location": "Coach House Stage", "inDays": 27, "hour": 14, "hours": 2},
+        {"name": "On tour", "location": "The Old Cannery", "inDays": 39, "hour": 20, "hours": 2}
+      ]
+    },
+    "theater-music": {
+      "words": {
+        "heading": "You will hum it on the way home",
+        "intro": "A musical, live.",
+        "dates": "Dates",
+        "see dates": "See the dates",
+        "about label": "Cast and Band",
+        "about": "The people of this show will be here soon.",
+        "about line": "The people of this show.",
+        "ask": "Write to us",
+        "ask line": "Is it about the press, a group or a school? Name the date."
+      },
+      "with": ["stage-home", "pictures", "stage-dates", "stage-about"],
+      "items": [
+        {"name": "The modem song"},
+        {"name": "Second act"},
+        {"name": "The band, from above"},
+        {"name": "Red telephone"},
+        {"name": "The poster"}
+      ],
+      "events": [
+        {"name": "First night", "location": "Hollow Oak Hall", "inDays": 46, "hour": 20, "hours": 2},
+        {"name": "Sing along", "location": "Hollow Oak Hall", "inDays": 48, "hour": 15, "hours": 2},
+        {"name": "Three songs, free", "location": "In the park", "inDays": 68, "hour": 12, "hours": 1}
+      ]
+    },
+    "theater-film": {
+      "words": {
+        "heading": "See it on a large screen",
+        "intro": "A film, and where it plays.",
+        "dates": "Screenings",
+        "see dates": "See the dates",
+        "about label": "Cast and Crew",
+        "about": "The people of this show will be here soon.",
+        "about line": "The people of this show.",
+        "ask": "Write to us",
+        "ask line": "Is it about the press, a group or a school? Name the date."
+      },
+      "with": ["stage-home", "pictures", "stage-dates", "stage-about"],
+      "items": [
+        {"name": "Still: the bridge"},
+        {"name": "Still: route 9"},
+        {"name": "On the set"},
+        {"name": "The fog machine"},
+        {"name": "The poster"}
+      ],
+      "events": [
+        {"name": "First screening", "location": "The Velvet Comet", "inDays": 31, "hour": 19, "hours": 2},
+        {"name": "With the director", "location": "Upstairs Pictures", "inDays": 45, "hour": 19, "hours": 2}
+      ]
+    }
+  }
+}

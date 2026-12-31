@@ -321,6 +321,15 @@
     "%lld effects found" : {
 
     },
+    "1900 to 1979" : {
+      "comment" : "Theme chooser: the heading over themes that look like the years from 1900 to 1979."
+    },
+    "1980s and 1990s" : {
+      "comment" : "Theme chooser: the heading over themes that look like the 1980s and the 1990s."
+    },
+    "2000s" : {
+      "comment" : "Theme chooser: the heading over themes that look like the years from 2000 to 2009."
+    },
     "404: No problems found…" : {
       "comment" : "Joke: the web’s “404 Not Found” error."
     },
@@ -1014,6 +1023,9 @@
 
     },
     "Anglesite couldn't save a new password for your site." : {
+
+    },
+    "Anglesite couldn't save the kind of website." : {
 
     },
     "Anglesite couldn't save your business details." : {
@@ -4759,6 +4771,9 @@
     "Headings" : {
 
     },
+    "Help for This Website" : {
+
+    },
     "Hero" : {
 
     },
@@ -5269,6 +5284,9 @@
     "Kind" : {
 
     },
+    "Kind of Website…" : {
+
+    },
     "LAN runtime MCP port" : {
 
     },
@@ -5556,6 +5574,9 @@
     },
     "MCP port" : {
 
+    },
+    "Moods" : {
+      "comment" : "Theme chooser: the heading over themes that give a feeling more than a time, such as Goth."
     },
     "More Formal" : {
       "comment" : "Block editor: suggests the selected text in a more formal tone."
@@ -5897,6 +5918,9 @@
 
     },
     "No EmDash sites were found in your Cloudflare account." : {
+
+    },
+    "No kind of website matches your search. Try another word." : {
 
     },
     "No password on this Mac" : {
@@ -6325,6 +6349,9 @@
     "Open Cloudflare Domains" : {
 
     },
+    "Open Cloudflare's transfer page" : {
+
+    },
     "Open Community Anyway" : {
 
     },
@@ -6663,6 +6690,9 @@
 
     },
     "Photos" : {
+
+    },
+    "Photos for New Sites" : {
 
     },
     "Physical goods" : {
@@ -7534,6 +7564,12 @@
     "Show" : {
 
     },
+    "Show General Help" : {
+
+    },
+    "Show Help" : {
+
+    },
     "Shows the phone number, and lets you make it public." : {
 
     },
@@ -7728,6 +7764,9 @@
     },
     "Search themes" : {
       "comment" : "Theme chooser: the search field over the pictures of the themes."
+    },
+    "Search kinds of websites" : {
+
     },
     "Search, price, and register a domain through Cloudflare." : {
 
@@ -8533,6 +8572,9 @@
     "The cost of AI Search depends on how many questions readers ask and how much content your site has." : {
 
     },
+    "The help then has examples for your kind of website. Your pages don't change." : {
+
+    },
     "The log has no lines yet." : {
 
     },
@@ -8855,6 +8897,9 @@
 
     },
     "The purchase may have gone through. Check the Domains page of your Cloudflare dashboard before you try again." : {
+
+    },
+    "The photos are cropped and made smaller." : {
 
     },
     "The record is still there." : {
@@ -9936,6 +9981,9 @@
 
     },
     "You can go back to your last 100 publishes." : {
+
+    },
+    "You can leave the domain with the company you bought it from. If you'd rather pay Cloudflare each year, move it there after your site opens at this address. Cloudflare charges for the move, which usually adds one year, and gives no refunds." : {
 
     },
     "You can still apply this design as it is." : {

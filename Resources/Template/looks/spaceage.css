@@ -1,0 +1,281 @@
+/* Space Age: white plastic, orange rooms and round windows from 1968.
+   Website ▸ Apply a Theme… replaces this file, so put your own rules in global.css.
+
+   Colors, fonts and sizes are the values in global.css, and light and dark mode come with them. The
+   first line below makes each rule stronger than the same one in global.css or in a component. */
+:root:root body {
+  --look-orange: oklch(from var(--color-primary) 0.77 0.17 calc(h + 26));
+  --look-field: color-mix(in oklab, var(--look-orange) 24%, var(--color-background));
+  --look-gutter: max(var(--spacing-unit) * 6, 50vw - var(--content-width, 72rem) / 2 + var(--spacing-unit) * 6);
+  overflow-x: clip;
+
+  @media (prefers-color-scheme: dark) {
+    --look-orange: oklch(from var(--color-primary) 0.77 0.17 h);
+    --look-field: color-mix(in oklab, var(--look-orange) 14%, var(--color-background));
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-weight: 400;
+    text-wrap: balance;
+  }
+
+  /* A long word, such as "Photographers", fits on a small phone. */
+  h1 {
+    font-size: min(var(--font-size-h1, 2em), calc((100vw - 7.5rem) / 7.2));
+    overflow-wrap: break-word;
+    line-height: 1.08;
+  }
+
+  .site-header {
+    &::after {
+      content: none;
+    }
+
+    .site-header-inner .site-header-name {
+      font-weight: 400;
+      font-size: 1.35rem;
+    }
+
+    nav a {
+      color: var(--color-text);
+      font-family: var(--font-body);
+      padding-inline: 1.1rem;
+      border-radius: 99rem;
+      background: var(--color-surface);
+      font-weight: 600;
+
+      &[aria-current] {
+        box-shadow: inset 0 0 0 2px var(--color-accent);
+        background: var(--look-field);
+        text-decoration: none;
+      }
+    }
+
+    nav {
+      gap: 0.5rem;
+    }
+  }
+
+  /* The sign on the wall becomes a room with round windows. */
+  .neon-sign {
+    height: clamp(15rem, 40vw, 26rem);
+    background: url("/images/theme/spaceage.svg") center / contain no-repeat;
+
+    svg {
+      display: none;
+    }
+
+    &::after {
+      content: none;
+    }
+    width: auto;
+    margin-inline: 0;
+    margin-block-start: 0.5rem;
+  }
+
+  .neon-sign + .hero {
+    padding-block-start: 2.5rem;
+  }
+
+  main:has(> .hero:first-child > .hero-image) {
+    padding-block-start: 0;
+  }
+
+  .hero:has(> .hero-image) {
+    padding: clamp(2rem, 5vw, 3.75rem) clamp(1.6rem, 5vw, 4rem);
+    border-radius: clamp(2.75rem, 8vw, 5.6rem);
+    background: var(--look-field);
+  }
+
+  .hero-image {
+    overflow: clip;
+    justify-self: center;
+    width: min(100%, 27rem);
+    border: 1.25rem solid var(--color-background);
+    outline: 6px solid var(--look-orange);
+    border-radius: 50%;
+
+    img {
+      aspect-ratio: 1;
+      border-radius: 0;
+    }
+  }
+
+  .hero-image:not(:where(.true-colors, .true-colors *, :has(.true-colors))) {
+    img {
+      filter: saturate(1.15) contrast(1.05) sepia(0.15);
+
+      @media (prefers-color-scheme: dark) {
+        filter: saturate(1.1) brightness(0.88) sepia(0.2);
+      }
+    }
+  }
+
+  /* A ring stands before each heading. */
+  :is(main, .section, .e-content) > h2 {
+    &::before {
+      content: "";
+      display: inline-block;
+      box-sizing: border-box;
+      width: 2.1rem;
+      height: 2.1rem;
+      margin-inline-end: 1rem;
+      vertical-align: -0.3em;
+      border: 9px solid var(--look-orange);
+      border-radius: 50%;
+    }
+  }
+
+  :is(.card, .embed-card, .blog-posts li) {
+    --look-ring: var(--look-orange);
+    border-radius: 2.75rem;
+    box-shadow:
+      0 0 0 0.6rem var(--color-background),
+      0 0 0 0.85rem var(--look-ring);
+
+    &:nth-child(2n) {
+      --look-ring: var(--color-link);
+    }
+
+    &:nth-child(3n) {
+      --look-ring: var(--color-accent);
+    }
+  }
+
+  .card {
+    padding: 2rem;
+    overflow: clip;
+  }
+
+  .card-image {
+    inline-size: calc(100% + 4rem);
+    max-inline-size: none;
+    margin: -2rem -2rem 0;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+  }
+
+  .card--link:has(.card-link:focus-visible) {
+    outline-offset: -4px;
+  }
+
+  :is(.card-grid, .columns, .blog-posts) {
+    gap: 2.5rem;
+    padding: 0.85rem;
+  }
+
+  .embed-card {
+    margin-inline: 0.85rem;
+  }
+
+  .under-construction img {
+    border-radius: 1.5rem;
+  }
+
+  .call-to-action {
+    padding: 2.25rem clamp(1.75rem, 6vw, 4rem);
+    border-radius: clamp(2.75rem, 8vw, 5.6rem);
+    background: var(--look-field);
+  }
+
+  :is(.button, .booking-button, .buy-button, .paddle-checkout-button, .newsletter-form button, .contact-form button) {
+    padding: 1.1rem 2.1rem;
+    border: 0;
+    border-radius: 99rem;
+    background: var(--color-link);
+    color: var(--color-background);
+    font: 700 1rem var(--font-body);
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  :is(.site-identity, .site-rights) {
+    width: 100%;
+    max-width: var(--content-width, 72rem);
+    margin-inline: auto;
+    padding: 1.25rem calc(var(--spacing-unit) * 6);
+    color: var(--color-text-muted);
+  }
+
+  /* On a wide window, the page has round modules, each with its own size. */
+  @media (min-width: 56.25rem) {
+    main:has(> .neon-sign:first-child) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      column-gap: 3rem;
+      align-content: start;
+
+      > * {
+        grid-column: 1 / -1;
+      }
+    }
+
+    /* The shadow is the color of the first screen, from one side of the window to the other. */
+    main > .neon-sign:first-child {
+      grid-column: 2;
+      width: auto;
+      height: auto;
+      min-height: 27rem;
+      margin: 0;
+      box-shadow: 0 0 0 100vmax transparent;
+      clip-path: inset(0 -100vmax);
+      margin-block-start: 0.5rem;
+      box-shadow: none;
+      clip-path: none;
+      background-size: contain;
+    }
+
+    main > .neon-sign:first-child + .hero {
+      position: relative;
+      grid-column: 1;
+      grid-row: 1;
+      align-self: center;
+      margin: 0;
+      padding-block: 3rem;
+      text-align: start;
+
+      p {
+        margin-inline: 0;
+      }
+
+      h1 {
+        font-size: min(var(--font-size-h1, 2em), 5.6vw);
+      }
+    }
+
+    .hero:has(> .hero-image) {
+      grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    }
+
+    .hero-text > h1 {
+      font-size: min(var(--font-size-h1, 2em), 5.2vw);
+    }
+
+    .card-grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
+    .card-grid > .card {
+      grid-column: span 2;
+
+      &:nth-child(odd):last-child {
+        grid-column: 1 / -1;
+      }
+
+      &:first-child:nth-last-child(3) ~ .card {
+        grid-column: span 1;
+      }
+
+      &:first-child:nth-last-child(3) {
+        border-radius: 5.6rem;
+        padding: 2.75rem 3.5rem;
+
+        .card-title {
+          font-size: 2rem;
+        }
+      }
+    }
+  }
+}

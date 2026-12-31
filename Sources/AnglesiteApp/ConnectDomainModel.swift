@@ -59,14 +59,40 @@ final class ConnectDomainModel {
 
     /// `nil` unless the owner's Cloudflare account has registered the connected domain.
     private(set) var renewal: Renewal?
-    /// Cloudflare gave no answer about renewal. "Not registered in this account" is an answer, and
-    /// without a sign-in the app doesn't ask, so neither sets this.
-    private var renewalLookupFailed = false
+    /// What Cloudflare said about the connected domain's registration in the owner's account.
+    private enum AccountRegistration {
+        case checking
+        /// Without a sign-in the app doesn't ask.
+        case notSignedIn
+        case lookupFailed
+        case notInAccount
+        /// In the account, active or not.
+        case inAccount
+    }
+    private var accountRegistration: AccountRegistration = .checking
     /// Whether to say that the renewal is unknown. Only for a domain whose registrar is Cloudflare:
     /// for another company's domain, Cloudflare's silence says nothing about renewal.
     var isRenewalUnknown: Bool {
-        guard renewalLookupFailed, case .available(let info) = registrarInfo else { return false }
-        return info.registrar?.localizedCaseInsensitiveContains("cloudflare") == true
+        guard accountRegistration == .lookupFailed, case .available(let info) = registrarInfo else { return false }
+        return Self.isCloudflare(info.registrar)
+    }
+    /// Whether to offer the owner Cloudflare's transfer page: the domain is registered at another
+    /// company (#2783). That is a move of the registration, which the site doesn't need. It isn't
+    /// the change of nameservers that `beginTransfer()` and `DOMAIN_CHOICE=transfer` are about.
+    ///
+    /// When the public record doesn't name a registrar, which is usual for a subdomain such as
+    /// `www.example.com`, only Cloudflare's own answer that the account doesn't have the domain counts.
+    var canMoveToCloudflare: Bool {
+        guard case .connected = phase, accountRegistration != .checking, accountRegistration != .inAccount
+        else { return false }
+        switch registrarInfo {
+        case .idle, .loading:
+            return false
+        case .available(let info) where info.registrar != nil:
+            return !Self.isCloudflare(info.registrar)
+        case .available, .unavailable:
+            return accountRegistration == .notInAccount
+        }
     }
     /// The lookup and the change behind `renewal`, exposed read-only so tests can await them.
     @ObservationIgnored private(set) var renewalLookupTask: Task<Void, Never>?
@@ -102,6 +128,14 @@ final class ConnectDomainModel {
     /// owners who prefer registering directly on Cloudflare.
     static let cloudflareDomainsURL = URL(string: "https://www.cloudflare.com/products/registrar/")!
 
+    /// Cloudflare's "Transfer domains" page, where the owner moves a domain's registration from
+    /// another company (#2783). `:account` is Cloudflare's own placeholder, as in
+    /// `BuyDomainModel.cloudflareManageDomainsURL`. The page lists only domains that are already
+    /// active in the account. From
+    /// https://developers.cloudflare.com/registrar/get-started/transfer-domain-to-cloudflare/
+    /// (read on 2026-12-28).
+    static let cloudflareTransferDomainsURL = URL(string: "https://dash.cloudflare.com/?to=/:account/registrar/transfer")!
+
     /// Both services are injectable for tests; production callers take the defaults.
     init(
         rdap: any RDAPLookupService = RDAPClient(),
@@ -131,7 +165,7 @@ final class ConnectDomainModel {
         registrarInfo = .idle
         renewalGeneration += 1
         renewal = nil
-        renewalLookupFailed = false
+        accountRegistration = .checking
 
         if let site = currentSite,
            let declared = try? DomainConfigStore(sourceDirectory: site.sourceDirectory).load(),
@@ -250,21 +284,30 @@ final class ConnectDomainModel {
         renewalGeneration += 1
         let generation = renewalGeneration
         renewal = nil
-        renewalLookupFailed = false
+        accountRegistration = .checking
         renewalLookupTask?.cancel()
         renewalLookupTask = Task { @MainActor [weak self, registrar = self.registrar, change = renewalChangeTask] in
             await change?.value
             let result = await registrar.registration(forHostname: hostname)
             guard let self, generation == self.renewalGeneration else { return }
             switch result {
-            case .success(let found?) where found.status == "active":
-                self.renewal = Renewal(domain: found.domain, expiresAt: found.expiresAt, isOn: found.autoRenew)
-            case .success, .failure(.noToken):
-                break
+            case .success(let found?):
+                self.accountRegistration = .inAccount
+                if found.status == "active" {
+                    self.renewal = Renewal(domain: found.domain, expiresAt: found.expiresAt, isOn: found.autoRenew)
+                }
+            case .success(nil):
+                self.accountRegistration = .notInAccount
+            case .failure(.noToken):
+                self.accountRegistration = .notSignedIn
             case .failure:
-                self.renewalLookupFailed = true
+                self.accountRegistration = .lookupFailed
             }
         }
+    }
+
+    private static func isCloudflare(_ registrar: String?) -> Bool {
+        registrar?.localizedCaseInsensitiveContains("cloudflare") == true
     }
 
     /// Seeds `registrarInfo` from whatever's already cached in `anglesite.json` (instant, no

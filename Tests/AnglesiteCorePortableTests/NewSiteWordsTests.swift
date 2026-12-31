@@ -73,7 +73,7 @@ struct NewSiteWordsTests {
         #expect(model.choice == pressed)
     }
 
-    @Test("without a model the word search answers alone, and a design's name is not a description")
+    @Test("without a model the word search answers alone, and a name is not a description")
     func noQuestion() async throws {
         let plain = try Self.model(choose: nil)
         plain.query = "I tune pianos"
@@ -85,5 +85,10 @@ struct NewSiteWordsTests {
         #expect(!model.isReadingWords)
         #expect(await model.findKinds() == nil)
         #expect(model.choice == .design("cactus"))
+        // Half a name, as the owner types it.
+        model.query = "nail sal"
+        #expect(!model.isReadingWords)
+        #expect(await model.findKinds() == nil)
+        #expect(model.choice == .kind("nail-salon"))
     }
 }

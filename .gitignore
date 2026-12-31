@@ -102,6 +102,7 @@ Resources/Anglesite.help/**/*.helpindex
 # Generated Help pages (rebuilt by scripts/build-industry-help.py, which build-help-index.sh runs)
 Resources/Anglesite.help/Contents/Resources/en.lproj/industry/
 Resources/Anglesite.help/Contents/Resources/en.lproj/tasks/
+Resources/Anglesite.help/Contents/Resources/en.lproj/topics/
 Resources/Anglesite.help/Contents/Resources/en.lproj/pages/help-by-industry.html
 
 # Build artifacts

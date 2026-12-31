@@ -244,7 +244,10 @@ const PII_PATTERNS: Array<{ name: string; find: (content: string, published: Pub
 //
 // Anchored at the start of the relative path, so an owner-authored page that merely has
 // "pagefind" somewhere in its route is scanned normally.
-const VENDORED_EMAIL_EXEMPT = [/^dist\/pagefind\//];
+//
+// The license of a theme's font names the people who drew it, often with an address, and it must stay
+// beside the font as it is. `ThemeFiles` (AnglesiteCore) puts it there with these names.
+const VENDORED_EMAIL_EXEMPT = [/^dist\/pagefind\//, /^dist\/fonts\/[^/]+-(?:OFL|LICENSE)\.txt$/];
 
 /**
  * The pages that the app makes from the archive of an old Mastodon account (#2693), in
@@ -473,8 +476,8 @@ function blankFediverseCreator(content: string): string {
  * link's target (e.g. a contact-form fallback the owner deliberately configured), an address that is
  * the text of its own `mailto:` link anywhere in the file, and the email and phone numbers in
  * `published`, from the site's own profile (#2676) and its list of public phone numbers. A fediverse handle isn't an email at all, and
- * a coordinate in a link isn't a phone number (#2775). Files under a `VENDORED_EMAIL_EXEMPT`
- * directory skip the email check entirely, at directory scale, and `OLD_POSTS_PAGE` files skip the
+ * a coordinate in a link isn't a phone number (#2775). Files that `VENDORED_EMAIL_EXEMPT`
+ * names skip the email check entirely, and `OLD_POSTS_PAGE` files skip the
  * phone check. The SSN pattern is unaffected by any of these.
  */
 export function checkPII(content: string, file: string, published: PublishedContacts = NOTHING_PUBLISHED): Issue[] {

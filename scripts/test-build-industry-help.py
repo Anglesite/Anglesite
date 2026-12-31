@@ -7,6 +7,7 @@ too, which is how CI's Help Book lane does. Standard library only.
 import copy
 import html
 import importlib.util
+import json
 import re
 import unittest
 from pathlib import Path
@@ -52,6 +53,21 @@ class ShippedData(unittest.TestCase):
                     help_text = help_.merged(kind, groups, dict(industries, **{kind["id"]: without}))
                     page = help_.industry_page(kind["id"], help_text, self.tasks["tasks"])
                     self.assertTrue(page != shown, "%s: %s has no effect" % (kind["id"], key))
+
+    def test_the_chat_and_siri_get_the_text_of_each_page(self):
+        topics = help_.topics(*self.data)
+        self.assertEqual(len(topics), len(self.data[0]["kinds"]) + 1)
+        for name, text in topics.items():
+            self.assertNotRegex(text, r"\{\w+\}|\*\*|`", name)
+            for topic in json.loads(text)["topics"]:
+                self.assertTrue(topic["title"] and topic["words"] and topic["steps"], name)
+        bakery = json.loads(topics["topics/bakery.json"])["topics"]
+        self.assertIn({"title": "Menu", "lines": ["Country loaf: your price, Each day",
+                                                 "Morning bun: your price, Until we have no more",
+                                                 "Birthday cake: from your price, Order three days before"]},
+                      [topic.get("example") for topic in bakery])
+        # A task that is not on the bakery's page, with no example.
+        self.assertIn("Ask for donations", [topic["title"] for topic in bakery if "example" not in topic])
 
     def test_the_list_and_the_home_page_link_to_everything(self):
         listed = set(re.findall(r'\.\./industry/([a-z0-9-]+)\.html', self.pages["pages/help-by-industry.html"]))

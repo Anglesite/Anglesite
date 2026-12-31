@@ -28,8 +28,8 @@ const credits = Object.values(files)
 
 {credits.map(({ title, author, license, licenseURL, source }) => (
   <p class="picture-credits">
-    Photo: <a href={source}>{title}</a>, by {author}.{" "}
-    {licenseURL ? <a href={licenseURL}>{license}</a> : license}, cropped.
+    Photo: <a href={source}>{title}</a>, by {author} (
+    {licenseURL ? <a href={licenseURL}>{license}</a> : license}), cropped.
   </p>
 ))}
 

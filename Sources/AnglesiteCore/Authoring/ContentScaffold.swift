@@ -197,7 +197,7 @@ public enum ContentScaffold {
         import BaseLayout from "\(layoutImport)";
         ---
 
-        <BaseLayout title="\(escapeAttr(title))" description="\(escapeAttr(description))">
+        <BaseLayout \(componentProp("title", title)) \(componentProp("description", description))>
         \(body)
         </BaseLayout>
         """ + "\n"
@@ -409,10 +409,17 @@ public enum ContentScaffold {
 
     /// `name="text"` for a component in an `.astro` page. Astro gives a component the characters
     /// between the quotes as they are, so an entity such as `&amp;` would be shown on the page. Text
-    /// with both kinds of quotes becomes an expression.
-    static func componentProp(_ name: String, _ text: String) -> String {
-        if !text.contains("\"") { return "\(name)=\"\(text)\"" }
-        if !text.contains("'") { return "\(name)='\(text)'" }
+    /// with both kinds of quotes becomes an expression, and so does text that itself has an entity,
+    /// because ``ContentScanner`` decodes one between quotes: earlier versions wrote them.
+    ///
+    /// - Parameters:
+    ///   - name: The attribute's name.
+    ///   - text: Its value, as the page has to show it.
+    ///   - quote: The quote to use when the text has neither.
+    static func componentProp(_ name: String, _ text: String, quote: Character = "\"") -> String {
+        if text.firstMatch(of: /&(?:amp|lt|gt|quot|#39);/) == nil {
+            for quote in [quote, "\"", "'"] where !text.contains(quote) { return "\(name)=\(quote)\(text)\(quote)" }
+        }
         let encoder = JSONEncoder()
         encoder.outputFormatting = .withoutEscapingSlashes
         let string = (try? encoder.encode(text)).map { String(decoding: $0, as: UTF8.self) } ?? "\"\""

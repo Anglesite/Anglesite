@@ -41,7 +41,7 @@ public enum SocialPlatformCatalog {
     /// Facebook/Instagram/Google Business trio rather than an empty set — every owner gets a
     /// usable plan.
     public static func recommended(businessType: String?) -> [SocialPlatformProfile] {
-        switch businessType?.lowercased() {
+        switch businessType.map(SiteBusinessType.key) {
         case "restaurant", "cafe", "bakery", "food-truck":
             return [instagram, facebook, googleBusiness]
         case "trades", "landscaping", "cleaning", "handyman", "plumber", "electrician":

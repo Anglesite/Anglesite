@@ -636,7 +636,7 @@ struct DesignFileRulesTests {
         #expect(!rules.contains("motion"))
 
         let combined = try #require(BrandVoiceGuidance.preamble(conventions: nil, businessType: "bakery", sourceDirectory: root))
-        #expect(combined.hasPrefix("Match this site's voice:\nThis is the website of a bakery."))
+        #expect(combined.hasPrefix("Match this site's voice:\nKind of website: bakery."))
         // The Do's and Don'ts come first, so a cut never loses them.
         #expect(combined.hasSuffix("- Don't use exclamation marks.\nFriendly and plain."))
     }

@@ -101,6 +101,25 @@ describe("the header", () => {
   });
 });
 
+describe("the list of events", () => {
+  it("has the date and the place in one text, so that a theme can move it", async () => {
+    vi.resetModules();
+    const start = new Date(Date.now() + 86_400_000);
+    vi.doMock("astro:content", () => ({
+      getCollection: async () => [{ id: "fair", data: { name: "Fair", start, location: "North field", draft: false } }],
+    }));
+    try {
+      const html = await render("EventList");
+      expect(html.match(/class="card-body"/g)).toHaveLength(1);
+      expect(html).toMatch(/<div class="card-body"[^]*dt-start[^]*North field[^]*<\/div>/);
+      expect(findings(html)).toEqual([]);
+    } finally {
+      vi.doUnmock("astro:content");
+      vi.resetModules();
+    }
+  });
+});
+
 describe("the notes for the owner", () => {
   it("each file is on its page", () => {
     expect(readdirSync("src/owner-notes").sort()).toEqual(Object.keys(NOTES).map((name) => `${name}.md`).sort());

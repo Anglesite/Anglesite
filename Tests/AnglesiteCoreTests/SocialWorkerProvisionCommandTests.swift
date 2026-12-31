@@ -618,11 +618,12 @@ struct SocialWorkerProvisionCommandTests {
         #expect(executor.cfSubcommandArguments.isEmpty, "must not create a namespace that already exists")
     }
 
-    @Test("a KV creation failure for inbox capture is reported without corrupting resources")
+    @Test("a KV creation failure for inbox capture is reported, and the site goes online without it")
     func inboxCapturePartialFailure() async throws {
         let site = try temporaryDirectory()
         let executor = successExecutor()
             .set(.cfSubcommand(args: ["kv", "namespaces", "create", "--title", "my-site-inbox"]), exitCode: 1, output: "KV failed")
+        let storageFailures = LockedValue(0)
         let command = SocialWorkerProvisionCommand(
             tokenSource: { "token" },
             executor: executor,
@@ -632,17 +633,18 @@ struct SocialWorkerProvisionCommandTests {
 
         let result = await command.provision(
             siteID: "site-1", siteDirectory: site, configDirectory: TestSiteLayout.configDirectory(for: site), siteName: "my-site", workers: [],
-            inboxCaptureEnabled: true
+            inboxCaptureEnabled: true,
+            onInboxStorageFailed: { storageFailures.withLock { $0 += 1 } }
         )
 
-        guard case .failed(let reason, let exitCode, let resources) = result else {
-            Issue.record("expected failure, got \(result)")
+        guard case .succeeded(_, let resources, _) = result else {
+            Issue.record("expected success, got \(result)")
             return
         }
-        #expect(reason == "KV failed")
-        #expect(exitCode == 1)
         #expect(resources.inboxKVNamespaceID == nil)
-        #expect(!executor.ran(.deploy))
+        #expect(resources.inboxAccountID == nil)
+        #expect(executor.ran(.deploy))
+        #expect(storageFailures.value == 1, "the caller must tell the owner that messages aren't stored")
     }
 
     @Test("provisions Micropub (real catalog id, requires indieauth) end-to-end")

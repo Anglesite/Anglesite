@@ -97,6 +97,30 @@ struct NewSiteStartersTests {
         }
     }
 
+    /// What owners type first, and the kind that has to be chosen.
+    @Test("a word of a name, or its beginning, finds the kinds with that name", arguments: [
+        ("hair", "hair-salon"), ("dog", "dog-walker-and-pet-sitter"), ("law", "law-office"), ("roof", "roofer"),
+        ("hvac", "hvac-tech"), ("nail", "nail-salon"), ("solar", "solar-installer"), ("car", "car-sharing"),
+        ("car w", "car-wash-and-detailing"), ("truck", "trucker"), ("cafe", "cafe"), ("salon", "hair-salon"),
+        ("flori", "gifts-and-flowers"), ("dog groomer", "pet-groomer"), ("car repair", "auto-repair"),
+    ])
+    func firstWords(_ text: String, _ kind: String) throws {
+        let model = try model()
+        model.query = text
+        #expect(model.choice == .kind(kind), "\(model.choices.prefix(5))")
+    }
+
+    @Test("the search shows all the kinds with the typed word")
+    func allWithWord() throws {
+        let model = try model()
+        model.query = "truck"
+        #expect(model.choices.contains(.kind("food-truck")))
+        model.query = "car"
+        #expect(Set([.kind("car-wash-and-detailing"), .kind("carpenter"), .kind("auto-repair")]).isSubset(of: model.choices))
+        model.query = "salon"
+        #expect(model.choices.contains(.kind("nail-salon")))
+    }
+
     @Test("the same text again keeps the result that was clicked")
     func sameText() throws {
         let model = try model()

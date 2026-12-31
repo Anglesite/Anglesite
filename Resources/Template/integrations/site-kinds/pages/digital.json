@@ -1,0 +1,307 @@
+{
+  "words": {
+    "list": "Pricing",
+    "see list": "See the price",
+    "some": "What it costs",
+    "empty": "The prices will be here soon.",
+    "list line": "What you get, and what it costs.",
+    "list text": "What you get, and what it costs.",
+    "news": "Updates",
+    "support": "Support",
+    "support line": "Help, and a person who reads it.",
+    "support text": "Answers to common questions will be here soon. Until then, write to us.",
+    "ask": "Ask us",
+    "ask line": "What did you do, what did you see, and on which device?",
+    "what": "What it does",
+    "what text": "A picture and a longer text will be here soon.",
+    "about": "People make this. You can meet them here soon.",
+    "about line": "The people who make it."
+  },
+  "pages": [
+    {
+      "id": "home",
+      "path": "/",
+      "title": "{heading}",
+      "description": "{intro}",
+      "sections": [
+        {
+          "type": "hero",
+          "heading": "{heading}",
+          "text": ["{intro}"],
+          "actions": [
+            {"label": "{see list}", "page": "list"},
+            {"label": "{support}", "page": "support"}
+          ]
+        },
+        {"type": "text", "heading": "{what}", "text": ["{what text}"]},
+        {"type": "items", "heading": "{some}", "limit": 3, "empty": "{empty}"}
+      ],
+      "note": {
+        "title": "Make it yours",
+        "items": [
+          {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+          {
+            "name": "Show it",
+            "text": "One large picture of the thing itself, at the top. Drag it from Finder onto the page."
+          },
+          {
+            "name": "Replace the samples",
+            "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+          },
+          {"name": "Use your own words", "text": "Click the headline and type."}
+        ]
+      }
+    },
+    {
+      "id": "list",
+      "path": "/plans/",
+      "label": "{list}",
+      "title": "{list}",
+      "description": "{list line}",
+      "sections": [
+        {"type": "intro", "heading": "{list}", "text": []},
+        {"type": "items", "empty": "{empty}"}
+      ],
+      "note": {
+        "title": "Your prices",
+        "items": [
+          {"name": "Add one", "text": "Choose **Page ▸ New Item…**. Give it a name, a price and what is in it."},
+          {"name": "The whole price", "text": "Say if it comes back each month or each year, and how to stop it."},
+          {
+            "name": "Sell it",
+            "text": "Choose **Website ▸ Add Integration…** to connect a store, or link to an app store. A store makes a page: link to it from here. Your site itself takes no payments."
+          }
+        ]
+      }
+    },
+    {"id": "news", "path": "/blog/", "label": "{news}", "title": "{news}", "description": "", "sections": []},
+    {
+      "id": "support",
+      "path": "/support/",
+      "label": "{support}",
+      "title": "{support}",
+      "description": "{support line}",
+      "sections": [
+        {"type": "intro", "heading": "{support}", "text": ["{support text}"]},
+        {"type": "form", "heading": "{ask}", "text": ["{ask line}"], "button": "Send"}
+      ],
+      "note": {
+        "title": "Answer it once",
+        "items": [
+          {
+            "name": "Common questions",
+            "text": "Write the three that you get most, with the answers. An app store asks for the address of this page."
+          },
+          {
+            "name": "The form",
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+          }
+        ]
+      }
+    },
+    {
+      "id": "privacy",
+      "path": "/privacy/",
+      "label": "Privacy",
+      "title": "Privacy",
+      "description": "What we keep about you, and why.",
+      "sections": [
+        {
+          "type": "intro",
+          "heading": "Privacy",
+          "text": ["What we keep about you, and why, will be here soon. Until then, ask us."]
+        }
+      ],
+      "note": {
+        "title": "Say what is true",
+        "items": [
+          {
+            "name": "What you keep",
+            "text": "Names, addresses, numbers from the app: write each one, and for how long."
+          },
+          {"name": "Who sees it", "text": "Name each company that gets it, also for payments and for statistics."},
+          {
+            "name": "Why you need it",
+            "text": "App stores ask for this page, and so does the law in many places. Anglesite can't write it for you, because only you know."
+          }
+        ]
+      }
+    }
+  ],
+  "extras": {
+    "comic-home": {
+      "id": "home",
+      "path": "/",
+      "title": "{heading}",
+      "description": "{intro}",
+      "sections": [
+        {
+          "type": "hero",
+          "heading": "{heading}",
+          "text": ["{intro}"],
+          "actions": [
+            {"label": "{see news}", "page": "news"},
+            {"label": "{list}", "page": "list"}
+          ]
+        },
+        {
+          "type": "text",
+          "heading": "New here?",
+          "text": ["Each page of the comic is a post, the newest one first. Begin at the end of the list."]
+        },
+        {"type": "items", "heading": "{some}", "limit": 3, "empty": "{empty}"}
+      ],
+      "note": {
+        "title": "Make it yours",
+        "items": [
+          {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+          {
+            "name": "Add a page of the comic",
+            "text": "Choose **Page ▸ New Post…**. Put the picture in it, and write its words as text too, for people who can't see it."
+          },
+          {
+            "name": "Replace the samples",
+            "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+          },
+          {"name": "Use your own words", "text": "Click the headline and type."}
+        ]
+      }
+    },
+    "about": {
+      "id": "about",
+      "path": "/about/",
+      "label": "About",
+      "title": "About",
+      "description": "{about line}",
+      "sections": [{"type": "intro", "heading": "About", "text": ["{about}"]}],
+      "note": {
+        "title": "Say who you are",
+        "items": [
+          {"name": "Who", "text": "Give a name. People pay a person sooner than a logo."},
+          {"name": "How", "text": "How long do you work on it already, and what comes next?"}
+        ]
+      }
+    }
+  },
+  "kinds": {
+    "app": {
+      "words": {"heading": "One thing, done well", "intro": "A small app for your pocket."},
+      "items": [
+        {"name": "Free", "price": "$0", "text": "Tide times for one beach."},
+        {"name": "All beaches", "price": "$12 a year", "text": "Every beach, and a reminder."},
+        {"name": "Family", "price": "$20 a year", "text": "For up to six people."}
+      ]
+    },
+    "game": {
+      "words": {"heading": "One more try", "intro": "A game for a quiet evening.", "see list": "Get the game"},
+      "items": [
+        {"name": "Game", "price": "$15", "text": "For Mac, Windows and Linux."},
+        {"name": "Music", "price": "$8", "text": "Fourteen tracks."},
+        {"name": "Both", "price": "$20", "text": "Game and music."}
+      ]
+    },
+    "online-course": {
+      "words": {
+        "heading": "Learn it at your own table",
+        "intro": "Short lessons, one after the other.",
+        "what": "What you learn"
+      },
+      "items": [
+        {"name": "Watch", "price": "$39", "text": "All ten lessons."},
+        {"name": "Watch and ask", "price": "$79", "text": "Lessons, and answers by email."},
+        {"name": "Class", "price": "$190", "text": "Lessons, and four live evenings."}
+      ]
+    },
+    "web-service": {
+      "words": {
+        "heading": "Less work, more order",
+        "intro": "A tool that runs in your browser.",
+        "see list": "See the plans"
+      },
+      "items": [
+        {"name": "Solo", "price": "$9 a month", "text": "One shop, one person."},
+        {"name": "Team", "price": "$29 a month", "text": "One shop, ten people."},
+        {"name": "Chain", "price": "$79 a month", "text": "As many shops as you have."}
+      ]
+    },
+    "e-book": {
+      "words": {
+        "heading": "Read it on the train",
+        "intro": "A book for your phone, your tablet or your printer.",
+        "see list": "Get the book",
+        "what": "What is in it"
+      },
+      "items": [
+        {"name": "The book", "price": "$14", "text": "EPUB and PDF, 120 pages."},
+        {"name": "Book and planner", "price": "$22", "text": "With 26 pages to print."},
+        {"name": "For a class", "price": "$90", "text": "Thirty copies."}
+      ]
+    },
+    "audio": {
+      "words": {
+        "heading": "Listen first",
+        "intro": "Sounds for film, games and music.",
+        "list": "Packs",
+        "see list": "See the packs",
+        "some": "Packs",
+        "news": "News",
+        "what": "Listen",
+        "what text": "The first sounds will be here soon."
+      },
+      "items": [
+        {"name": "Rain and wind", "price": "$12", "text": "18 recordings, WAV."},
+        {"name": "Old piano", "price": "$24", "text": "88 notes, WAV and SFZ."},
+        {"name": "Everything", "price": "$60", "text": "All packs, and the next two."}
+      ]
+    },
+    "web-comic": {
+      "words": {
+        "heading": "Once upon a panel",
+        "intro": "A story in pictures, page by page.",
+        "list": "Books",
+        "some": "Books",
+        "news": "Read",
+        "see news": "Read it",
+        "empty": "The first book will be here soon."
+      },
+      "items": [
+        {"name": "Read here", "price": "$0", "text": "Every page, with no ads."},
+        {"name": "Book one", "price": "$9", "text": "PDF and CBZ, 64 pages."},
+        {"name": "Early pages", "price": "$3 a month", "text": "See each page one week before."}
+      ],
+      "with": ["comic-home", "about"],
+      "without": ["support", "privacy"]
+    },
+    "3d-models": {
+      "words": {
+        "heading": "Ready to use",
+        "intro": "Models for games, films and printers.",
+        "list": "Models and Licenses",
+        "see list": "See the models",
+        "some": "Models",
+        "news": "News",
+        "what": "Look around",
+        "what text": "The first pictures will be here soon."
+      },
+      "items": [
+        {"name": "One model", "price": "from $3", "text": "For your own projects."},
+        {"name": "Village set", "price": "$29", "text": "Twelve models that fit together."},
+        {"name": "Studio", "price": "$90", "text": "For games and films that you sell."}
+      ]
+    },
+    "downloads": {
+      "words": {
+        "heading": "Yours to use",
+        "intro": "Patterns, letters and other files.",
+        "list": "Packs",
+        "see list": "See the packs",
+        "some": "Packs"
+      },
+      "items": [
+        {"name": "One pattern", "price": "$6", "text": "Four colors, two sizes."},
+        {"name": "Letter set", "price": "$24", "text": "Two weights, for print and web."},
+        {"name": "Everything", "price": "$60", "text": "All packs, also next year's."}
+      ]
+    }
+  }
+}

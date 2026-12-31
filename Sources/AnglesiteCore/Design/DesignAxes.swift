@@ -77,9 +77,8 @@ public enum DesignAxesCatalog {
     /// Matches only on the substring before the first comma, lowercased and trimmed.
     public static func defaults(forBusinessType businessType: String) -> DesignAxes {
         guard !businessType.isEmpty else { return balanced }
-        let key = businessType.lowercased().split(separator: ",", maxSplits: 1)[0]
-            .trimmingCharacters(in: .whitespaces)
-        return byBusinessType[key] ?? balanced
+        let first = businessType.split(separator: ",", maxSplits: 1)[0]
+        return byBusinessType[SiteBusinessType.key(String(first))] ?? balanced
     }
 
     /// Applies each delta to the named axis, clamping the result to [0, 1].

@@ -206,7 +206,7 @@ public final class NewSiteWizardModel {
     /// designs. While there is a search, the matches from every starter, best first.
     public var choices: [Choice] {
         if isSearching {
-            let words = (kindCatalog?.search(query) ?? []).map(\.kind.id)
+            let words = (kindCatalog?.kinds(typing: query) ?? []).map(\.id)
             let found = foundKinds + words.filter { !foundKinds.contains($0) }
             let named = starters.flatMap { Self.designs(of: $0.id, in: catalog) }
                 .filter { $0.name.localizedStandardContains(query.trimmingCharacters(in: .whitespacesAndNewlines)) }
@@ -230,10 +230,11 @@ public final class NewSiteWizardModel {
         if let first = choices.first { take(first) }
     }
 
-    /// Whether the model has something to read: enough words, and not the name of a ready-made design.
+    /// Whether the model has something to read: enough words, and not the name of a kind or of a
+    /// ready-made design.
     private var wantsKinds: Bool {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard kindFinder != nil, text.count >= 3 else { return false }
+        guard kindFinder != nil, text.count >= 3, kindCatalog?.isName(typing: text) != true else { return false }
         return !starters.contains { starter in
             Self.designs(of: starter.id, in: catalog).contains { $0.name.localizedCaseInsensitiveCompare(text) == .orderedSame }
         }

@@ -1,0 +1,913 @@
+{
+  "words": {
+    "tasks": "What do you need?",
+    "list": "Services",
+    "see list": "All services",
+    "some": "Asked for most",
+    "empty": "The list of services will be here soon.",
+    "list line": "What we do, what it costs, and what to bring.",
+    "news": "Notices",
+    "dates": "Meetings",
+    "next": "Next meetings",
+    "next empty": "The next meeting will be here soon.",
+    "dates line": "When we meet, and where. You can come.",
+    "hours": "Hours and address",
+    "urgent": "In danger?",
+    "safety": "",
+    "ask": "Write to us",
+    "ask line": "What is it about, and where? Please leave out numbers of papers and cards.",
+    "access": "Accessibility"
+  },
+  "pages": [
+    {
+      "id": "home",
+      "path": "/",
+      "title": "{heading}",
+      "description": "{intro}",
+      "sections": [
+        {
+          "type": "hero",
+          "heading": "{heading}",
+          "text": ["{intro}"],
+          "actions": [
+            {"label": "{see list}", "page": "list"},
+            {"label": "Contact", "page": "contact"}
+          ]
+        },
+        {"type": "text", "heading": "{urgent}", "text": ["{safety}"]},
+        {"type": "cards", "heading": "{tasks}", "cards": []},
+        {"type": "events", "heading": "{next}", "empty": "{next empty}", "limit": 3},
+        {"type": "visit", "heading": "{hours}"}
+      ],
+      "note": {
+        "title": "Make it yours",
+        "items": [
+          {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+          {
+            "name": "Tasks first",
+            "text": "People come to do one thing. Put the six most common ones here, in their words."
+          },
+          {
+            "name": "Something urgent?",
+            "text": "A closed road, no water: say it at the top of this page, with the date and the hour."
+          },
+          {
+            "name": "Replace the samples",
+            "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+          }
+        ]
+      }
+    },
+    {
+      "id": "list",
+      "path": "/services/",
+      "label": "{list}",
+      "title": "{list}",
+      "description": "{list line}",
+      "sections": [
+        {"type": "intro", "heading": "{list}", "text": []},
+        {"type": "items", "empty": "{empty}"}
+      ],
+      "note": {
+        "title": "Your services",
+        "items": [
+          {
+            "name": "Add one",
+            "text": "Choose **Page ▸ New Item…**. Say what to bring, what it costs, and how long it takes."
+          },
+          {
+            "name": "A page, not a PDF",
+            "text": "A page works on a phone, in other languages, and with a screen reader."
+          },
+          {
+            "name": "Replace the samples",
+            "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+          }
+        ]
+      }
+    },
+    {"id": "news", "path": "/blog/", "label": "{news}", "title": "{news}", "description": "", "sections": []},
+    {
+      "id": "dates",
+      "path": "/meetings/",
+      "label": "{dates}",
+      "title": "{dates}",
+      "description": "{dates line}",
+      "sections": [
+        {"type": "intro", "heading": "{dates}", "text": []},
+        {"type": "events", "heading": "{next}", "empty": "{next empty}"}
+      ],
+      "note": {
+        "title": "Your meetings",
+        "items": [
+          {
+            "name": "Add a date",
+            "text": "Choose **Page ▸ Collections ▸ New Collection…** and the type **Event**. Give it a place and a time."
+          },
+          {
+            "name": "Agenda",
+            "text": "Put it in the text, not only in a file. Say how to join from home, and how to speak."
+          },
+          {
+            "name": "The law",
+            "text": "Many places have a rule about how many days before. In California, that is the Brown Act."
+          }
+        ]
+      }
+    },
+    {
+      "id": "contact",
+      "path": "/contact/",
+      "label": "Contact",
+      "title": "Contact",
+      "description": "How to reach us.",
+      "sections": [
+        {"type": "intro", "heading": "Contact", "text": []},
+        {"type": "text", "heading": "{urgent}", "text": ["{safety}"]},
+        {"type": "visit", "heading": "{hours}"},
+        {"type": "form", "heading": "{ask}", "text": ["{ask line}"], "button": "Send"}
+      ],
+      "note": {
+        "title": "Help people reach you",
+        "items": [
+          {
+            "name": "Hours, address and phone",
+            "text": "Choose **Website ▸ Website Settings…** and fill in **Business Details** once."
+          },
+          {
+            "name": "The form",
+            "text": "Your site receives the messages on Cloudflare, free. It works after the first publish. Anglesite then keeps them in the site's folder and in its history."
+          },
+          {"name": "Public records", "text": "A message can be a public record. Say so here, if your law says so."}
+        ]
+      }
+    },
+    {
+      "id": "access",
+      "path": "/accessibility/",
+      "label": "{access}",
+      "title": "{access}",
+      "description": "Use this site in your own way, and tell us what doesn't work.",
+      "sections": [
+        {
+          "type": "intro",
+          "heading": "{access}",
+          "text": [
+            "Something on this site doesn't work for you? Name the page, and say what you wanted to do. We also want to help you in another way: by phone, by mail or at the counter."
+          ]
+        },
+        {"type": "form", "heading": "Tell us", "text": ["Which page, and what did you want to do?"], "button": "Send"}
+      ],
+      "note": {
+        "title": "The rule in the US",
+        "items": [
+          {
+            "name": "Who and what",
+            "text": "A rule under the Americans with Disabilities Act asks state and local governments to meet [WCAG 2.1, level AA](https://www.ada.gov/assets/pdfs/2026-ifr.pdf)."
+          },
+          {
+            "name": "When",
+            "text": "April 26, 2027 for 50,000 people or more. April 26, 2028 for fewer, and for special districts."
+          },
+          {
+            "name": "What Anglesite does",
+            "text": "Its check finds a part of the problems. It can't prove that you meet the rule. Let people with disabilities test the site too."
+          }
+        ]
+      }
+    }
+  ],
+  "kinds": {
+    "city": {
+      "words": {"heading": "At your service", "intro": "Pay, ask, report, or come to a meeting."},
+      "pages": [
+        {
+          "id": "home",
+          "path": "/",
+          "title": "{heading}",
+          "description": "{intro}",
+          "sections": [
+            {
+              "type": "hero",
+              "heading": "{heading}",
+              "text": ["{intro}"],
+              "actions": [
+                {"label": "{see list}", "page": "list"},
+                {"label": "Contact", "page": "contact"}
+              ]
+            },
+            {"type": "text", "heading": "{urgent}", "text": ["{safety}"]},
+            {
+              "type": "cards",
+              "heading": "{tasks}",
+              "cards": [
+                {"title": "Pay a bill", "text": "Water, parking or business tax.", "page": "list"},
+                {"title": "Report a problem", "text": "Potholes, lights, graffiti.", "page": "contact"},
+                {"title": "Get a permit", "text": "Building, event or street.", "page": "list"},
+                {"title": "Trash and recycling", "text": "Your day, and what goes where.", "page": "list"},
+                {"title": "Come to a meeting", "text": "Agendas and minutes.", "page": "dates"},
+                {"title": "Find a job", "text": "Open jobs with the city.", "page": "list"}
+              ]
+            },
+            {"type": "events", "heading": "{next}", "empty": "{next empty}", "limit": 3},
+            {"type": "visit", "heading": "{hours}"}
+          ],
+          "note": {
+            "title": "Make it yours",
+            "items": [
+              {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+              {
+                "name": "Tasks first",
+                "text": "People come to do one thing. Put the six most common ones here, in their words."
+              },
+              {
+                "name": "Something urgent?",
+                "text": "A closed road, no water: say it at the top of this page, with the date and the hour."
+              },
+              {
+                "name": "Replace the samples",
+                "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+              }
+            ]
+          }
+        }
+      ],
+      "items": [
+        {"name": "Building permit", "price": "from $85", "text": "For a deck, a wall or new wiring. Bring a drawing."},
+        {"name": "Dog license", "price": "$18 a year", "text": "Bring the rabies certificate."},
+        {"name": "Event in a park", "price": "from $40", "text": "Ask six weeks before the day."},
+        {"name": "Copy of a record", "price": "$12", "text": "Birth, death and marriage are at the county."}
+      ],
+      "events": [
+        {"name": "City council", "location": "City hall. Agenda, 14 pages", "inDays": 9, "hour": 19, "hours": 2},
+        {"name": "Planning board", "location": "Room 2", "inDays": 17, "hour": 18, "hours": 2}
+      ]
+    },
+    "county": {
+      "words": {"heading": "One place to ask", "intro": "Records, roads and elections."},
+      "pages": [
+        {
+          "id": "home",
+          "path": "/",
+          "title": "{heading}",
+          "description": "{intro}",
+          "sections": [
+            {
+              "type": "hero",
+              "heading": "{heading}",
+              "text": ["{intro}"],
+              "actions": [
+                {"label": "{see list}", "page": "list"},
+                {"label": "Contact", "page": "contact"}
+              ]
+            },
+            {"type": "text", "heading": "{urgent}", "text": ["{safety}"]},
+            {
+              "type": "cards",
+              "heading": "{tasks}",
+              "cards": [
+                {"title": "Pay property tax", "text": "How to pay, and by when.", "page": "list"},
+                {"title": "Vote", "text": "Register, find your place, see results.", "page": "list"},
+                {"title": "Get a certificate", "text": "Birth, death or marriage.", "page": "list"},
+                {"title": "Record a deed", "text": "And look up an old one.", "page": "list"},
+                {"title": "Go to court", "text": "Jury duty, dates and fees.", "page": "list"},
+                {"title": "Report a road problem", "text": "County roads only.", "page": "contact"}
+              ]
+            },
+            {"type": "events", "heading": "{next}", "empty": "{next empty}", "limit": 3},
+            {"type": "visit", "heading": "{hours}"}
+          ],
+          "note": {
+            "title": "Make it yours",
+            "items": [
+              {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+              {
+                "name": "Tasks first",
+                "text": "People come to do one thing. Put the six most common ones here, in their words."
+              },
+              {
+                "name": "Something urgent?",
+                "text": "A closed road, no water: say it at the top of this page, with the date and the hour."
+              },
+              {
+                "name": "Replace the samples",
+                "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+              }
+            ]
+          }
+        }
+      ],
+      "items": [
+        {"name": "Birth certificate", "price": "$24", "text": "Bring a photo ID. Ready the same day."},
+        {"name": "Marriage license", "price": "$70", "text": "Both of you must come."},
+        {"name": "Record a deed", "price": "$15", "text": "The first page."},
+        {"name": "Septic permit", "price": "$210", "text": "Includes one visit."}
+      ],
+      "events": [
+        {"name": "Board of supervisors", "location": "Courthouse", "inDays": 9, "hour": 9, "hours": 2},
+        {"name": "Road budget", "location": "Library in Millbrook", "inDays": 17, "hour": 18, "hours": 2}
+      ]
+    },
+    "state": {
+      "words": {
+        "heading": "One door to your state",
+        "intro": "You don't need to know which office.",
+        "dates": "Laws and Meetings"
+      },
+      "pages": [
+        {
+          "id": "home",
+          "path": "/",
+          "title": "{heading}",
+          "description": "{intro}",
+          "sections": [
+            {
+              "type": "hero",
+              "heading": "{heading}",
+              "text": ["{intro}"],
+              "actions": [
+                {"label": "{see list}", "page": "list"},
+                {"label": "Contact", "page": "contact"}
+              ]
+            },
+            {"type": "text", "heading": "{urgent}", "text": ["{safety}"]},
+            {
+              "type": "cards",
+              "heading": "{tasks}",
+              "cards": [
+                {"title": "Renew a license", "text": "Driver, nurse, plumber or fishing.", "page": "list"},
+                {"title": "File taxes", "text": "And find your refund.", "page": "list"},
+                {"title": "Get help", "text": "Food, rent, heat and health.", "page": "list"},
+                {"title": "Start a business", "text": "Name, number and permits.", "page": "list"},
+                {"title": "Follow a law", "text": "Hearings and votes.", "page": "dates"},
+                {"title": "Not sure where to go?", "text": "Write to us.", "page": "contact"}
+              ]
+            },
+            {"type": "events", "heading": "{next}", "empty": "{next empty}", "limit": 3},
+            {"type": "visit", "heading": "{hours}"}
+          ],
+          "note": {
+            "title": "Make it yours",
+            "items": [
+              {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+              {
+                "name": "Tasks first",
+                "text": "People come to do one thing. Put the six most common ones here, in their words."
+              },
+              {
+                "name": "Something urgent?",
+                "text": "A closed road, no water: say it at the top of this page, with the date and the hour."
+              },
+              {
+                "name": "Replace the samples",
+                "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+              }
+            ]
+          }
+        }
+      ],
+      "items": [
+        {"name": "Driver license", "price": "$36", "text": "Every eight years. Bring two papers with your address."},
+        {"name": "Fishing license", "price": "$22", "text": "One year, for people who live here."},
+        {"name": "Business name", "price": "$50", "text": "Check first if it is free."},
+        {"name": "Unemployment pay", "price": "Free", "text": "Apply in the week that you lose the job."}
+      ],
+      "events": [
+        {"name": "Hearing: school lunch", "location": "Capitol, room 210", "inDays": 9, "hour": 10, "hours": 2},
+        {"name": "Comment on the water rule", "location": "Online, until", "inDays": 17, "hour": 17, "hours": 2}
+      ]
+    },
+    "transit": {
+      "words": {
+        "heading": "Where do you want to go?",
+        "intro": "Routes, fares and the next change.",
+        "list": "Routes and Fares",
+        "see list": "Routes and fares",
+        "news": "Alerts"
+      },
+      "pages": [
+        {
+          "id": "home",
+          "path": "/",
+          "title": "{heading}",
+          "description": "{intro}",
+          "sections": [
+            {
+              "type": "hero",
+              "heading": "{heading}",
+              "text": ["{intro}"],
+              "actions": [
+                {"label": "{see list}", "page": "list"},
+                {"label": "Contact", "page": "contact"}
+              ]
+            },
+            {"type": "text", "heading": "{urgent}", "text": ["{safety}"]},
+            {
+              "type": "cards",
+              "heading": "{tasks}",
+              "cards": [
+                {"title": "Next bus", "text": "Times for each stop.", "page": "list"},
+                {"title": "See the map", "text": "All routes on one page.", "page": "list"},
+                {"title": "Buy a ticket", "text": "How to pay.", "page": "list"},
+                {"title": "Ride with a wheelchair", "text": "How to ride, and how to ask for help.", "page": "list"},
+                {"title": "Lost something?", "text": "Tell us the route and the time.", "page": "contact"},
+                {"title": "See alerts", "text": "What changes, and when.", "page": "news"}
+              ]
+            },
+            {"type": "events", "heading": "{next}", "empty": "{next empty}", "limit": 3},
+            {"type": "visit", "heading": "{hours}"}
+          ],
+          "note": {
+            "title": "Make it yours",
+            "items": [
+              {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+              {
+                "name": "Tasks first",
+                "text": "People come to do one thing. Put the six most common ones here, in their words."
+              },
+              {
+                "name": "Something urgent?",
+                "text": "A closed road, no water: say it at the top of this page, with the date and the hour."
+              },
+              {
+                "name": "Replace the samples",
+                "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+              }
+            ]
+          }
+        }
+      ],
+      "items": [
+        {"name": "Route 12, Harbor", "price": "$2", "text": "Every 15 minutes, 5 AM to midnight."},
+        {"name": "Route 4, Hospital", "price": "$2", "text": "Every 30 minutes, 6 AM to 10 PM."},
+        {"name": "Day pass", "price": "$5", "text": "All routes, one day."},
+        {"name": "Under 18 and over 65", "price": "Free", "text": "Show a card."},
+        {"name": "Ride with a wheelchair", "text": "Which buses have a ramp, and whom to call before the first ride."}
+      ],
+      "events": [
+        {"name": "Transit board", "location": "Main station", "inDays": 9, "hour": 17, "hours": 2},
+        {"name": "Route 4: your opinion", "location": "City library", "inDays": 17, "hour": 18, "hours": 2}
+      ]
+    },
+    "utility": {
+      "words": {
+        "heading": "Water, power, waste",
+        "intro": "Pay, start, stop, or tell us that something is broken.",
+        "list": "Services and Rates",
+        "see list": "Services and rates",
+        "news": "Outages",
+        "urgent": "First, stay safe",
+        "safety": "Do you smell gas? Go outside first. Then call the gas company or {emergency}."
+      },
+      "pages": [
+        {
+          "id": "home",
+          "path": "/",
+          "title": "{heading}",
+          "description": "{intro}",
+          "sections": [
+            {
+              "type": "hero",
+              "heading": "{heading}",
+              "text": ["{intro}"],
+              "actions": [
+                {"label": "{see list}", "page": "list"},
+                {"label": "Contact", "page": "contact"}
+              ]
+            },
+            {"type": "text", "heading": "{urgent}", "text": ["{safety}"]},
+            {
+              "type": "cards",
+              "heading": "{tasks}",
+              "cards": [
+                {"title": "Pay a bill", "text": "How to pay, and by when.", "page": "list"},
+                {"title": "Report an outage", "text": "Tell us what is off, and where.", "page": "contact"},
+                {"title": "Start or stop service", "text": "When you move.", "page": "list"},
+                {"title": "Pickup days", "text": "Trash, recycling and yard waste.", "page": "list"},
+                {"title": "What goes where", "text": "Batteries, paint, glass, plastic.", "page": "list"},
+                {"title": "I can't pay this month", "text": "Ask us.", "page": "contact"}
+              ]
+            },
+            {"type": "events", "heading": "{next}", "empty": "{next empty}", "limit": 3},
+            {"type": "visit", "heading": "{hours}"}
+          ],
+          "note": {
+            "title": "Make it yours",
+            "items": [
+              {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+              {
+                "name": "Tasks first",
+                "text": "People come to do one thing. Put the six most common ones here, in their words."
+              },
+              {
+                "name": "Something urgent?",
+                "text": "A closed road, no water: say it at the top of this page, with the date and the hour."
+              },
+              {
+                "name": "Replace the samples",
+                "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+              }
+            ]
+          }
+        }
+      ],
+      "items": [
+        {"name": "Water", "price": "$24 a month", "text": "The first 2,000 gallons."},
+        {"name": "Power", "price": "$0.14", "text": "For each kilowatt-hour."},
+        {"name": "Internet", "price": "$45 a month", "text": "300 megabits, no contract."},
+        {"name": "Trash and recycling", "price": "$31 a month", "text": "One bin of each, each week."},
+        {"name": "Sewer", "price": "$38 a month", "text": "One price for each home."}
+      ],
+      "events": [
+        {"name": "Rate hearing: water", "location": "Town hall", "inDays": 9, "hour": 18, "hours": 2},
+        {
+          "name": "Old paint and batteries",
+          "location": "Drop them at the yard to noon",
+          "inDays": 17,
+          "hour": 9,
+          "hours": 2
+        }
+      ]
+    },
+    "parks-and-recreation": {
+      "words": {
+        "heading": "Go outside",
+        "intro": "Parks, pools and classes.",
+        "list": "Parks and Places",
+        "see list": "Parks and places",
+        "dates": "Classes and Events",
+        "next": "Next",
+        "next empty": "The next dates will be here soon."
+      },
+      "pages": [
+        {
+          "id": "home",
+          "path": "/",
+          "title": "{heading}",
+          "description": "{intro}",
+          "sections": [
+            {
+              "type": "hero",
+              "heading": "{heading}",
+              "text": ["{intro}"],
+              "actions": [
+                {"label": "{see list}", "page": "list"},
+                {"label": "Contact", "page": "contact"}
+              ]
+            },
+            {"type": "text", "heading": "{urgent}", "text": ["{safety}"]},
+            {
+              "type": "cards",
+              "heading": "{tasks}",
+              "cards": [
+                {"title": "Find a park", "text": "Playgrounds, dogs, shade, toilets.", "page": "list"},
+                {"title": "Join a class", "text": "Swimming, dance, clay, chess.", "page": "dates"},
+                {"title": "Reserve a table", "text": "For a birthday or a family party.", "page": "list"},
+                {"title": "Swim", "text": "Lanes and lessons.", "page": "list"},
+                {"title": "Book a field", "text": "Soccer, baseball, cricket.", "page": "list"},
+                {"title": "Help out", "text": "Plant trees or coach a team.", "page": "contact"}
+              ]
+            },
+            {"type": "events", "heading": "{next}", "empty": "{next empty}", "limit": 3},
+            {"type": "visit", "heading": "{hours}"}
+          ],
+          "note": {
+            "title": "Make it yours",
+            "items": [
+              {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+              {
+                "name": "Tasks first",
+                "text": "People come to do one thing. Put the six most common ones here, in their words."
+              },
+              {
+                "name": "Something urgent?",
+                "text": "A closed road, no water: say it at the top of this page, with the date and the hour."
+              },
+              {
+                "name": "Replace the samples",
+                "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+              }
+            ]
+          }
+        }
+      ],
+      "items": [
+        {"name": "Fern Valley Park", "price": "Free", "text": "Playground, dog field, toilets, shade."},
+        {"name": "Harbor pool", "price": "$4", "text": "Six lanes. A lift into the water."},
+        {"name": "Picnic table", "price": "$35", "text": "For up to 30 people, four hours."},
+        {"name": "Soccer field", "price": "$28 an hour", "text": "With lights until 10 PM."}
+      ],
+      "events": [
+        {"name": "Learn to swim", "location": "Age 5 to 8, Saturdays, $48", "inDays": 9, "hour": 12, "hours": 2},
+        {"name": "Plant a tree", "location": "Fern Valley Park", "inDays": 17, "hour": 10, "hours": 2},
+        {"name": "Chess for everyone", "location": "Community center", "inDays": 25, "hour": 14, "hours": 2}
+      ]
+    },
+    "library": {
+      "words": {
+        "heading": "Come in",
+        "intro": "Books, films, a quiet chair, and a person who knows where it is.",
+        "list": "Borrow",
+        "see list": "What you can borrow",
+        "news": "News",
+        "dates": "Events",
+        "next": "Next",
+        "next empty": "The next dates will be here soon.",
+        "dates line": "What happens here."
+      },
+      "pages": [
+        {
+          "id": "home",
+          "path": "/",
+          "title": "{heading}",
+          "description": "{intro}",
+          "sections": [
+            {
+              "type": "hero",
+              "heading": "{heading}",
+              "text": ["{intro}"],
+              "actions": [
+                {"label": "{see list}", "page": "list"},
+                {"label": "Contact", "page": "contact"}
+              ]
+            },
+            {"type": "text", "heading": "{urgent}", "text": ["{safety}"]},
+            {
+              "type": "cards",
+              "heading": "{tasks}",
+              "cards": [
+                {"title": "Find a book", "text": "How to look for one.", "page": "list"},
+                {"title": "Get a card", "text": "What to bring.", "page": "list"},
+                {"title": "Read on your phone", "text": "E-books and audiobooks.", "page": "list"},
+                {"title": "Reserve a room", "text": "For a group.", "page": "list"},
+                {"title": "Come to an event", "text": "Stories, homework help, repair café.", "page": "dates"},
+                {"title": "Ask a librarian", "text": "Any question.", "page": "contact"}
+              ]
+            },
+            {"type": "events", "heading": "{next}", "empty": "{next empty}", "limit": 3},
+            {"type": "visit", "heading": "{hours}"}
+          ],
+          "note": {
+            "title": "Make it yours",
+            "items": [
+              {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+              {
+                "name": "Tasks first",
+                "text": "People come to do one thing. Put the six most common ones here, in their words."
+              },
+              {
+                "name": "Something urgent?",
+                "text": "A closed road, no water: say it at the top of this page, with the date and the hour."
+              },
+              {
+                "name": "Replace the samples",
+                "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+              }
+            ]
+          }
+        }
+      ],
+      "items": [
+        {"name": "Books", "price": "Free", "text": "Three weeks. You can keep them longer if nobody waits."},
+        {"name": "Films and games", "price": "Free", "text": "One week."},
+        {"name": "Museum pass", "price": "Free", "text": "Two days, for four people."},
+        {"name": "Tools and a sewing machine", "price": "Free", "text": "One week."}
+      ],
+      "events": [
+        {"name": "Story time", "location": "Age 2 to 5", "inDays": 9, "hour": 10, "hours": 2},
+        {"name": "Repair café", "location": "Bring one broken thing", "inDays": 17, "hour": 17, "hours": 2},
+        {"name": "Homework help", "location": "Each Thursday", "inDays": 25, "hour": 15, "hours": 2}
+      ]
+    },
+    "school-district": {
+      "words": {
+        "heading": "One place to ask",
+        "intro": "About lunch, the bus and the next holiday.",
+        "list": "For Families",
+        "see list": "For families",
+        "news": "News",
+        "dates": "Calendar",
+        "next": "Next dates",
+        "next empty": "The next dates will be here soon.",
+        "dates line": "Holidays, tests and meetings.",
+        "ask line": "What is it about? Please leave out your child's name, and write nothing about health."
+      },
+      "pages": [
+        {
+          "id": "home",
+          "path": "/",
+          "title": "{heading}",
+          "description": "{intro}",
+          "sections": [
+            {
+              "type": "hero",
+              "heading": "{heading}",
+              "text": ["{intro}"],
+              "actions": [
+                {"label": "{see list}", "page": "list"},
+                {"label": "Contact", "page": "contact"}
+              ]
+            },
+            {"type": "text", "heading": "{urgent}", "text": ["{safety}"]},
+            {
+              "type": "cards",
+              "heading": "{tasks}",
+              "cards": [
+                {"title": "Report an absence", "text": "Whom to tell, and by when.", "page": "list"},
+                {"title": "See the calendar", "text": "Holidays, tests, trips.", "page": "dates"},
+                {"title": "Today's lunch", "text": "Menu, prices and allergies.", "page": "list"},
+                {"title": "Find the bus", "text": "Routes, stops and times.", "page": "list"},
+                {"title": "Join the school", "text": "Dates and papers.", "page": "list"},
+                {"title": "Find your school", "text": "Which one is yours.", "page": "list"}
+              ]
+            },
+            {"type": "events", "heading": "{next}", "empty": "{next empty}", "limit": 3},
+            {"type": "visit", "heading": "{hours}"}
+          ],
+          "note": {
+            "title": "Make it yours",
+            "items": [
+              {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+              {
+                "name": "Tasks first",
+                "text": "People come to do one thing. Put the six most common ones here, in their words."
+              },
+              {
+                "name": "Something urgent?",
+                "text": "A closed road, no water: say it at the top of this page, with the date and the hour."
+              },
+              {
+                "name": "Replace the samples",
+                "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+              }
+            ]
+          }
+        }
+      ],
+      "items": [
+        {"name": "Lunch", "price": "$2.75", "text": "Rice, beans, orange."},
+        {"name": "Free lunch", "price": "Free", "text": "Ask the office. Nobody else sees it."},
+        {"name": "Bus", "price": "Free", "text": "Two stops for each route."},
+        {"name": "Join", "price": "Free", "text": "Bring proof of age, address and vaccines."},
+        {"name": "Absence", "price": "Before 8:30 AM", "text": "Call the office of the school, or write to it."}
+      ],
+      "events": [
+        {"name": "No school", "location": "Holiday", "inDays": 9, "hour": 12, "hours": 2},
+        {"name": "School board", "location": "Gym", "inDays": 17, "hour": 18, "hours": 2},
+        {"name": "Budget evening", "location": "Library", "inDays": 25, "hour": 17, "hours": 2}
+      ]
+    },
+    "fire-department": {
+      "words": {
+        "heading": "Before the fire",
+        "intro": "Smoke alarms, permits and a look at the truck.",
+        "list": "Safety and Permits",
+        "see list": "Safety and permits",
+        "news": "Alerts",
+        "dates": "Training and Events",
+        "next": "Next",
+        "next empty": "The next dates will be here soon.",
+        "urgent": "Fire?",
+        "safety": "Is something on fire? Get out, then call {emergency}. Don't use this site."
+      },
+      "pages": [
+        {
+          "id": "home",
+          "path": "/",
+          "title": "{heading}",
+          "description": "{intro}",
+          "sections": [
+            {
+              "type": "hero",
+              "heading": "{heading}",
+              "text": ["{intro}"],
+              "actions": [
+                {"label": "{see list}", "page": "list"},
+                {"label": "Contact", "page": "contact"}
+              ]
+            },
+            {"type": "text", "heading": "{urgent}", "text": ["{safety}"]},
+            {
+              "type": "cards",
+              "heading": "{tasks}",
+              "cards": [
+                {"title": "Get a smoke alarm", "text": "For your home.", "page": "list"},
+                {"title": "Can I burn today?", "text": "See the rule for today.", "page": "news"},
+                {"title": "Get a permit", "text": "Fires, fireworks and big tents.", "page": "list"},
+                {"title": "Ask for an inspection", "text": "For a shop, a rental or a new stove.", "page": "list"},
+                {"title": "Visit the station", "text": "Ask us for a day.", "page": "contact"},
+                {"title": "Join us", "text": "Ask us how.", "page": "contact"}
+              ]
+            },
+            {"type": "events", "heading": "{next}", "empty": "{next empty}", "limit": 3},
+            {"type": "visit", "heading": "{hours}"}
+          ],
+          "note": {
+            "title": "Make it yours",
+            "items": [
+              {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+              {
+                "name": "Tasks first",
+                "text": "People come to do one thing. Put the six most common ones here, in their words."
+              },
+              {
+                "name": "Something urgent?",
+                "text": "A closed road, no water: say it at the top of this page, with the date and the hour."
+              },
+              {
+                "name": "Replace the samples",
+                "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+              }
+            ]
+          }
+        }
+      ],
+      "items": [
+        {"name": "Smoke alarm", "price": "Free", "text": "One for each floor, with a visit."},
+        {"name": "Burn permit", "price": "Free", "text": "For one day. Call us before you light it."},
+        {"name": "Inspection", "price": "$60", "text": "Shop or rental."},
+        {"name": "First aid class", "price": "$25", "text": "Four hours, with a card."}
+      ],
+      "events": [
+        {"name": "Drill night", "location": "Station 1", "inDays": 9, "hour": 19, "hours": 2},
+        {"name": "Open house", "location": "Climb on the truck", "inDays": 17, "hour": 11, "hours": 2}
+      ]
+    },
+    "police": {
+      "words": {
+        "heading": "How can we help you today?",
+        "intro": "Reports, records, and a person who answers.",
+        "list": "Reports and Records",
+        "see list": "Reports and records",
+        "news": "News and Numbers",
+        "safety": "In danger now? Call {emergency}. Don't use this site."
+      },
+      "pages": [
+        {
+          "id": "home",
+          "path": "/",
+          "title": "{heading}",
+          "description": "{intro}",
+          "sections": [
+            {
+              "type": "hero",
+              "heading": "{heading}",
+              "text": ["{intro}"],
+              "actions": [
+                {"label": "{see list}", "page": "list"},
+                {"label": "Contact", "page": "contact"}
+              ]
+            },
+            {"type": "text", "heading": "{urgent}", "text": ["{safety}"]},
+            {
+              "type": "cards",
+              "heading": "{tasks}",
+              "cards": [
+                {"title": "Report something", "text": "Theft, damage or a lost thing.", "page": "contact"},
+                {"title": "Get a copy of a report", "text": "For your insurance.", "page": "list"},
+                {"title": "Traffic and parking", "text": "Pay or question a ticket.", "page": "list"},
+                {"title": "Praise or complain", "text": "About an officer.", "page": "contact"},
+                {"title": "See the numbers", "text": "Calls, stops and use of force.", "page": "news"},
+                {"title": "Come and talk", "text": "Meet us, and ask.", "page": "dates"}
+              ]
+            },
+            {"type": "events", "heading": "{next}", "empty": "{next empty}", "limit": 3},
+            {"type": "visit", "heading": "{hours}"}
+          ],
+          "note": {
+            "title": "Make it yours",
+            "items": [
+              {"name": "Name it", "text": "Choose **Website ▸ Website Settings…** and type the **Title**."},
+              {
+                "name": "Tasks first",
+                "text": "People come to do one thing. Put the six most common ones here, in their words."
+              },
+              {
+                "name": "Something urgent?",
+                "text": "A closed road, no water: say it at the top of this page, with the date and the hour."
+              },
+              {
+                "name": "Violence at home",
+                "text": "Say on this page whom to call, day and night. Give a number, not a form: somebody else may read the answer."
+              },
+              {
+                "name": "Replace the samples",
+                "text": "Click one in the sidebar and change it. Visitors see it when you turn off **Draft**."
+              }
+            ]
+          }
+        }
+      ],
+      "items": [
+        {"name": "Copy of a report", "price": "$5", "text": "Ready in ten days."},
+        {"name": "Fingerprints", "price": "$20", "text": "For a job. Bring a photo ID."},
+        {"name": "House check", "price": "Free", "text": "We drive past while you travel."},
+        {"name": "Bicycle number", "price": "Free", "text": "We write it down, in case it is stolen."}
+      ],
+      "events": [
+        {"name": "Coffee with an officer", "location": "Slow Kettle Café", "inDays": 9, "hour": 9, "hours": 2},
+        {"name": "Review board", "location": "City hall", "inDays": 17, "hour": 18, "hours": 2}
+      ]
+    }
+  }
+}
