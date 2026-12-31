@@ -125,6 +125,15 @@ public struct CloudflareDeployTarget: DeployTarget {
         self.workerName = workerName
     }
 
+    /// Why a publish has no token, from what the token source threw. `OwnerPhrasing.operationKind(for:)`
+    /// knows both reasons by their words.
+    static func tokenFailureReason(_ error: any Error) -> String {
+        if case CloudflareOAuthError.refreshUnavailable(let why) = error {
+            return "couldn't renew the Cloudflare sign-in: \(why)"
+        }
+        return "couldn't read Cloudflare API token: \(error)"
+    }
+
     // MARK: DeployTarget
 
     /// Pre-build gate: token resolution plus the worker-name-conflict (#740) and
@@ -136,7 +145,7 @@ public struct CloudflareDeployTarget: DeployTarget {
         do {
             token = try await tokenSource()
         } catch {
-            return .blocked(.failed(reason: "couldn't read Cloudflare API token: \(error)", exitCode: nil))
+            return .blocked(.failed(reason: Self.tokenFailureReason(error), exitCode: nil))
         }
         guard let token, !token.isEmpty else {
             return .blocked(.failed(

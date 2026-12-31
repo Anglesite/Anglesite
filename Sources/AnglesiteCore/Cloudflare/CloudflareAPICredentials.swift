@@ -30,6 +30,8 @@ public enum CloudflareAPICredentials {
     ///     surfaced this class of error before #1211 either (they read the legacy slot with a bare
     ///     `try?`), so keeping them silent here is not a behavior change for them, and a background
     ///     sync job has no user-facing surface to report a Keychain read error to regardless.
+    ///     With `true` and no legacy token, a refresh that got no usable answer
+    ///     (``CloudflareOAuthError/refreshUnavailable(_:)``) propagates too.
     /// - Returns: A usable token, or `nil` if nothing is configured anywhere in the resolution
     ///   order.
     /// - Throws: Whatever `secretStore`'s *legacy-token* read throws (e.g. a Keychain error) —
@@ -60,13 +62,18 @@ public enum CloudflareAPICredentials {
             try await CloudflareOAuthClient(scope: AnglesiteTokenTemplate.oauthScope)
                 .refresh(refreshToken: refreshToken, tokenEndpoint: tokenEndpoint)
         })
-        let oauthToken = surfaceOAuthReadErrors
-            ? try await oauthSource.resolve()
-            : try? await oauthSource.resolve()
-        if let oauthToken {
-            return oauthToken
+        var refreshUnavailable: CloudflareOAuthError?
+        do {
+            if let oauthToken = try await oauthSource.resolve() { return oauthToken }
+        } catch let error as CloudflareOAuthError {
+            refreshUnavailable = error
+        } catch {
+            if surfaceOAuthReadErrors { throw error }
         }
         let legacyToken = try secretStore.readCloudflareToken()
+        // A sign-in that couldn't be renewed right now isn't "nothing stored": the deploy path must not
+        // ask for a new one.
+        if surfaceOAuthReadErrors, legacyToken?.isEmpty ?? true, let refreshUnavailable { throw refreshUnavailable }
         if legacyToken != nil, let diagnosticSource {
             await LogCenter.shared.append(
                 source: diagnosticSource, stream: .stderr,

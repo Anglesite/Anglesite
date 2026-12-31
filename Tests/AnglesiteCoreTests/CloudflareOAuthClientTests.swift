@@ -223,14 +223,30 @@ struct CloudflareOAuthClientTests {
         #expect(capturedBody.value?.contains("refresh_token=old-refresh") == true)
     }
 
-    @Test("a non-2xx refresh response throws .tokenExchangeFailed")
-    func refreshHTTPFailure() async {
+    @Test("a refused refresh token isn't the same as no usable answer", arguments: [400, 401, 403, 429, 503])
+    func refreshHTTPFailure(status: Int) async {
         let client = CloudflareOAuthClient(
             redirectURI: redirectURI, scope: "user.read", discoveryURL: discoveryURL,
-            transport: { _ in (Data("bad".utf8), self.response(400)) })
-        await #expect(throws: CloudflareOAuthError.self) {
+            transport: { _ in (Data("bad".utf8), self.response(status)) })
+        let expected: CloudflareOAuthError = status < 429
+            ? .tokenExchangeFailed("HTTP \(status): bad") : .refreshUnavailable("HTTP \(status)")
+        await #expect(throws: expected) {
             _ = try await client.refresh(
                 refreshToken: "old", tokenEndpoint: URL(string: "https://dash.cloudflare.com/oauth2/token")!)
+        }
+    }
+
+    @Test("a refresh with no connection can still work later")
+    func refreshOffline() async {
+        let client = CloudflareOAuthClient(
+            redirectURI: redirectURI, scope: "user.read", discoveryURL: discoveryURL,
+            transport: { _ in throw URLError(.notConnectedToInternet) })
+        let error = await #expect(throws: CloudflareOAuthError.self) {
+            _ = try await client.refresh(
+                refreshToken: "old", tokenEndpoint: URL(string: "https://dash.cloudflare.com/oauth2/token")!)
+        }
+        guard case .refreshUnavailable = error else {
+            Issue.record("expected .refreshUnavailable, got \(String(describing: error))"); return
         }
     }
 

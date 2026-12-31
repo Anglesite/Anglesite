@@ -290,7 +290,7 @@ public actor SocialWorkerProvisionCommand {
         do {
             token = try await tokenSource()
         } catch {
-            return .failed(reason: "couldn't read Cloudflare API token: \(error)", exitCode: nil, resources: resources)
+            return .failed(reason: CloudflareDeployTarget.tokenFailureReason(error), exitCode: nil, resources: resources)
         }
         guard let token, !token.isEmpty else {
             return .failed(

@@ -132,6 +132,8 @@ public struct SiteOperations: Sendable {
             return "Anglesite couldn't read your Cloudflare sign-in. Your edits are saved. Sign in again in Settings ▸ Advanced."
         case .cloudflareSignInNeeded:
             return "Anglesite needs you to sign in to Cloudflare. Nothing was published, and your edits are saved. Open the site in Anglesite and choose Publish Site to sign in."
+        case .cloudflareUnreachable:
+            return "Anglesite couldn't reach Cloudflare. Nothing was published, and your edits are saved. Check your internet connection, then try again."
         case .canceled:
             return "Publishing was canceled."
         case .unknown:
