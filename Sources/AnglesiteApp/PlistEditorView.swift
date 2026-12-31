@@ -8,6 +8,7 @@ import AnglesiteCore
 /// this module — can name a tab to land on from outside this view).
 enum SettingsTab: String, CaseIterable, Identifiable {
     case website = "Website"
+    case menu = "Menu"
     case analytics = "Analytics"
     case redirects = "Redirects"
     case licensing = "Licensing"
@@ -20,6 +21,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var symbolName: String {
         switch self {
         case .website: return "globe"
+        case .menu: return "list.bullet.indent"
         case .analytics: return "chart.bar.xaxis"
         case .redirects: return "arrow.triangle.turn.up.right.diamond.fill"
         case .licensing: return "checkmark.seal"
@@ -98,6 +100,8 @@ struct PlistEditorView: View {
         .onChange(of: selectedTab) { oldValue, _ in
             if oldValue == .website {
                 Task { await model.saveBusinessDetails() }
+            } else if oldValue == .menu {
+                Task { await model.siteMenu.save() }
             } else if oldValue == .analytics {
                 Task {
                     await model.saveAnalytics()
@@ -223,6 +227,11 @@ struct PlistEditorView: View {
                             .labelStyle(.status(.warning))
                             .font(.callout)
                     }
+                    if selectedTab != .menu, let menuError = model.siteMenu.failure?.summary {
+                        Label(menuError, systemImage: "exclamationmark.triangle.fill")
+                            .labelStyle(.status(.warning))
+                            .font(.callout)
+                    }
                     if selectedTab != .redirects, let redirectsError = model.redirectsError {
                         Label(redirectsError, systemImage: "exclamationmark.triangle.fill")
                             .labelStyle(.status(.warning))
@@ -248,6 +257,9 @@ struct PlistEditorView: View {
                     case .website:
                         inTabError(model.langError, detail: model.langErrorDetail)
                         websiteTab
+                    case .menu:
+                        inTabError(model.siteMenu.failure?.summary, detail: model.siteMenu.failure?.detail)
+                        SiteMenuTab(model: model.siteMenu)
                     case .analytics:
                         analyticsTab
                     case .redirects:

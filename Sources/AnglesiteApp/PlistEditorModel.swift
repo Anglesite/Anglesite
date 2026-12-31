@@ -117,6 +117,8 @@ final class PlistEditorModel {
     var redirectsErrorDetail: String? { redirectsFailure?.detail }
     private(set) var isSavingRedirects = false
     private(set) var redirectsLoadFailed = false
+    /// The Menu tab's own model (#2945).
+    let siteMenu: SiteMenuModel
     var utmCampaigns: [UTMCodesStore.Campaign] = []
     private(set) var savedUTMCampaigns: [UTMCodesStore.Campaign] = []
     private(set) var utmCodesFailure: OwnerFacingCopy.Failure?
@@ -530,6 +532,9 @@ final class PlistEditorModel {
         self.redirectProbe = redirectProbe
         self.accountResolverTransport = accountResolverTransport
         self.commitSettings = SettingsCommitter(sourceDirectory: sourceDirectory, commit: commitSettings)
+        self.siteMenu = SiteMenuModel(
+            sourceDirectory: sourceDirectory, templateDirectory: templateDirectory,
+            commitSettings: SettingsCommitter(sourceDirectory: sourceDirectory, commit: commitSettings))
         self.hasWebsiteIcons = WebsiteIconInstaller.hasInstalledIcons(in: sourceDirectory)
     }
 
@@ -577,6 +582,7 @@ final class PlistEditorModel {
                 logLoadFailure(file: "redirects.json", error: error)
                 redirectsLoadFailed = true
             }
+            if let error = siteMenu.load() { logLoadFailure(file: SiteMenuStore.path, error: error) }
             do {
                 let campaigns = try UTMCodesStore(sourceDirectory: sourceDirectory).load()
                 utmCampaigns = campaigns
@@ -715,6 +721,9 @@ final class PlistEditorModel {
         }
         if isLinkArchiveDirty {
             guard await saveLinkArchiveExcludedSites() else { return false }
+        }
+        if siteMenu.isDirty {
+            guard await siteMenu.save() else { return false }
         }
         if isRedirectsDirty {
             guard await saveRedirects() else { return false }
@@ -2584,6 +2593,7 @@ final class PlistEditorModel {
             DirtyFacet(isDirty: isLinkArchiveDirty, isSaving: isSavingLinkArchive) {
                 await self.saveLinkArchiveExcludedSites()
             },
+            DirtyFacet(isDirty: siteMenu.isDirty, isSaving: siteMenu.isSaving) { await self.siteMenu.save() },
             DirtyFacet(isDirty: isRedirectsDirty, isSaving: isSavingRedirects) { await self.saveRedirects() },
             DirtyFacet(isDirty: isUTMCodesDirty, isSaving: isSavingUTMCodes) { await self.saveUTMCodes() },
             DirtyFacet(isDirty: isLicensingDirty, isSaving: isSavingLicensing) { await self.saveLicensing() },

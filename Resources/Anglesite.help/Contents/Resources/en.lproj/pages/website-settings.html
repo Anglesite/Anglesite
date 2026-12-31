@@ -4,7 +4,7 @@
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="robots" content="anchor">
-	<meta name="description" content="What you can configure in Website Settings: site identity, analytics, redirects, licensing, email security, security reports, social accounts, and Workers.">
+	<meta name="description" content="What you can configure in Website Settings: site identity, the navigation menu, analytics, redirects, licensing, email security, security reports, social accounts, and Workers.">
 	<title>Website settings — Anglesite Help</title>
 	<link rel="stylesheet" href="../shrd/help.css">
 </head>
@@ -23,6 +23,7 @@
 	<h2>What's in each tab</h2>
 	<ul>
 		<li><strong>Website</strong> — your site's title, language, and icons. <strong>Keep links to other sites working</strong> is here too. Turn it on, and Anglesite asks the Internet Archive to save a public copy of each page you link to. While your site is open, Anglesite checks these links every week. When a page is gone for good, visitors get the saved copy, with a label that says so.</li>
+		<li><strong>Menu</strong> — the links at the top of every page. <a href="#menu">Make your menu</a> tells you how.</li>
 		<li><strong>Analytics</strong> — analytics provider setup and UTM codes.</li>
 		<li><strong>Redirects</strong> — URL redirects for your site. The short links of <a href="qr-codes.html">QR codes</a> you can change after printing are here too.</li>
 		<li><strong>Licensing</strong> — the license your content is published under.</li>
@@ -31,6 +32,17 @@
 		<li><strong>Social</strong> — linked social accounts. Sign in to Bluesky here so your posts can go there too. Bluesky asks you to sign in again about every two weeks. To add your site to a profile on another service, copy the address shown here: some services check it letter by letter, with the slash at the end. If your Fediverse profile has links, they are listed here too, with the steps that Gravatar needs before Mastodon can mark its link as verified.</li>
 		<li><strong>Workers</strong> — Cloudflare Worker configuration for your site. Your Fediverse handle is here too, and the list of old accounts for <a href="moving-from-mastodon.html">moving from Mastodon</a>. When Fediverse is on, a publish sends your new posts to your followers. A post is new when its date is the day of your last publish or later. The first publish sends nothing, and older posts that you add are not sent. A site that you imported can have no server code for these features. When you turn one on, Anglesite asks before it adds the code, and lists the files of your own that it replaces.</li>
 	</ul>
+
+	<h2 id="menu">Make your menu</h2>
+	<p>Choose <strong>Website ▸ Navigation Menu…</strong>. The list starts with the links that your site shows now.</p>
+	<ul>
+		<li><strong>Add a link:</strong> press <strong>Add</strong>. Choose a page of your site, or <strong>Link to Another Site</strong>, and type the address. The new link goes after the line that is selected.</li>
+		<li><strong>Put links in a folder:</strong> press <strong>Add</strong>, choose <strong>Folder</strong>, and type its title. While the folder is selected, each new link goes into it. A folder holds links, but not another folder.</li>
+		<li><strong>Change the order:</strong> drag a line, or select it and press <strong>Move Up</strong> or <strong>Move Down</strong> (<kbd>⌥⌘↑</kbd>, <kbd>⌥⌘↓</kbd>). A link that moves past the edge of a folder goes into the folder or out of it.</li>
+		<li><strong>Remove a line:</strong> select it, and press <strong>Remove</strong>. A folder goes with its links. The pages stay on your site.</li>
+	</ul>
+	<p>A press on the title of a folder opens it on your site. If a folder has a page of its own, make that page the first link in the folder. On a phone, a menu with a folder or with more than four links becomes one <strong>Menu</strong> button.</p>
+	<p>Choose <strong>Edit ▸ Undo</strong> to take back a change. Anglesite saves the menu when you go to another tab or press <strong>Done</strong>. Visitors see it after you publish.</p>
 
 	<p class="related">
 		<strong>See also:</strong>
