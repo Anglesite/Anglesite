@@ -98,8 +98,8 @@ struct OldWebsiteTests {
         ])
         let pages = SwitchedOffPage.find(in: [export, export], publicPaths: ["/", "/about", "/blog/glaze"])
         #expect(pages == [
-            SwitchedOffPage(id: "https://old.example/old-prices", title: "Old prices"),
-            SwitchedOffPage(id: "https://old.example/untitled", title: "/untitled"),
+            SwitchedOffPage(id: "old.example/old-prices", title: "Old prices"),
+            SwitchedOffPage(id: "old.example/untitled", title: "/untitled"),
         ])
         // The site map of another website has none of these pages.
         #expect(SwitchedOffPage.find(in: [export], publicPaths: ["/shop"]) == nil)
@@ -115,7 +115,7 @@ struct OldWebsiteTests {
             Self.entry("/about", "About"), Self.entry("/old-prices", "Old prices"),
         ])
         let (items, problems) = await WXRRung.items(
-            from: [export], leavingOut: ["https://old.example/old-prices"], convert: Converter())
+            from: [export], leavingOut: ["old.example/old-prices"], convert: Converter())
         #expect(items.map(\.title) == ["About"] && problems.isEmpty)
     }
 }

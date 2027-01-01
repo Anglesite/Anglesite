@@ -66,7 +66,7 @@ struct ImportWebsiteModelTests {
             model.address = "old.example"
             await model.lookUp()
             let task = Task { try await model.importSite(from: Self.files) }
-            let page = SwitchedOffPage(id: "https://old.example/old-prices", title: "Old prices")
+            let page = SwitchedOffPage(id: "old.example/old-prices", title: "Old prices")
             #expect(await waitForPages(model) == [page])
             if wanted { model.wantedPages = [page.id] }
             model.answerPages(goOn: true)

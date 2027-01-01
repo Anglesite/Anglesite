@@ -183,7 +183,7 @@ public struct OldWebsite: Sendable, Equatable {
 /// A page or a post that is in the export file and not in the public site map. Squarespace gives a page
 /// that its owner switched off the same status as an open one, so only the owner can say what it is.
 public struct SwitchedOffPage: Sendable, Equatable, Identifiable {
-    /// The address, as ``ImportItem/sourceURL`` has it.
+    /// The address without the scheme and `www.`, which tells the pages of the site apart.
     public var id: String
     /// The title, or the address of a page without one.
     public var title: String
@@ -206,14 +206,15 @@ public struct SwitchedOffPage: Sendable, Equatable, Identifiable {
         for export in exports {
             for entry in export.entries where entry.status == "publish" && !entry.hasPassword && ["post", "page"].contains(entry.postType) {
                 let address = WXRRung.address(of: entry, in: export.channel)
-                guard seen.insert(address).inserted, let url = URL(string: address) else { continue }
+                let id = WXRRung.addressKey(address)
+                guard seen.insert(id).inserted, let url = URL(string: address) else { continue }
                 let path = path(of: url)
                 if publicPaths.contains(path) {
                     matches += 1
                 } else if path != "/", path != "/home" {
                     // Squarespace has the home page at both addresses.
                     let title = entry.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                    pages.append(SwitchedOffPage(id: address, title: title.isEmpty ? path : title))
+                    pages.append(SwitchedOffPage(id: id, title: title.isEmpty ? path : title))
                 }
             }
         }
