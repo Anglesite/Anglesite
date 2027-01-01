@@ -121,16 +121,17 @@ extension ComponentModel {
     /// not have it, or when two rules could be the one. Then an edit could change the wrong rule.
     ///
     /// Astro keeps the number and the order of the rules, and changes only how they are written. So the
-    /// rule with the same number is the one, and the selector proves it. When the numbers differ (the
+    /// rule with the same number is the one, and the selector proves it. The site's build can put a layer
+    /// around a rule (`scripts/css-layers.ts`), so a layer says nothing. When the numbers differ (the
     /// browser dropped a rule that it does not know), the only rule with that selector is the one.
     public func styleIndex(of rule: MatchedStylesReport.Rule) -> Int? {
         guard ComponentOutline.fileMatches(rule.file, relativePath: path) else { return nil }
         let selector = Self.comparableSelector(rule.selector)
-        let atRules = rule.atRules.map(\.name)
+        let atRules = rule.atRules.map(\.name).filter { $0 != "layer" }
         func isSame(_ index: Int) -> Bool {
             let source = styles[index]
             return Self.comparableSelector(source.selector) == selector
-                && source.conditions.map(\.name) == atRules
+                && source.conditions.map(\.name).filter { $0 != "layer" } == atRules
         }
         if rule.of == styles.count, styles.indices.contains(rule.index) {
             return isSame(rule.index) ? rule.index : nil

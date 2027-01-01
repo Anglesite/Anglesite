@@ -86,7 +86,8 @@ enum StyleNames {
     static func source(of entry: StyleCascade.Entry) -> String {
         guard let rule = entry.rule else { return String(localized: "the element's own style attribute", comment: "Style tab: where a value comes from") }
         guard let file = rule.file?.split(separator: "/").last else { return rule.readableSelector }
-        return String(localized: "\(rule.readableSelector) in \(String(file))", comment: "Style tab: where a value comes from: a selector in a file")
+        let place = rule.layerName.map { "\(file) (@layer \($0))" } ?? String(file)
+        return String(localized: "\(rule.readableSelector) in \(place)", comment: "Style tab: where a value comes from: a selector in a file")
     }
 
     /// Why a value loses to the first one.

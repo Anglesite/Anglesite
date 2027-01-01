@@ -131,6 +131,8 @@ struct ReportedRuleSourceTests {
         #expect(model.styleIndex(of: try reported(".a[data-astro-cid-x1]", index: 1, of: 3)) == 1)
         #expect(model.styleIndex(of: try reported(".a[data-astro-cid-x1]", index: 2, of: 3, atRules: ["layer", "media"])) == 2)
         #expect(model.styleIndex(of: try reported(".a[data-astro-cid-x1]", index: 2, of: 3)) == nil)
+        // The site's build puts a layer around the rules of a component.
+        #expect(model.styleIndex(of: try reported(".a[data-astro-cid-x1]", index: 1, of: 3, atRules: ["layer"])) == 1)
         #expect(model.styleIndex(of: try reported(".b", index: 1, of: 3)) == nil)
         #expect(model.styleIndex(of: try reported(".a", index: 1, of: 3, file: "/site/src/styles/global.css")) == nil)
     }

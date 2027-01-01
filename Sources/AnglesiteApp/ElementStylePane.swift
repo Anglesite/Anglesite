@@ -63,6 +63,7 @@ struct PlainStyleSources: Equatable {
         if let marker, rule.selector.contains(marker) {
             return String(localized: "another style of this element", comment: "Style tab: where a value comes from")
         }
+        if rule.layerName == "theme" { return String(localized: "the theme", comment: "Style tab: where a value comes from") }
         guard let file = rule.file else { return String(localized: "the site", comment: "Style tab: where a value comes from") }
         if file.hasSuffix("/" + page) { return String(localized: "this page", comment: "Style tab: where a value comes from") }
         if file.hasSuffix("/" + DesignApplyService.globalCSSRelativePath) {
