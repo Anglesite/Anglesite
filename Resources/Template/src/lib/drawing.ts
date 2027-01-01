@@ -19,6 +19,8 @@ export interface PageDrawing {
   svg: string;
   /** Whether a part has a color of the theme. Only then does a page show it differently than `<img>`. */
   usesTheme: boolean;
+  /** All of its words. */
+  words: string;
 }
 export type DrawingResult = PageDrawing | { error: string };
 
@@ -64,6 +66,7 @@ export function drawingForPage(source: string): DrawingResult {
   let svg = "";
   let usesTheme = false;
   let finished = false;
+  const lines: string[] = [];
   // What is in these isn't drawn: the description is the caller's `aria-label`.
   let skipped: { name: string; text: string } | undefined;
   const text = source.replace(/^\uFEFF/, "");
@@ -79,7 +82,10 @@ export function drawingForPage(source: string): DrawingResult {
       const words = data ?? plain(match.groups?.text ?? "");
       if (words === undefined) return refuse("a mistake in the file");
       if (skipped) skipped.text += words;
-      else if (opened.length > 0) svg += escapeHTML(words);
+      else if (opened.length > 0) {
+        svg += escapeHTML(words);
+        lines.push(words);
+      }
       else if (words.trim() !== "") return refuse("a mistake in the file");
       continue;
     }
@@ -138,7 +144,15 @@ export function drawingForPage(source: string): DrawingResult {
     if (!closed) opened.push(start);
     else if (opened.length === 0) finished = true;
   }
-  return finished ? { svg, usesTheme } : refuse("a mistake in the file");
+  return finished ? { svg, usesTheme, words: lines.join(" ").replace(/\s+/g, " ").trim() } : refuse("a mistake in the file");
+}
+
+/**
+ * What the site's own search reads of a drawing. Pagefind leaves out what is in an `<svg>`, so the words are
+ * in an attribute too, and the description comes from its label.
+ */
+export function searchAttributes(drawing: PageDrawing): Record<string, string> {
+  return drawing.words === "" ? { "data-pagefind-index-attrs": "aria-label" } : { "data-pagefind-index-attrs": "aria-label,data-words", "data-words": drawing.words };
 }
 
 /** The markup for a page, from the address of a file in the site's `public/` folder. */
