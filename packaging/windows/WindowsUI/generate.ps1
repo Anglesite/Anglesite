@@ -60,4 +60,5 @@ $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'win-arm64' } else { 'win
 $resources = "$PSScriptRoot\Sources\WindowsUISupport\Generated"
 New-Item -ItemType Directory -Force $resources | Out-Null
 Copy-Item "$packages\Microsoft.WindowsAppSDK.Foundation\runtimes\$arch\native\Microsoft.WindowsAppRuntime.Bootstrap.dll" $resources
+Copy-Item "$packages\Microsoft.Web.WebView2\runtimes\$arch\native_uap\Microsoft.Web.WebView2.Core.dll" $resources
 'Made the Swift code for: ' + ((Get-ChildItem $generated -Directory).Name -join ', ')

@@ -23,7 +23,10 @@ let package = Package(
         .target(
             name: "WindowsUISupport",
             dependencies: ["CWinRT", "WinUI", "WinAppSDK", "UWP", "WindowsFoundation"],
-            resources: [.copy("Generated/Microsoft.WindowsAppRuntime.Bootstrap.dll")],
+            resources: [
+                .copy("Generated/Microsoft.WindowsAppRuntime.Bootstrap.dll"),
+                .copy("Generated/Microsoft.Web.WebView2.Core.dll"),
+            ],
             swiftSettings: [.swiftLanguageMode(.v5)]),
     ]
 )

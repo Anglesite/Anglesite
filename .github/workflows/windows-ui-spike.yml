@@ -69,8 +69,13 @@ jobs:
           ANGLESITE_WINDOWS_SHELL: '1'
         run: |
           packaging/windows/install-runtime.ps1
-          packaging/windows/window-test.ps1
-          $code = $LASTEXITCODE
+          try { packaging/windows/window-test.ps1 } catch {
+            "FIRST TRY FAILED: $_"
+            $exe = Get-ChildItem .build -Recurse -Filter anglesite-windows.exe | Select-Object -First 1
+            Get-ChildItem $exe.DirectoryName | Select-Object Name | Format-Wide -Column 3
+            Copy-Item packaging/windows/WindowsUI/Sources/WindowsUISupport/Generated/Microsoft.Web.WebView2.Core.dll $exe.DirectoryName
+            try { packaging/windows/window-test.ps1 } catch { "SECOND TRY FAILED: $_" }
+          }
           $text = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:RUNNER_TEMP\window.png"))
           for ($i = 0; $i -lt $text.Length; $i += 4000) { "S|" + $text.Substring($i, [Math]::Min(4000, $text.Length - $i)) }
       - name: Pack
