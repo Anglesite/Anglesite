@@ -647,7 +647,7 @@ enum SiteActions {
                 defer { try? FileManager.default.removeItem(at: assetsDirectory) }
                 let images = await assetDownloader.download(urls: items.flatMap(\.images), into: assetsDirectory)
                 let linkedFiles = await assetDownloader.download(
-                    urls: items.flatMap(\.files), kind: .fileNotCopied, into: assetsDirectory)
+                    urls: items.flatMap(\.files).filter(ImportedFile.canComeOver), kind: .fileNotCopied, into: assetsDirectory)
                 let siteURL = exports.lazy.compactMap(\.channel.link).first ?? ""
 
                 let resolved = ResolvedContent(items: items, homepage: nil, skippedURLs: [], problems: extractionProblems)

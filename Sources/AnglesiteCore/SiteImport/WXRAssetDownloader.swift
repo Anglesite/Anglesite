@@ -15,7 +15,7 @@ import FoundationNetworking
 public struct WXRAssetDownloader: Sendable {
     private let session: URLSession
 
-    /// The most that is read of one address. A picture can be larger than the new site publishes,
+    /// The most that is read of one picture. A picture can be larger than the new site publishes,
     /// because it is made smaller after the download.
     static let maximumBytes = 50 * 1024 * 1024
     /// How many downloads run at the same time.
@@ -60,9 +60,11 @@ public struct WXRAssetDownloader: Sendable {
         let distinct = urls.filter { seen.insert($0).inserted }
         var results: [Int: Result<CapturedAsset, Failure>] = [:]
         await withTaskGroup(of: (Int, Result<CapturedAsset, Failure>).self) { group in
+            // Only a picture gets smaller after the download.
+            let cap = kind == .fileNotCopied ? ImportedFile.maximumBytes : Self.maximumBytes
             func start(_ index: Int) {
                 guard distinct.indices.contains(index) else { return }
-                group.addTask { (index, await self.download(distinct[index], into: directory)) }
+                group.addTask { (index, await self.download(distinct[index], cap: cap, into: directory)) }
             }
             (0..<Self.downloadsAtOnce).forEach(start)
             var next = Self.downloadsAtOnce
@@ -88,13 +90,13 @@ public struct WXRAssetDownloader: Sendable {
         let message: String
     }
 
-    private func download(_ url: String, into directory: URL) async -> Result<CapturedAsset, Failure> {
+    private func download(_ url: String, cap: Int, into directory: URL) async -> Result<CapturedAsset, Failure> {
         guard let parsed = URL(string: url), Self.isSafe(parsed) else {
             return .failure(Failure(message: "Download was refused (unsafe scheme or address)"))
         }
         do {
             let (data, http) = try await CappedHTTPTransport.fetch(
-                URLRequest(url: parsed), session: session, cap: Self.maximumBytes,
+                URLRequest(url: parsed), session: session, cap: cap,
                 tooLarge: { Failure(message: "Download was refused (\($0) bytes)") })
             guard (200...299).contains(http.statusCode) else {
                 return .failure(Failure(message: "Download failed (status \(http.statusCode))"))
