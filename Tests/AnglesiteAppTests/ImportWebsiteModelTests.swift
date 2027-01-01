@@ -1,4 +1,5 @@
 import AnglesiteCore
+import AnglesiteTestSupport
 import Foundation
 import Testing
 @testable import AnglesiteAppCore
@@ -42,12 +43,13 @@ struct ImportWebsiteModelTests {
     }
 
     /// Lets the import go on until the window asks.
-    private func waitForPages(_ model: ImportWebsiteModel) async -> [SwitchedOffPage] {
-        for _ in 0..<1_000 {
-            if case .pages(let pages) = model.step { return pages }
-            try? await Task.sleep(for: .milliseconds(2))
+    private func waitForPages(_ model: ImportWebsiteModel) async throws -> [SwitchedOffPage] {
+        var pages: [SwitchedOffPage] = []
+        try await waitUntil("the question about the pages") {
+            if case .pages(let asked) = model.step { pages = asked }
+            return !pages.isEmpty
         }
-        return []
+        return pages
     }
 
     @Test("an address goes to the steps of its host, and a wrong one stays with a reason")
@@ -71,7 +73,7 @@ struct ImportWebsiteModelTests {
             await model.lookUp()
             let task = Task { try await model.importSite(from: Self.files) }
             let page = SwitchedOffPage(id: "old.example/old-prices", title: "Old prices")
-            #expect(await waitForPages(model) == [page])
+            #expect(try await waitForPages(model) == [page])
             if wanted { model.wantedPages = [page.id] }
             model.answerPages(goOn: true)
             _ = try await task.value
@@ -86,7 +88,7 @@ struct ImportWebsiteModelTests {
         let model = makeModel(answer: answer)
         model.haveFile()
         let task = Task { try await model.importSite(from: Self.files) }
-        #expect(await waitForPages(model).count == 1)
+        #expect(try await waitForPages(model).count == 1)
         model.answerPages(goOn: false)
         #expect(try await task.value == nil)
         #expect(model.step == .file && answer.choice == nil)
@@ -117,7 +119,7 @@ struct ImportWebsiteModelTests {
         await model.lookUp()
         #expect(model.website == other)
         let task = Task { try await model.importSite(from: Self.files) }
-        #expect(await waitForPages(model).count == 1)
+        #expect(try await waitForPages(model).count == 1)
         model.answerPages(goOn: false)
         _ = try await task.value
 
@@ -150,11 +152,11 @@ struct ImportWebsiteModelTests {
             })
         model.address = "slow.example"
         let search = Task { await model.lookUp() }
-        while !model.isLooking { await Task.yield() }
+        try await waitUntil("the search") { model.isLooking }
         model.haveFile()
         #expect(!model.isLooking)
         let task = Task { try await model.importSite(from: Self.files) }
-        let pages = await waitForPages(model)
+        let pages = try await waitForPages(model)
         late.yield(website)
         await search.value
         #expect(pages.count == 1 && model.step == .pages(pages) && model.website == nil)

@@ -137,10 +137,11 @@ public struct OldWebsite: Sendable, Equatable {
     ///
     /// - Parameters:
     ///   - text: What the owner typed.
-    ///   - transport: Sends the request.
+    ///   - transport: Sends the request. ``standardTransport`` when it is `nil`.
     /// - Throws: ``Problem``.
-    public static func find(_ text: String, transport: Transport = Self.standardTransport) async throws -> OldWebsite {
+    public static func find(_ text: String, transport: Transport? = nil) async throws -> OldWebsite {
         guard let address = address(from: text) else { throw Problem.notAnAddress }
+        let transport = transport ?? standardTransport
         let (data, answer): (Data, HTTPURLResponse)
         do {
             (data, answer) = try await transport(request(address), 5 * 1024 * 1024)
@@ -161,7 +162,8 @@ public struct OldWebsite: Sendable, Equatable {
     ///
     /// - Returns: `nil` when there is no site map, or when a part of it can't be read: a page that is only
     ///   in that part would look like one that is switched off.
-    public func publicPaths(transport: Transport = Self.standardTransport) async -> Set<String>? {
+    public func publicPaths(transport: Transport? = nil) async -> Set<String>? {
+        let transport = transport ?? Self.standardTransport
         guard var next = URL(string: "/sitemap.xml", relativeTo: url).map({ [$0.absoluteURL] }) else { return nil }
         var paths: Set<String> = []
         var read = 0

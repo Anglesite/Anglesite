@@ -36,13 +36,13 @@ final class ImportWebsiteModel {
     private var search: Task<OldWebsite, any Error>?
 
     init(
-        find: @escaping @Sendable (String) async throws -> OldWebsite = { try await OldWebsite.find($0) },
-        publicPaths: @escaping @Sendable (OldWebsite) async -> Set<String>? = { await $0.publicPaths() },
-        importFiles: @escaping ImportFiles = { try await SiteActions.importWXR(from: $0, question: $1) }
+        find: (@Sendable (String) async throws -> OldWebsite)? = nil,
+        publicPaths: (@Sendable (OldWebsite) async -> Set<String>?)? = nil,
+        importFiles: ImportFiles? = nil
     ) {
-        self.find = find
-        self.publicPaths = publicPaths
-        self.importFiles = importFiles
+        self.find = find ?? { try await OldWebsite.find($0) }
+        self.publicPaths = publicPaths ?? { await $0.publicPaths() }
+        self.importFiles = importFiles ?? { try await SiteActions.importWXR(from: $0, question: $1) }
     }
 
     /// Whether the window can close without a loss.
