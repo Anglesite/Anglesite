@@ -74,6 +74,17 @@ struct MicropubEndpointDiscoveryTests {
         }
     }
 
+    @Test("a homepage that isn't UTF-8 still advertises its endpoints")
+    func oldEncoding() async throws {
+        let discovery = MicropubEndpointDiscovery(transport: { request in
+            let http = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            let links = #"<link rel="micropub" href="/micropub"><link rel="indieauth-metadata" href="/meta">"#
+            return (Data("<title>Caf".utf8) + Data([0xE9]) + Data("</title>\(links)".utf8), http)
+        })
+        let endpoints = try await discovery.discover(siteURL: siteURL)
+        #expect(endpoints.micropub == URL(string: "/micropub", relativeTo: siteURL)?.absoluteURL)
+    }
+
     @Test("no rel=indieauth-metadata is its own distinct error")
     func missingIndieAuthRel() async throws {
         let discovery = homepage(body: #"<link rel="micropub" href="/micropub">"#)

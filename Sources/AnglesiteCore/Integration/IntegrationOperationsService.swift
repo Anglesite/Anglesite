@@ -69,7 +69,7 @@ public struct IntegrationOperations: IntegrationOperationsService {
         var resolvedAnswers = answers
         if integrationID == .greenHostCheck {
             guard let siteURL = DeployCoordinator.resolveSiteURL(siteDirectory: source),
-                  let hostname = URL(string: siteURL)?.host else {
+                  let hostname = WebAddress(siteURL)?.host else {
                 return .failure(.deployRequired)
             }
             switch await greenHostChecker.check(hostname: hostname) {

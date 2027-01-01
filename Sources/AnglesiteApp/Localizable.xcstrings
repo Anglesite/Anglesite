@@ -494,6 +494,9 @@
     "A place where a long word can go on in the next line, only when the line is full." : {
       "comment" : "Insert menu: the help tag of Line Break Opportunity."
     },
+    "A website for a newsroom" : {
+
+    },
     "Add a Page with This Form" : {
 
     },
@@ -642,13 +645,7 @@
     "A special file was left out" : {
 
     },
-    "A team, in EmDash" : {
-
-    },
     "A visitor can't open the address of the link “%@”." : {
-
-    },
-    "A website for a team of writers" : {
 
     },
     "A ready-made design with pages of its own." : {
@@ -2807,6 +2804,9 @@
       "comment" : "Format menu: the help tag of Isolate from the Text Around It."
     },
     "For example, Volunteer sign-up. It's also the subject of the messages." : {
+
+    },
+    "For several writers who sign in with a browser and publish many articles a day, as a local newspaper does. If you write most of the articles yourself, choose another starter." : {
 
     },
     "Force Left to Right" : {
@@ -6126,9 +6126,6 @@
     "Match my site" : {
 
     },
-    "Me, in Anglesite" : {
-
-    },
     "Measured after a publish %@. Changes since then aren't counted yet." : {
 
     },
@@ -6396,6 +6393,9 @@
 
     },
     "New text" : {
+
+    },
+    "Newsroom" : {
 
     },
     "Next Tip" : {
@@ -8178,6 +8178,9 @@
 
     },
     "Setting up forwarding…" : {
+
+    },
+    "Several writers and many articles a day." : {
 
     },
     "Shadows" : {
@@ -10719,9 +10722,6 @@
     "Who does this site speak to?" : {
 
     },
-    "Who writes this website's articles. This can't be changed after the website is created." : {
-
-    },
     "Wide" : {
 
     },
@@ -10774,9 +10774,6 @@
 
     },
     "Write, edit and publish this site's posts in EmDash." : {
-
-    },
-    "Writers:" : {
 
     },
     "Writing" : {
@@ -10834,6 +10831,9 @@
 
     },
     "You can change it later." : {
+
+    },
+    "You can't change this after the website is created." : {
 
     },
     "You can't undo a move" : {
