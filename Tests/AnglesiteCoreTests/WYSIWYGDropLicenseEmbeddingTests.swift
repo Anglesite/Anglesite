@@ -1,4 +1,5 @@
 import CoreGraphics
+import AnglesiteTestSupport
 import Foundation
 import ImageIO
 import Testing
@@ -32,8 +33,8 @@ struct WYSIWYGDropLicenseEmbeddingTests {
     func sniffedUTTypeCoversRecognizedFormats() {
         #expect(WYSIWYGImageAssetIngestor.sniffedUTType(pngData()) == .png)
         #expect(WYSIWYGImageAssetIngestor.sniffedUTType(Data([0xFF, 0xD8, 0xFF])) == .jpeg)
-        #expect(WYSIWYGImageAssetIngestor.sniffedUTType(Data("GIF8".utf8)) == .gif)
-        let webpBytes = Data("RIFF".utf8) + Data([0, 0, 0, 0]) + Data("WEBP".utf8)
+        #expect(WYSIWYGImageAssetIngestor.sniffedUTType(MediaFixture.gif) == .gif)
+        let webpBytes = MediaFixture.webp
         #expect(WYSIWYGImageAssetIngestor.sniffedUTType(webpBytes) != nil)
         #expect(WYSIWYGImageAssetIngestor.sniffedUTType(Data([0x00, 0x01, 0x02])) == nil)
     }
@@ -78,7 +79,7 @@ struct WYSIWYGDropLicenseEmbeddingTests {
 
         // Minimal RIFF/WEBP header — enough for the magic-byte sniff; `LicenseMetadataEmbedder`
         // never actually reads it since `.webp` isn't in `supportedTypes`.
-        let webpBytes = Data("RIFF".utf8) + Data([0, 0, 0, 0]) + Data("WEBP".utf8)
+        let webpBytes = MediaFixture.webp
         var bytes = webpBytes
         let type = try #require(WYSIWYGImageAssetIngestor.sniffedUTType(bytes))
         let result = try LicenseMetadataEmbedder.embed(license, into: bytes, type: type)

@@ -15,6 +15,8 @@
 #   * version.h format changed       -> exits 1, "version not found in include/git2/version.h"
 #   * vendored font present          -> an entry with its license file's text (VENDORED_FILES)
 #   * vendored font, license missing -> exits 1, "license file … not found"
+#   * vendored script                -> its version comes from its own first lines
+#   * … without a version            -> exits 1, "version not found"
 #   * every failure skips the        -> none of them prints the pin loop's "Add an entry to
 #     overrides advice                  …overrides…" advice, which can't fix a nested component
 #
@@ -155,5 +157,21 @@ fi
 rm "$root/Resources/Fonts/SyneMono-OFL.txt"
 expect_failure "vendored font without its license" "$root" \
     "vendored file Resources/Fonts/SyneMono-Regular.ttf: license file Resources/Fonts/SyneMono-OFL.txt not found"
+
+root="$tmp/script"; make_root "$root"
+mkdir -p "$root/Resources/PageCheck"
+printf '/*! axe v9.8.7\n * notice\n */\ncode' > "$root/Resources/PageCheck/axe.min.js"
+printf 'fixture MPL text\n' > "$root/Resources/PageCheck/axe-LICENSE.txt"
+if run "$root" && python3 - "$root/out.json" <<'PY'
+import json, sys
+assert [e["version"] for e in json.load(open(sys.argv[1])) if e["name"] == "axe-core"] == ["9.8.7"]
+PY
+then pass "vendored script -> the version that it says"
+else fail "vendored script -> the version that it says"; cat "$root/stderr"
+fi
+
+printf 'code' > "$root/Resources/PageCheck/axe.min.js"
+expect_failure "vendored script without a version" "$root" \
+    "vendored file Resources/PageCheck/axe.min.js: version not found"
 
 exit "$overall_status"

@@ -13,6 +13,7 @@ import redirects from "./scripts/redirects.ts";
 import remarkEmbeds from "./scripts/remark-embeds.ts";
 import remarkTypography from "./scripts/remark-typography.ts";
 import co2Badge from "./scripts/co2-badge.ts";
+import cssLayers from "./scripts/css-layers.ts";
 import { isKeystaticDev } from "./scripts/keystatic-gate.ts";
 
 // The deploy step writes the real domain into `.site-config` (SITE_URL=…) before build.
@@ -87,6 +88,7 @@ export default defineConfig({
     processor: unified({ smartypants: false, remarkPlugins: [remarkTypography, remarkEmbeds] }),
   },
   vite: {
+    plugins: [cssLayers()],
     build: {
       // #1279: keep hoisted <script> chunks (Astro names them after their originating .astro
       // file, not the script's own filename — e.g. `BaseLayout.astro_astro_type_script_…js` for

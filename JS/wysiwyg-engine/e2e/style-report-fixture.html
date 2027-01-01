@@ -1,0 +1,32 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>WYSIWYG style report fixture</title>
+    <style data-vite-dev-id="/site/src/styles/global.css">
+      @layer base, theme;
+      @layer theme { p { color: rgb(1, 1, 1) } }
+      @layer base { #text { color: rgb(2, 2, 2) } }
+      body { font-weight: 700 }
+    </style>
+    <style data-vite-dev-id="/site/src/components/Card.astro?astro&type=style&index=0&lang.css">
+      .wide, .narrow { container: box / inline-size }
+      .wide { width: 600px }
+      .narrow { width: 100px }
+      @container box (width > 300px) { .text { top: 1px } }
+      .text {
+        left: 1px;
+        &:hover { left: 2px }
+        @media (width > 1px) { left: 3px; .never & { left: 4px } }
+        @supports (display: nonsense) { left: 5px }
+        right: 1px;
+      }
+      .text { margin: var(--space) }
+    </style>
+  </head>
+  <body>
+    <div class="wide"><p class="text" id="text">Wide</p></div>
+    <div class="narrow"><p class="text" id="small">Narrow</p></div>
+    <script src="/.generated/style-report-bundle.js"></script>
+  </body>
+</html>

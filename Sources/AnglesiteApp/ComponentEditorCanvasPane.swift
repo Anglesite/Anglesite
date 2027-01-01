@@ -78,6 +78,7 @@ struct ComponentEditorCanvasPane: View {
                 url: url,
                 onSelection: { model.canvasSelected($0) },
                 onComputedStyles: { model.computedStyles = $0.styles },
+                onMatchedStyles: { model.matchedStyles = $0 },
                 onWebView: { newWebView in
                     webView = newWebView
                     onWebView(newWebView)
@@ -203,6 +204,7 @@ private struct ComponentCanvasView: NSViewRepresentable {
     let url: URL
     let onSelection: @MainActor (CanvasSelectionMessage) -> Void
     let onComputedStyles: @MainActor (ComputedStylesReport) -> Void
+    let onMatchedStyles: @MainActor (MatchedStylesReport) -> Void
     var onWebView: (WKWebView) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -220,11 +222,13 @@ private struct ComponentCanvasView: NSViewRepresentable {
     func makeNSView(context: Context) -> WKWebView {
         let onSelection = self.onSelection
         let onComputedStyles = self.onComputedStyles
+        let onMatchedStyles = self.onMatchedStyles
         let handler = WYSIWYGScriptHandler(
             transport: nil,
             handlers: .init(
                 onCanvasSelection: { message in await MainActor.run { onSelection(message) } },
-                onComputedStyles: { report in await MainActor.run { onComputedStyles(report) } }
+                onComputedStyles: { report in await MainActor.run { onComputedStyles(report) } },
+                onMatchedStyles: { report in await MainActor.run { onMatchedStyles(report) } }
             )
         )
         let configuration = WebViewBridge.localDevConfiguration(handler: handler)

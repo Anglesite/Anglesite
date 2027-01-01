@@ -10,6 +10,7 @@ struct ThemeLookTests {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("Resources/Template", isDirectory: true)
     private static let importRule = #"@import "./look.css";"#
+    private static let layeredImportRule = #"@import "./look.css" layer(theme);"#
 
     private static func text(_ path: String, in root: URL = template) throws -> String {
         try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
@@ -107,10 +108,23 @@ struct ThemeLookTests {
         }
     }
 
+    @Test("a site with layers gets the import in the theme's layer, after the line that orders the layers")
+    func importInLayer() throws {
+        let order = ThemeFiles.layerOrder
+        #expect(try Self.text("scripts/css-layers.ts").contains("\"\(order)\""))
+        let css = try Self.text("src/styles/global.css")
+        #expect(css.contains(order) && css.contains(Self.layeredImportRule))
+        let formal = try Self.theme("formal")
+        #expect(ThemeFiles.stylesheet(css, taking: formal).contains(Self.importRule) == false)
+        let result = ThemeFiles.stylesheet(css.replacingOccurrences(of: Self.layeredImportRule, with: ""), taking: formal)
+        #expect(result.contains(order + "\n" + Self.layeredImportRule))
+    }
+
     @Test("a site from before style files gets the import with its first one")
     func olderSite() throws {
         let formal = try Self.theme("formal")
-        let old = try Self.text("src/styles/global.css").replacingOccurrences(of: Self.importRule, with: "")
+        let old = try Self.text("src/styles/global.css")
+            .replacingOccurrences(of: Self.layeredImportRule, with: "").replacingOccurrences(of: ThemeFiles.layerOrder, with: "")
         for css in [old, "@charset \"utf-8\";\n" + old] {
             try Self.withSite(css: css, look: nil) { site in
                 try Self.change(site, to: Self.theme("classic"))

@@ -118,6 +118,17 @@ updates:
         patterns:
           - "*"
 
+  # The data behind Resources/CSSProperties/properties.json. These PRs are red until someone runs
+  # `npm run generate` in this directory and commits the file, so they come once a month.
+  - package-ecosystem: "npm"
+    directory: "/JS/css-properties"
+    schedule:
+      interval: "monthly"
+    groups:
+      css-properties-dependencies:
+        patterns:
+          - "*"
+
   - package-ecosystem: "npm"
     directory: "/JS/safari-extension"
     schedule:
