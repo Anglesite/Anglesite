@@ -160,24 +160,29 @@ $env:ANGLESITE_WINDOWS_SHELL = '1'
 swift run anglesite-windows
 ```
 
+If you have Visual Studio 2026 and not 2022, its C++ library refuses the clang in Swift 6.4. Then add `-Xcxx -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH` to the last command.
+
 ### The test window in a virtual machine on a Mac
 
-Windows can't run its Linux containers in a virtual machine on a Mac. So the window has an option for developers: it shows the preview of a site that the Mac serves. It tests only the window. It does not test the container on a PC, the speed, or files and Git on Windows.
+Windows can't run its Linux containers in a virtual machine on a Mac with Apple silicon. So the window has an option for developers: it shows the preview of a site that the Mac serves. It tests only the window. It does not test the container on a PC, the speed, or files and Git on Windows.
 
-Start the virtual machine first, because its network starts with it. Then on the Mac, with the sidecar repo next to this one and the site's Mac app window closed:
+1. Start the virtual machine. In Windows, download the `windows-window-arm64` file from a run of the [`Windows window` workflow](https://github.com/Anglesite/Anglesite/actions/workflows/windows-window.yml), and extract it.
+2. On the Mac, in this folder, with the sidecar repo next to it and the site closed in Anglesite:
 
-```sh
-swift run anglesite-lan-host serve --site ~/Sites/Example.anglesite --bind 10.211.55.2
-```
+   ```sh
+   swift run anglesite-lan-host serve --site ~/Sites/Example.anglesite --bind 10.211.55.2
+   ```
 
-`10.211.55.2` is the Mac's address in Parallels' Shared network, which only the Mac and its virtual machines can reach. Don't leave `--bind` out: without it, each computer on your network can open and change the site, because the host has no password.
+   `10.211.55.2` is the Mac's address in Parallels' Shared network. Don't leave `--bind` out: the host has no password, so each computer on your network could then open and change the site.
+3. In Windows, open a terminal in the extracted folder:
 
-In Windows:
+   ```bat
+   .\Start.cmd 10.211.55.2
+   ```
 
-```powershell
-$env:ANGLESITE_LAN_HOST = '10.211.55.2'
-swift run anglesite-windows
-```
+   It installs Microsoft's window parts the first time. Windows can warn about a program that it does not know.
+
+With no address, `Start.cmd` opens the window with its own test page.
 
 ## Relationship to the sidecar repo
 
