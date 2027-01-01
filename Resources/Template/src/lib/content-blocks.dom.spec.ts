@@ -528,9 +528,11 @@ describe("the consent banner", () => {
   /** The banner as the component renders it, with its script run. The dialog is a <div> on an older site. */
   async function banner(toOlder = (html: string) => html) {
     const container = await AstroContainer.create();
-    const { default: ConsentBanner } = await import("../../integrations/components/ConsentBanner.astro");
+    // A new site has this file too, but not `integrations/`, so an `import` would stop its build.
+    const banners = import.meta.glob<{ default: Parameters<typeof container.renderToString>[0] }>("../../integrations/components/ConsentBanner.astro");
+    const { default: ConsentBanner } = await banners["../../integrations/components/ConsentBanner.astro"]();
     const html = await container.renderToString(ConsentBanner, { props: { analytics: true } });
-    const { window, document } = page(toOlder(html.replace(/<(script|style)[\s\S]*?<\/\1>/g, "")));
+    const { window, document } = page(toOlder(html));
     new Function("window", "document", script)(window, document);
     const press = (action: string) => document.querySelector<HTMLElement>(`[data-consent-action="${action}"]`)!.click();
     return { window, document, press, bar: document.getElementById("consent-banner")!, dialog: document.getElementById("consent-modal") as HTMLDialogElement };

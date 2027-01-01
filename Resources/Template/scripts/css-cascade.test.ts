@@ -47,6 +47,9 @@ test("takes the strongest declaration", () => {
   assert.equal(length(".i { min-height: 5px } .i { min-height: 3px }"), 3);
   assert.equal(length(".i { min-height: 5px } input { min-height: 3px }"), 5);
   assert.equal(length(".i { min-height: 5px }", "min-height", { body: '<a id="t" class="i" style="min-height: 7px">x</a>' }), 7);
+  const styled = (style: string) => ({ body: `<a id="t" class="i" style="min-height: ${style}">x</a>` });
+  assert.equal(length(".i { min-height: 5px !important }", "min-height", styled("7px")), 5);
+  assert.equal(length(".i { min-height: 5px !important }", "min-height", styled("7px !important")), 7);
 });
 
 test("knows the window", () => {

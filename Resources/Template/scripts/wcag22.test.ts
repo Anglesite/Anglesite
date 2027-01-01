@@ -91,6 +91,27 @@ test("focus-not-obscured: not for a side column, a dialog or a decoration", () =
   assert.deepEqual(rules('<div class="b"></div>', ".b { position: fixed; top: 0 }"), []);
 });
 
+test("focus-not-obscured: says nothing when the room isn't known, or is on the links", () => {
+  const page = '<header class="h"><a href="/">Home</a></header><main><a href="/a">A</a></main>';
+  for (const css of ["html { scroll-padding-top: 15% }", "html { scroll-padding-top: calc(4rem + env(safe-area-inset-top)) }", "html { scroll-padding-top: var(--set-by-a-script) }", "a { scroll-margin-top: 5rem }"]) {
+    assert.deepEqual(rules(page, `.h { position: sticky; top: 0 } ${css}`), [], css);
+  }
+  assert.deepEqual(rules(page, ".h { position: sticky; top: 0 } .h a { scroll-margin-top: 5rem }"), ["focus-not-obscured"], "the bar's own link");
+});
+
+test("focus-not-obscured: not for a skip link", () => {
+  const skip = (href: string) => `<a class="s" href="${href}">Skip to content</a><main id="main">Words</main>`;
+  assert.deepEqual(rules(skip("#main"), ".s { position: fixed; top: 0; transform: translateY(-100%) }"), []);
+  assert.deepEqual(rules(skip("/x"), ".s { position: fixed; top: -5rem }"), []);
+  assert.deepEqual(rules(skip("/x"), ".s { position: fixed; top: 0 }"), ["focus-not-obscured"]);
+});
+
+test("target-size: says nothing when a space isn't known", () => {
+  const css = ".s { font-size: 0.8rem; display: grid; ";
+  assert.deepEqual(rules(`<ul class="s">${links(3)}</ul>`, `${css} gap: 1px }`), ["target-size"]);
+  for (const gap of ["2%", "var(--set-by-a-script)"]) assert.deepEqual(rules(`<ul class="s">${links(3)}</ul>`, `${css} gap: ${gap} }`), [], gap);
+});
+
 test("focus-not-obscured: a banner that a script shows later", () => {
   const page = '<div class="b" hidden><button>Accept</button></div>';
   assert.deepEqual(rules(page, ".b { position: fixed; bottom: 0 }"), ["focus-not-obscured"]);
@@ -130,6 +151,7 @@ test("consistent-help: a contact link that changes its place", () => {
   assert.deepEqual(scan(`<main></main><footer>${tel}</footer>`, `<main></main><footer>${tel}</footer>`), []);
   assert.deepEqual(scan(`<main></main><footer>${tel}</footer>`, `<header>${tel}</header><main></main>`), ["consistent-help 1.html"]);
   assert.deepEqual(scan(`<main></main><footer>${tel}</footer>`, `<main>${tel}</main>`), [], "a link in the text");
+  assert.deepEqual(scan(`<header>${tel}</header><main></main><footer>${tel}</footer>`, `<main></main><footer>${tel}</footer>`), [], "the footer's link didn't move");
   const share = '<a href="mailto:?subject=x">Share</a>';
   assert.deepEqual(scan(`<header>${share}</header><main></main>`, `<main></main>${share}`), []);
 });
@@ -139,6 +161,14 @@ test("a part of every page is one finding", () => {
   for (const path of ["a.html", "b.html", "c.html"]) scan.add(path, '<html><body><div draggable="true">x</div></body></html>', "");
   assert.equal(scan.findings().length, 1);
   assert.match(scan.findings()[0].message, /Also on 2 other pages/);
+
+  // Two of the same on one page are still one page.
+  const pages = new Wcag22Scan();
+  const list = `<ul class="s">${links(2)}</ul>`;
+  const css = `${RESET} .s { font-size: 0.8rem }`;
+  pages.add("a.html", `<html><body>${list.repeat(2)}</body></html>`, css);
+  pages.add("b.html", `<html><body>${list.repeat(3)}</body></html>`, css);
+  assert.match(pages.findings()[0].message, /Also on 1 other page\./);
 });
 
 test("each new rule of WCAG 2.2 at A and AA is in the list for a person", () => {
@@ -149,9 +179,18 @@ test("each new rule of WCAG 2.2 at A and AA is in the list for a person", () => 
 // The template's own parts. What each part is made of comes from its source, without a build.
 // ---------------------------------------------------------------------------
 
-/** The styles of an `.astro` file, with Astro's `:global()` taken off. */
-const stylesIn = (path: string) => [...readFileSync(path, "utf8").matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)]
-  .map(([, css]) => css.replace(/:global\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/g, "$1")).join("\n");
+/** `css` with each of Astro's `:global(…)` taken off what it holds. */
+function withoutGlobal(css: string): string {
+  const at = css.indexOf(":global(");
+  if (at < 0) return css;
+  let end = at + ":global(".length;
+  for (let depth = 1; depth > 0; end += 1) depth += css[end] === "(" ? 1 : css[end] === ")" ? -1 : 0;
+  return css.slice(0, at) + css.slice(at + ":global(".length, end - 1) + withoutGlobal(css.slice(end));
+}
+
+/** The styles of an `.astro` file. */
+const stylesIn = (path: string) =>
+  [...readFileSync(path, "utf8").matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map(([, css]) => withoutGlobal(css)).join("\n");
 
 const page = (body: string) => `<!doctype html><html lang="en"><head><title>t</title></head><body>${body}</body></html>`;
 const found = (html: string, css: string) => {
@@ -177,9 +216,41 @@ test("no theme pack keeps a bar over the page without room for it", () => {
     const source = join(template, "packs", pack, "src");
     const bar = ["SiteHeader.astro", "SiteDock.astro"].map((name) => join(source, "components", name)).filter(existsSync);
     assert.equal(bar.length, 1, pack);
-    const markup = readFileSync(bar[0], "utf8").replace(/^---[\s\S]*?\n---/, "").replace(/<style[\s\S]*/, "").replace(/<SiteMenu[^>]*>|<slot \/>/g, "").replace(/=\{[^}]*\}/g, '="x"').replace(/\{[^}]*\}/g, "");
+    const markup = readFileSync(bar[0], "utf8").replace(/^---[\s\S]*?\n---/, "").split("<style")[0].replace(/<SiteMenu[^>]*>|<slot \/>/g, "").replace(/=\{[^}]*\}/g, '="x"').replace(/\{[^}]*\}/g, "");
     assert.deepEqual(found(`${markup}<main>Words</main>`, `${readFileSync(join(source, "styles/global.css"), "utf8")}\n${stylesIn(bar[0])}`), [], pack);
   }
+});
+
+test("a bar that can be high on a phone doesn't stay there, or has room for three rows", () => {
+  const phone = { width: 320, height: 640, touch: true };
+  const style = (css: string, name: string) => {
+    const root = parsePage(page(`<div class="${name}"><a href="/">Site</a></div>`))!;
+    return { root, node: root.children[1].children[0], cascade: new Cascade(new Stylesheet(css), phone) };
+  };
+  for (const [name, css] of [
+    ["site-header", readFileSync(join(template, "looks/glass.css"), "utf8")],
+    ["aw-header", stylesIn(join(template, "packs/astrowind/src/components/SiteHeader.astro"))],
+  ]) {
+    const { node, cascade } = style(css, name);
+    assert.equal(cascade.value(node, "position"), "relative", name);
+  }
+  const dock = style(readFileSync(join(template, "packs/starfolio/src/styles/global.css"), "utf8") + stylesIn(join(template, "packs/starfolio/src/components/SiteDock.astro")), "sf-dock-wrap");
+  // Three rows of the menu and the space below it are 160 pixels (measured at 320 pixels wide).
+  assert.ok(dock.cascade.length(dock.root, "scroll-padding-bottom")! > 160);
+  assert.ok(dock.cascade.length(dock.root.children[1], "padding-bottom")! > 160);
+});
+
+test("while both show, the page keeps the room of the consent banner, which is higher", () => {
+  const css = ["ConsentBanner.astro", "InstallPrompt.astro"].map((file) => stylesIn(join(template, "integrations/components", file))).join("\n");
+  const room = (html: string) => {
+    const root = parsePage(page(html))!;
+    return new Cascade(new Stylesheet(css), { width: 320, height: 640, touch: true }).length(root, "scroll-padding-bottom");
+  };
+  const [banner, prompt] = ['<div class="consent-banner"></div>', '<div class="install-prompt"></div>'];
+  assert.equal(room(banner + prompt), 256);
+  assert.equal(room(banner), 256);
+  assert.equal(room(prompt), 144);
+  assert.equal(room(banner.replace(">", " hidden>") + prompt), 144);
 });
 
 test("the consent banner and the install prompt go away, and keep room while they show", () => {

@@ -126,7 +126,7 @@ class Sizes {
   constructor(private readonly cascade: Cascade) {}
 
   private px(node: CascadeNode, ...properties: string[]): number {
-    return properties.reduce((sum, property) => sum + (this.cascade.length(node, property) ?? 0), 0);
+    return properties.reduce((sum, property) => sum + (this.cascade.isUnknown(node, property) ? ENOUGH : this.cascade.length(node, property) ?? 0), 0);
   }
 
   display(node: CascadeNode): string {
@@ -372,13 +372,19 @@ function isInSideColumn(node: CascadeNode, sizes: Sizes, cascade: Cascade): bool
 const OPENED = ({ tag, attributes }: CascadeNode) =>
   tag === "dialog" || attributes.has("popover") || /^(?:alert)?dialog$/.test(attributes.get("role") ?? "");
 
+/** A link that is off the window until it has the focus itself, such as "Skip to content". */
+function isSkipLink(node: CascadeNode): boolean {
+  const targets = targetsIn(node);
+  return targets.length === 1 && (targets[0].attributes.get("href") ?? "").startsWith("#") && textOf(node) === textOf(targets[0]);
+}
+
 function focusFindings(page: CascadeNode, sheet: Stylesheet): Wcag22Finding[] {
   const found = new Map<string, Wcag22Finding>();
   for (const view of [DESKTOP, PHONE]) {
     const asBuilt = new Cascade(sheet, view);
     for (const node of walk(page)) {
       if (!/^fixed$|sticky$/.test(asBuilt.value(node, "position") ?? "")) continue;
-      if (node.tag === "th" || node.tag === "thead" || OPENED(node) || [...ancestors(node)].some(OPENED) || [...walk(node)].some(OPENED)) continue;
+      if (isSkipLink(node) || node.tag === "th" || node.tag === "thead" || OPENED(node) || [...ancestors(node)].some(OPENED) || [...walk(node)].some(OPENED)) continue;
       // A script shows a banner that the page holds hidden, so look at the page as it is then.
       const hidden = node.attributes.get("hidden");
       node.attributes.delete("hidden");
@@ -392,9 +398,12 @@ function focusFindings(page: CascadeNode, sheet: Stylesheet): Wcag22Finding[] {
         && !(cascade.length(node, "z-index")! < 0)
         && !(/sticky$/.test(position) && ([...ancestors(node)].some((each) => /auto|scroll|hidden/.test(cascade.value(each, "overflow-y") ?? "")) || isInSideColumn(node, sizes, cascade)));
       const side = sides[0];
-      const room = isBar ? cascade.length(page, `scroll-padding-${side}`) : undefined;
+      // Room that is set but not known is room. So is a margin on the links and fields themselves.
+      const hasRoom = (each: CascadeNode, property: string) => cascade.isUnknown(each, property) || (cascade.length(each, property) ?? 0) > 0;
+      const isFaulty = isBar && !((cascade.length(node, side) ?? 0) < 0) && !hasRoom(page, `scroll-padding-${side}`)
+        && !targetsIn(page).some((target) => target !== node && ![...ancestors(target)].includes(node) && hasRoom(target, `scroll-margin-${side}`));
       if (hidden !== undefined) node.attributes.set("hidden", hidden);
-      if (!isBar || (room ?? 0) > 0) continue;
+      if (!isFaulty) continue;
       const name = node.attributes.get("id") ? `#${node.attributes.get("id")}` : node.classes.size > 0 ? `.${[...node.classes][0]}` : `<${node.tag}>`;
       const edge = side === "top" ? "top" : "bottom";
       found.set(`${name} ${edge}`, {
@@ -466,9 +475,11 @@ function markupFindings(page: CascadeNode): Wcag22Finding[] {
 
 const HELP_PAGE = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(?:contact(?:-us)?|help|support|faq)\/?$/i;
 
-/** The help that a page has around its main part, each with the part of the page it is in. */
-function helpOf(page: CascadeNode): Map<string, string> {
-  const help = new Map<string, string>();
+type Place = "before" | "after";
+
+/** The help that a page has around its main part, each with the places it is in. */
+function helpOf(page: CascadeNode): Map<string, Set<Place>> {
+  const help = new Map<string, Set<Place>>();
   let isAfterMain = false;
   const visit = (node: CascadeNode) => {
     if (node.tag === "main" || node.attributes.get("role") === "main") {
@@ -476,8 +487,8 @@ function helpOf(page: CascadeNode): Map<string, string> {
       return;
     }
     const href = node.tag === "a" ? node.attributes.get("href") ?? "" : "";
-    if ((/^(?:tel|mailto|sms):[^?]/i.test(href) || HELP_PAGE.test(href.split(/[?#]/)[0])) && !help.has(href)) {
-      help.set(href, isAfterMain ? "after" : "before");
+    if (/^(?:tel|mailto|sms):[^?]/i.test(href) || HELP_PAGE.test(href.split(/[?#]/)[0])) {
+      help.set(href, (help.get(href) ?? new Set()).add(isAfterMain ? "after" : "before"));
     }
     node.children.forEach(visit);
   };
@@ -493,9 +504,9 @@ function helpOf(page: CascadeNode): Map<string, string> {
 /** Looks at the pages of a site one by one, and keeps only what the findings need. */
 export class Wcag22Scan {
   private readonly sheets = new Map<string, Stylesheet>();
-  /** Each finding once, with the first page it is on and the number of pages. */
-  private readonly found = new Map<string, { finding: Wcag22Finding; page: string; pages: number }>();
-  private readonly help = new Map<string, { page: string; place: string }>();
+  /** Each finding once, with the first page it is on and all its pages. */
+  private readonly found = new Map<string, { finding: Wcag22Finding; page: string; pages: Set<string> }>();
+  private readonly help = new Map<string, { page: string; places: Set<Place> }>();
 
   /** `css` is all that the page loads. */
   add(path: string, html: string, css: string): void {
@@ -505,23 +516,23 @@ export class Wcag22Scan {
     if (!sheet) this.sheets.set(css, (sheet = new Stylesheet(css)));
     for (const finding of [...focusFindings(page, sheet), ...targetSizeFindings(page, sheet), ...markupFindings(page), ...this.helpFindings(path, page)]) {
       const known = this.found.get(finding.message);
-      if (known) known.pages += known.page === path ? 0 : 1;
-      else this.found.set(finding.message, { finding, page: path, pages: 1 });
+      if (known) known.pages.add(path);
+      else this.found.set(finding.message, { finding, page: path, pages: new Set([path]) });
     }
   }
 
-  /** Help that is in another place than on the first page that has it. */
+  /** Help that has no place in common with the first page that has it. */
   private helpFindings(path: string, page: CascadeNode): Wcag22Finding[] {
     const findings: Wcag22Finding[] = [];
-    for (const [href, place] of helpOf(page)) {
+    for (const [href, places] of helpOf(page)) {
       const first = this.help.get(href);
-      if (!first) this.help.set(href, { page: path, place });
-      else if (first.place !== place) {
+      if (!first) this.help.set(href, { page: path, places });
+      else if (![...places].some((place) => first.places.has(place))) {
         findings.push({
           rule: "consistent-help",
           criterion: "3.2.6",
           severity: "warning",
-          message: `The contact link to ${href.replace(/^(?:tel|mailto|sms):/i, "")} is ${place} the main part of this page, but ${first.place} it on ${first.page}. `
+          message: `The contact link to ${href.replace(/^(?:tel|mailto|sms):/i, "")} is ${[...places][0]} the main part of this page, but ${[...first.places][0]} it on ${first.page}. `
             + "Visitors look for help in the same place on each page.",
         });
       }
@@ -534,7 +545,7 @@ export class Wcag22Scan {
     return [...this.found.values()].map(({ finding, page, pages }) => ({
       ...finding,
       page,
-      message: pages === 1 ? finding.message : `${finding.message} (Also on ${pages - 1} other page${pages === 2 ? "" : "s"}.)`,
+      message: pages.size === 1 ? finding.message : `${finding.message} (Also on ${pages.size - 1} other page${pages.size === 2 ? "" : "s"}.)`,
     }));
   }
 }

@@ -32,7 +32,9 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { dirname, extname, join, relative } from "node:path";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { validateContrast, validateHtml, type A11yIssue } from "./a11y-validate";
 import { readConfig } from "./config";
 import { HAND_CHECKS, Wcag22Scan, type HandCheck } from "./wcag22";
@@ -373,6 +375,46 @@ function formatHandChecks(checks: readonly HandCheck[]): string[] {
 }
 
 // ---------------------------------------------------------------------------
+// The built site at an address, for the browser tools
+// ---------------------------------------------------------------------------
+
+const CONTENT_TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json",
+  ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".avif": "image/avif",
+  ".ico": "image/x-icon", ".woff2": "font/woff2", ".woff": "font/woff",
+};
+
+/**
+ * Gives the files of `distDir` to this computer only, while a browser tool looks at them. From a
+ * `file:` address, a page gets none of its stylesheets, whose addresses start with `/`. Every size
+ * and color is then the browser's own.
+ */
+export async function serveDist(distDir: string): Promise<{ address: (file: string) => string; close: () => Promise<void> }> {
+  const root = resolve(distDir);
+  const server = createServer((request, response) => {
+    let path: string;
+    try {
+      path = resolve(root, `.${decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname)}`);
+      if (path !== root && !path.startsWith(root + sep)) throw new Error("outside of the site");
+      const body = readFileSync(extname(path) === "" ? join(path, "index.html") : path);
+      response.writeHead(200, { "content-type": CONTENT_TYPES[extname(path)] ?? (extname(path) === "" ? CONTENT_TYPES[".html"] : "application/octet-stream") });
+      response.end(body);
+    } catch {
+      response.writeHead(404).end();
+    }
+  });
+  await new Promise<void>((done, fail) => server.once("error", fail).listen(0, "127.0.0.1", done));
+  const { port } = server.address() as AddressInfo;
+  return {
+    address: (file) => `http://127.0.0.1:${port}/${relative(root, resolve(file)).split(sep).map(encodeURIComponent).join("/")}`,
+    close: () => new Promise((done) => {
+      server.close(() => done());
+      server.closeAllConnections();
+    }),
+  };
+}
+
+// ---------------------------------------------------------------------------
 // pa11y runner — dynamically imported so the dependency stays optional
 // ---------------------------------------------------------------------------
 
@@ -404,10 +446,10 @@ export async function runPa11yScan(htmlFiles: string[], distDir: string): Promis
   if (!pa11y) return [];
 
   const results: A11yAuditIssue[] = [];
+  const site = await serveDist(distDir);
   for (const file of htmlFiles) {
-    const fileUrl = `file://${file}`;
     try {
-      const result = await pa11y(fileUrl, { standard: "WCAG2AA" });
+      const result = await pa11y(site.address(file), { standard: "WCAG2AA" });
       const rel = relative(distDir, file) || file;
       for (const issue of result.issues) {
         results.push({
@@ -434,6 +476,7 @@ export async function runPa11yScan(htmlFiles: string[], distDir: string): Promis
       });
     }
   }
+  await site.close();
   return results;
 }
 
@@ -493,12 +536,13 @@ export async function runAxeScan(htmlFiles: string[], distDir: string): Promise<
     close: () => Promise<void>;
   };
   const results: A11yAuditIssue[] = [];
+  const site = await serveDist(distDir);
   try {
     for (const file of htmlFiles) {
       const rel = relative(distDir, file) || file;
       const page = await browser.newPage();
       try {
-        await page.goto(`file://${file}`);
+        await page.goto(site.address(file));
         const builder = new AxeBuilder({ page });
         const { violations } = await builder.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
         for (const v of violations) {
@@ -531,6 +575,7 @@ export async function runAxeScan(htmlFiles: string[], distDir: string): Promise<
     }
   } finally {
     await browser.close().catch(() => {});
+    await site.close();
   }
   return results;
 }

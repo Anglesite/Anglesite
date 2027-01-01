@@ -30,6 +30,17 @@ const links = await headerMenu();
     scroll-padding-block-end: 8rem;
   }
 
+  /* On a phone the dock can have three rows. */
+  @media (max-width: 47.99rem) {
+    :global(html) {
+      scroll-padding-block-end: 11rem;
+    }
+
+    :global(body) {
+      padding-block-end: 11rem;
+    }
+  }
+
   /* Pinned to the bottom of the viewport and centred. The wrapper spans the viewport but is
      click-through, so only the pill itself intercepts pointer events over the page. */
   .sf-dock-wrap {

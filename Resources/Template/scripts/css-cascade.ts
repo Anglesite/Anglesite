@@ -138,6 +138,17 @@ function split(text: string, separator: RegExp): string[] {
   return parts.map((each) => each.trim()).filter((each) => each !== "");
 }
 
+/** `null` for a declaration that isn't one, or whose property no caller asks for. */
+function parseDeclaration(text: string): Declaration | null {
+  const colon = text.indexOf(":");
+  const name = text.slice(0, colon).trim();
+  const property = name.startsWith("--") ? name : name.toLowerCase();
+  if (colon <= 0 || !PROPERTY.test(property)) return null;
+  const raw = text.slice(colon + 1).trim();
+  const value = raw.replace(/\s*!\s*important$/i, "");
+  return { property, value, important: value !== raw };
+}
+
 /** At-rules whose content is not a rule for an element, or depends on something not worked out. */
 const SKIPPED_AT_RULE = /^@(?:-[a-z]+-)?(?:keyframes|font-face|font-feature-values|property|page|counter-style|container|scope|starting-style|view-transition|position-try)\b/i;
 
@@ -163,22 +174,17 @@ export class Stylesheet {
     // A rule's own declarations come before its nested rules, which then win at the same strength.
     const inside: (() => void)[] = [];
     let from = 0;
-    for (let i = 0; i <= text.length; ) {
+    text += ";"; // the last declaration needs none
+    for (let i = 0; i < text.length; ) {
       const char = text[i];
-      if (i === text.length || char === ";") {
+      if (char === ";") {
         const statement = text.slice(from, i).trim();
         if (/^@layer\b/i.test(statement)) {
           const names = split(statement.slice(6), /,/).map((name) => (layer ? `${layer}.${name}` : name));
           inside.push(() => names.forEach((name) => this.layerIndex(name)));
         } else {
-          const colon = statement.indexOf(":");
-          const property = statement.slice(0, colon).trim();
-          const name = property.startsWith("--") ? property : property.toLowerCase();
-          if (colon > 0 && PROPERTY.test(name)) {
-            const raw = statement.slice(colon + 1).trim();
-            const value = raw.replace(/\s*!\s*important$/i, "");
-            declarations.push({ property: name, value, important: value !== raw });
-          }
+          const declaration = parseDeclaration(statement);
+          if (declaration) declarations.push(declaration);
         }
         from = i += 1;
       } else if (char === "\\") {
@@ -665,10 +671,11 @@ export class Cascade {
   private compute(node: CascadeNode): Style {
     const parent = node.parent ? this.style(node.parent) : undefined;
     const declarations = this.sheet.declarationsFor(node, this.view);
-    for (const part of split(node.attributes.get("style") ?? "", /;/)) {
-      const colon = part.indexOf(":");
-      if (colon > 0) declarations.push({ property: part.slice(0, colon).trim().toLowerCase(), value: part.slice(colon + 1).trim(), important: false });
-    }
+    // A `style` attribute is stronger than each rule, but not than an important one.
+    const inline = split(node.attributes.get("style") ?? "", /;/).map(parseDeclaration).filter((each) => each !== null);
+    const firstImportant = declarations.findIndex(({ important }) => important);
+    declarations.splice(firstImportant < 0 ? declarations.length : firstImportant, 0, ...inline.filter(({ important }) => !important));
+    declarations.push(...inline.filter(({ important }) => important));
     let custom: ReadonlyMap<string, string> = parent?.custom ?? new Map();
     const own = declarations.filter(({ property }) => property.startsWith("--"));
     if (own.length > 0) {
@@ -679,8 +686,8 @@ export class Cascade {
     const values = new Map(browserStyle(node.tag));
     for (const { property, value } of declarations) {
       if (property.startsWith("--")) continue;
-      const written = substitute(value, custom);
-      if (written === undefined) continue;
+      // A variable with no value here can get one from a script. It stays as written, and so isn't known.
+      const written = substitute(value, custom) ?? value;
       if (property === "all") {
         values.clear();
         continue;
@@ -737,6 +744,12 @@ export class Cascade {
     if (value === "medium") return 3;
     if (value === "thick") return 5;
     return toPixels(value, { font: this.style(node).fontSize, root: this.rootFontSize(node), view: this.view });
+  }
+
+  /** Whether `property` is set to a length that isn't known without a layout or a script. */
+  isUnknown(node: CascadeNode, property: string): boolean {
+    const value = this.value(node, property);
+    return value !== undefined && !/^(?:normal|none)$/.test(value) && this.length(node, property) === undefined;
   }
 
   value(node: CascadeNode, property: string): string | undefined {

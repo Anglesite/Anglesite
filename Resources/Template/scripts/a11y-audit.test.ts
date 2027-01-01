@@ -15,6 +15,7 @@ import {
   formatReport,
   pageCss,
   runHeuristicScan,
+  serveDist,
   suggestFix,
   walkHtml,
   type A11yAuditIssue,
@@ -305,6 +306,27 @@ test("runHeuristicScan: reports what breaks a rule that is new in WCAG 2.2, once
     assert.deepEqual([issues[0].page, issues[0].rule, issues[0].severity, issues[0].wcag], ["a.html", "focus-not-obscured", "warning", ["SC 2.4.11"]]);
     assert.match(issues[0].suggestion, /scroll-padding/);
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("serveDist: gives a browser tool the page with its stylesheets, and nothing outside the site", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "a11y-audit-"));
+  const dist = join(dir, "dist");
+  mkdirSync(join(dist, "my page"), { recursive: true });
+  writeFileSync(join(dir, "secret.txt"), "secret");
+  writeFileSync(join(dist, "site.css"), "a { color: red }");
+  writeFileSync(join(dist, "my page", "index.html"), "<p>Hi</p>");
+  const site = await serveDist(dist);
+  try {
+    const page = await fetch(site.address(join(dist, "my page", "index.html")));
+    assert.deepEqual([page.status, page.headers.get("content-type"), await page.text()], [200, "text/html; charset=utf-8", "<p>Hi</p>"]);
+    const origin = new URL(page.url).origin;
+    assert.equal((await fetch(`${origin}/site.css`)).headers.get("content-type"), "text/css");
+    assert.equal((await fetch(`${origin}/my%20page/`)).status, 200);
+    for (const path of ["/missing.css", "/..%2fsecret.txt", "/%2e%2e%2fsecret.txt"]) assert.equal((await fetch(origin + path)).status, 404, path);
+  } finally {
+    await site.close();
     rmSync(dir, { recursive: true, force: true });
   }
 });
