@@ -29,7 +29,7 @@ struct PageTextBuilder {
 
         var pieces: [PageText.Piece] {
             switch self {
-            case .text(let raw, _): [.markup(raw)]
+            case .text(let raw, _): [.shown(raw)]
             case .span(let open, let nodes, let close): open + nodes.flatMap(\.pieces) + [.markup(close)]
             case .whole(let pieces, _): pieces
             }
@@ -50,6 +50,8 @@ struct PageTextBuilder {
     mutating func markup(_ text: some StringProtocol) { add([.markup(String(text))]) }
 
     mutating func textIsInCode() { page.leavesTextInCode = true }
+
+    mutating func textStays(inKey key: String) { page.untranslatedKeys.append(key) }
 
     /// Adds a text of its own, such as an attribute, and returns the piece for it. `nil` when a person
     /// has nothing to read in it.
@@ -214,6 +216,8 @@ struct MarkupReader {
     private static let inlineCode: Set<String> = ["code", "kbd", "samp", "var", "svg", "math"]
     /// Elements whose content isn't text to read.
     private static let code: Set<String> = ["script", "style", "pre", "textarea", "iframe", "object", "template", "noscript"]
+    /// The ones of both kinds that a visitor sees as they are written.
+    private static let shownCode: Set<String> = ["code", "kbd", "samp", "var", "pre", "textarea"]
     private static let void: Set<String> = [
         "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr",
     ]
@@ -253,7 +257,8 @@ struct MarkupReader {
                     flush()
                     builder.add(tag.pieces)
                     if !tag.isClosing, !tag.isEmpty, Self.code.contains(tag.name) || tag.staysUntranslated {
-                        builder.markup(content(of: tag.name))
+                        let content = content(of: tag.name)
+                        builder.add([Self.shownCode.contains(tag.name) ? .shown(content) : .markup(content)])
                     }
                 } else {
                     items.append(character())
@@ -322,7 +327,7 @@ struct MarkupReader {
         guard Self.inlineCode.contains(name) || tag.staysUntranslated else { return .open(name: name, tag.pieces) }
         let content = content(of: name)
         let label = ["svg", "math"].contains(name) ? "" : content.replacing(/<[^>]*>/, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return .whole(tag.pieces + [.markup(content)], label: label)
+        return .whole(tag.pieces + [Self.shownCode.contains(name) ? .shown(content) : .markup(content)], label: label)
     }
 
     private mutating func comment() -> String? {

@@ -40,6 +40,11 @@ struct MarkdownReader {
         index += 1
     }
 
+    private mutating func codeLine(into builder: inout PageTextBuilder) {
+        builder.add([.shown(line + lineEnd(index))])
+        index += 1
+    }
+
     /// The quote marks, list marks and spaces that `line` starts with.
     private static func prefix(of line: Substring) -> Substring {
         line.prefixMatch(of: /(?:[ \t]*(?:>|(?:[\-*+]|\d{1,9}[.)])(?=[ \t])(?:[ \t]+\[[ xX]\](?=[ \t]))?))*[ \t]*/)?.output ?? ""
@@ -69,17 +74,17 @@ struct MarkdownReader {
         }
         let isListItem = prefix.contains { !$0.isWhitespace && $0 != ">" }
         if isListItem { isInList = true } else if prefix.isEmpty { isInList = false }
-        if !isInList, !prefix.contains(">"), prefix.hasPrefix("    ") || prefix.contains("\t") { return markupLine(into: &builder) }
+        if !isInList, !prefix.contains(">"), prefix.hasPrefix("    ") || prefix.contains("\t") { return codeLine(into: &builder) }
         if prefix.isEmpty, hasExpressions, content.hasPrefix("import ") || content.hasPrefix("export ") {
             while index < lines.count, !line.isEmpty { markupLine(into: &builder) }
             return
         }
         if let fence = content.prefixMatch(of: /`{3,}|~{3,}/)?.output {
-            markupLine(into: &builder)
+            codeLine(into: &builder)
             while index < lines.count {
                 let isEnd = line.trimmingCharacters(in: CharacterSet(charactersIn: " \t>")).wholeMatch(of: /(`{3,}|~{3,})/)
                     .map { $0.1.count >= fence.count && $0.1.first == fence.first } ?? false
-                markupLine(into: &builder)
+                codeLine(into: &builder)
                 if isEnd { break }
             }
             return
@@ -206,7 +211,7 @@ struct MarkdownReader {
                 if let end = Self.run(of: "`", count: count, in: text, from: position + count) {
                     flush()
                     let code = String(text[position + count..<end])
-                    items.append(.whole([.markup(String(text[position..<end + count]))], label: code.trimmingCharacters(in: .whitespaces)))
+                    items.append(.whole([.shown(String(text[position..<end + count]))], label: code.trimmingCharacters(in: .whitespaces)))
                     position = end + count
                     continue
                 }
@@ -378,8 +383,29 @@ extension PageText {
 
     /// The front matter keys that a visitor reads.
     private static let frontmatterKeys = [
-        "title", "name", "description", "summary", "excerpt", "subtitle", "tagline", "imageAlt", "alt", "caption",
+        "title", "name", "description", "summary", "excerpt", "subtitle", "tagline", "imageAlt", "alt", "caption", "section", "role",
+        // What the site's accounts on other networks say about the page.
+        "posseText", "socialText",
     ]
+    /// The ones that are a setting, or a name that is the same in each language.
+    private static let settingKeys: Set<String> = [
+        "lang", "slug", "id", "layout", "author", "audience", "posse", "syndicateTo", "syndicate-to", "syndication", "rsvp",
+    ]
+
+    /// Whether the value of `key` has words that a visitor can read, in a form that a draft doesn't have.
+    private static func leavesText(in value: FrontmatterValue, of key: String) -> Bool {
+        guard !settingKeys.contains(key), !key.lowercased().contains("date") else { return false }
+        func isText(_ text: String) -> Bool {
+            PageTextBuilder.isReadable(text) && text.wholeMatch(of: /\.{0,2}\/.*|\S*\.[A-Za-z0-9]{2,5}/) == nil
+        }
+        return switch value {
+        // One word in lower case is a choice from a list, such as `interested`.
+        case .string(let text): isText(text) && (text.contains(" ") || text.first?.isUppercase == true)
+        case .array(let texts): texts.contains(where: isText)
+        case .objectArray: true
+        case .bool, .number, .date: false
+        }
+    }
 
     /// Reads the text of a page.
     ///
@@ -392,13 +418,18 @@ extension PageText {
         let isAstro = Self.fileExtension(file) == "astro"
         if !isAstro {
             let frontmatter = FrontmatterDocument.parse(contents)
-            for key in Self.frontmatterKeys {
+            for key in Self.frontmatterKeys where frontmatter.isReadInFull(key) {
                 if case .string(let text)? = frontmatter.value(for: key) { _ = builder.passage(text, .frontmatter(key: key)) }
+            }
+            for key in frontmatter.keys {
+                guard let value = frontmatter.value(for: key) else { continue }
+                let isPassage = Self.frontmatterKeys.contains(key) && frontmatter.isReadInFull(key)
+                if !isPassage, Self.leavesText(in: value, of: key) { builder.textStays(inKey: key) }
             }
         } else if Self.codeHasText(String(contents.dropLast(body.count))) {
             builder.textIsInCode()
         }
-        builder.markup(contents.dropLast(body.count))
+        builder.add([.head(String(contents.dropLast(body.count)))])
         if isAstro {
             var reader = MarkupReader(body, hasExpressions: true)
             reader.read(into: &builder)

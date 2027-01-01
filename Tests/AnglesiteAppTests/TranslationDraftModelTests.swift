@@ -247,4 +247,73 @@ struct TranslationDraftModelTests {
             #expect(window.model.subject?.page == hello)
         }
     }
+
+    @Test("Two corrections of the same words stay apart when the draft is opened again")
+    func repeatedWords() async throws {
+        try await withWindow { window in
+            let model = window.model
+            try window.write(about.file, "<p>Open</p><p>Open</p>\n")
+            await window.draft(about)
+            model.rows[0].translation = "Abierto"
+            model.rows[1].translation = "Abrir"
+            await model.close()
+            await window.translations.load(about)
+            await model.open(about, draft: model.waiting.first)
+            #expect(model.rows.map(\.translation) == ["Abierto", "Abrir"])
+        }
+    }
+
+    @Test("A text that the translator left empty says so until the owner changes it")
+    func untranslated() async throws {
+        try await withWindow { window in
+            let model = window.model
+            await model.open(hello)
+            model.language = "es"
+            await model.translate { $0.map { _ in AttributedString("") } }
+            #expect(model.rows.map(\.note) == [.untranslated, .untranslated])
+            await model.close()
+            await window.translations.load(hello)
+            await model.open(hello, draft: model.waiting.first)
+            #expect(model.rows.map(\.note) == [.untranslated, .untranslated])
+            model.rows[0].translation = "Hola"
+            #expect(model.rows.map(\.note) == [nil, .untranslated])
+        }
+    }
+
+    @Test("A page that changed is said only for that page, and its details that stay are named")
+    func notices() async throws {
+        try await withWindow { window in
+            let model = window.model
+            await window.draft(about)
+            await model.close()
+            try window.write(about.file, "<p>New words</p>\n")
+            await window.translations.load(about)
+            await model.open(about, draft: model.waiting.first)
+            #expect(model.isUpdate)
+            model.language = ""
+            #expect(!model.isUpdate)
+            model.language = "es"
+            #expect(model.isUpdate)
+            await model.close()
+            try window.write(hello.file, "---\ntitle: Hello\nitemReviewed: A book\ntags: [a]\n---\n\nHello\n")
+            await model.open(hello)
+            #expect(!model.isUpdate)
+            #expect(model.untranslatedDetails == ["item reviewed", "tags"])
+        }
+    }
+
+    @Test("A second click on Add adds nothing")
+    func addTwice() async throws {
+        try await withWindow { window in
+            let model = window.model
+            await window.draft(about)
+            model.isChecked = true
+            async let first: Void = model.add()
+            async let second: Void = model.add()
+            _ = await (first, second)
+            #expect(window.shown == ["src/pages/es/about.astro"])
+            #expect(model.subject == nil)
+            #expect(model.failure == nil)
+        }
+    }
 }

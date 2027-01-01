@@ -203,6 +203,95 @@ struct TranslationDraftTests {
         }
     }
 
+    @Test("only references of a page move with it: not its code samples, its text or its words in quotes")
+    func movesReferencesOnly() async throws {
+        let body = """
+            Run `./install.sh`, then type "../menu" or '../menu' for [the \"../menu\"](../menu/ "../x").
+
+            ```sh
+            cd '../site'
+            ```
+
+                cat "../indented"
+
+            <p title="a">See <code>"../code"</code> and <a href="../menu/">this</a></p>
+
+            <pre>"../pre"</pre>
+
+            <script>import "../../scripts/x"; import.meta.glob("../../data/*.json");</script>
+
+            [d]: ../menu/
+
+            """
+        try await withSite(["src/pages/info/setup.md": "---\ntitle: Setup\n---\n\n\(body)"]) { site in
+            let files = try await site.add(Page(path: "/info/setup/", file: "src/pages/info/setup.md"))
+            let text = try #require(files["src/pages/es/info/setup.md"])
+            for kept in ["`./install.sh`", "\"../menu\" or '../menu'", "cd '../site'", "cat \"../indented\"", "\"../code\"", "\"../pre\""] {
+                #expect(text.contains(kept), "\(kept)")
+            }
+            for moved in ["](/info/menu/ \"", "href=\"/info/menu/\"", "import \"../../../scripts/x\"", "glob(\"../../../data/*.json\")", "[d]: /info/menu/"] {
+                #expect(text.contains(moved), "\(moved)")
+            }
+        }
+    }
+
+    @Test("front matter names the same files from another folder, with and without quotes")
+    func movesFrontmatter() async throws {
+        let frontmatter = """
+            title: One
+            cover: ./cover.jpg
+            quoted: "./cover.jpg" # the front
+            photos:
+              - ./cover.jpg
+              - src: ./cover.jpg
+                alt: A cover
+            flow: [./cover.jpg, "./cover.jpg"]
+            note: See ./cover.jpg
+            """
+        try await withSite(["src/content/trips/one/index.md": "---\n\(frontmatter)\n---\n\nHi\n", "src/content/trips/one/cover.jpg": ""]) { site in
+            let files = try await site.add(Page(path: "/trips/one/", file: "src/content/trips/one/index.md"))
+            let text = try #require(files["src/content/trips/one-es/index.md"])
+            #expect(text.components(separatedBy: "../one/cover.jpg").count == 7)
+            #expect(text.contains("quoted: \"../one/cover.jpg\" # the front"))
+            #expect(text.contains("note: See ./cover.jpg"))
+        }
+    }
+
+    @Test("what the owner's accounts say about a post is translated too")
+    func socialText() async throws {
+        try await withSite([Self.hello.file: "---\ntitle: Hello\nposseText: A new post\nsocialText: Read it\n---\n\nHi\n"]) { site in
+            let text = try #require(try await site.add(Self.hello)["src/content/blog/hello-es.md"])
+            #expect(text.contains("posseText: \"es A new post\""))
+            #expect(text.contains("socialText: \"es Read it\""))
+        }
+    }
+
+    @Test("names the details of a page that stay as they are")
+    func untranslatedKeys() {
+        func keys(_ frontmatter: String) -> [String] { PageText(contents: "---\n\(frontmatter)\n---\n\nHi\n", file: "a.md").untranslatedKeys }
+        #expect(keys("""
+            title: A
+            section: Cakes
+            role: Baker
+            lang: en-GB
+            slug: a-b
+            author: Ana Roe
+            pubDate: Jan 2 2026
+            draft: false
+            rating: 5
+            rsvp: interested
+            image: /images/a.jpg
+            photo: ./a.jpg
+            file: photo.jpg
+            url: https://example.com/a
+            images: [/a.jpg, b.png]
+            posse: [mastodon]
+            """) == [])
+        #expect(keys("tags: [bread, cake]\nlocation: Berlin\nitemReviewed: The long book\njobs:\n  - title: A\n    org: B") == [
+            "tags", "location", "itemReviewed", "jobs",
+        ])
+    }
+
     @Test("the home page, and a language that the page's code states")
     func homePage() async throws {
         try await withSite(["src/pages/index.astro": "---\n---\n<BaseLayout\n  title=\"Home\"\n  lang=\"en\">\n</BaseLayout>\n"]) { site in
@@ -270,8 +359,27 @@ struct TranslationDraftTests {
         #expect(await calls.all == [["Two link end", "Three", "Four"], ["Two ", "link", " end"]])
         #expect(result == [
             known[0], .init(source: "Two ⟦1 link⟧ end", translation: "es Two ⟦1 es link⟧ es end", isInParts: true),
-            .init(source: "Three", translation: "es Three"), .init(source: "Four", translation: "Four"),
+            .init(source: "Three", translation: "es Three"), .init(source: "Four", translation: "Four", isUntranslated: true),
         ])
+        // The one that had no translation gets another try.
+        let again = try await PageTranslator.draft(of: text, known: result) { texts in
+            await calls.add(texts.map { String($0.characters) })
+            return texts.map { AttributedString("es ") + $0 }
+        }
+        #expect(await calls.all.last == ["Four"])
+        #expect(again.last == .init(source: "Four", translation: "es Four"))
+        #expect(again.dropLast() == result.dropLast())
+    }
+
+    @Test("the same words two times keep their two translations")
+    func repeatedWords() async throws {
+        let known: [TranslationDraft.Text] = [
+            .init(source: "Open", translation: "Abierto"), .init(source: "Open", translation: "Abrir"),
+        ]
+        let text = PageText(contents: "Open\n\nNew\n\nOpen\n\nOpen", file: "a.md")
+        #expect(PageTranslator.known(known, for: text).map { $0?.translation } == ["Abierto", nil, "Abrir", "Abrir"])
+        let result = try await PageTranslator.draft(of: text, known: known) { $0 }
+        #expect(result.map(\.translation) == ["Abierto", "New", "Abrir", "Abrir"])
     }
 
     private actor Calls {

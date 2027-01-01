@@ -147,6 +147,10 @@ struct TranslationDraftSheet: View {
                 if model.leavesTextInCode {
                     StatusLabel("Some of this page's text is in its code, so it isn't here and stays as it is. Look for it in the preview after you add the page.", tone: .warning)
                 }
+                if !model.untranslatedDetails.isEmpty {
+                    let details = model.untranslatedDetails.formatted(.list(type: .and))
+                    StatusLabel("These details of the page aren't here and stay as they are: \(details). You can change them after you add the translation.", tone: .info)
+                }
                 ForEach($model.rows) { $row in
                     TranslationDraftRow(row: $row, language: model.language)
                     Divider()
@@ -241,6 +245,7 @@ private struct TranslationDraftRow: View {
     private var note: LocalizedStringKey? {
         switch row.note {
         case .incomplete: "This text is empty, or a mark is missing. Each mark of the original must be here one time."
+        case .untranslated: "Your Mac couldn't translate this text. Write the translation, or keep the original words."
         case .otherNumbers: "The numbers aren't the same as in the original."
         case .inParts: "The words around the marks were translated one by one. Look at their order."
         case nil: nil

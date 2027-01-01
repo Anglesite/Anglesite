@@ -18,7 +18,12 @@ public struct PageText: Sendable {
     }
 
     enum Piece: Sendable, Equatable {
+        /// What comes before the body: the front matter, or the code of an `.astro` file.
+        case head(String)
         case markup(String)
+        /// Something that a visitor reads as it is written, such as a code sample. No address in it is
+        /// a reference of the page.
+        case shown(String)
         case passage(Int)
     }
 
@@ -48,6 +53,8 @@ public struct PageText: Sendable {
     public internal(set) var passages: [Passage] = []
     /// Whether the page's code has text that isn't in ``passages``, such as a list in a script.
     public internal(set) var leavesTextInCode = false
+    /// The front matter keys with text that isn't in ``passages``, such as `tags` or `location`.
+    public internal(set) var untranslatedKeys: [String] = []
     var pieces: [Piece] = []
 
     /// A page with no text.
@@ -63,7 +70,7 @@ public struct PageText: Sendable {
             var result = ""
             for piece in pieces {
                 switch piece {
-                case .markup(let markup): result += markup
+                case .head(let markup), .markup(let markup), .shown(let markup): result += markup
                 case .passage(let index):
                     guard let passage = passage(index) else { return nil }
                     result += passage
@@ -89,6 +96,27 @@ public struct PageText: Sendable {
             return passage.encoding.wrapped(result)
         }
         return text(pieces)
+    }
+
+    /// The page with its markup changed: what comes before the body by `head`, and the rest by `body`.
+    /// The passages and the code that it shows stay.
+    func changingMarkup(head: (String) -> String, body: (String) -> String) -> PageText {
+        func changed(_ pieces: [Piece]) -> [Piece] {
+            pieces.map { piece in
+                switch piece {
+                case .head(let text): .head(head(text))
+                case .markup(let text): .markup(body(text))
+                case .shown, .passage: piece
+                }
+            }
+        }
+        var page = self
+        page.pieces = changed(pieces)
+        page.passages = passages.map { passage in
+            let spans = passage.spans.map { Span(open: changed($0.open), close: $0.close.map(body), label: $0.label) }
+            return Passage(text: passage.text, spans: spans, encoding: passage.encoding)
+        }
+        return page
     }
 }
 

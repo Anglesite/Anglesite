@@ -9306,6 +9306,9 @@
     "Theme: %@" : {
 
     },
+    "These details of the page aren't here and stay as they are: %@. You can change them after you add the translation." : {
+
+    },
     "These features stop until you turn them on for this site: %@." : {
 
     },
@@ -10895,6 +10898,9 @@
 
     },
     "Your Mac couldn't translate this page. Your site is unchanged." : {
+
+    },
+    "Your Mac couldn't translate this text. Write the translation, or keep the original words." : {
 
     },
     "Your Mac translates the page. The text isn't sent to a service, and it's free." : {

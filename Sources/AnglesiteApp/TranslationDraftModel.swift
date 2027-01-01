@@ -33,16 +33,21 @@ final class TranslationDraftModel {
         let id: Int
         let passage: PageText.Passage
         let isInParts: Bool
+        /// Whether the translator gave nothing for it, so that it began with the original words.
+        let isUntranslated: Bool
         var translation: String
 
-        enum Note { case incomplete, otherNumbers, inParts }
+        enum Note { case incomplete, untranslated, otherNumbers, inParts }
 
         /// What the owner must correct, or look at.
         var note: Note? {
             if !passage.accepts(translation) { return .incomplete }
+            if stillUntranslated { return .untranslated }
             if !passage.hasNumbers(of: translation) { return .otherNumbers }
             return isInParts ? .inParts : nil
         }
+
+        var stillUntranslated: Bool { isUntranslated && translation == passage.text }
     }
 
     @ObservationIgnored private unowned let translations: TranslationsModel
@@ -81,6 +86,8 @@ final class TranslationDraftModel {
     var isChecked = false
     /// Whether the page's code has text that the draft can't have.
     private(set) var leavesTextInCode = false
+    /// The page's details with text that stays as it is, in words: `tags`, `item reviewed`.
+    private(set) var untranslatedDetails: [String] = []
     /// Whether the translation starts as a draft in the site, as a new post does.
     private(set) var startsAsDraft = false
     /// Whether a page of its own can get another address here.
@@ -108,6 +115,9 @@ final class TranslationDraftModel {
         self.text = text ?? PageText()
         self.startsAsDraft = startsAsDraft
         leavesTextInCode = self.text.leavesTextInCode
+        untranslatedDetails = self.text.untranslatedKeys.map { key in
+            key.replacing(/(?<small>[a-z])(?<large>[A-Z])/) { "\($0.output.small) \($0.output.large)" }.lowercased()
+        }
         canChangePath = !PageTranslator.isEntry(page)
         taken = Set(connected.filter { $0.obstacle != .missing }.compactMap { $0.language?.lowercased() })
         isChecked = false
@@ -132,9 +142,9 @@ final class TranslationDraftModel {
     }
 
     private func languageDidChange() {
-        guard let subject, !language.isEmpty else { return }
         known = []
         isUpdate = false
+        guard let subject, !language.isEmpty else { return }
         path = translator?.suggestedPath(for: subject.page, language: language) ?? ""
         if let draft = store?.drafts(ofFile: subject.page.file).first(where: { $0.language == language }) { use(draft) }
     }
@@ -143,7 +153,7 @@ final class TranslationDraftModel {
     private func use(_ draft: TranslationDraft) {
         known = draft.texts
         if canChangePath { path = draft.path }
-        let texts = text.passages.compactMap { passage in known.first { $0.source == passage.text } }
+        let texts = PageTranslator.known(known, for: text).compactMap { $0 }
         isUpdate = texts.count < text.passages.count
         if !isUpdate, !texts.isEmpty { check(texts) }
     }
@@ -174,7 +184,8 @@ final class TranslationDraftModel {
 
     private func check(_ texts: [TranslationDraft.Text]) {
         rows = zip(text.passages, texts).enumerated().map { index, pair in
-            Row(id: index, passage: pair.0, isInParts: pair.1.isInParts, translation: pair.1.translation)
+            Row(id: index, passage: pair.0, isInParts: pair.1.isInParts, isUntranslated: pair.1.isUntranslated,
+                translation: pair.1.translation)
         }
         step = .checking
     }
@@ -183,7 +194,9 @@ final class TranslationDraftModel {
         guard let subject, !rows.isEmpty else { return nil }
         return TranslationDraft(
             file: subject.page.file, language: language, path: path,
-            texts: rows.map { .init(source: $0.passage.text, translation: $0.translation, isInParts: $0.isInParts) })
+            texts: rows.map {
+                .init(source: $0.passage.text, translation: $0.translation, isInParts: $0.isInParts, isUntranslated: $0.stillUntranslated)
+            })
     }
 
     // MARK: - Keeping the draft
@@ -199,7 +212,12 @@ final class TranslationDraftModel {
     }
 
     private func keep() async {
-        guard step == .checking, let draft, let store else { return }
+        guard step == .checking, let draft else { return }
+        await keep(draft)
+    }
+
+    private func keep(_ draft: TranslationDraft) async {
+        guard let store else { return }
         do {
             try await Task.detached(priority: .userInitiated) { try store.save(draft) }.value
         } catch {
@@ -243,9 +261,10 @@ final class TranslationDraftModel {
         saving?.cancel()
         if canChangePath { path = ContentScaffold.servedRoute(ContentScaffold.normalizeRoute(path)) }
         guard let draft, path != "/" else { return failure = Self.addressTaken }
-        await keep()
+        // Before the first wait, so that a second click adds nothing.
         step = .adding
         failure = nil
+        await keep(draft)
         let source = translations.openSite()?.sourceDirectory
         let (result, layout) = await Task.detached(priority: .userInitiated) {
             (Result { try translator.changes(adding: draft, of: subject.page, in: subject.language) },

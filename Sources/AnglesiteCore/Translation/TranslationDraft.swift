@@ -13,12 +13,15 @@ public struct TranslationDraft: Codable, Sendable, Equatable, Identifiable {
         /// Whether the words around a link or other markup were translated apart from each other, which
         /// can give a wrong word order.
         public var isInParts: Bool
+        /// Whether the translator gave nothing, so that `translation` has the original words.
+        public var isUntranslated: Bool
 
         /// Creates a passage with its translation.
-        public init(source: String, translation: String, isInParts: Bool = false) {
+        public init(source: String, translation: String, isInParts: Bool = false, isUntranslated: Bool = false) {
             self.source = source
             self.translation = translation
             self.isInParts = isInParts
+            self.isUntranslated = isUntranslated
         }
     }
 
@@ -113,6 +116,17 @@ public struct PageTranslator: Sendable {
         return text.passages.isEmpty ? nil : text
     }
 
+    /// The text in `known` for each passage of `text`, or `nil` for a new one. A page can have the same
+    /// words two times with two translations, so these are used in their order.
+    public static func known(_ known: [TranslationDraft.Text], for text: PageText) -> [TranslationDraft.Text?] {
+        var queues = Dictionary(grouping: known, by: \.source).mapValues { $0[...] }
+        return text.passages.map { passage in
+            guard let queue = queues[passage.text], let next = queue.first else { return nil }
+            if queue.count > 1 { queues[passage.text] = queue.dropFirst() }
+            return next
+        }
+    }
+
     /// Translates the passages of `text`. One that is in `known` keeps its translation from there, so
     /// that a page that changed needs only its new passages.
     ///
@@ -120,12 +134,12 @@ public struct PageTranslator: Sendable {
     ///   - text: The page's text.
     ///   - known: Translations that a person can have changed already.
     ///   - translate: The translator.
-    /// - Returns: One text for each passage. One that the translator left empty keeps the original words.
+    /// - Returns: One text for each passage. One that the translator left empty keeps the original words,
+    ///   and gets another try the next time.
     @MainActor public static func draft(
         of text: PageText, known: [TranslationDraft.Text] = [], with translate: Translate
     ) async throws -> [TranslationDraft.Text] {
-        let known = Dictionary(known.map { ($0.source, $0) }, uniquingKeysWith: { first, _ in first })
-        var results = text.passages.map { known[$0.text] }
+        var results = Self.known(known, for: text).map { $0?.isUntranslated == true ? nil : $0 }
         func isWrong(_ index: Int) -> Bool { results[index] == nil }
 
         let new = results.indices.filter(isWrong)
@@ -148,7 +162,7 @@ public struct PageTranslator: Sendable {
                 results[index] = .init(source: passage.text, translation: translation, isInParts: true)
             }
         }
-        return zip(results, text.passages).map { $0 ?? .init(source: $1.text, translation: $1.text) }
+        return zip(results, text.passages).map { $0 ?? .init(source: $1.text, translation: $1.text, isUntranslated: true) }
     }
 
     // MARK: - The new page
@@ -201,8 +215,7 @@ public struct PageTranslator: Sendable {
         guard let original = contents(of: page.file) else { throw Failure.unreadable }
         let new = Page(path: draft.path, file: newFile(for: page, at: draft.path))
         guard !isTaken(draft.path, for: page) else { throw Failure.addressTaken }
-        let moved = MovedPage(from: page, to: new, exists: exists).contents(original)
-        let text = PageText(contents: moved, file: page.file)
+        let text = MovedPage(from: page, to: new, exists: exists).text(PageText(contents: original, file: page.file))
         guard text.passages.map(\.text) == draft.texts.map(\.source) else { throw Failure.pageChanged }
         guard zip(text.passages, draft.texts).allSatisfy({ $0.accepts($1.translation) }),
               var contents = text.file(draft.texts.map(\.translation)) else { throw Failure.incomplete }
@@ -290,29 +303,37 @@ struct MovedPage {
     let to: PageTranslationsEditor.Page
     let exists: (String) -> Bool
 
-    func contents(_ contents: String) -> String {
+    func text(_ text: PageText) -> PageText {
         let isSameFolder = Self.folder(of: from.file) == Self.folder(of: to.file)
         let isSameAddressFolder = Self.folder(of: from.path) == Self.folder(of: to.path)
-        guard !isSameFolder || !isSameAddressFolder else { return contents }
-        let bodyStart = contents.count - Frontmatter.body(contents).count
-        // A name in quotes, a Markdown link or definition, a style's `url()` or the page's `layout:`.
-        let relative = /(?<before>["'`]|\]\(<?|\]:[ \t]+<?|url\(|(?m:^layout:[ \t]*))(?<path>\.\.?\/[^"'`\s)>]*)/
-        var result = ""
-        var rest = contents.startIndex
-        for match in contents.matches(of: relative) {
-            let path = String(match.output.path)
-            let isCode = contents.distance(from: contents.startIndex, to: match.range.lowerBound) < bodyStart
-            result += contents[rest..<match.range.lowerBound] + match.output.before + moved(path, isCode: isCode)
-            rest = match.range.upperBound
-        }
-        return result + contents[rest...]
+        guard !isSameFolder || !isSameAddressFolder else { return text }
+        let isCode = from.file.hasSuffix(".astro")
+        return text.changingMarkup(head: { isCode ? movedCode($0) : movedFrontmatter($0) }, body: movedMarkup)
     }
 
-    private func moved(_ path: String, isCode: Bool) -> String {
+    /// An `.astro` file's code, where a relative path in quotes is a file.
+    private func movedCode(_ code: String) -> String {
+        code.replacing(/(?<before>["'`])(?<path>\.\.?\/[^"'`\s]*)/) { "\($0.output.before)\(moved($0.output.path, isFile: true))" }
+    }
+
+    /// Front matter, where a relative path is a value, or an item of one, on its own.
+    private func movedFrontmatter(_ text: String) -> String {
+        let value = /(?<before>(?m:^)[ \t]*(?:(?:-[ \t]+)+(?:[\w\-]+:[ \t]+)?|[\w\-]+:[ \t]+)["']?|[\[{,][ \t]*(?:[\w\-]+:[ \t]+)?["']?)(?<path>\.\.?\/[^"'\s,\]}]*)(?=["']?[ \t]*(?:[,\]}]|(?:#.*)?(?m:$)))/
+        return text.replacing(value) { "\($0.output.before)\(moved($0.output.path, isFile: $0.output.before.hasPrefix("layout:")))" }
+    }
+
+    /// The markup of the body: an attribute, a Markdown link or definition, a style's `url()`, or the
+    /// name of a file in a script.
+    private func movedMarkup(_ markup: String) -> String {
+        let reference = /(?<before>(?<file>(?:\bfrom|\bimport|\bimport\(|glob\()[\s\[]*)?["'`]|\]\(<?|\]:[ \t]+<?|url\()(?<path>\.\.?\/[^"'`\s)>]*)/
+        return markup.replacing(reference) { "\($0.output.before)\(moved($0.output.path, isFile: $0.output.file != nil))" }
+    }
+
+    private func moved(_ path: some StringProtocol, isFile: Bool) -> String {
         let end = path.firstIndex { "?#".contains($0) } ?? path.endIndex
         let file = Self.resolved(String(path[..<end]), in: Self.folder(of: from.file))
-        // Code names files, also ones that a pattern stands for. In the page it can be either.
-        if isCode || exists(file) { return Self.relative(file, in: Self.folder(of: to.file)) + path[end...] }
+        // Code names files, also ones that a pattern stands for. Elsewhere it can be either.
+        if isFile || exists(file) { return Self.relative(file, in: Self.folder(of: to.file)) + path[end...] }
         return "/" + Self.resolved(String(path[..<end]), in: from.path) + path[end...]
     }
 
