@@ -3,9 +3,10 @@ import Foundation
 import Testing
 @testable import AnglesiteCore
 
+extension TeamGitTests {
 /// What a person is asked when a teammate published other text in the same place, and what their
 /// answers do.
-@Suite("SharedSiteQuestion", .serialized)
+@Suite("SharedSiteQuestion")
 struct SharedSiteQuestionTests {
     private typealias Site = SharedSiteUpdaterTests.Site
     private static let page = "src/pages/classes.md"
@@ -117,4 +118,5 @@ struct SharedSiteQuestionTests {
         #expect(question(1, 2).suggestion == .theirs)
         #expect(question(nil, 2).suggestion == .ours)
     }
+}
 }
