@@ -36,7 +36,8 @@ public enum HostTool {
 
     /// What the app needs from every `git` on Windows, whatever the person's own setup says: the
     /// bytes of a file stay the same, and a path can have more than 260 characters.
-    static let gitSettings = ["-c", "core.autocrlf=false", "-c", "core.longpaths=true"]
+    /// `core.eol` counts too: with `* text=auto` in a site, its default on Windows is CRLF.
+    static let gitSettings = ["-c", "core.autocrlf=false", "-c", "core.eol=lf", "-c", "core.longpaths=true"]
 
     /// The `sh` of the Git for Windows that `git` belongs to. Its installer puts only the `cmd`
     /// folder on `PATH`, which has no `sh`.
