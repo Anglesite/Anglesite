@@ -8,7 +8,7 @@ import FoundationNetworking
 
 /// What ``SharedCopy`` must do with every engine. On a Mac each test runs with libgit2 and with the
 /// `git` program, so the two can't drift apart.
-@Suite("SharedCopy", .serialized)
+@Suite("SharedCopy", .serialized, .timeLimit(.minutes(10)))
 struct SharedCopyTests {
     enum Engine: String, CaseIterable, CustomTestStringConvertible {
         #if canImport(Darwin)
@@ -88,8 +88,8 @@ struct SharedCopyTests {
         }
 
         func stop() {
+            // No `waitUntilExit()`: see `TestProgram`. Nothing in the tests needs the end of the server.
             kill(process.processIdentifier, SIGKILL)
-            process.waitUntilExit()
         }
     }
     #endif

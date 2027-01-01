@@ -55,7 +55,7 @@ final class WYSIWYGTextBarPresenter: NSObject {
         if wasShown { panel.hide() }
     }
 
-    private func perform(_ action: WYSIWYGTextBar.Action) {
+    func perform(_ action: WYSIWYGTextBar.Action) {
         guard let webView else { return }
         Task {
             do {
@@ -92,7 +92,7 @@ final class WYSIWYGTextBarPresenter: NSObject {
         case .buttons: break
         case .rewriting: AccessibilityNotification.Announcement(WYSIWYGTextBarView.rewriting).post()
         case .preview(let text, _):
-            AccessibilityNotification.Announcement(String(localized: "Suggested text: \(text)", comment: "VoiceOver: read when a suggested rewrite of the selected text is ready.")).post()
+            AccessibilityNotification.Announcement(String(localized: "Suggested text: \(text). To use it, press Command-Return. To keep yours, press Escape.", comment: "VoiceOver: read when a suggested rewrite of the selected text is ready.")).post()
         case .failed(let message): AccessibilityNotification.Announcement(message ?? WYSIWYGTextBarView.failed).post()
         }
     }

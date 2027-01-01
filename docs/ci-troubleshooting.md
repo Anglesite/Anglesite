@@ -113,7 +113,7 @@ code uses something newer than Swift 6.3 or the macOS 26 SDK outside a
 ## `build-test` — main macOS build/test
 
 **What it runs:** checks out the sibling `anglesite-skills` plugin (pinned to
-a specific tag — see `ref: v1.21.0` in the job), installs its deps, verifies
+a specific tag — see `ref: v1.22.0` in the job), installs its deps, verifies
 the `container-image.json`, `website-template.json` and `emdash-site.json`
 attributions manifests, builds the package in debug, runs the full `swift test --parallel`
 (skipping the timing-sensitive filter), then runs the timing-sensitive
@@ -180,6 +180,17 @@ Xcode project), never as a new job.
   and lists them in the job summary above the log tail (#2405). Swift Testing
   prints a bare file name, so the annotation has no file location when two
   files in the repo share that name.
+- **Fails at "Test" with "test program … runs longer than 600 seconds;
+  stopping it":** a test never ended. `scripts/swift-test.sh` then stops that
+  target's test program (`ANGLESITE_TEST_PROGRAM_LIMIT_SECONDS`) and prints
+  where each of its threads waited, if `sample` can read the program, and the
+  programs that it had started, which are stopped too. To find
+  the test, look for tests with "started" and no "passed" *after* that message
+  too: `swift test` writes its output in blocks of 64 KB, so the newest lines
+  come only when the program has ended. For the same reason the last line
+  before a stop is not the last test that ran. A test that waits with `await`
+  holds no thread, and only the list of tests shows it. `xcode27-compile` has
+  the same limit, and the nightly has 3600 seconds.
 - **Fails at "Check no test UserDefaults suites leaked":** a test used a
   hand-rolled `UserDefaults(suiteName:)` instead of `AnglesiteTestSupport`'s
   `TemporaryUserDefaults` and left a plist behind, or a test process of this
@@ -313,10 +324,10 @@ excluded.
 ## `linux-flatpak-build` — Flatpak manifest + AnglesiteLinux (non-required)
 
 **What it runs:** builds `packaging/flatpak/io.dwk.anglesite.linux.yml` for
-real inside a GNOME-SDK Flatpak sandbox and runs `AnglesiteLinuxTests`
+real inside a GNOME-SDK Flatpak sandbox and runs `AnglesiteShellCoreTests`
 inside the build shell via `flatpak-builder --build-shell`. Since #1968 that
 suite (the `ShellModel` lifecycle + engine-candidate tests) lives on the
-GTK-free `AnglesiteLinuxCore` library and *also* runs in `linux-build-test`
+GTK-free `AnglesiteShellCore` library and *also* runs in `linux-build-test`
 on every Swift PR; what only this lane covers is that the GTK/WebKitGTK
 executable still builds. `AnglesiteCoreTests` is out of scope, tracked in
 [#1284](https://github.com/Anglesite/Anglesite/issues/1284).
@@ -670,9 +681,9 @@ template's `cf` and `@cloudflare/vite-plugin` versions first.
 container) is the Linux counterpart to `build-test`, but only compiles and
 tests the subset of targets that are Darwin-independent so far
 (`AnglesiteSiteModel`, `AnglesiteQuickLookSupport`, `AnglesiteCore`,
-`AnglesiteBridgeCore`, and the Linux shell's GTK-free `AnglesiteLinuxCore`
+`AnglesiteBridgeCore`, and the Linux and Windows shells' `AnglesiteShellCore`
 as of this writing — the portable set expands as more of the cross-platform
-port lands). Its `swift test` is what runs `AnglesiteLinuxTests`
+port lands). Its `swift test` is what runs `AnglesiteShellCoreTests`
 (`ShellModel`'s site-lifecycle suite, #1968) on every Swift PR; the
 GTK/WebKitGTK adapter code in the `AnglesiteLinux` executable itself is still
 only built by the non-required Flatpak lane. A red here is either a
@@ -737,6 +748,27 @@ What a red usually means:
 
 The test window (`ANGLESITE_WINDOWS_SHELL=1`) is not built here. To run the
 tests on your own Windows PC, see "Developing on Windows" in the README.
+
+## `windows-window` — the Windows test window (non-required, own workflow)
+
+`.github/workflows/windows-window.yml` builds the test window in
+`Sources/AnglesiteWindows` (#568, #569) and opens it two times: with its own test
+page, and with the template from our container image in the place of a Mac. It
+keeps a picture of each in the run's `windows-window` artifact. It runs only for
+a change to the window or to `packaging/windows/`, so a change to the shared code
+can break the window unseen: start it by hand for such a change.
+
+What a red usually means:
+
+- **"has a different checksum" or "Could not download".** Microsoft's package or
+  the tool on NuGet. The versions and checksums are in
+  `packaging/windows/WindowsUI/generate.ps1` and
+  `packaging/windows/install-runtime.ps1`.
+- **A compiler error in `Sources/Generated`.** The tool made code that Swift does
+  not accept, usually after a change to `types.txt` or to a version. Put the type
+  in `excluded-types.txt`, or repair the code in `generate.ps1`.
+- **"The window stopped with exit code …" or "did not write".** Look at the
+  picture and at the lines that start with `W|`.
 
 ## `windows-container` — a large site in our container on Windows (non-required, own workflow)
 
@@ -915,11 +947,21 @@ but GitHub can start it hours late. The code is `scripts/merge-dependabot-prs.py
 - "CI required checks" passed on the newest commit, and CodeQL is complete and
   found nothing. No other check failed, such as Windows. The Flatpak lane is the
   exception, because it is non-blocking by design. After regenerated manifests,
-  GitHub holds back CodeQL and Windows until a person approves them. Then their
-  results on Dependabot's own commit count.
+  GitHub holds back CodeQL until a person approves it. Then its result on
+  Dependabot's own commit counts.
 - There is no conflict, no open review thread, and no label "🚫 Blocked". Add
   that label to hold a PR.
 - CI on `main` did not fail in its last complete run.
+
+**After regenerated manifests the nightly reports CI itself.** GitHub holds back
+the `pull_request` run of a commit that a workflow pushed, so
+`dependabot-attributions.yml` starts `ci.yml` and `windows.yml` with
+`workflow_dispatch`. GitHub
+[does not count](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)
+the checks of such a run for the ruleset: the PR shows "CI required checks" as
+"expected" although it passed. So when all the rules above are true, the nightly
+adds a commit status with that name, which links to the passed run, and then
+merges. To merge such a PR sooner, approve its waiting workflows on the PR's page.
 
 No person reads these updates before they are on `main`, and the license
 overrides that `dependabot-attributions.yml` carries forward are merged in the

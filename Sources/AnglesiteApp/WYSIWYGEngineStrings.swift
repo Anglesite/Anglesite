@@ -28,6 +28,7 @@ enum WYSIWYGEngineStrings {
             "paste.pictures": String(localized: "Pictures can't be pasted with text. To add one, drag its file onto the page.", comment: "Block editor notice, also read by VoiceOver: the owner pasted something with pictures in it. Its text is on the page now."),
             "paste.media": String(localized: "Videos and players weren't pasted.", comment: "Block editor notice, also read by VoiceOver: the owner pasted something with a video, a sound or a map in it. Its text is on the page now."),
             "paste.tables": String(localized: "The table was pasted as lines of text.", comment: "Block editor notice, also read by VoiceOver: the owner pasted a table, and each of its rows is a line of text now."),
+            "rewrite.formula": String(localized: "A rewrite can't keep a formula. Select the words before or after it.", comment: "Block editor notice under the rewrite buttons: the owner asked for a rewrite of text with a math formula in it."),
             "qualityGate.category.contrast": String(localized: "Contrast", comment: "Block editor, page-quality check category: text that is hard to read against its background."),
             "qualityGate.category.altText": String(localized: "Alt text", comment: "Block editor, page-quality check category: an image with no description for people who can't see it."),
             "qualityGate.category.headingOrder": String(localized: "Heading order", comment: "Block editor, page-quality check category: headings that skip a level."),

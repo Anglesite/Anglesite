@@ -610,32 +610,31 @@ packageTargets.removeAll { !portableTargets.contains($0.name) }
 // Darwin-only and already excluded via includeContainer.)
 packageProducts.removeAll { !portableTargets.contains($0.name) }
 
-#if os(Linux)
-// Linux shell core (#1968, D2 of the 2026-09-08 product-direction decisions): `ShellModel` —
-// the site lifecycle behind the GTK shell — is plain Foundation + AnglesiteCore, so it lives in
-// its own library that needs none of the GTK/libadwaita/WebKitGTK toolchain the executable
-// below is gated on. Linux-only (it composes `PodmanContainerControl`, which compiles out
-// without Glibc), hence defined here rather than in the shared list above. Its test target used
-// to hang off the gated executable, which meant `linux-build-test`'s swift:*-noble image (no
-// GTK) never ran it and only the non-required Flatpak lane did; now every `swift test` on this
-// leg runs AnglesiteLinuxTests, and the Flatpak lane's `--filter AnglesiteLinuxTests` keeps
-// working unchanged.
+// The core of the Linux and Windows shells (#1968, D2 of the 2026-09-08 product-direction decisions;
+// #569): `ShellModel` — the site lifecycle behind a window — and the words for a preview that starts
+// or fails are plain Foundation + AnglesiteCore, so they live in a library that needs none of the
+// GTK/libadwaita/WebKitGTK toolchain the Linux executable below is gated on, and no WinUI. The Mac has
+// its own (`PreviewModel`), hence defined here rather than in the shared list above. Its test target used
+// to hang off the gated Linux executable, which meant `linux-build-test`'s swift:*-noble image (no
+// GTK) never ran it and only the non-required Flatpak lane did; now every `swift test` on the Linux
+// and Windows legs runs AnglesiteShellCoreTests, and so does the Flatpak lane.
 packageTargets.append(
     .target(
-        name: "AnglesiteLinuxCore",
+        name: "AnglesiteShellCore",
         dependencies: ["AnglesiteCore"],
-        path: "Sources/AnglesiteLinuxCore"
+        path: "Sources/AnglesiteShellCore"
     )
 )
 packageTargets.append(
     .testTarget(
-        name: "AnglesiteLinuxTests",
-        dependencies: ["AnglesiteLinuxCore", "AnglesiteCore", "AnglesiteSiteModel"],
-        path: "Tests/AnglesiteLinuxTests"
+        name: "AnglesiteShellCoreTests",
+        dependencies: ["AnglesiteShellCore", "AnglesiteCore", "AnglesiteSiteModel"],
+        path: "Tests/AnglesiteShellCoreTests"
     )
 )
-packageProducts.append(.library(name: "AnglesiteLinuxCore", targets: ["AnglesiteLinuxCore"]))
+packageProducts.append(.library(name: "AnglesiteShellCore", targets: ["AnglesiteShellCore"]))
 
+#if os(Linux)
 // Cross-platform port phase 2 (#567): the Linux shell — GTK4/libadwaita via Adwaita for Swift,
 // with a WebKitGTK preview (design §6). Opt-in via ANGLESITE_LINUX_SHELL=1 rather than
 // default-on: building it needs GTK system headers (libadwaita ≥ 1.7 for adwaita-swift main's
@@ -678,7 +677,7 @@ if ProcessInfo.processInfo.environment["ANGLESITE_LINUX_SHELL"] == "1" {
             dependencies: [
                 "AnglesiteCore",
                 "AnglesiteBridgeCore",
-                "AnglesiteLinuxCore",
+                "AnglesiteShellCore",
                 "CWebKitGTK",
                 .product(name: "Adwaita", package: "adwaita-swift")
             ],
@@ -687,7 +686,7 @@ if ProcessInfo.processInfo.environment["ANGLESITE_LINUX_SHELL"] == "1" {
     )
     packageProducts.append(.executable(name: "anglesite-linux", targets: ["AnglesiteLinux"]))
     // No test target of its own: everything testable in the shell (`ShellModel`) lives in
-    // AnglesiteLinuxCore above, whose AnglesiteLinuxTests runs ungated. What remains here is the
+    // AnglesiteShellCore above, whose AnglesiteShellCoreTests runs ungated. What remains here is the
     // GTK/WebKitGTK adapter code, which only a live GTK box exercises.
 }
 #endif
@@ -695,30 +694,22 @@ if ProcessInfo.processInfo.environment["ANGLESITE_LINUX_SHELL"] == "1" {
 #if os(Windows)
 // Cross-platform port phase 3 (#568): a test window, not a product yet. It shows that WinUI 3 and
 // WebView2 work from Swift and that a page can talk to AnglesiteBridgeCore; the Windows MVP (#569)
-// builds the real shell. Opt-in like the Linux shell above: swift-winui is large, and the portable
-// targets need none of it.
+// builds the real shell. Opt-in like the Linux shell above, because the Swift code for the window
+// parts is large and is not in git: packaging/windows/WindowsUI/generate.ps1 makes it first.
 if ProcessInfo.processInfo.environment["ANGLESITE_WINDOWS_SHELL"] == "1" {
-    // Generated Swift bindings for the Windows App SDK and WebView2 (dependency approved by the
-    // owner for this window, #568). Pinned to tag v0.2.2's commit, matching the revision-pin policy
-    // above. It targets Windows App SDK 1.5-preview1, whose runtime must be installed to run.
-    packageDependencies.append(
-        .package(url: "https://github.com/moreSwift/swift-winui.git", revision: "c4f1cb75c02f4a4fdefcef2e5c5c4388c7cf9389")
-    )
+    packageDependencies.append(.package(path: "packaging/windows/WindowsUI"))
     packageTargets.append(
         .executableTarget(
             name: "AnglesiteWindows",
             dependencies: [
                 "AnglesiteCore",
                 "AnglesiteBridgeCore",
-                .product(name: "WinUI", package: "swift-winui"),
-                .product(name: "WebView2Core", package: "swift-winui"),
-                .product(name: "WinAppSDK", package: "swift-winui"),
-                .product(name: "UWP", package: "swift-winui"),
+                .product(name: "WindowsUI", package: "WindowsUI"),
             ],
             path: "Sources/AnglesiteWindows",
-            // Still Swift 5: no CI lane compiles this window, so nothing can show that it is
-            // ready for Swift 6 (#1825). Move it when the Windows shell (#569) starts. Until then,
-            // the warnings of a local build list what is left to fix.
+            // Still Swift 5. Move it to Swift 6 (#1825) with the Windows shell (#569): the made code
+            // for the window parts has no Sendable types, so this needs a design. The warnings of a
+            // build list what is left to fix.
             swiftSettings: [.swiftLanguageMode(.v5), .enableUpcomingFeature("StrictConcurrency")]
         )
     )
