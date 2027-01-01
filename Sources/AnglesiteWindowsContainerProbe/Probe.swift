@@ -94,7 +94,7 @@ final class Probe {
     func loop() async throws {
         let log = Task { await Probe.printLog() }
         defer { log.cancel() }
-        for round in 1...40 {
+        for round in 1...30 {
             let begin = clock.now
             let (runtime, home) = try await open()
             report("ROUND \(round) open", begin)
@@ -102,7 +102,10 @@ final class Probe {
                 try await waitFor(try change(post: 7, in: site), at: TestSite.postPath(7), home)
                 try await commands()
             }
-            if round % 5 == 0 { try await safetyCheck() }
+            if round % 2 == 1 {
+                _ = try await control.exec(siteID: siteID, argv: ["sh", "-c", "mkdir -p dist; cp -r public dist/; cat /proc/loadavg"], environment: [:], workingDirectory: "/workspace/site", onOutput: { _, _ in })
+            }
+            if round % 8 == 1 { try await safetyCheck() }
             let stop = clock.now
             print("STOP \(round)")
             await runtime.stop()

@@ -5,9 +5,9 @@
 # -Work gets the made-up site (about 5 GB) and the disk of the containers.
 param(
   [Parameter(Mandatory)][string]$Work,
-  [int]$Posts = 60,
-  [int]$Photos = 20,
-  [int]$PhotoBytes = 100000
+  [int]$Posts = 1900,
+  [int]$Photos = 2000,
+  [int]$PhotoBytes = 1073741
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path "$PSScriptRoot/../..").Path
@@ -38,7 +38,7 @@ while (-not $process.HasExited) {
   Start-Sleep 5
   $now = (Get-Item $log).Length
   if ($now -eq $size) { $quiet += 5 } else { $quiet = 0; $size = $now }
-  if ($quiet -ge 150) {
+  if ($quiet -ge 240) {
     Get-Content $log | Select-String 'ROUND|STOP|FAILED'
     Get-Content $log -Tail 30
     '--- it hangs: the stacks'
