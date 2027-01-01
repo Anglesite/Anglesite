@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Cascade, parsePage, Stylesheet, walk } from "./css-cascade.ts";
+import { LAYER_ORDER } from "./css-layers.ts";
 import { HAND_CHECKS, isTooClose, Wcag22Scan } from "./wcag22.ts";
 
 const template = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -192,6 +193,11 @@ function withoutGlobal(css: string): string {
 const stylesIn = (path: string) =>
   [...readFileSync(path, "utf8").matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/g)].map(([, css]) => withoutGlobal(css)).join("\n");
 
+/** The CSS of a new site: global.css, with the theme and the styles of the parts in their layers. */
+const siteCSS = (look: string, parts: string) =>
+  `${LAYER_ORDER}\n@layer theme {\n${readFileSync(join(template, "looks", look), "utf8")}\n}\n`
+  + `${readFileSync(join(template, "src/styles/global.css"), "utf8").replace(/@import[^;]*;/, "")}\n@layer block {\n${parts}\n}`;
+
 const page = (body: string) => `<!doctype html><html lang="en"><head><title>t</title></head><body>${body}</body></html>`;
 const found = (html: string, css: string) => {
   const scan = new Wcag22Scan();
@@ -200,14 +206,13 @@ const found = (html: string, css: string) => {
 };
 
 test("no theme keeps a bar over the page without room for it", () => {
-  const global = readFileSync(join(template, "src/styles/global.css"), "utf8");
   const header = stylesIn(join(template, "src/components/SiteHeader.astro")) + stylesIn(join(template, "src/components/SiteMenu.astro"));
   const body = '<a class="skip-link" href="#main">Skip</a><header class="site-header"><div class="site-header-inner"><a class="site-header-name" href="/">Site</a>'
     + `<nav class="site-menu"><ul class="nav-menu">${Array.from({ length: 3 }, (_, i) => `<li><a class="nav-item" href="/${i}">Page ${i}</a></li>`).join("")}</ul></nav></div></header><main id="main"><p>Words</p></main>`;
   const looks = readdirSync(join(template, "looks")).filter((name) => name.endsWith(".css"));
   assert.ok(looks.length > 20);
   for (const look of looks) {
-    assert.deepEqual(found(body, `${readFileSync(join(template, "looks", look), "utf8")}\n${global}\n${header}`), [], look);
+    assert.deepEqual(found(body, siteCSS(look, header)), [], look);
   }
 });
 
@@ -251,6 +256,17 @@ test("while both show, the page keeps the room of the consent banner, which is h
   assert.equal(room(banner), 256);
   assert.equal(room(prompt), 144);
   assert.equal(room('<div class="consent-banner" hidden></div>' + prompt), 144);
+});
+
+test("a theme's own space at the end of the page doesn't take the room of the banner or the prompt", () => {
+  const parts = ["ConsentBanner.astro", "InstallPrompt.astro"].map((file) => stylesIn(join(template, "integrations/components", file))).join("\n");
+  for (const look of readdirSync(join(template, "looks")).filter((name) => name.endsWith(".css"))) {
+    const sheet = new Stylesheet(siteCSS(look, parts));
+    for (const [name, room] of [["consent-banner", 256], ["install-prompt", 144]] as const) {
+      const root = parsePage(page(`<div class="${name}"></div>`))!;
+      assert.equal(new Cascade(sheet, { width: 320, height: 640, touch: true }).length(root.children[1], "padding-bottom"), room, `${name} in ${look}`);
+    }
+  }
 });
 
 test("the consent banner and the install prompt go away, and keep room while they show", () => {

@@ -1,8 +1,7 @@
 import Foundation
 
-/// Groups a component's style rules by their `@media` condition (design spec §4.3: "Media
-/// queries as collapsible sections"), preserving the order each distinct condition first
-/// appears in the source. Pure/testable — `ComponentEditorView`'s Styles panel renders one
+/// Groups a component's style rules by the conditions and the layer around them (design spec §4.3:
+/// "Media queries as collapsible sections"), in the order that each one first appears in the source. Pure/testable — `ComponentEditorView`'s Styles panel renders one
 /// collapsible section per group, reusing the existing per-rule editing UI inside.
 public enum ComponentStyleGrouping {
     /// One rule plus its original index in the model's flat `styles` array — callers need the
@@ -17,24 +16,23 @@ public enum ComponentStyleGrouping {
         public let rule: ComponentModel.StyleRule
     }
 
-    /// One media-scoped (or unscoped, `media == nil`) run of rules.
+    /// The rules in one condition, or in none.
     public struct Group: Sendable, Equatable {
-        /// The `@media` condition shared by every rule in this group (the condition only, no
-        /// `@media` keyword), or `nil` for the base rules rendered outside any section header.
-        public let media: String?
+        /// What is around each rule of the group, as in the source: `@layer block` or
+        /// `@media (min-width: 40rem)`. Two of them have a line break between. `nil` for the base rules.
+        public let conditions: String?
         /// The group's rules in source order, each carrying its original flat index.
         public let rules: [IndexedRule]
     }
 
-    /// Groups rules sharing the same `media` value into one `Group` each, in first-appearance
-    /// order — NOT sorted alphabetically, so a component whose source interleaves base and
-    /// media-scoped rules still reads top-to-bottom the way it's written. A `media` value
-    /// re-encountered later in the array joins its existing group rather than starting a new one.
+    /// Groups the rules with the same conditions, in the order of the source and not of the alphabet. So
+    /// a component with base rules between conditions still reads from top to bottom. A condition that
+    /// comes again later joins its group.
     public static func groups(from styles: [ComponentModel.StyleRule]) -> [Group] {
         var order: [String] = []
         var byKey: [String: [IndexedRule]] = [:]
         for (index, rule) in styles.enumerated() {
-            let key = rule.media ?? ""
+            let key = rule.conditions.map { "@\($0.name) \($0.prelude)".trimmingCharacters(in: .whitespaces) }.joined(separator: "\n")
             if byKey[key] == nil {
                 byKey[key] = []
                 order.append(key)
@@ -42,7 +40,7 @@ public enum ComponentStyleGrouping {
             byKey[key]?.append(IndexedRule(index: index, rule: rule))
         }
         return order.map { key in
-            Group(media: key.isEmpty ? nil : key, rules: byKey[key] ?? [])
+            Group(conditions: key.isEmpty ? nil : key, rules: byKey[key] ?? [])
         }
     }
 

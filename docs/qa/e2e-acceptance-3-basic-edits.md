@@ -32,6 +32,7 @@ Verify the app's editing surfaces write to `Source/`, the preview hot-reloads, u
 | 8 | Duplicate (⌘D) |  |  |
 | 9 | Delete (⌘⌫) with undo + redirect offer |  |  |
 | 10 | Component Editor: styles write round-trip |  |  |
+| 10b | Style one element on a page |  |  |
 | 11 | Dev-server controls (Stop/Start/Restart) |  |  |
 | 12 | Git ledger matches the surface rules |  |  |
 | 13 | (Device-gated) Chat edit + unavailable copy |  |  |
@@ -119,9 +120,15 @@ Expected: confirmation dialog → row and file removed, committed `anglesite: de
 
 ### 10. Component Editor: styles write round-trip (#491 + slice 2)
 
-Open a component `.astro`; verify **Design/Source** toggle, outline → canvas → inspector selection sync, and props knobs. In the **Styles** panel edit a color value (color-picker scrub), add a declaration, and add a rule.
+Open a component `.astro`; verify **Design/Source** toggle, outline → canvas → inspector selection sync, and props knobs. In the **Style** tab, click an element in the canvas. Open **Color** and change the color with the color well: the canvas follows while you drag. Under **Find a property**, find `letter-spacing` and set it. Type `12 apples` as the width with **Edit as CSS**: the tab refuses it. Choose **When ▸ In dark mode** and set a color: the page shows it only with the preview in dark mode. Under **All Rules**, add a rule.
 
 Expected: each write lands in the component's scoped `<style>` in `Source/` and the canvas reflects it; edits carry `baseVersion` — editing the file externally mid-session produces the "changed outside Anglesite" banner + auto-reload, not a silent overwrite. An unparseable component degrades to Source with a diagnostic banner.
+
+### 10b. Style one element on a page
+
+Do this with **Show Developer Tools** off, on a site with a theme. Open a page, turn on **Site ▸ Edit Page**, select a heading and open the **Style** tab. Set the text color and the text size. Set a color for **When ▸ In dark mode**, and look at the page with the preview in dark mode. Press ⌘Z until all changes are gone. Then select a block of the site, such as a contact form.
+
+Expected: only the selected heading changes, also where the theme sets the same property. The rule is in the page's own `<style>`, for a class that starts with `ang-`. Each change is one ⌘Z step with the name **Change Style**. No line in the tab shows a selector or a file name. The block of the site shows **No style of its own**.
 
 ### 11. Dev-server controls
 

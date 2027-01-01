@@ -139,15 +139,13 @@ struct MastodonMovePreparation: Sendable {
     /// The kind of picture, from its first bytes. The file goes on the owner's site, so neither the
     /// server's word nor the address decides; anything else, SVG included, is refused.
     static func fileExtension(of data: Data) -> String? {
-        let head = [UInt8](data.prefix(12))
-        func starts(_ bytes: [UInt8], at offset: Int = 0) -> Bool {
-            head.count >= offset + bytes.count && Array(head[offset..<(offset + bytes.count)]) == bytes
+        switch SniffedFileType(sniffing: data) {
+        case .png: "png"
+        case .jpeg: "jpg"
+        case .gif: "gif"
+        case .webp: "webp"
+        default: nil
         }
-        if starts([0x89, 0x50, 0x4E, 0x47]) { return "png" }
-        if starts([0xFF, 0xD8, 0xFF]) { return "jpg" }
-        if starts(Array("GIF8".utf8)) { return "gif" }
-        if starts(Array("RIFF".utf8)), starts(Array("WEBP".utf8), at: 8) { return "webp" }
-        return nil
     }
 
     private static let session = CappedHTTPTransport.session(requestTimeout: 20, resourceTimeout: 120)

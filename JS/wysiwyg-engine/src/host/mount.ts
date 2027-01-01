@@ -19,6 +19,8 @@ import { SelfWriteAnnouncingTransport, postToDevServer } from "./self-write-tran
 import { markFormulas, unmarkFormulas } from "../formula.js";
 import { clearBlockIds, countMarkable, refreshSourceLocs, renameBlockIds, snapshotSourceAnnotations, stampBlockIds } from "./block-stamping.js";
 import { DragReorderController, computeDropTarget } from "../drag-drop.js";
+import * as pageStyles from "./page-styles.js";
+import type { StyleReport } from "./style-report.js";
 import { renderHoverOutline } from "./hover-outline.js";
 import { wireImageDrop } from "./image-drop.js";
 import { bootPageBridge } from "./page-bridge.js";
@@ -63,6 +65,9 @@ declare global {
       mount: (initialModel: BlockModel, displayNames?: Record<string, string>, selectedBlockId?: BlockId | null, strings?: Record<string, string>, slashMenuItems?: SlashMenuItem[]) => WysiwygEngine;
       unmount: () => void;
       dropTargetAt: (x: number, y: number) => { parentId: string; slot: string; index: number };
+      styleReport: (blockId: BlockId) => StyleReport | null;
+      watchStyles: (blockId: BlockId | null) => void;
+      previewStyle: (blockId: BlockId, property: string, value: string | null) => void;
     };
     __anglesiteDomExploder?: DomExploderApi;
   }
@@ -372,6 +377,7 @@ let dragReorder: DragReorderController | null = null;
 let isPageOutOfStep = false;
 
 function disposeMounted(): void {
+  pageStyles.watch(null);
   disposeStamping?.();
   disposeStamping = null;
   disposeSetAside?.();
@@ -745,6 +751,9 @@ window.__anglesiteWysiwygMount = {
     // the root.
     return computeDropTarget({ x, y }, document.body, ROOT_PARENT_ID, NATIVE_ROOT_SLOT);
   },
+  styleReport: pageStyles.report,
+  watchStyles: pageStyles.watch,
+  previewStyle: pageStyles.preview,
 };
 
 // Never a web context menu (spec §8.1: "the engine hit-tests and reports the block under the

@@ -118,7 +118,7 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
                 await Self.reply(
                     webView: webView, callback: "_handleImageReplaceReply", requestId: requestId, payload: reply,
                     describing: "replace-image", logCenter: logCenter)
-            case .visibleElementsHandled, .canvasSelectionHandled, .computedStylesHandled,
+            case .visibleElementsHandled, .canvasSelectionHandled, .computedStylesHandled, .matchedStylesHandled,
                  .placementPickHandled, .goalElementPickHandled:
                 return
             case .visibleElementsDropped:
@@ -132,6 +132,8 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
                 await logCenter.append(source: "wysiwyg-bridge", level: .error, text: "canvas-selection message dropped: no handler installed")
             case .computedStylesDropped:
                 await logCenter.append(source: "wysiwyg-bridge", level: .error, text: "computed-styles message dropped: no handler installed")
+            case .matchedStylesDropped:
+                await logCenter.append(source: "wysiwyg-bridge", level: .error, text: "matched-styles message dropped: no handler installed")
             case .placementPickDropped:
                 await logCenter.append(source: "wysiwyg-bridge", level: .error, text: "pick-placement message dropped: no handler installed")
             case .goalElementPickDropped:

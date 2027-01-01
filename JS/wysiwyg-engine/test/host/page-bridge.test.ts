@@ -34,6 +34,7 @@ describe("page bridge boot", () => {
     expect(typeof (window as any).anglesite._enterPlacementMode).toBe("function");
     expect(typeof (window as any).anglesite._enterGoalPickMode).toBe("function");
     expect(typeof (window as any).anglesite._revealFinding).toBe("function");
+    expect(typeof (window as any).anglesite._revealElement).toBe("function");
   });
 
   it("is idempotent per window", () => {

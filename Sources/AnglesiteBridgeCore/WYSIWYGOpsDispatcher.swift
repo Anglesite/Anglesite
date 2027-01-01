@@ -42,7 +42,7 @@ public struct WYSIWYGPoint: Sendable, Equatable {
 /// **Page-bridge messages** (`JS/wysiwyg-engine/src/host/page-bridge.ts`, posted on every page
 /// whether or not an engine is mounted, none expecting a reply): `anglesite:visible-elements`
 /// (a `VisibleElementReport`, #145 — Siri's onscreen awareness), `anglesite:canvas-selection` +
-/// `anglesite:computed-styles` (the Component Editor's harness canvas, `component-canvas.ts`),
+/// `anglesite:computed-styles` + `anglesite:matched-styles` (the Component Editor's harness canvas, `component-canvas.ts`),
 /// `anglesite:pick-placement` (the Effects gallery's click-to-place, #768) and
 /// `anglesite:pick-goal-element` (the experiment goal picker, #1518). Their `type` strings keep
 /// the `anglesite:` prefix as wire vocabulary — that's what `VisibleElementReport.decode` and
@@ -75,6 +75,8 @@ public enum WYSIWYGOpsDispatcher {
     public typealias CanvasSelectionHandler = @Sendable (CanvasSelectionMessage) async -> Void
     /// Receives a decoded `anglesite:computed-styles` report.
     public typealias ComputedStylesHandler = @Sendable (ComputedStylesReport) async -> Void
+    /// Receives a decoded `anglesite:matched-styles` report.
+    public typealias MatchedStylesHandler = @Sendable (MatchedStylesReport) async -> Void
     /// Receives a decoded `anglesite:pick-placement` message.
     public typealias PlacementPickHandler = @Sendable (PlacementPickMessage) async -> Void
     /// Receives a decoded `anglesite:pick-goal-element` message.
@@ -90,6 +92,7 @@ public enum WYSIWYGOpsDispatcher {
         public var onVisibleElements: VisibleElementsHandler?
         public var onCanvasSelection: CanvasSelectionHandler?
         public var onComputedStyles: ComputedStylesHandler?
+        public var onMatchedStyles: MatchedStylesHandler?
         public var onPlacementPick: PlacementPickHandler?
         public var onGoalElementPick: GoalElementPickHandler?
 
@@ -99,6 +102,7 @@ public enum WYSIWYGOpsDispatcher {
             onVisibleElements: VisibleElementsHandler? = nil,
             onCanvasSelection: CanvasSelectionHandler? = nil,
             onComputedStyles: ComputedStylesHandler? = nil,
+            onMatchedStyles: MatchedStylesHandler? = nil,
             onPlacementPick: PlacementPickHandler? = nil,
             onGoalElementPick: GoalElementPickHandler? = nil
         ) {
@@ -107,6 +111,7 @@ public enum WYSIWYGOpsDispatcher {
             self.onVisibleElements = onVisibleElements
             self.onCanvasSelection = onCanvasSelection
             self.onComputedStyles = onComputedStyles
+            self.onMatchedStyles = onMatchedStyles
             self.onPlacementPick = onPlacementPick
             self.onGoalElementPick = onGoalElementPick
         }
@@ -177,6 +182,10 @@ public enum WYSIWYGOpsDispatcher {
         case computedStylesHandled
         /// `anglesite:computed-styles` arrived but no `onComputedStyles` handler is installed.
         case computedStylesDropped
+        /// `anglesite:matched-styles` was forwarded to `Handlers.onMatchedStyles`.
+        case matchedStylesHandled
+        /// `anglesite:matched-styles` arrived but no `onMatchedStyles` handler is installed.
+        case matchedStylesDropped
         /// `anglesite:pick-placement` was forwarded to `Handlers.onPlacementPick`.
         case placementPickHandled
         /// `anglesite:pick-placement` arrived but no `onPlacementPick` handler is installed.
@@ -209,6 +218,8 @@ public enum WYSIWYGOpsDispatcher {
             case canvasSelectionDecode(ComponentCanvasDecodeError)
             /// `anglesite:computed-styles` matched but the payload failed to decode.
             case computedStylesDecode(ComponentCanvasDecodeError)
+            /// `anglesite:matched-styles` matched but the payload failed to decode.
+            case matchedStylesDecode(ComponentCanvasDecodeError)
             /// `anglesite:pick-placement` matched but the payload failed to decode.
             case placementPickDecode(ComponentCanvasDecodeError)
             /// `anglesite:pick-goal-element` matched but the payload failed to decode.
@@ -352,6 +363,15 @@ public enum WYSIWYGOpsDispatcher {
                 return .computedStylesHandled
             case .failure(let error):
                 return .rejected(.computedStylesDecode(error))
+            }
+        case MatchedStylesReport.messageType:
+            switch MatchedStylesReport.decode(from: body) {
+            case .success(let report):
+                guard let handler = handlers.onMatchedStyles else { return .matchedStylesDropped }
+                await handler(report)
+                return .matchedStylesHandled
+            case .failure(let error):
+                return .rejected(.matchedStylesDecode(error))
             }
         case PlacementPickMessage.messageType:
             switch PlacementPickMessage.decode(from: body) {

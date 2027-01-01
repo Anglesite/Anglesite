@@ -1,5 +1,6 @@
 // Sources/AnglesiteApp/DesignSettingsView.swift
 import SwiftUI
+import UniformTypeIdentifiers
 import AnglesiteCore
 
 /// Website ▸ Design Settings… (#2555): a form over the site's `DESIGN.md` — name, colours, fonts,
@@ -10,6 +11,11 @@ struct DesignSettingsView: View {
     @Bindable var model: DesignSettingsModel
     /// Called after a successful save; the caller closes the sheet.
     let onDone: () -> Void
+    /// What the last export or import could not do.
+    @State private var tokensNote: String?
+    @State private var isChoosingTokens = false
+    /// What the chosen file changes, for the question before the form takes it.
+    @State private var tokensImport: TokensImport?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -108,6 +114,21 @@ struct DesignSettingsView: View {
                 } footer: {
                     Text("One rule per line. Anglesite's writing help and other tools that edit your website follow them.")
                 }
+                Section {
+                    LabeledContent("Design tokens") {
+                        HStack {
+                            Button("Import Tokens…") { isChoosingTokens = true }
+                            Button("Export Tokens…", action: exportTokens)
+                        }
+                    }
+                    if let tokensNote {
+                        Text(verbatim: tokensNote).font(.callout).foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Other Design Tools")
+                } footer: {
+                    Text("A file with colors, fonts and sizes, from and for tools such as Figma and Penpot.")
+                }
             }
             .formStyle(.grouped)
 
@@ -127,6 +148,50 @@ struct DesignSettingsView: View {
             .padding(16)
         }
         .frame(width: 640, height: 680)
+        .fileImporter(isPresented: $isChoosingTokens, allowedContentTypes: Self.tokenFileTypes, onCompletion: readTokens)
+        .sheet(item: $tokensImport) { file in
+            TokensImportSheet(file: file) { model.use(file.changes) }
+        }
+    }
+
+    private static let tokenFileTypes = [UTType.json, UTType(filenameExtension: "tokens")].compactMap { $0 }
+
+    private func readTokens(_ result: Result<URL, Error>) {
+        tokensNote = nil
+        guard case .success(let url) = result else { return }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let found = model.changes(from: try DesignTokensImport(data: Data(contentsOf: url)))
+            if found.changes.isEmpty {
+                tokensNote = String(localized: "This file has no value that your website can use and doesn't have yet.")
+            } else {
+                tokensImport = TokensImport(changes: found.changes, unused: found.unused)
+            }
+        } catch DesignTokensImport.Failure.needsOtherFiles {
+            tokensNote = String(localized: "This file only points to other files. Choose one that has the colors and sizes in it.")
+        } catch {
+            tokensNote = String(localized: "Anglesite can't read this file. Choose a file with design tokens from a design tool or from another website.")
+        }
+    }
+
+    private func exportTokens() {
+        tokensNote = nil
+        do {
+            let export = try model.tokensExport()
+            let panel = NSSavePanel()
+            panel.title = String(localized: "Export Tokens")
+            panel.nameFieldStringValue = "Design.\(export.fileExtension)"
+            panel.allowedContentTypes = [.json]
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            try export.data.write(to: url, options: .atomic)
+            if !export.cssOnly.isEmpty {
+                let names = export.cssOnly.map { "--\($0)" }.formatted(.list(type: .and))
+                tokensNote = String(localized: "Other tools can't read these values, because the format has no place for them: \(names)")
+            }
+        } catch {
+            tokensNote = String(localized: "Anglesite couldn't save the file. Try again.")
+        }
     }
 
     /// Shown in place of the text size, shadows and page width fields on a site made before the
@@ -346,6 +411,68 @@ struct DesignSettingsView: View {
             } label: {
                 Text("Theme: \(theme)")
             }
+        }
+    }
+}
+
+/// What a file with design tokens changes.
+private struct TokensImport: Identifiable {
+    let id = UUID()
+    let changes: [DesignTokensImport.Change]
+    /// The tokens that the site has no use for.
+    let unused: [String]
+}
+
+/// Shows each value that a file changes, before the form takes them.
+private struct TokensImportSheet: View {
+    let file: TokensImport
+    let onUse: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("This file changes ^[\(file.changes.count) value](inflect: true)").font(.headline)
+            List(file.changes) { change in
+                HStack {
+                    Text(verbatim: name(of: change.token))
+                    Spacer()
+                    value(change.before).foregroundStyle(.secondary)
+                    Image(systemName: "arrow.forward").accessibilityLabel("changes to")
+                    value(change.after)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            if !file.unused.isEmpty {
+                Text("Your website has no place for ^[\(file.unused.count) other value](inflect: true) in this file.")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .help(Text(verbatim: file.unused.joined(separator: "\n")))
+            }
+            Text("Your website changes when you click Save in Design Settings.").font(.callout).foregroundStyle(.secondary)
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }
+                Button("Use These Values") {
+                    onUse()
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 560, height: 420)
+    }
+
+    private func name(of token: String) -> String {
+        let light = token.hasPrefix("dark-") ? String(token.dropFirst("dark-".count)) : token
+        let name = DesignSettingsView.colorName(light)
+        guard name != light else { return "--\(token)" }
+        return light == token && token != "color-link-dark" ? String(localized: "Light: \(name)") : String(localized: "Dark: \(name)")
+    }
+
+    private func value(_ css: String) -> some View {
+        HStack(spacing: 4) {
+            if css.hasPrefix("#") { ColorDot(hex: css) }
+            Text(verbatim: css).font(.system(.callout, design: .monospaced)).lineLimit(1).truncationMode(.middle)
         }
     }
 }
