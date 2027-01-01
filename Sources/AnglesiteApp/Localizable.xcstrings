@@ -11283,6 +11283,9 @@
     "^[%lld contact](inflect: true)" : {
 
     },
+    "^[%lld file](inflect: true) couldn't be copied, so the links still open your old site." : {
+
+    },
     "another mail service" : {
 
     },
@@ -11380,6 +11383,9 @@
 
     },
     "mac-studio.local" : {
+
+    },
+    "Made smaller for the web: ^[%lld image](inflect: true)." : {
 
     },
     "name" : {

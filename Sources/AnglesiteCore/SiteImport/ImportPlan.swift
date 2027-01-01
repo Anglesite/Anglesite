@@ -100,6 +100,14 @@ public struct ImportReport: Codable, Sendable, Equatable {
     /// Site-relative paths of images installed by the import.
     public var installedImagePaths: [String]
 
+    /// Site-relative paths of the other files that came over, such as PDFs. `nil` when there are none,
+    /// and in a report from before this field.
+    public var installedFilePaths: [String]?
+
+    /// How many pictures were made smaller, because they were larger than a screen needs. `nil` when
+    /// there are none, and in a report from before this field.
+    public var picturesMadeSmaller: Int?
+
     /// Redirects emitted for content whose served path changed from its source URL.
     public var redirects: [RedirectEntry]
 

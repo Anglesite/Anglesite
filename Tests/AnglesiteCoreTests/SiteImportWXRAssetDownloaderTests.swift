@@ -43,7 +43,7 @@ struct SiteImportWXRAssetDownloaderTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         let downloader = WXRAssetDownloader(session: makeSession())
 
-        let result = await downloader.download(imageURLs: ["https://example.com/a.jpg"], into: dir)
+        let result = await downloader.download(urls: ["https://example.com/a.jpg"], into: dir)
         #expect(result.problems.isEmpty)
         #expect(result.assets.count == 1)
         #expect(result.assets[0].sourceURL == "https://example.com/a.jpg")
@@ -58,7 +58,7 @@ struct SiteImportWXRAssetDownloaderTests {
         let downloader = WXRAssetDownloader(session: makeSession())
 
         let result = await downloader.download(
-            imageURLs: ["https://example.com/a.jpg", "https://example.com/a.jpg"], into: dir)
+            urls: ["https://example.com/a.jpg", "https://example.com/a.jpg"], into: dir)
         #expect(result.assets.count == 1)
     }
 
@@ -68,7 +68,7 @@ struct SiteImportWXRAssetDownloaderTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         let downloader = WXRAssetDownloader(session: makeSession())
 
-        let result = await downloader.download(imageURLs: ["https://example.com/missing.jpg"], into: dir)
+        let result = await downloader.download(urls: ["https://example.com/missing.jpg"], into: dir)
         #expect(result.assets.isEmpty)
         #expect(result.problems.count == 1)
     }
@@ -78,7 +78,7 @@ struct SiteImportWXRAssetDownloaderTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         let downloader = WXRAssetDownloader(session: makeSession())
 
-        let result = await downloader.download(imageURLs: ["file:///etc/passwd"], into: dir)
+        let result = await downloader.download(urls: ["file:///etc/passwd"], into: dir)
         #expect(result.assets.isEmpty)
         #expect(result.problems.count == 1)
     }
@@ -90,7 +90,7 @@ struct SiteImportWXRAssetDownloaderTests {
 
         for url in ["http://127.0.0.1/x.jpg", "http://10.0.0.5/x.jpg", "http://192.168.1.1/x.jpg",
                     "http://172.16.0.1/x.jpg", "http://169.254.169.254/x.jpg", "http://localhost/x.jpg"] {
-            let result = await downloader.download(imageURLs: [url], into: dir)
+            let result = await downloader.download(urls: [url], into: dir)
             #expect(result.assets.isEmpty, "\(url) should have been refused")
             #expect(result.problems.count == 1, "\(url) should have produced one problem")
         }
@@ -102,7 +102,7 @@ struct SiteImportWXRAssetDownloaderTests {
         defer { try? FileManager.default.removeItem(at: dir) }
         let downloader = WXRAssetDownloader(session: makeSession())
 
-        let result = await downloader.download(imageURLs: ["http://93.184.216.34/x.jpg"], into: dir)
+        let result = await downloader.download(urls: ["http://93.184.216.34/x.jpg"], into: dir)
         #expect(result.assets.count == 1)
     }
 }

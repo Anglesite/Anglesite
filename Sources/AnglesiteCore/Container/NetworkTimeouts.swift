@@ -9,10 +9,11 @@ public enum NetworkTimeouts {
     /// `LinkMetadataFetcher`'s ephemeral session: whole-fetch bound (the capped body read).
     public static let linkMetadataResource: TimeInterval = 15
 
-    /// `WXRAssetDownloader`'s ephemeral session: per-request bound for one imported image.
+    /// `WXRAssetDownloader`'s ephemeral session: per-request bound for one imported image or file.
     public static let wxrAssetRequest: TimeInterval = 15
-    /// `WXRAssetDownloader`'s ephemeral session: whole-fetch bound for one imported image.
-    public static let wxrAssetResource: TimeInterval = 30
+    /// `WXRAssetDownloader`'s ephemeral session: whole-fetch bound for one imported image or file,
+    /// which can be a PDF of 25 MB.
+    public static let wxrAssetResource: TimeInterval = 120
 
     /// `EmDashContentAPI`'s ephemeral session: per-request bound for the snapshot GET.
     public static let emdashSnapshotRequest: TimeInterval = 30
