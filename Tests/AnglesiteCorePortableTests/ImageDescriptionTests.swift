@@ -180,6 +180,8 @@ struct ImageDescriptionTests {
         let plan = OutboxBackfillPlan.build(
             projectRoot: root, siteBase: URL(string: "https://owner.example")!, referenceDate: Date(timeIntervalSince1970: 1_800_000_000))
         #expect(plan.entries.map { $0.attachments.map(\.name) } == [[nil, "A lake"], ["A barn"]])
+        let sent = plan.entries.map { ActivityPubOutboxBackfill.activityBody(for: $0)["attachment"] as? [[String: Any]] }
+        #expect(sent.map { $0?.map { $0["name"] as? String } } == [[nil, "A lake"], ["A barn"]])
     }
 
     // MARK: - From another site
