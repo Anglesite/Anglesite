@@ -640,6 +640,7 @@ final class SiteWindowModel {
         audit.onPageWeights = { [weak self] siteID, weights in
             self?.pageWeight.record(weights, from: .audit, siteID: siteID)
         }
+        audit.accessibilityCheck = { [weak self] in await self?.fullAccessibilityCheck() }
         deploy.onOwnerStartedPublish = { [weak self] in Task { await self?.publishing.ownerPublishStarted() } }
     }
 
@@ -1222,6 +1223,20 @@ final class SiteWindowModel {
         audit.audit(
             siteID: site.id, siteDirectory: site.sourceDirectory,
             containerControlProvider: { [preview] in await preview.activeContainerControl() })
+    }
+
+    /// The audit's accessibility check, with the site's pages opened from the preview's server.
+    private func fullAccessibilityCheck() async -> (any AuditRunner)? {
+        guard let site, let base = preview.readyURL else { return nil }
+        guard let checker = PageCheckWebView(base: base) else {
+            await LogCenter.shared.append(
+                source: "audit:\(site.id):accessibility", level: .warn,
+                text: "This build has no Resources/PageCheck, so the audit opens no pages.")
+            return nil
+        }
+        let (routes, total) = PageCheck.routes(
+            pages: await contentGraph.pages(for: site.id), posts: await contentGraph.posts(for: site.id))
+        return RenderedAccessibilityRunner(checker: checker, routes: routes, total: total)
     }
 
     /// Resolves the current live preview URL (including any active page route and ESI preview
@@ -1961,7 +1976,8 @@ final class SiteWindowModel {
     @MainActor
     func showBlockedFindingPage(_ target: BlockedFindingTarget) {
         let displayBefore = preview.displayURL
-        pendingFindingReveal = target.reveal != nil ? target : nil
+        pendingFindingReveal = target.hasMark ? target : nil
+        if target.element?.isDark == true { preview.appearance = .dark }
         let pageAddress = target.page
         switch BlockedFindingDestination.resolve(
             pageAddress: pageAddress, navigatorRouteIDs: navigator?.routeIDs ?? [:]) {
@@ -2361,7 +2377,7 @@ final class SiteWindowModel {
     /// page never re-marks a stale finding.
     @MainActor
     private func revealPendingFinding(at url: URL?) async {
-        guard let pending = pendingFindingReveal, pending.reveal != nil else { return }
+        guard let pending = pendingFindingReveal else { return }
         switch FindingRevealTiming.onLoad(
             loadedPath: url?.path, headingToPath: preview.displayURL?.path, page: pending.page) {
         case .wait:
@@ -2377,9 +2393,17 @@ final class SiteWindowModel {
     /// Marks the finding on the open page; for "Make It a Link", first makes it a link (#2306).
     @MainActor
     private func handleFinding(_ target: BlockedFindingTarget) async {
+        if let element = target.element {
+            await markFinding(
+                script: element.script, source: "audit", what: "element",
+                ifMissing: String(localized: "Anglesite opened the page, but couldn't find the exact place on it. The page may have changed since the audit."))
+        }
         guard let reveal = target.reveal else { return }
         if target.makeLink { await linkFinding(reveal) }
-        await revealFinding(reveal)
+        // The page marks only the exact value (#2328 review), which can be outside the page's text.
+        await markFinding(
+            script: reveal.script, source: "safety-check", what: reveal.kind.rawValue,
+            ifMissing: String(localized: "Anglesite opened the page, but couldn't find the exact place on it. The item may be in a link or in hidden page data."))
     }
 
     /// "Make It a Link" (#2306): asks the page to make the email a `mailto:` link through the block
@@ -2519,31 +2543,29 @@ final class SiteWindowModel {
     /// Asks the preview page to find, mark and select the finding (#2306). The page never returns
     /// the value, so the log line records only what was found.
     @MainActor
-    private func revealFinding(_ reveal: FindingReveal) async {
+    private func markFinding(script: String, source: String, what: String, ifMissing message: String) async {
         guard let webView = preview.webView else { return }
         let raw: String?
         do {
-            raw = try await webView.evaluateJavaScript(reveal.script) as? String
+            raw = try await webView.evaluateJavaScript(script) as? String
         } catch {
             await LogCenter.shared.append(
-                source: "safety-check", level: .warn,
-                text: "Show the Page: couldn't ask the page to mark the \(reveal.kind.rawValue): \(error.localizedDescription)")  // owner-error-text: not shown (Debug pane)
+                source: source, level: .warn,
+                text: "Show the Page: couldn't ask the page to mark the \(what): \(error.localizedDescription)")  // owner-error-text: not shown (Debug pane)
             return
         }
         guard let result = raw.flatMap(FindingReveal.Result.decode) else {
             await LogCenter.shared.append(
-                source: "safety-check", level: .warn,
-                text: "Show the Page: the page bridge isn't loaded, so the \(reveal.kind.rawValue) wasn't marked.")
+                source: source, level: .warn,
+                text: "Show the Page: the page bridge isn't loaded, so the \(what) wasn't marked.")
             return
         }
         await LogCenter.shared.append(
-            source: "safety-check", level: .info,
-            text: "Show the Page: \(reveal.kind.rawValue) found=\(result.found) exact=\(result.exact) block=\(result.blockId ?? "none")")
-        // The page marks only the exact value (#2328 review). When it isn't in the page's text
-        // (it can be in a link address or hidden data), say so rather than leave the owner
-        // looking for a mark that isn't there.
+            source: source, level: .info,
+            text: "Show the Page: \(what) found=\(result.found) exact=\(result.exact) block=\(result.blockId ?? "none")")
+        // Say so rather than leave the owner looking for a mark that isn't there.
         if !result.exact {
-            contentActions.report(String(localized: "Anglesite opened the page, but couldn't find the exact place on it. The item may be in a link or in hidden page data."))
+            contentActions.report(message)
         }
     }
 
