@@ -234,6 +234,7 @@ struct NewSiteStartersTests {
 
     @Test("a search for news shows the newsroom but chooses a starter for one writer", arguments: [
         "news", "newspaper", "Local newspaper", "newsroom", "newspap", "magazine", "I run a news site",
+        "journalis", "journalist",
     ])
     func newsroomSearch(_ text: String) throws {
         let model = try model()

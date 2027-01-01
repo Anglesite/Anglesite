@@ -82,7 +82,7 @@ public final class NewSiteWizardModel {
     /// What owners type when they look for the newsroom. "Team" isn't here: a few people who share
     /// the work are not a newsroom.
     private nonisolated static let newsroomWords = [
-        "news", "newsroom", "newspaper", "magazine", "journalism", "reporter", "emdash",
+        "news", "newsroom", "newspaper", "magazine", "journalism", "journalist", "reporter", "emdash",
     ]
 
     /// For a newsroom: connect an EmDash install the owner already has (#2106) rather than set up
@@ -258,11 +258,18 @@ public final class NewSiteWizardModel {
         query = purpose
     }
 
-    /// Whether the model has something to read: enough words, and not the name of a kind or of a
-    /// ready-made design.
+    /// Whether the search is the newsroom's own name, or the start of it.
+    private var isNewsroomName: Bool {
+        let words = PlainWords.words(in: query)
+        return words.count == 1 && words[0].count >= 4 && ["newsroom", "emdash"].contains { $0.hasPrefix(words[0]) }
+    }
+
+    /// Whether the model has something to read: enough words, and not the name of a kind, of a
+    /// ready-made design or of the newsroom, which the model doesn't know.
     private var wantsKinds: Bool {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard kindFinder != nil, text.count >= 3, kindCatalog?.isName(typing: text) != true else { return false }
+        guard kindFinder != nil, text.count >= 3, !isNewsroomName, kindCatalog?.isName(typing: text) != true
+        else { return false }
         return !starters.contains { starter in
             Self.designs(of: starter.id, in: catalog).contains { $0.name.localizedCaseInsensitiveCompare(text) == .orderedSame }
         }

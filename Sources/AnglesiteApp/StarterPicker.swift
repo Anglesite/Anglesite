@@ -17,13 +17,14 @@ struct StarterPicker: View {
     let templateURL: URL
     /// Double-click: choose the card and go on.
     let onOpen: () -> Void
+    @AccessibilityFocusState private var isNewsroomTitleFocused: Bool
 
     var body: some View {
         HStack(spacing: 0) {
             sidebar
             Divider()
             if model.choice == .newsroom {
-                NewsroomStarter(model: model, signIn: emdashSignIn)
+                NewsroomStarter(model: model, signIn: emdashSignIn, isTitleFocused: $isNewsroomTitleFocused)
             } else {
                 kinds
             }
@@ -93,7 +94,12 @@ struct StarterPicker: View {
                         StarterCard(
                             content: content(of: choice),
                             isSelected: model.choice == choice,
-                            onSelect: { model.choose(choice) },
+                            onSelect: {
+                                model.choose(choice)
+                                // The press removes the card, so VoiceOver goes on at the page's title.
+                                // From the sidebar, it stays in the sidebar.
+                                if choice == .newsroom { isNewsroomTitleFocused = true }
+                            },
                             onOpen: {
                                 model.choose(choice)
                                 // The newsroom's card opens its page, which the owner reads before going on.
@@ -168,11 +174,14 @@ struct StarterPicker: View {
 private struct NewsroomStarter: View {
     let model: NewSiteWizardModel
     let signIn: EmDashSignInModel
+    let isTitleFocused: AccessibilityFocusState<Bool>.Binding
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text("A website for a newsroom").font(.title2.bold())
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused(isTitleFocused)
                 Text("For several writers who sign in with a browser and publish many articles a day, as a local newspaper does. If you write most of the articles yourself, choose another starter.")
                     .fixedSize(horizontal: false, vertical: true)
                 // Consequences for the owner's site, not mechanics (decision D1, #2050).
