@@ -15,7 +15,7 @@ import Observation
 public final class NewSiteWizardModel {
     /// What the window shows.
     public enum Step: Int, CaseIterable {
-        /// The starters: what the site is for, and who writes for it.
+        /// The starters: what the site is for.
         case chooser
         /// The themes: how the site looks. A ready-made design has a look of its own, so it skips this.
         case theme
@@ -30,6 +30,8 @@ public final class NewSiteWizardModel {
         case blank
         /// A ``SiteKindCatalog/Starter``, by its id.
         case starter(String)
+        /// The newsroom. It is a row of its own because it has no kinds: its articles come from EmDash.
+        case newsroom
     }
 
     /// What the owner starts with.
@@ -40,12 +42,14 @@ public final class NewSiteWizardModel {
         case kind(String)
         /// A ready-made design with pages of its own, by the id of its ``Theme``.
         case design(String)
+        /// An EmDash site, for several writers who work in a browser. The only choice that makes one.
+        case newsroom
     }
 
     /// The step currently shown. Mutated only by ``showThemes()``, ``back()`` and ``build(using:)``.
     public private(set) var step: Step = .chooser
-    /// The answers handed to the scaffolder at build time. The owner sets the theme, the starter and
-    /// who writes; everything else keeps the Untitled defaults from init.
+    /// The answers handed to the scaffolder at build time. The owner sets the theme and the starter,
+    /// which also decides the site kind; everything else keeps the Untitled defaults from init.
     public var draft: NewSiteDraft
     /// Every ``SiteScaffolder/ScaffoldStep`` emitted so far, in order — the Building step's
     /// live checklist. Append-only; never trimmed, so warnings stay visible after completion.
@@ -75,13 +79,14 @@ public final class NewSiteWizardModel {
         "digital": ["astrowind"], "organization": ["astroplate"], "personal": ["starfolio", "cactus", "astropaper"],
     ]
 
-    /// The site kinds the chooser offers (#2050), in menu order: an Anglesite site (the default)
-    /// or an EmDash site, for a team of writers who work in the browser. Owner-facing copy lives
-    /// in the app, not here.
-    public nonisolated static let siteKindChoices: [AnglesitePackage.SiteKind] = [.anglesite, .emdash]
+    /// What owners type when they look for the newsroom. "Team" isn't here: a few people who share
+    /// the work are not a newsroom.
+    private nonisolated static let newsroomWords = [
+        "news", "newsroom", "newspaper", "magazine", "journalism", "reporter", "emdash",
+    ]
 
-    /// For an EmDash site: connect an install the owner already has (#2106) rather than set up
-    /// a new one. Ignored for an Anglesite site.
+    /// For a newsroom: connect an EmDash install the owner already has (#2106) rather than set up
+    /// a new one. Ignored for any other site.
     public var connectsExistingEmDash = false {
         // Switching away forgets the last look, so switching back searches afresh.
         didSet { if !connectsExistingEmDash { emdashSearch.reset() } }
@@ -94,7 +99,8 @@ public final class NewSiteWizardModel {
     /// What the owner starts with. Starts on the blank site.
     public private(set) var choice: Choice = .blank
     /// The owner's words in the search field. A search looks in every starter and chooses its best
-    /// result, so that Return takes it.
+    /// result, so that Return takes it. It never chooses the newsroom, which can't be changed later:
+    /// the owner has to press that one.
     public var query = "" {
         didSet {
             // A text field can write the same text again, which must not undo a click on another result.
@@ -102,8 +108,12 @@ public final class NewSiteWizardModel {
             foundKinds = []
             dropKinds(settled: false)
             isReadingWords = wantsKinds
+            // Words from Siri can come while the newsroom is open. They ask for another starter.
+            if isSearching, choice == .newsroom { take(.blank) }
             let choices = choices
-            if isSearching || !choices.contains(choice), let first = choices.first { take(first) }
+            if isSearching || !choices.contains(choice), let first = choices.first(where: { $0 != .newsroom }) {
+                take(first)
+            }
         }
     }
     /// The kinds that the model found for the owner's words, best first.
@@ -188,12 +198,12 @@ public final class NewSiteWizardModel {
     public var canCreate: Bool {
         guard step != .building, catalog.theme(id: draft.themeID) != nil else { return false }
         // A search with no result hides the choice.
-        if step == .chooser, draft.siteKind != .emdash, !choices.contains(choice) { return false }
+        if step == .chooser, !choices.contains(choice) { return false }
         return emdashInstallToConnect != nil || !connectsToExistingInstall
     }
 
     /// Whether this build connects an existing EmDash install.
-    public var connectsToExistingInstall: Bool { draft.siteKind == .emdash && connectsExistingEmDash }
+    public var connectsToExistingInstall: Bool { choice == .newsroom && connectsExistingEmDash }
 
     /// The install the build will connect, when it connects one.
     public var emdashInstallToConnect: EmDashInstall? {
@@ -203,21 +213,31 @@ public final class NewSiteWizardModel {
     // MARK: - Starters
 
     /// What the owner can start with, below the sidebar's selection: the kinds, then the ready-made
-    /// designs. While there is a search, the matches from every starter, best first.
+    /// designs. While there is a search, the matches from every starter, best first, and the newsroom
+    /// last.
     public var choices: [Choice] {
         if isSearching {
             let words = (kindCatalog?.kinds(typing: query) ?? []).map(\.id)
             let found = foundKinds + words.filter { !foundKinds.contains($0) }
             let named = starters.flatMap { Self.designs(of: $0.id, in: catalog) }
                 .filter { $0.name.localizedStandardContains(query.trimmingCharacters(in: .whitespacesAndNewlines)) }
-            return found.map(Choice.kind) + named.map { .design($0.id) }
+            return found.map(Choice.kind) + named.map { .design($0.id) } + (isNewsroomTyped ? [.newsroom] : [])
         }
         switch category {
         case .blank: return [.blank]
+        case .newsroom: return [.newsroom]
         case .starter(let id):
             return kinds.filter { $0.starter == id }.map { .kind($0.id) }
                 + Self.designs(of: id, in: catalog).map { .design($0.id) }
         }
+    }
+
+    /// Whether the search has a word for the newsroom, or its last word can become one.
+    private var isNewsroomTyped: Bool {
+        let words = PlainWords.words(in: query)
+        if words.contains(where: Self.newsroomWords.contains) { return true }
+        guard let last = words.last, last.count >= 4, query.last?.isLetter == true else { return false }
+        return Self.newsroomWords.contains { $0.hasPrefix(last) }
     }
 
     /// The kind with this id, if it is offered.
@@ -227,7 +247,7 @@ public final class NewSiteWizardModel {
     public func select(_ category: Category) {
         query = ""
         self.category = category
-        if let first = choices.first { take(first) }
+        if let first = choices.first, first != .newsroom || choice != .newsroom { take(first) }
     }
 
     /// Puts the owner's words from Siri or Shortcuts into the search field. An empty text changes nothing,
@@ -272,13 +292,17 @@ public final class NewSiteWizardModel {
         isSettled = settled
     }
 
-    /// Records what the owner pressed. One that isn't offered changes nothing.
+    /// Records what the owner pressed. One that isn't offered changes nothing. The newsroom ends the
+    /// search, so that the owner reads what it is before they go on.
     public func choose(_ choice: Choice) {
+        if choice == .newsroom { return select(.newsroom) }
         dropKinds(settled: true)
         take(choice)
     }
 
     private func take(_ choice: Choice) {
+        // Set here and nowhere else, so the kind always agrees with the card that the owner sees.
+        defer { draft.siteKind = self.choice == .newsroom ? .emdash : .anglesite }
         switch choice {
         case .blank:
             category = .blank
@@ -287,6 +311,9 @@ public final class NewSiteWizardModel {
             guard let kind = kind(id: id) else { return }
             category = .starter(kind.starter)
             draft.starter = kind
+        case .newsroom:
+            category = .newsroom
+            draft.starter = nil
         case .design(let id):
             guard let starter = starters.first(where: { Self.designs(of: $0.id, in: catalog).contains { $0.id == id } })
             else { return }
@@ -307,21 +334,20 @@ public final class NewSiteWizardModel {
     // MARK: - Themes
 
     /// The themes that go with the choice. A theme with a `category` is a ready-made design with
-    /// pages of its own, so only an EmDash site, which has no starter, can have it here.
+    /// pages of its own, so only a newsroom, which has no starter pages, can have it here.
     public var themes: [Theme] {
-        draft.siteKind == .emdash ? catalog.offered : Self.looks(in: catalog)
+        choice == .newsroom ? catalog.offered : Self.looks(in: catalog)
     }
 
     /// Whether the site gets its theme in a step of its own.
     public var asksForTheme: Bool {
-        if draft.siteKind != .emdash, case .design = choice { return false }
+        if case .design = choice { return false }
         return true
     }
 
     /// Goes on to the themes.
     public func showThemes() {
         guard step == .chooser, asksForTheme, canCreate else { return }
-        if draft.siteKind != .emdash { dropDesign() }
         step = .theme
     }
 
@@ -375,18 +401,9 @@ public final class NewSiteWizardModel {
     /// Site registered with no warnings — only then may the chooser open it immediately (else it stays put so warnings are read) (#229).
     public var didCompleteCleanly: Bool { completedSiteID != nil && !hasWarnings }
 
-    /// A design brings its own theme. The owner can have picked another one for an EmDash site before
-    /// they went back to this design.
-    func settleTheme() {
-        if draft.siteKind != .emdash, case .design(let id) = choice { chooseTheme(id: id) }
-    }
-
     /// Runs the scaffolder, accumulating progress. Returns the new site id on success.
     public func build(using scaffolder: SiteScaffolder) async -> String? {
         draft.emdashInstall = emdashInstallToConnect
-        // The articles of an EmDash site come from EmDash, so it gets no starter pages.
-        if draft.siteKind == .emdash { draft.starter = nil }
-        settleTheme()
         step = .building
         for await s in scaffolder.scaffold(draft) {
             progress.append(s)
