@@ -5,14 +5,6 @@ import SwiftUI
 /// Insert ▸ Drawing…: the owner makes a drawing of shapes, lines and words, and the site gets an SVG file.
 @MainActor @Observable
 final class DrawingSheetModel {
-    /// What the sheet gives at its end.
-    struct Result: Equatable {
-        let drawing: SVGDrawing
-        /// What the drawing shows, and empty for a decoration.
-        var description: String { drawing.description }
-        let isDecorative: Bool
-    }
-
     private(set) var editor: DrawingEditor
     /// Whether the sheet adds a drawing, and doesn't change one.
     let isNew: Bool
@@ -23,14 +15,14 @@ final class DrawingSheetModel {
     /// Whether the sheet asks if the changes may go away.
     var isAskingToDiscard = false
     /// Called once, with `nil` for Cancel and when nothing changed.
-    @ObservationIgnored private var onFinish: ((Result?) -> Void)?
+    @ObservationIgnored private var onFinish: ((DrawingEditor.Result?) -> Void)?
 
     /// - Parameters:
     ///   - drawing: The drawing to change, or `nil` for a new one.
     ///   - isDecorative: Whether the page says that it is only decoration.
     ///   - theme: The site's colors.
     ///   - onFinish: Gets the drawing, or `nil` when the page stays as it is.
-    init(_ drawing: SVGDrawing?, isDecorative: Bool = false, theme: DrawingTheme, onFinish: @escaping (Result?) -> Void) {
+    init(_ drawing: SVGDrawing?, isDecorative: Bool = false, theme: DrawingTheme, onFinish: @escaping (DrawingEditor.Result?) -> Void) {
         editor = DrawingEditor(
             drawing ?? SVGDrawing(size: CGSize(width: 800, height: 450)), isDecorative: isDecorative, theme: theme,
             newWords: String(localized: "Text"))
@@ -107,7 +99,7 @@ final class DrawingSheetModel {
     /// Done. Does nothing while the description is missing.
     func finish() {
         guard editor.canFinish else { return }
-        end(with: editor.hasChanges || isNew ? Result(drawing: editor.finished, isDecorative: editor.isDecorative) : nil)
+        end(with: editor.hasChanges || isNew ? editor.result : nil)
     }
 
     /// Cancel. Asks first when there is work to lose.
@@ -117,7 +109,7 @@ final class DrawingSheetModel {
 
     func discard() { end(with: nil) }
 
-    private func end(with result: Result?) {
+    private func end(with result: DrawingEditor.Result?) {
         let onFinish = onFinish
         self.onFinish = nil
         onFinish?(result)
@@ -448,7 +440,7 @@ enum DrawingSheetPresenter {
     ///   - theme: The site's colors.
     ///   - window: The window that the sheet is for.
     /// - Returns: The drawing, or `nil` when the owner cancels or changes nothing.
-    static func ask(_ drawing: SVGDrawing?, isDecorative: Bool, theme: DrawingTheme, over window: NSWindow) async -> DrawingSheetModel.Result? {
+    static func ask(_ drawing: SVGDrawing?, isDecorative: Bool, theme: DrawingTheme, over window: NSWindow) async -> DrawingEditor.Result? {
         var sheet: NSWindow?
         let result = await withCheckedContinuation { continuation in
             let model = DrawingSheetModel(drawing, isDecorative: isDecorative, theme: theme) { continuation.resume(returning: $0) }

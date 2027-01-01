@@ -4,6 +4,7 @@ import WebKit
 import AnglesiteCore
 import AnglesiteTestSupport
 @testable import AnglesiteAppCore
+@testable import AnglesiteBridgeCore
 
 /// A preview that is ready as soon as it starts.
 private actor ReadySiteRuntime: SiteRuntime {

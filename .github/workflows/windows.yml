@@ -50,7 +50,7 @@ jobs:
     name: Windows (portable SwiftPM targets)
     # A standard runner, which is free for a public repository.
     runs-on: windows-2022
-    # More than the sum of the limits of the swift steps (74), so that a step's own limit comes first
+    # More than the sum of the limits of the swift steps (80), so that a step's own limit comes first
     # and the last step can still show the errors.
     timeout-minutes: 85
     defaults:
@@ -132,10 +132,11 @@ jobs:
           source scripts/lib/timing-sensitive-tests.sh
           echo "TIMING_SENSITIVE_TEST_FILTER=$TIMING_SENSITIVE_TEST_FILTER" >> "$GITHUB_ENV"
 
+      # The tests need 6 to 11 minutes here. The longest part is TeamGitTests, which start git many times.
       - name: Test
         id: test
         run: |
-          scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\swift.log" -Minutes 12 `
+          scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\swift.log" -Minutes 18 `
             -Arguments 'test', '-c', 'debug', '--skip-build', '--skip', $env:TIMING_SENSITIVE_TEST_FILTER
 
       - name: Test (timing-sensitive suites, isolated process)
