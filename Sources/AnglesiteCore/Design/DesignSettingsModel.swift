@@ -195,7 +195,7 @@ public final class DesignSettingsModel: Identifiable {
     public let neverRulesLocked: Bool
     /// `true` when the site's radii matched none of the choices when the pane opened, so the
     /// "as in your design file" choice stays on offer after the owner tries another one.
-    public let offersCustomCorners: Bool
+    public private(set) var offersCustomCorners: Bool
     /// The same for the text size. Read again after ``turnOnSizes()``, from the values it wrote.
     public private(set) var offersCustomTextSize: Bool
     /// The same for the page width.
@@ -238,6 +238,9 @@ public final class DesignSettingsModel: Identifiable {
     let picksButtonLabels: Bool
     /// The dark versions that ``useDarkVersion(for:)`` set, by field.
     var appliedDarkVersions: [String: String] = [:]
+
+    /// Values from ``use(_:)`` that no field of the form can show.
+    private var importedVars: [String: String] = [:]
 
     private let package: AnglesitePackage
     /// `DESIGN.md` as it was when the pane opened; `nil` when the site has none.
@@ -331,7 +334,7 @@ public final class DesignSettingsModel: Identifiable {
     /// The template values the form holds now: only values that pass the import checks
     /// (``DesignDocumentTokenMapping``), so a half-typed colour is never written.
     public var cssVars: [String: String] {
-        var vars: [String: String] = [:]
+        var vars = importedVars
         for field in colors + darkColors {
             if let value = DesignDocumentTokenMapping.checked(field.value, as: .color) { vars[field.token] = value }
         }
@@ -368,6 +371,44 @@ public final class DesignSettingsModel: Identifiable {
             if let value = fromCSS[token] { vars[token] = DesignSizeRules.resolved(value, in: css) }
         }
         return vars
+    }
+
+    /// The site's design tokens as the pane shows them, with the changes that are not saved yet, for
+    /// another design tool. Throws when `global.css` can't be read.
+    public func tokensExport() throws -> DesignTokensExport {
+        let css = try String(
+            contentsOf: package.sourceURL.appendingPathComponent(DesignApplyService.globalCSSRelativePath), encoding: .utf8)
+        let name = name.trimmingCharacters(in: .whitespaces)
+        return try DesignTokensExport(
+            name: name.isEmpty ? package.url.deletingPathExtension().lastPathComponent : name,
+            css: DesignApplyService.upsertRootVars(changedVars, in: css) ?? css)
+    }
+
+    /// What a file with design tokens changes in the form, and the names of the tokens that the site has
+    /// no use for. Nothing changes until ``use(_:)`` and then ``save()``.
+    public func changes(from file: DesignTokensImport) -> (changes: [DesignTokensImport.Change], unused: [String]) {
+        file.changes(to: originalVars.merging(cssVars) { _, shown in shown })
+    }
+
+    /// Puts imported values in the form.
+    public func use(_ changes: [DesignTokensImport.Change]) {
+        let values = Dictionary(changes.map { ($0.token, $0.after) }) { _, last in last }
+        importedVars.merge(values) { _, new in new }
+        for index in colors.indices { colors[index].value = values[colors[index].token] ?? colors[index].value }
+        for index in darkColors.indices { darkColors[index].value = values[darkColors[index].token] ?? darkColors[index].value }
+        headingFont = values["font-heading"] ?? headingFont
+        bodyFont = values["font-body"] ?? bodyFont
+        // A choice of the form sets these, unless no choice has the values.
+        let vars = originalVars.merging(cssVars) { _, shown in shown }.merging(values) { _, new in new }
+        corners = .matching(sm: vars["radius-sm"], md: vars["radius-md"], lg: vars["radius-lg"])
+        offersCustomCorners = offersCustomCorners || corners == .custom
+        guard offersSizes else { return }
+        textSize = .matching(vars["font-size-body"])
+        offersCustomTextSize = offersCustomTextSize || textSize == .custom
+        pageWidth = .matching(vars["content-width"])
+        offersCustomPageWidth = offersCustomPageWidth || pageWidth == .custom
+        shadows = .matching(sm: vars["shadow-sm"], md: vars["shadow-md"])
+        offersCustomShadows = offersCustomShadows || shadows == .custom
     }
 
     /// Adds the rules that read the text size, shadow and page width tokens to the end of a site's

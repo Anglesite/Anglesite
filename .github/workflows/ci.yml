@@ -61,6 +61,7 @@ jobs:
       wysiwyg: ${{ steps.filter.outputs.wysiwyg }}
       safariExt: ${{ steps.filter.outputs.safariExt }}
       importEngine: ${{ steps.filter.outputs.importEngine }}
+      cssProperties: ${{ steps.filter.outputs.cssProperties }}
       emdashGate: ${{ steps.filter.outputs.emdashGate }}
       template: ${{ steps.filter.outputs.template }}
       helpBook: ${{ steps.filter.outputs.helpBook }}
@@ -127,7 +128,7 @@ jobs:
             return 1
           }
 
-          swift=false; swiftMac=false; swiftMacApp=false; swiftMacTsan=false; swiftMacTest=false; swiftPackages=false; modelStream=false; wysiwyg=false; safariExt=false; importEngine=false; emdashGate=false; template=false; helpBook=false; workers=false; docsIndex=false
+          swift=false; swiftMac=false; swiftMacApp=false; swiftMacTsan=false; swiftMacTest=false; swiftPackages=false; modelStream=false; wysiwyg=false; safariExt=false; importEngine=false; cssProperties=false; emdashGate=false; template=false; helpBook=false; workers=false; docsIndex=false
           # `swift` is the broad group: it gates the Linux and lint lanes, which start at once on
           # ubuntu runners, so over-triggering them is cheap. The four groups below gate the four
           # macOS lanes, which share five runner slots with every other PR, so they list only
@@ -181,20 +182,21 @@ jobs:
           # The Linux lane's pin-cloudflare-canonical-image.test.sh compares this digest with the
           # Swift pin, so a commit that changes only the digest must start the lane (#1291).
           matches 'container/CANONICAL_IMAGE_DIGEST' && swift=true
-          matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Template/**' 'Resources/Attributions/**' 'scripts/**' 'container/install-sidecar-deps*' 'packaging/flatpak/**' '.github/workflows/ci.yml' && swift=true
+          matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Template/**' 'Resources/Attributions/**' 'Resources/CSSProperties/**' 'scripts/**' 'container/install-sidecar-deps*' 'packaging/flatpak/**' '.github/workflows/ci.yml' && swift=true
           matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Assets-iOS.xcassets/**' 'scripts/check-xcodeproj-sync.sh' 'scripts/refresh-xcodeproj.sh' 'scripts/build-wysiwyg-engine.sh' 'scripts/build-import-engine.sh' '.github/workflows/ci.yml' && swiftMac=true
           matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Assets.xcassets/**' 'Resources/Assets-iOS.xcassets/**' 'Resources/Template/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/ci-swift-packages.sh' 'scripts/annotate-swift-log.sh' 'scripts/swift-test.sh' 'scripts/lib/live-model-tests.sh' 'scripts/check-test-userdefaults-leak.sh' '.github/workflows/ci.yml' && swiftMacApp=true
           matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/ci-swift-packages.sh' 'scripts/annotate-swift-log.sh' 'scripts/test-concurrency-tsan.sh' 'scripts/check-test-userdefaults-leak.sh' '.github/workflows/ci.yml' && swiftMacTsan=true
           # SiteHelpTopicsBookTests builds the help's topics and asks them questions.
-          matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Assets.xcassets/**' 'Resources/Assets-iOS.xcassets/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/ci-swift-packages.sh' 'scripts/annotate-swift-log.sh' 'scripts/check-test-userdefaults-leak.sh' 'Resources/Template/**' 'Resources/Attributions/**' 'Resources/Fonts/**' 'scripts/node-version.txt' 'scripts/lib/timing-sensitive-tests.sh' 'scripts/lib/live-model-tests.sh' 'scripts/generate-npm-attributions.mjs' 'scripts/generate-container-attributions.sh' 'scripts/attributions-overrides.json' 'scripts/generate-swift-attributions.sh' 'scripts/generate-swift-attributions.test.sh' 'scripts/test-timing-sensitive.sh' 'scripts/swift-test.sh' 'scripts/build-industry-help.py' 'Resources/Anglesite.help/Contents/Resources/en.lproj/data/**' 'scripts/worker-catalog.lock.json' 'scripts/check-emdash-overlay.sh' 'container/install-sidecar-deps.sh' 'container/install-sidecar-deps.test.sh' '.github/workflows/ci.yml' && swiftMacTest=true
+          matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Assets.xcassets/**' 'Resources/Assets-iOS.xcassets/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/ci-swift-packages.sh' 'scripts/annotate-swift-log.sh' 'scripts/check-test-userdefaults-leak.sh' 'Resources/Template/**' 'Resources/Attributions/**' 'Resources/Fonts/**' 'Resources/CSSProperties/**' 'Resources/PageCheck/**' 'scripts/node-version.txt' 'scripts/lib/timing-sensitive-tests.sh' 'scripts/lib/live-model-tests.sh' 'scripts/generate-npm-attributions.mjs' 'scripts/generate-container-attributions.sh' 'scripts/attributions-overrides.json' 'scripts/generate-swift-attributions.sh' 'scripts/generate-swift-attributions.test.sh' 'scripts/test-timing-sensitive.sh' 'scripts/swift-test.sh' 'scripts/build-industry-help.py' 'Resources/Anglesite.help/Contents/Resources/en.lproj/data/**' 'scripts/worker-catalog.lock.json' 'scripts/check-emdash-overlay.sh' 'container/install-sidecar-deps.sh' 'container/install-sidecar-deps.test.sh' '.github/workflows/ci.yml' && swiftMacTest=true
           if [ "$swiftMacTest" = true ] && ! matches '.github/workflows/ci.yml'; then swiftMacApp=false; fi
           # Two steps of build-test read these: what decides the app-binary attributions manifest, and
           # the code whose crash the ten rounds of "abandoning a generate stream" are there to find.
-          matches 'Package.swift' 'Package.resolved' 'Resources/Attributions/app-binary.json' 'Resources/Fonts/**' 'scripts/attributions-overrides.json' 'scripts/generate-swift-attributions.sh' '.github/workflows/ci.yml' && swiftPackages=true
+          matches 'Package.swift' 'Package.resolved' 'Resources/Attributions/app-binary.json' 'Resources/Fonts/**' 'Resources/CSSProperties/**' 'Resources/PageCheck/**' 'scripts/attributions-overrides.json' 'scripts/generate-swift-attributions.sh' '.github/workflows/ci.yml' && swiftPackages=true
           matches 'Sources/AnglesiteCore/AI/FoundationModelAssistant*' 'Sources/AnglesiteCore/Container/TextStreamRelay.swift' 'Tests/AnglesiteCoreTests/FoundationModelAssistantTests.swift' && modelStream=true
-          matches 'JS/wysiwyg-engine/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && wysiwyg=true
+          matches 'JS/wysiwyg-engine/**' 'Resources/PageCheck/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && wysiwyg=true
           matches 'JS/safari-extension/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && safariExt=true
           matches 'JS/import-engine/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && importEngine=true
+          matches 'JS/css-properties/**' 'Resources/CSSProperties/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/workflows/ci.yml' && cssProperties=true
           matches 'JS/anglesite-gate/**' 'Resources/Template/scripts/gate-checks.ts' 'Resources/Template/scripts/emdash-gate/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/workflows/ci.yml' && emdashGate=true
           # Resources/Template/** covers the EmDash overlay's own package.json/package-lock.json
           # (Resources/Template/emdash/), the input to the emdash-site attributions manifest.
@@ -215,6 +217,7 @@ jobs:
           echo "wysiwyg=$wysiwyg" >> "$GITHUB_OUTPUT"
           echo "safariExt=$safariExt" >> "$GITHUB_OUTPUT"
           echo "importEngine=$importEngine" >> "$GITHUB_OUTPUT"
+          echo "cssProperties=$cssProperties" >> "$GITHUB_OUTPUT"
           echo "emdashGate=$emdashGate" >> "$GITHUB_OUTPUT"
           echo "template=$template" >> "$GITHUB_OUTPUT"
           echo "helpBook=$helpBook" >> "$GITHUB_OUTPUT"
@@ -273,6 +276,25 @@ jobs:
           lcov: JS/import-engine/coverage/lcov.info
           title: JS coverage (import-engine)
           artifact-name: js-coverage-import-engine
+
+  css-properties:
+    name: JS css-properties (test, data is up to date)
+    # Makes Resources/CSSProperties/properties.json, the Style tab's list of CSS properties, from
+    # W3C data. A Dependabot PR for that data is red until someone runs `npm run generate`.
+    needs: changes
+    if: needs.changes.outputs.cssProperties == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: JS/css-properties
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/npm-ci
+        with:
+          directory: JS/css-properties
+      - run: npm test
+      - run: npm run check
 
   anglesite-gate:
     name: JS anglesite-gate (EmDash plugin validate/typecheck/test/build)
@@ -1771,6 +1793,7 @@ jobs:
       - wysiwyg-engine
       - safari-extension
       - import-engine
+      - css-properties
       - anglesite-gate
       - help-book-links
       - docs-index

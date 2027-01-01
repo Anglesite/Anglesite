@@ -5,8 +5,9 @@
    The rules only take away what the page parts bring. Colors and sizes are the values in global.css,
    and light and dark mode come with them. */
 :root:root body {
-  a {
-    text-decoration: underline;
+  /* The menu shows the link under the pointer in a folder with a color and no line. */
+  a:where(:not(.nav-folder a:hover)) {
+    text-decoration-line: underline;
   }
 
   .neon-sign,

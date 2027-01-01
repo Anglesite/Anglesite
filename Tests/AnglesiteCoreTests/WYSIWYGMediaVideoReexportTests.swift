@@ -48,15 +48,19 @@ struct WYSIWYGMediaVideoReexportTests {
         return identifiers.contains(.quickTimeMetadataLocationISO6709) || identifiers.contains(.commonIdentifierLocation)
     }
 
-    @Test("a .mov with a location comes into the site as an .mp4 without it")
-    func reexportsAndStripsLocation() async throws {
+    @Test("a phone's video comes into the site as an .mp4 without its location, whatever its name is", arguments: [
+        "Shop Tour.MOV", "Shop Tour.webm",
+    ])
+    func reexportsAndStripsLocation(name: String) async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let site = root.appendingPathComponent("Source", isDirectory: true)
         try FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
-        let movie = root.appendingPathComponent("Shop Tour.MOV")
-        try await Self.writeMovieWithLocation(to: movie)
-        #expect(try await Self.hasLocation(movie), "fixture sanity: the source carries a location")
+        let recording = root.appendingPathComponent("recording.mov")
+        try await Self.writeMovieWithLocation(to: recording)
+        #expect(try await Self.hasLocation(recording), "fixture sanity: the source carries a location")
+        let movie = root.appendingPathComponent(name)
+        try FileManager.default.moveItem(at: recording, to: movie)
 
         let path = try await WYSIWYGMediaAssetImporter.importFile(at: movie, kind: .video, siteDirectory: site)
 
