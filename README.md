@@ -151,10 +151,31 @@ You need [Swift 6.4+](https://www.swift.org/install/windows/) and [Git for Windo
 
 A build on Windows changes `Package.resolved`, because the MCP SDK has another pin there. Don't commit that change: `git restore Package.resolved` takes it back.
 
-A test window ([#568](https://github.com/Anglesite/Anglesite/issues/568)) shows a page in WebView2 and answers a message from it. It uses [swift-winui](https://github.com/moreSwift/swift-winui), which needs the Windows App Runtime that [its README](https://github.com/moreSwift/swift-winui#runtime-dependencies) names:
+A test window ([#568](https://github.com/Anglesite/Anglesite/issues/568)) shows a tree of pages and a page in WebView2, and answers a message from that page. Its controls come from Microsoft's Windows App SDK. Make the Swift code for them one time, install their runtime, and start the window:
 
 ```powershell
+packaging\windows\WindowsUI\generate.ps1
+packaging\windows\install-runtime.ps1
 $env:ANGLESITE_WINDOWS_SHELL = '1'
+swift run anglesite-windows
+```
+
+### The test window in a virtual machine on a Mac
+
+Windows can't run its Linux containers in a virtual machine on a Mac. So the window has an option for developers: it shows the preview of a site that the Mac serves. It tests only the window. It does not test the container on a PC, the speed, or files and Git on Windows.
+
+Start the virtual machine first, because its network starts with it. Then on the Mac, with the sidecar repo next to this one and the site's Mac app window closed:
+
+```sh
+swift run anglesite-lan-host serve --site ~/Sites/Example.anglesite --bind 10.211.55.2
+```
+
+`10.211.55.2` is the Mac's address in Parallels' Shared network, which only the Mac and its virtual machines can reach. Don't leave `--bind` out: without it, each computer on your network can open and change the site, because the host has no password.
+
+In Windows:
+
+```powershell
+$env:ANGLESITE_LAN_HOST = '10.211.55.2'
 swift run anglesite-windows
 ```
 
