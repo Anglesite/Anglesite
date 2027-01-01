@@ -70,7 +70,9 @@ The reader is as strict as XML. It never reads another file, and limits the size
 ### In pages, posts and feeds
 
 The Drawing block writes the file into the page, as `role="img"` with its description. A post has a usual
-Markdown picture, `![description](/images/stand.svg)`, and a Markdown plugin does the same with it.
+Markdown picture, `![description](/images/stand.svg)`. A step after the build writes the drawing in its place
+when it has a color of the theme. It isn't a Markdown plugin, because Astro keeps the HTML of a post until the
+post changes, and would show the old drawing.
 
 Feed readers, share cards, the Fediverse and Bluesky don't show SVG, so the app makes a PNG copy on save.
 
