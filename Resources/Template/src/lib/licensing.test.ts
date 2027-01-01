@@ -135,6 +135,12 @@ test("normalizePolicy: rejects a protocol-relative URL", () => {
   assert.equal(out.default, null);
 });
 
+test("normalizePolicy: rejects an https URL without its slashes, which is a path on an https page", () => {
+  for (const url of ["https:/example.com/license", "https:example.com", "http:/example.com"]) {
+    assert.equal(normalizePolicy({ default: { url, name: "License" } }).default, null, url);
+  }
+});
+
 test("normalizePolicy: rejects a bare relative URL", () => {
   // Only root-relative ("/...") is accepted; a bare relative path is ambiguous about which
   // directory it resolves against once linked from arbitrary pages, so it is out of scope.

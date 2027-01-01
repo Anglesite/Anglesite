@@ -76,6 +76,11 @@ public struct MarkdownFormula: Equatable, Sendable {
         return .init(range: replaced, replacement: formula + after, caret: replaced.location + formula.utf16.count)
     }
 
+    /// The change that takes the selected formula or text out of the post.
+    public var removal: MarkdownSlashCommand.Edit {
+        .init(range: range, replacement: "", caret: range.location)
+    }
+
     // MARK: - The text as others read it
 
     /// `text` with the LaTeX of each formula in its place, between two dollar signs, for a place that gets no

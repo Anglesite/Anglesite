@@ -354,7 +354,7 @@ public struct MicropubClient: Sendable {
         // spec requires `media-endpoint` to be absolute, and an unresolved relative URL would
         // surface much later as an opaque network failure in `uploadMedia`.
         let mediaEndpoint = (object["media-endpoint"] as? String)
-            .flatMap { URL(string: $0, relativeTo: endpoint)?.absoluteURL }
+            .flatMap { URL(webAddress: $0, relativeTo: endpoint) }
         let queries = (object["q"] as? [Any])?.compactMap { $0 as? String } ?? []
         return MicropubConfiguration(mediaEndpoint: mediaEndpoint, supportedQueries: queries)
     }
@@ -526,7 +526,7 @@ public struct MicropubClient: Sendable {
     /// relative resolution costs nothing and keeps a spec-conforming relative `Location` working.
     private static func location(of http: HTTPURLResponse, relativeTo base: URL) -> URL? {
         guard let raw = http.value(forHTTPHeaderField: "Location"), !raw.isEmpty else { return nil }
-        return URL(string: raw, relativeTo: base)?.absoluteURL
+        return URL(webAddress: raw, relativeTo: base)
     }
 
     /// Decodes a `{ type, properties }` JSON object into a ``MicropubPost``. `nil` when the

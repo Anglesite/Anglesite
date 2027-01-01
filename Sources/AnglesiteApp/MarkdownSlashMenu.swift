@@ -225,18 +225,14 @@ final class MarkdownSlashMenu: NSObject {
         Self.apply(edit, in: textView)
     }
 
+    /// One Undo step of its own, that gives back what was typed.
     static func apply(_ edit: MarkdownSlashCommand.Edit, in textView: NSTextView) {
-        replace(edit.range, with: edit.replacement, thenSelect: NSRange(location: edit.caret, length: 0), in: textView)
-    }
-
-    static func replace(_ range: NSRange, with replacement: String, thenSelect selection: NSRange, in textView: NSTextView) {
-        // One Undo step of its own, that gives back what was typed.
         textView.breakUndoCoalescing()
-        guard textView.shouldChangeText(in: range, replacementString: replacement) else { return }
-        textView.textStorage?.replaceCharacters(in: range, with: replacement)
+        guard textView.shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }
+        textView.textStorage?.replaceCharacters(in: edit.range, with: edit.replacement)
         textView.didChangeText()
         textView.breakUndoCoalescing()
-        textView.setSelectedRange(selection)
+        textView.setSelectedRange(NSRange(location: edit.caret, length: 0))
         textView.scrollRangeToVisible(textView.selectedRange())
     }
 
@@ -259,7 +255,7 @@ final class MarkdownSlashMenu: NSObject {
             if let new {
                 if !putEquation(new, inPlaceOf: formula, in: textView) { NSSound.beep() }
             } else if inPlaceOfCommand, self.formula(in: textView) == formula {
-                Self.replace(formula.range, with: "", thenSelect: NSRange(location: formula.range.location, length: 0), in: textView)
+                Self.apply(formula.removal, in: textView)
             }
         }
     }
@@ -295,6 +291,7 @@ final class MarkdownSlashMenu: NSObject {
                 Set(style.formats), to: textView.selectedRange(), in: text, isWholeFile: isWholeFile)
         else { return NSSound.beep() }
         close()
-        Self.replace(edit.range, with: edit.replacement, thenSelect: edit.selection, in: textView)
+        Self.apply(edit.command, in: textView)
+        textView.setSelectedRange(edit.selection)
     }
 }

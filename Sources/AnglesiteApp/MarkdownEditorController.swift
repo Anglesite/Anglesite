@@ -63,9 +63,6 @@ final class MarkdownEditorController {
     /// Installed by `MarkdownTextView`; makes the selected lines a block of the `/` menu, such as `ul`
     /// (#2831). The engine has no command for this.
     var turnSelection: ((String) -> Void)?
-    /// Installed by `MarkdownTextView`; Format ▸ Font ▸ Copy Style and Paste Style.
-    var copyStyle: (() -> Void)?
-    var pasteStyle: ((CopiedTextStyle) -> Void)?
     /// Installed by `MarkdownTextView`; asks for the reading of the selected text. `nil` in a file whose
     /// format shows HTML tags as text.
     var presentRuby: (() -> Void)?
@@ -75,6 +72,9 @@ final class MarkdownEditorController {
     /// What the text at the caret is, such as `h2` or `ul`, for the check marks in the Format menu.
     /// `nil` in a table and in the frontmatter.
     var textType: String?
+    /// Installed by `MarkdownTextView`; Format ▸ Font ▸ Copy Style and Paste Style.
+    var copyStyle: (() -> Void)?
+    var pasteStyle: ((CopiedTextStyle) -> Void)?
     /// Installed by `MarkdownTextView`; adds one of the same blocks at the caret.
     var insertBlock: ((String) -> Void)?
 
