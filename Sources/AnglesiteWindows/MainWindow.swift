@@ -26,8 +26,6 @@ final class MainWindow {
     private let list = PageListView()
     private let listColumn = ColumnDefinition()
     private let status = StatusView()
-    private let settings = SettingsPane()
-    private let settingsColumn = ColumnDefinition()
     private let preview = PreviewWebView(engine: MainWindow.engine)
     private lazy var editor = WindowEditor(page: preview, menu: menu, window: appWindow.id.value) { [weak self] in
         self?.say("The page did not change", $0.summary, .warning)
@@ -42,15 +40,6 @@ final class MainWindow {
     private var watching: [Task<Void, Never>] = []
     private var starting: Task<Void, Never>?
     private var address: URL?
-    /// The pages and posts of the site, and what the owner does with them.
-    private var pages = SiteContents(tree: [])
-    private var actions: SiteActions?
-    private var pageSettings: PageSettings?
-    /// The changes of pages that are not done yet, and whether the preview is on its way to a new address.
-    /// Until then no page has the address in the preview, and the settings stay as they are.
-    private var (actionCount, isMoving) = (0, false)
-    /// The last thing that the owner did with a page. The next one waits for it.
-    private var lastAction: Task<Void, Never>?
     /// The end of this window, from the moment when it closes. Until then its container can still run.
     private(set) var closing: Task<Void, Never>?
     private var showsNoSite = false
@@ -67,9 +56,6 @@ final class MainWindow {
         }
     }
     private var showsPages = true {
-        didSet { placeList() }
-    }
-    private var showsSettings = false {
         didSet { placeList() }
     }
 
@@ -99,15 +85,6 @@ final class MainWindow {
         menu.setChecked(.editPage, true)
         if Self.engine == nil { app.log("the block editor's script is missing, so pages only show", level: .error) }
         list.open = { [weak self] in self?.preview.open(route: $0) }
-        list.showMenu = { [weak self] in self?.showMenu(of: $0, at: $1) }
-        settings.change = { [weak self] change in
-            guard let self, let page = pageSettings else { return }
-            act { await change(page) }
-        }
-        settings.onFailure = { [weak self] in self?.say("The page did not change", $0.summary, .warning) }
-        settings.chooseFile = { [weak self] in await self?.chooseFile($0) }
-        editor.chooseFile = { [weak self] in await self?.chooseFile($0) }
-        editor.showFields = { [weak self] in self?.settings.show($0) }
         menu.edit = { [weak self] in self?.editor.perform($0) }
         menu.goBack = { [weak self] in if let self, focusedArea == preview.view { preview.focus() } }
         preview.perform = { [weak self] name in
@@ -116,7 +93,7 @@ final class MainWindow {
             if name.hasPrefix(PageScript.menuPrefix) { self?.menu.open(String(name.dropFirst(PageScript.menuPrefix.count))) }
         }
         preview.pageChanged = { [weak self] in self?.pageChanged() }
-        for area in [list.view, preview.view, status.view, settings.view] as [UIElement] {
+        for area in [list.view, preview.view, status.view] as [UIElement] {
             area.gotFocus.addHandler { [weak self] _, _ in ui { self?.focusedArea = area } }
         }
         placeList()
@@ -148,11 +125,6 @@ final class MainWindow {
         light.icon = icon
         light.flyout = menu.flyout(.appearance)
         bar.primaryCommands.append(light)
-        let settingsButton = button("Settings", .setting)
-        settingsButton.onClick { [weak self] in self?.perform(.showSettings) }
-        settingsButton.isEnabled = false
-        buttons[.showSettings] = settingsButton
-        bar.primaryCommands.append(settingsButton)
         try? AutomationProperties.setName(bar, "Commands")
 
         messages.isOpen = false
@@ -165,8 +137,7 @@ final class MainWindow {
         let columns = Grid()
         columns.columnDefinitions.append(listColumn)
         columns.columnDefinitions.append(ColumnDefinition())
-        columns.columnDefinitions.append(settingsColumn)
-        for (index, part) in [list.view, place, settings.view as FrameworkElement].enumerated() {
+        for (index, part) in [list.view, place as FrameworkElement].enumerated() {
             try? Grid.setColumn(part, Int32(index))
             columns.children.append(part)
         }
@@ -191,27 +162,17 @@ final class MainWindow {
                 for key in shortcut.accelerators({ [weak self] in self?.editor.perform(command) }) { rows.keyboardAccelerators.append(key) }
             }
         }
-        // A list takes each Enter for itself, also the one with Alt, before the keys above are looked at.
-        rows.previewKeyDown.addHandler { [weak self] _, args in
-            guard let args, args.key == .enter, args.keyStatus.isMenuKeyDown else { return }
-            args.handled = true
-            ui { self?.perform(.showSettings) }
-        }
         // The menus show the keys. Without this, Windows shows all of them at the pointer.
         rows.keyboardAcceleratorPlacementMode = .hidden
         return rows
     }
 
-    /// The list of pages and the settings are there only with a site.
+    /// The list of pages is there only with a site.
     private func placeList() {
         let isThere = showsPages && site != nil
         listColumn.width = GridLength(value: isThere ? 280 : 0, gridUnitType: .pixel)
         list.view.visibility = isThere ? .visible : .collapsed
         menu.setChecked(.showPages, showsPages)
-        let hasSettings = showsSettings && site != nil
-        settingsColumn.width = GridLength(value: hasSettings ? 300 : 0, gridUnitType: .pixel)
-        settings.view.visibility = hasSettings ? .visible : .collapsed
-        menu.setChecked(.showSettings, showsSettings)
     }
 
     private func button(_ label: String, _ symbol: Symbol) -> AppBarButton {
@@ -283,11 +244,7 @@ final class MainWindow {
     }
 
     /// Saves what the owner typed a moment ago, which needs the container.
-    private func saveChanges() async {
-        settings.save()
-        await lastAction?.value
-        await editor.save()
-    }
+    private func saveChanges() async { await editor.save() }
 
     private var id: WindowId { appWindow.id }
     private var scale: Double { WindowsShell.scale(ofWindow: id.value) }
@@ -320,7 +277,7 @@ final class MainWindow {
         let isMaximized = (appWindow.presenter as? OverlappedPresenter)?.state == .maximized
         do {
             try app.placements.save(
-                WindowPlacement(frame: frame, isMaximized: isMaximized, showsPages: showsPages, showsSettings: showsSettings, route: preview.location.route), for: id)
+                WindowPlacement(frame: frame, isMaximized: isMaximized, showsPages: showsPages, route: preview.location.route), for: id)
         } catch {
             app.log("The window's place was not saved: \(error)", level: .warn)
         }
@@ -369,11 +326,6 @@ final class MainWindow {
         state.hasSite = true
         window.title = "\(site?.name ?? "") - Anglesite"
         show(starting(.starting(name: site?.name ?? "", step: .boot)))
-        let undoManager = UndoManager()
-        editor.start(undoManager)
-        let actions = SiteActions(source: package.sourceURL, undoManager: undoManager)
-        actions.onFailure = { [weak self] in self?.say("The page did not change", $0.summary, .warning) }
-        self.actions = actions
         watching.append(Task {
             do {
                 let known = try await app.record(package)
@@ -388,16 +340,14 @@ final class MainWindow {
             guard !Task.isCancelled else { return }
             startPreview()
             for await pages in SitePages.updates(of: package) {
-                show(pages)
-                state.canAddPosts = SiteActions.canAddPosts(to: package.sourceURL)
-                app.log("the list has \(pages.tree.count) entries at the top")
+                list.show(pages)
+                app.log("the list has \(pages.count) entries at the top")
             }
         })
     }
 
     private func restore(_ placement: WindowPlacement?) {
         showsPages = placement?.showsPages ?? true
-        showsSettings = placement?.showsSettings ?? false
         guard let placement else { return }
         if let route = placement.route { preview.open(route: route) }
         let others = app.open.filter { $0 !== self }.map(\.frame)
@@ -409,7 +359,7 @@ final class MainWindow {
 
     /// Ends all that runs for the site.
     private func end() {
-        editor.stop()
+        editor.close()
         starting?.cancel()
         watching.forEach { $0.cancel() }
         watching = []
@@ -422,7 +372,7 @@ final class MainWindow {
         // The installer can end after the window is closed.
         guard let package = site?.package, closing == nil else { return }
         starting?.cancel()
-        editor.stop()
+        editor.close()
         state.isReady = false
         starting = Task {
             do {
@@ -477,8 +427,6 @@ final class MainWindow {
             end()
             site = nil
             state.hasSite = false
-            actions = nil
-            show(SiteContents(tree: []))
             placeList()
         }
     }
@@ -515,116 +463,6 @@ final class MainWindow {
         state.canGoBack = preview.canGoBack
         state.canGoForward = preview.canGoForward
         list.select(route: preview.location.route ?? "/")
-        isMoving = false
-        showPageSettings()
-    }
-
-    // MARK: Pages and posts
-
-    private func show(_ new: SiteContents) {
-        pages = new
-        list.show(new.tree)
-        showPageSettings()
-    }
-
-    /// Shows the settings of the page in the preview, from its file as it is now.
-    private func showPageSettings() {
-        let item = pages.item(at: preview.location.route ?? "/")
-        state.page = item
-        if let item, let actions {
-            if let pageSettings, pageSettings.item.id == item.id {
-                pageSettings.update(item)
-            } else {
-                pageSettings = PageSettings(item, actions: actions)
-            }
-        } else if actionCount == 0, !isMoving {
-            pageSettings = nil
-        }
-        settings.show(pageSettings)
-    }
-
-    /// Does something with a page, one after the other, and shows what came of it.
-    private func act(_ action: @escaping @MainActor () async -> SiteActions.Outcome) {
-        let earlier = lastAction
-        actionCount += 1
-        lastAction = Task {
-            await earlier?.value
-            defer {
-                actionCount -= 1
-                showPageSettings()
-            }
-            switch await action() {
-            case .failed(let failure):
-                if let detail = failure.detail { app.log(detail, level: .error) }
-                say("The page did not change", failure.summary, .warning)
-                // Takes back what the owner wrote in the settings.
-                settings.show(pageSettings)
-            case .done(let route?):
-                app.log("page action done: \(route)")
-                await show(newPage: route)
-            case .done(nil):
-                app.log("page action done")
-            }
-            editor.update()
-        }
-    }
-
-    /// Opens a page that is new, or that has a new address. The preview needs a moment to find its file.
-    private func show(newPage route: String) async {
-        guard state.isReady, let address else { return }
-        isMoving = true
-        await PreviewNavigation.waits(for: PreviewNavigation.targetURL(base: address, route: route))
-        preview.open(route: route)
-    }
-
-    private func perform(_ command: ShellCommand, on item: SiteItem) {
-        guard let actions else { return }
-        switch command {
-        case .duplicatePage: act { await actions.duplicate(item) }
-        case .deletePage:
-            Task {
-                guard await PageDialogs.delete(item, in: window) else { return }
-                act { [weak self] in
-                    let outcome = await actions.delete(item)
-                    if case .done = outcome, let self, state.page?.id == item.id { preview.open(route: "/") }
-                    return outcome
-                }
-            }
-        case .showSettings:
-            if let route = item.route { preview.open(route: route) }
-            showsSettings = true
-        default: break
-        }
-    }
-
-    /// The menu of a page in the list. A folder that is no page has none.
-    private func showMenu(of page: URLTreeNode, at place: Point?) {
-        guard let item = pages.items.first(where: { $0.id == page.id }) else { return }
-        let flyout = MenuFlyout()
-        var itsState = state
-        itsState.page = item
-        for command in [ShellCommand.duplicatePage, .deletePage, .showSettings] {
-            let entry = MenuFlyoutItem()
-            entry.text = command.title
-            entry.isEnabled = command.isEnabled(in: itsState)
-            entry.onClick { [weak self] in self?.perform(command, on: item) }
-            flyout.items.append(entry)
-        }
-        if let place { try? flyout.showAt(list.view, place) } else { try? flyout.showAt(list.view) }
-    }
-
-    private func chooseFile(_ kind: WYSIWYGMediaFileKind) async -> URL? {
-        let picker = FileOpenPicker(id)
-        picker.commitButtonText = "Choose"
-        picker.suggestedStartLocation = kind == .image ? .picturesLibrary : .documentsLibrary
-        for type in ShellFailureCopy.usableFiles(for: kind) { picker.fileTypeFilter.append(".\(type)") }
-        do {
-            return try await picker.pickSingleFileAsync().get().map { URL(filePath: $0.path) }
-        } catch {
-            app.log("the file picker did not open: \(error)", level: .error)
-            say("Windows did not show its files", "Try again.", .error)
-            return nil
-        }
     }
 
     // MARK: Commands
@@ -633,18 +471,6 @@ final class MainWindow {
         guard command.isEnabled(in: state), closing == nil else { return }
         app.log("command: \(command.rawValue)")
         switch command {
-        case .newPage:
-            Task {
-                guard let actions, let page = await PageDialogs.newPage(in: window) else { return }
-                act { await actions.addPage(title: page.title, address: page.address) }
-            }
-        case .newPost:
-            Task {
-                guard let actions, let title = await PageDialogs.newPost(in: window) else { return }
-                act { await actions.addPost(title: title) }
-            }
-        case .duplicatePage, .deletePage: if let page = state.page { perform(command, on: page) }
-        case .showSettings: showsSettings.toggle()
         case .openSite: Task { await chooseSite() }
         case .newWindow: app.open(nil, from: nil)
         case .showInExplorer: if let site { WindowsShell.showInExplorer(site.package.url) }
@@ -682,7 +508,7 @@ final class MainWindow {
 
     /// Moves the focus between the list of pages and the page, as F6 does in Windows' own apps.
     private func goToNextArea() {
-        let areas: [UIElement] = [list.view, state.isReady ? preview.view : status.view, settings.view].filter { $0.visibility == .visible }
+        let areas: [UIElement] = [list.view, state.isReady ? preview.view : status.view].filter { $0.visibility == .visible }
         let current = areas.firstIndex { $0 == focusedArea } ?? -1
         let next = areas[(current + 1) % areas.count]
         let target = (try? FocusManager.findFirstFocusableElement(next)) as? UIElement ?? next
@@ -726,7 +552,7 @@ final class MainWindow {
             showsPages = true
             await show(PreviewStatus.ready(name: "", url: url))
             do {
-                show(SiteContents(tree: try await host.pages()))
+                list.show(try await host.pages())
                 say("Preview from another computer", "This is for tests only. The site is on \(host.configuration.host).", .success)
             } catch {
                 say("The list of pages did not open", "\(error)", .warning)
