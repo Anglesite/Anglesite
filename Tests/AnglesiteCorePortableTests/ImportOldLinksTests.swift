@@ -41,21 +41,21 @@ struct ImportOldLinksTests {
         }
     }
 
-    @Test("Posts at the top of a large old site keep a redirect each, because a pattern would take all pages")
-    func noPatternAtTheTop() {
-        let redirects = RedirectsEmitter.entries(for: Self.classify((0..<2_500).map { Self.post("/post-\($0)/") }))
+    @Test("Posts without a year keep a redirect each, because a pattern would take all pages beside them", arguments: ["", "/news"])
+    func noPatternWithoutAYear(folder: String) {
+        let redirects = RedirectsEmitter.entries(for: Self.classify((0..<2_500).map { Self.post("\(folder)/post-\($0)/") }))
         #expect(redirects.count == 2_500)
         #expect(!redirects.contains { $0.source.contains(":") })
     }
 
     @Test("No pattern goes over a page or a file of the new site")
     func patternsKeepPages() {
-        var items = (0..<2_000).map { Self.post("/news/post-\($0)") }
-        items.append(ImportItem(sourceURL: "https://www.old.example/news/archive", title: "Archive", markdown: "x", rung: .wxr, hint: .wpPage))
+        var items = (0..<2_000).map { Self.post("/2024/post-\($0)") }
+        items.append(ImportItem(sourceURL: "https://www.old.example/2024/archive", title: "Archive", markdown: "x", rung: .wxr, hint: .wpPage))
         #expect(RedirectsEmitter.entries(for: Self.classify(items)).count == 2_000)
         let posts = Self.classify(Array(items.dropLast()))
-        #expect(RedirectsEmitter.entries(for: posts) == [RedirectEntry(source: "/news/:slug/", destination: "/blog/:slug/", code: 301)])
-        #expect(RedirectsEmitter.entries(for: posts, keeping: ["/news/prices.pdf"]).count == 2_000)
+        #expect(RedirectsEmitter.entries(for: posts) == [RedirectEntry(source: "/2024/:slug/", destination: "/blog/:slug/", code: 301)])
+        #expect(RedirectsEmitter.entries(for: posts, keeping: ["/2024/prices.pdf"]).count == 2_000)
     }
 
     @Test("A post that is at its new address already stays there, and no redirect hides it")
@@ -89,6 +89,7 @@ struct ImportOldLinksTests {
         [Secret](https://old.example/blog/2024/6/1/secret) [Home](https://old.example/) [Other](https://else.example/blog/2024/5/1/glaze)
         """)
         #expect(links.rewriting("[a](https://old.example/?p=12)").hasPrefix("[a](/blog/"))
+        #expect(ImportedLinks([], siteURL: "https://old.example").rewriting("[Home](https://www.old.example/)") == "[Home](/)")
     }
 
     @Test("The list of redirects from Squarespace")
