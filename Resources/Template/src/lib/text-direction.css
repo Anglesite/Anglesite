@@ -1,0 +1,6 @@
+/* Code goes from left to right, also on a page or in a text that goes from right to left. Without this,
+   a mark at the end of a line of code, such as ";", is shown at its start. */
+[dir="rtl"] :is(pre, code, kbd, samp) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
