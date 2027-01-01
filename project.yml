@@ -184,6 +184,9 @@ targets:
     platform: iOS
     sources:
       - path: Sources/AnglesiteMobile
+      # Only the app icon: the Mac's catalog also holds the art of its About window and loading
+      # screen, which this app does not show.
+      - path: Resources/Assets-iOS.xcassets
       # Shared with the Anglesite/Mac target (#1434): the declared required-reason API
       # categories (UserDefaults, file timestamps, system boot time) come from AnglesiteCore
       # code both targets link, so one manifest covers both. Re-audit when P2P/QR-pairing
@@ -220,6 +223,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Resources/AnglesiteMobile.entitlements
         IPHONEOS_DEPLOYMENT_TARGET: "27.0"
         TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         SUPPORTS_MACCATALYST: NO
         # String Catalog scaffolding, mirroring the macOS target (#528): Xcode IDE builds merge
         # extracted literals into Sources/AnglesiteMobile/Localizable.xcstrings; CLI builds need
