@@ -69,6 +69,8 @@ final class ComponentEditorModel {
     private(set) var isLoading = false
     var selectedNodeID: String?
     var computedStyles: [String: String] = [:]
+    /// The rules behind ``computedStyles``: all that match the selected element and its ancestors.
+    var matchedStyles: MatchedStylesReport?
     var knobValues: [String: String] = [:]
     /// Set when a write op is refused as stale (the source changed outside Anglesite since
     /// `model` was fetched) — drives the "changed outside Anglesite — Reload" banner (design

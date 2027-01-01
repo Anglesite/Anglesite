@@ -213,6 +213,19 @@ public struct ComponentModel: Sendable, Equatable, Codable {
         public let span: Span
         /// The rule's declarations in source order.
         public let declarations: [Declaration]
+        /// The at-rules around the rule, outermost first. `nil` when there are none, and from a
+        /// server before 1.20, which gives only ``media``.
+        public internal(set) var atRules: [AtRule]?
+        /// The selectors of the rules that this one is nested in, outermost first, or `nil`.
+        public internal(set) var parents: [String]?
+    }
+
+    /// A condition or a layer around a ``StyleRule``.
+    public struct AtRule: Sendable, Equatable, Codable {
+        /// The name with no `@`, such as `media` or `layer`.
+        public let name: String
+        /// What comes after the name, such as `(min-width: 40rem)`. Empty when there is nothing.
+        public let prelude: String
     }
 
     /// One `property: value` declaration inside a ``StyleRule``.
@@ -223,6 +236,8 @@ public struct ComponentModel: Sendable, Equatable, Codable {
         public let value: String
         /// Byte span of this declaration within the file.
         public let span: Span
+        /// Whether `!important` comes after the value. A server before 1.20 never says so.
+        public internal(set) var important: Bool? = nil
     }
 
     /// The component's client-side `<script>` block, kept as raw source — the structured editor
