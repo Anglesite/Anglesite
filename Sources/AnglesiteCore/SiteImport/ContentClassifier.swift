@@ -64,7 +64,8 @@ public enum ContentClassifier {
     /// reduce to `hello`), and every downstream stage — the emitted file path, the served path,
     /// the redirect destination — is derived from the destination alone. Left alone, the second
     /// item's file silently overwrites the first's and both source URLs redirect to the one
-    /// surviving post. A repeat instead gets `-2`, `-3`, … appended to its slug (or to a page
+    /// surviving post. The item whose old address is already the one it gets here keeps it. Any
+    /// other repeat instead gets `-2`, `-3`, … appended to its slug (or to a page
     /// route's last segment); the counter walks forward until the result is itself unused, so a
     /// site that already has a literal `hello-2` doesn't collide with the generated one. Numbering
     /// follows `resolved.items` order, which ``ImportSourceResolver/resolve(_:)`` already sorts
@@ -78,11 +79,19 @@ public enum ContentClassifier {
     ///   - now: The current date, used as a fallback for undated blog items and URL-based slugs.
     /// - Returns: An array of classified items, one per input item, in input order.
     public static func classify(_ resolved: ResolvedContent, now: Date) -> [ClassifiedItem] {
+        let wanted = resolved.items.map { classifyDestination(for: $0, now: now) }
+        // An item that can stay at its old address goes first, so that no other takes it.
         var used: Set<String> = []
+        let stays = zip(resolved.items, wanted).map { item, destination in
+            let path = URLComponents(string: item.sourceURL)?.path ?? ""
+            return (path.hasSuffix("/") ? path : path + "/") == RedirectsEmitter.servedPath(for: destination)
+                && used.insert(identity(of: destination)).inserted
+        }
 
-        return resolved.items.map { item in
+        return resolved.items.indices.map { index in
+            let item = resolved.items[index]
             var classifiedItem = item
-            let destination = deduplicating(classifyDestination(for: item, now: now), used: &used)
+            let destination = stays[index] ? wanted[index] : deduplicating(wanted[index], used: &used)
 
             // Titled blog items with no published date get published = now
             if case .collection(let name, _) = destination, name == "blog",
