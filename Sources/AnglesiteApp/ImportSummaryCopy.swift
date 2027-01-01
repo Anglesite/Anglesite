@@ -1,7 +1,7 @@
 import Foundation
 import AnglesiteCore
 
-/// The alert after File ▸ Import WordPress Export… (#2292). Before, the alert always said
+/// The alert after File ▸ Import Website… (#2292). Before, the alert always said
 /// "Import complete", even when some parts failed to write: `ImportReport.writeProblems` was never
 /// shown. Now a failed write changes the title and adds what each kind of problem means for the
 /// new site, what is safe and the next step. Each problem's message (which can hold paths and raw
@@ -40,10 +40,16 @@ enum ImportSummaryCopy {
         }
 
         var details = [summary.problemDetail].compactMap { $0 }
-        for (titles, sentence) in [(report.passwordDrafts, draftsSentence), (report.passwordItemsLeftOut, leftOutSentence)] {
+        for (titles, sentence) in [
+            (report.passwordDrafts, draftsSentence), (report.passwordItemsLeftOut, leftOutSentence),
+            (report.switchedOffPagesLeftOut, switchedOffSentence),
+        ] {
             guard let titles, !titles.isEmpty else { continue }
             lines.append(sentence(names(titles, limit: nameLimit)))
             if titles.count > nameLimit { details.append(sentence(names(titles, limit: titles.count))) }
+        }
+        if report.switchedOffPagesUnknown == true {
+            lines.append(String(localized: "Anglesite couldn't find out which pages are switched off on your old site. If you have such pages, they are in the new site now, so look for them before you publish."))
         }
         let detail = details.isEmpty ? nil : details.joined(separator: "\n")
 
@@ -75,6 +81,10 @@ enum ImportSummaryCopy {
 
     private static func leftOutSentence(_ names: String) -> String {
         String(localized: "These had a password on your old site and aren't in the new one: \(names). You can copy what you need from your old site, but everyone can open a page that you add here.")
+    }
+
+    private static func switchedOffSentence(_ names: String) -> String {
+        String(localized: "You left these on your old site: \(names).")
     }
 
     /// One sentence per kind of problem, each saying what it means for the new site.
