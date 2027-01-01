@@ -26,7 +26,7 @@ public enum ContentFieldValidation {
               // A browser drops a line break inside an address, but this value is also written into
               // YAML frontmatter as it was typed, where the break would start a second line.
               trimmed.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
-              let address = WebAddress(trimmed), let host = address.host, !host.isEmpty
+              WebAddress.isAbsolute(trimmed), WebAddress(trimmed)?.host?.isEmpty == false
         else { return false }
         return true
     }

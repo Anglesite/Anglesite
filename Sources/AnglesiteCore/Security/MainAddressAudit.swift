@@ -56,7 +56,7 @@ public enum MainAddressAudit {
     static func mainAddress(domain: String, config: String) -> String {
         let domain = domain.lowercased(), www = "www.\(domain)"
         let published = SiteAddress.published(in: config).flatMap { WebAddress($0)?.host }
-        return published == www ? www : domain
+        return published == WebAddress.asciiHost(www) ? www : domain
     }
 
     /// Grades where the two addresses lead.
@@ -77,17 +77,17 @@ public enum MainAddressAudit {
         let mainLanding = (mainIsWWW ? wwwLanding : landing)?.lowercased()
         let otherLanding = (mainIsWWW ? landing : wwwLanding)?.lowercased()
 
-        if let mainLanding, mainLanding != main {
+        if let mainLanding, mainLanding != WebAddress.asciiHost(main) {
             // The site's Worker sends a page request on its other address to the main one (#2688), so
             // a main address that leads back there makes a loop.
-            let loop = mainLanding == other
+            let loop = mainLanding == WebAddress.asciiHost(other)
                 ? " Until then, signing in with your site's address can fail, because each address sends the browser to the other." : ""
             return [finding(
                 title: "Main address leads somewhere else",
                 detail: "Your site's main address is \(main), and its links use it, but \(main) sends visitors to \(mainLanding). Remove that redirect where you manage the domain.\(loop)")]
         }
-        guard let otherLanding, otherLanding != main else { return [] }
-        if otherLanding == other {
+        guard let otherLanding, otherLanding != WebAddress.asciiHost(main) else { return [] }
+        if otherLanding == WebAddress.asciiHost(other) {
             return [finding(
                 title: "\(other) doesn't lead to your main address",
                 detail: "Your site's main address is \(main), but \(other) shows a page without sending visitors there. Search engines can treat the two as different sites. Where you manage the domain, set \(other) to redirect to \(main).")]

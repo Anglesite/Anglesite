@@ -62,6 +62,22 @@ public struct WebAddress: Sendable, Hashable {
         return "\(scheme)://\(hostAndPort)"
     }
 
+    /// Whether `text` leads to the same place on every page that links to it.
+    ///
+    /// A browser's address bar opens `https:/example.com`, and ``init(_:relativeTo:)`` reads it in the same
+    /// way. But in a link on an `https` page it is a path on that page's own site, because `//` is missing.
+    /// So check text with this before it is saved for a link as it was typed.
+    public static func isAbsolute(_ text: String) -> Bool {
+        guard let address = WebAddress(text) else { return false }
+        return WebAddress("\(address.scheme)://site.invalid/").map { WebAddress(text, relativeTo: $0) == address } ?? true
+    }
+
+    /// A domain name in the one form in which two names can be compared with each other and with ``host``:
+    /// in lower case, and with its `xn--` form for letters outside ASCII.
+    public static func asciiHost(_ domain: String) -> String {
+        WebAddress("https://\(domain)")?.host ?? domain.lowercased()
+    }
+
     /// The whole address as text, which is what `new URL(…).href` gives.
     public var href: String { text { part, _ in part } }
 
@@ -114,8 +130,11 @@ extension WebAddress: CustomStringConvertible {
 
 extension URL {
     /// Reads `text` as a browser does (see ``WebAddress``) and gives the absolute address, or `nil`
-    /// when a browser can't read it. Use this instead of `URL(string:relativeTo:)` for text that
+    /// when a browser can't read it or when it is blank. Use this instead of `URL(string:relativeTo:)` for text that
     /// comes from an owner, an import or another site.
+    ///
+    /// The standard resolves blank text to `base` itself. But a blank `href` or a blank value in an answer
+    /// says that there is no address, and HTML has the same rule for `<link>` and `<img>`.
     ///
     /// The result is normalized: `HTTPS://Example.com` becomes `https://example.com/`. So don't use it for
     /// a name that only looks like an address and that others compare as text, such as the `id` of an
@@ -125,6 +144,7 @@ extension URL {
     ///   - text: The address. Spaces at its ends and line breaks in it don't count.
     ///   - base: The address that a relative `text` starts from, such as the page that it is on.
     public init?(webAddress text: String, relativeTo base: URL? = nil) {
+        guard text.unicodeScalars.contains(where: { $0.value > 0x20 }) else { return nil }
         var baseAddress: WebAddress?
         if let base {
             guard let read = WebAddress(base.absoluteString) else { return nil }

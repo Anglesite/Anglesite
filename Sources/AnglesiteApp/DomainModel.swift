@@ -260,7 +260,7 @@ final class DomainModel {
               siteURL != scaffoldDefaultSiteURL,
               let host = WebAddress(siteURL)?.host
         else { return false }
-        return host == WebAddress("https://\(domain.trimmingCharacters(in: .whitespacesAndNewlines))")?.host
+        return host == WebAddress.asciiHost(domain.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     private func runVerifyBlueskyHandle(domain: String, did: String) async {

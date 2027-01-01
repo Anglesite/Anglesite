@@ -94,12 +94,13 @@ struct WebAddressTests {
         #expect(URL(webAddress: "/\\cdn.example/a", relativeTo: page)?.host == "cdn.example")
         #expect(URL(webAddress: "?y=2", relativeTo: page)?.absoluteString == "https://example.com/blog/post?y=2")
         #expect(URL(webAddress: "a.png") == nil)
+        #expect(URL(webAddress: " \n", relativeTo: page) == nil)
     }
 
     // MARK: - Where the app uses it
 
     @Test("a web address field takes what a browser opens, and nothing else", arguments: [
-        ("https://example.com/post", true), ("https:/example.com/post", true), ("https://Bücher.example", true),
+        ("https://example.com/post", true), ("https:\\\\example.com\\post", true), ("https:/example.com/post", false), ("https:example.com", false), ("http:/example.com", false), ("https://Bücher.example", true),
         ("https://example.com/a|b", true), ("https://example.com:65535/", true),
         ("https://example.com:65536/", false), ("https://exa mple.com/", false), ("https://example.com/a\nb: c", false),
         ("https://1.2.3.256/", false), ("https://a<b.example/", false), ("mailto:a@example.com", false), ("example.com", false), ("", false),
@@ -115,6 +116,26 @@ struct WebAddressTests {
         #expect(SiteAddress.homePage(in: config) == "https://www.xn--bcher-kva.example/")
         #expect(LinkArchiveKeeper.siteNames(in: "Bücher.example") == ["xn--bcher-kva.example"])
         #expect(LinkArchiveKeeper.isExcluded("https://blog.bücher.example/", by: ["xn--bcher-kva.example"]))
+    }
+
+    @Test("the checks of an international domain accept both spellings")
+    func internationalDomainChecks() {
+        let domain = "bücher.example", www = "www.bücher.example"
+        let config = "SITE_URL=https://www.xn--bcher-kva.example\nDOMAIN=\(domain)\nCF_DOMAIN_ATTACHED=\(domain)\n"
+        #expect(MainAddressAudit.mainAddress(domain: domain, config: config) == www)
+        #expect(MainAddressAudit.evaluate(
+            domain: domain, main: www, landing: "www.xn--bcher-kva.example", wwwLanding: "www.xn--bcher-kva.example").isEmpty)
+        #expect(MainAddressAudit.evaluate(
+            domain: domain, main: www, landing: "xn--bcher-kva.example", wwwLanding: "www.xn--bcher-kva.example").count == 1)
+        #expect(EmbedAddress.parse("https://Bücher.example/classes", siteHost: domain) == .failure(.ownSite))
+    }
+
+    @Test("a license keeps only an address that is the same on every page", arguments: [
+        ("https://example.com/license", true), ("/license/", true), ("https:/example.com/license", false), ("https:example.com", false),
+        ("//example.com/license", false), ("/\\example.com", false), ("license.html", false), ("javascript:alert(1)", false),
+    ])
+    func license(text: String, isSafe: Bool) {
+        #expect(LicenseRef.isSafeLicenseURL(text) == isSafe)
     }
 
     @Test("an import sees one page behind the ways to write its address")

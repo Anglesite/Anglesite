@@ -174,8 +174,10 @@ function hasSafeLicenseScheme(url: string): boolean {
   // Browsers skip spaces and control characters at the start.
   const isPath = /^[\u0000-\u0020]*\//.test(url);
   try {
-    const parsed = new URL(url, isPath ? site : undefined);
-    return isPath ? parsed.origin === site : ["http:", "https:"].includes(parsed.protocol);
+    if (isPath) return new URL(url, site).origin === site;
+    const { protocol, href } = new URL(url);
+    // Without its `//`, `https:/example.com` is a path on the site's own `https` pages.
+    return ["http:", "https:"].includes(protocol) && new URL(url, `${protocol}//site.invalid`).href === href;
   } catch {
     return false;
   }

@@ -51,7 +51,7 @@ public struct EmbedAddress: Equatable, Sendable {
         }
         guard read.scheme == "https" else { return .failure(read.scheme == "http" ? .notSecure : .notAnAddress) }
         guard read.port == nil, read.username.isEmpty, read.password.isEmpty else { return .failure(.notAnAddress) }
-        guard host != siteHost?.lowercased() else { return .failure(.ownSite) }
+        guard host != siteHost.map(WebAddress.asciiHost) else { return .failure(.ownSite) }
         return .success(EmbedAddress(url: url, host: host, title: title.flatMap { $0.isEmpty ? nil : $0 }))
     }
 

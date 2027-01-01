@@ -73,7 +73,8 @@ public enum SiteAddress {
     /// Whether `address` is on `domain` or its `www.` host. An international name can stand there in
     /// its own letters or in its `xn--` form.
     private static func isAddress(_ address: String, on domain: String) -> Bool {
-        guard let host = WebAddress(address)?.host, let domain = WebAddress("https://\(domain)")?.host else { return false }
+        guard let host = WebAddress(address)?.host else { return false }
+        let domain = WebAddress.asciiHost(domain)
         return host == domain || host == "www.\(domain)"
     }
 

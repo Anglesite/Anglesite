@@ -225,7 +225,9 @@ public struct ImportedMenu: Sendable, Equatable {
         guard let url = url?.trimmingCharacters(in: .whitespacesAndNewlines), !Self.opensNothing(url),
               let address = SiteMenu.address(from: url) else { return nil }
         if address.hasPrefix("#") { return address }
-        guard let site = WebAddress(siteURL), let target = WebAddress(address, relativeTo: site) else { return nil }
+        // An export without the site's address still has paths and the addresses of other sites.
+        guard let site = WebAddress(siteURL) ?? WebAddress("https://site.invalid/"),
+              let target = WebAddress(address, relativeTo: site) else { return nil }
         if !target.isWeb || Self.host(target) != Self.host(site) { return address }
         let end = target.fragment.map { "#\($0)" } ?? ""
         let key = Self.key(target.url?.absoluteString ?? address)

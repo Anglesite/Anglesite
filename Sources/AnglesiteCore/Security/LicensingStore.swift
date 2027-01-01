@@ -28,7 +28,7 @@ public struct LicenseRef: Sendable, Equatable, Hashable {
     /// *writer* of `licensing.json`, and a write path that can store a `javascript:` URL is a
     /// worse failure than one that renders it — the file outlives the session that wrote it.
     public static func isSafeLicenseURL(_ url: String) -> Bool {
-        if let address = WebAddress(url) { return address.isWeb }
+        if let address = WebAddress(url) { return address.isWeb && WebAddress.isAbsolute(url) }
         // Browsers skip spaces and control characters at the start.
         guard url.unicodeScalars.first(where: { $0.value > 0x20 }) == "/",
               let site = WebAddress("https://site.invalid/") else { return false }
