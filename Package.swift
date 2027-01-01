@@ -724,32 +724,6 @@ if ProcessInfo.processInfo.environment["ANGLESITE_WINDOWS_SHELL"] == "1" {
     )
     packageProducts.append(.executable(name: "anglesite-windows", targets: ["AnglesiteWindows"]))
 }
-
-// The preview's container (#569), on Microsoft's API for WSL containers, with the program that checks
-// it on a real virtual machine. Opt-in, because Microsoft's header and library must be there first:
-// packaging/windows/get-wslc-sdk.ps1 gets them. So the portable build needs no download.
-if ProcessInfo.processInfo.environment["ANGLESITE_WINDOWS_CONTAINER"] == "1" {
-    packageTargets += [
-        .target(
-            name: "CWslc",
-            path: "Sources/CWslc",
-            exclude: ["sdk"],
-            linkerSettings: [.unsafeFlags(["-L\(Context.packageDirectory)/Sources/CWslc/sdk/lib"])]
-        ),
-        .target(
-            name: "AnglesiteWindowsContainer",
-            dependencies: ["AnglesiteCore", "CWslc"],
-            path: "Sources/AnglesiteWindowsContainer"
-        ),
-        .executableTarget(
-            name: "AnglesiteWindowsContainerProbe",
-            dependencies: ["AnglesiteCore", "AnglesiteWindowsContainer"],
-            path: "Sources/AnglesiteWindowsContainerProbe"
-        ),
-    ]
-    packageProducts.append(
-        .executable(name: "anglesite-windows-container-probe", targets: ["AnglesiteWindowsContainerProbe"]))
-}
 #endif
 #endif
 

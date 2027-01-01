@@ -150,6 +150,24 @@ VENDORED_FILES = [
         "licenseSPDXId": "OFL-1.1",
         "homepage": "https://gitlab.com/bonjour-monde/fonderie/syne-typeface",
     },
+    # The data that JS/css-properties puts in properties.json. The major version only, so that a
+    # monthly update of the data does not change the manifest.
+    {
+        "file": os.path.join("Resources", "CSSProperties", "properties.json"),
+        "licenseFile": os.path.join("Resources", "CSSProperties", "webref-LICENSE.txt"),
+        "name": "W3C webref (CSS property definitions)",
+        "version": "8",
+        "licenseSPDXId": "MIT",
+        "homepage": "https://github.com/w3c/webref",
+    },
+    {
+        "file": os.path.join("Resources", "CSSProperties", "properties.json"),
+        "licenseFile": os.path.join("Resources", "CSSProperties", "web-features-LICENSE.txt"),
+        "name": "web-features (Baseline status of CSS properties)",
+        "version": "3",
+        "licenseSPDXId": "Apache-2.0",
+        "homepage": "https://github.com/web-platform-dx/web-features",
+    },
     {
         # The version is the start of COMMIT in scripts/generate-web-encoding-tables.py.
         "file": os.path.join("Sources", "AnglesiteCore", "TextDecoding", "WebEncodingTables.swift"),

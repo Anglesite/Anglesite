@@ -129,13 +129,13 @@ struct PreviewWebView: AdwaitaWidget {
                     await reply("_handleWritingHelpReply", requestId: requestId, payload: outcome)
                 case .imageReplaceReply(let requestId, let editReply):
                     await reply("_handleImageReplaceReply", requestId: requestId, payload: editReply)
-                case .contextMenu, .selectionChanged, .textEditingChanged, .slashMenu, .textBar, .focusInspector:
+                case .contextMenu, .selectionChanged, .textEditingChanged, .slashMenu, .textBar, .textLayout, .focusInspector, .editFormula:
                     // Engine chrome messages — unreachable without a mounted engine, and the GTK
                     // shell has no block-editor host chrome to drive yet.
                     return
-                case .visibleElementsHandled, .canvasSelectionHandled, .computedStylesHandled, .placementPickHandled, .goalElementPickHandled:
+                case .visibleElementsHandled, .canvasSelectionHandled, .computedStylesHandled, .matchedStylesHandled, .placementPickHandled, .goalElementPickHandled:
                     return
-                case .visibleElementsDropped, .canvasSelectionDropped, .computedStylesDropped, .placementPickDropped, .goalElementPickDropped:
+                case .visibleElementsDropped, .canvasSelectionDropped, .computedStylesDropped, .matchedStylesDropped, .placementPickDropped, .goalElementPickDropped:
                     // Expected in the MVP shell: no annotation/canvas/placement consumers are
                     // wired yet (they arrive with the component editor / Effects gallery), so
                     // these land silently — unlike the macOS adapter, where a drop means broken

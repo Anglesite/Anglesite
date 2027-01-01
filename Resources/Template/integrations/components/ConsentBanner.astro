@@ -87,12 +87,13 @@ const categoryKeys = categories.map((c) => c.key);
     display: none;
   }
   /* While the banner shows, the page keeps this much free for it, so that it never covers the link
-     or field that a visitor reaches with the keyboard (WCAG 2.2, 2.4.11). */
+     or field that a visitor reaches with the keyboard (WCAG 2.2, 2.4.11).
+     `!important`, because a theme can have its own space here and is in a stronger layer. */
   :global(html:has(.consent-banner:not([hidden]))) {
     scroll-padding-block-end: min(16rem, 50vh);
   }
   :global(html:has(.consent-banner:not([hidden])) body) {
-    padding-block-end: min(16rem, 50vh);
+    padding-block-end: min(16rem, 50vh) !important;
   }
   .consent-banner {
     position: fixed;

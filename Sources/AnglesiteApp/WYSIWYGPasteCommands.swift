@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import AnglesiteBridgeCore
 import AnglesiteCore
 
 /// Edit ▸ Paste and Match Style for the WYSIWYG canvas (#1588 Task 15, design doc §8.4). Follows

@@ -4,7 +4,7 @@ import Foundation
 /// port design (docs/superpowers/specs/2026-07-08-cross-platform-swift-port-design.md §5).
 ///
 /// Implementations: `FSEventsFileWatcher` (Darwin, CoreServices FSEvents); `InotifyFileWatcher`
-/// (Linux, inotify via Glibc); `WindowsFileWatcher` (`ReadDirectoryChangesExW`). Platforms without
+/// (Linux, inotify via Glibc). Windows gets a `ReadDirectoryChangesW` watcher. Platforms without
 /// a native implementation yet use `UnavailableFileWatcher`, whose `start` throws immediately —
 /// callers already treat a watcher failure as "run without live reindexing" (see
 /// `LocalContainerSiteRuntime`), so this degrades capability-flagged rather than silently
@@ -63,15 +63,13 @@ public struct UnavailableFileWatcher: SiteFileWatching {
 /// inject fakes (e.g. `ControllableWatcher`) directly.
 public enum PlatformFileWatcher {
     /// Returns the platform's watcher: `FSEventsFileWatcher` on macOS, `InotifyFileWatcher` on
-    /// Glibc platforms, `WindowsFileWatcher` on Windows, otherwise ``UnavailableFileWatcher`` — the `#if` lives here so portable
+    /// Glibc platforms, otherwise ``UnavailableFileWatcher`` — the `#if` lives here so portable
     /// call sites never carry platform conditionals themselves.
     public static func make() -> any SiteFileWatching {
         #if os(macOS)
         FSEventsFileWatcher()
         #elseif canImport(Glibc)
         InotifyFileWatcher()
-        #elseif os(Windows)
-        WindowsFileWatcher()
         #else
         UnavailableFileWatcher()
         #endif

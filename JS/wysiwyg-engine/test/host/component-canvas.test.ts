@@ -120,6 +120,30 @@ describe("component canvas", () => {
     expect(typeof styles.styles.display).toBe("string");
   });
 
+  it("posts the rules that match, and again when the dev server changes a style, but not for a scrub", async () => {
+    setPath("/_anglesite/component/Card");
+    const posts = capturePosts();
+    document.head.innerHTML = `<style data-vite-dev-id="/site/src/components/Card.astro?astro">.card { color: red }</style>`;
+    document.body.innerHTML =
+      `<article class="card" data-astro-source-file="/site/src/components/Card.astro" data-astro-source-loc="7:1">hi</article>`;
+    installComponentCanvas();
+    const reports = () => posts.filter((p: any) => p.type === "anglesite:matched-styles") as any[];
+    (document.querySelector("article") as HTMLElement).click();
+    expect(reports()).toHaveLength(1);
+    expect(reports()[0].rules).toMatchObject([{ selector: ".card", file: "/site/src/components/Card.astro" }]);
+    expect(reports()[0].elements[0]).toMatchObject({ tag: "article", line: 7, matches: [{ rule: 0, specificity: [0, 1, 0] }] });
+
+    document.querySelector("style")!.textContent = ".card { color: blue }";
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(reports()).toHaveLength(2);
+    expect(reports()[1].rules[0].declarations).toEqual([{ property: "color", value: "blue" }]);
+
+    (window as any).anglesiteCanvas.scrub(".card", "color", "green");
+    (window as any).anglesiteCanvas.clearScrub();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(reports()).toHaveLength(2);
+  });
+
   it("exposes highlight/clear hooks for native, matching on line with an offset annotation column", () => {
     // Real-world case: Astro's dev server stamps the annotation at the END
     // of the opening tag (e.g. parse column 1 -> annotated column 23), so

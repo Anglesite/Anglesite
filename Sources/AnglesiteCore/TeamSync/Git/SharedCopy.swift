@@ -21,13 +21,50 @@ public struct SharedCopyChange: Sendable, Hashable {
         case added, changed, deleted
     }
 
+    /// What Git keeps under the path.
+    public enum Form: Sendable, Hashable {
+        case file
+        /// A file that is a program.
+        case executable
+        /// A link to another path, or another repository. The app never writes one.
+        case other
+    }
+
     /// The file's path in `Source/`, with `/` between folders.
     public let path: String
     public let kind: Kind
+    /// The form in the newer version, or in the older one for a file that was deleted.
+    public let form: Form
+
+    /// - Parameters:
+    ///   - path: The file's path in `Source/`.
+    ///   - kind: What happened to it.
+    ///   - form: What it is.
+    public init(path: String, kind: Kind, form: Form = .file) {
+        self.path = path
+        self.kind = kind
+        self.form = form
+    }
+
+    init(path: String, kind: Kind, mode: UInt32) {
+        self.init(path: path, kind: kind, form: mode == 0o100755 ? .executable : mode & 0o170000 == 0o100000 ? .file : .other)
+    }
+}
+
+/// One entry of a shared site's history: who published, when, and what.
+public struct SharedCopyPublish: Sendable, Hashable, Identifiable {
+    public let version: SharedCopyVersion
+    /// The name of the person.
+    public let author: String
+    public let date: Date
+    /// The first line of what they wrote about it.
+    public let message: String
+
+    public var id: SharedCopyVersion { version }
 }
 
 /// The person whose name a published version has.
-public struct SharedCopyAuthor: Sendable, Hashable {
+public struct SharedCopyAuthor: Codable, Sendable, Hashable {
     public let name: String
     public let email: String
 
@@ -100,12 +137,26 @@ public struct SharedCopy: Sendable {
     ///   - address: The address of the shared copy.
     ///   - directory: Where the site's `Source/` goes. It must not exist, or be empty.
     /// - Returns: The new copy.
-    /// - Throws: ``SharedCopyFailure``. Nothing is left in `directory` then.
+    /// - Throws: ``SharedCopyFailure``, or `CancellationError`. Nothing is left in `directory` then.
     public static func make(from address: String, at directory: URL) async throws -> SharedCopy {
         try await make(from: address, at: directory, engine: SharedCopyEngines.live)
     }
 
     static func make(from address: String, at directory: URL, engine: any SharedCopyEngine) async throws -> SharedCopy {
+        let copy = try await download(from: address, at: directory, engine: engine)
+        do {
+            try await copy.writeFiles()
+            try Task.checkCancellation()
+            return copy
+        } catch {
+            try? FileManager.default.removeItem(at: directory)
+            throw error
+        }
+    }
+
+    /// The first part of ``make(from:at:)``: the copy has all versions, and no files of the site yet. So
+    /// their names can be checked before ``writeFiles()`` makes them.
+    static func download(from address: String, at directory: URL, engine: any SharedCopyEngine) async throws -> SharedCopy {
         // Checked before anything that can clean up after itself: what is there now is never deleted.
         if (try? FileManager.default.attributesOfItem(atPath: directory.path)) != nil {
             guard let files = try? FileManager.default.contentsOfDirectory(atPath: directory.path), files.isEmpty else {
@@ -114,6 +165,7 @@ public struct SharedCopy: Sendable {
         }
         do {
             try await engine.clone(from: address, to: directory)
+            try Task.checkCancellation()
             let copy = SharedCopy(directory: directory, engine: engine)
             guard try await copy.saved() == engine.version(of: trackingRef, in: directory) else {
                 throw SharedCopyFailure(reason: "the main branch of the shared copy isn't named \(branch)")
@@ -125,10 +177,18 @@ public struct SharedCopy: Sendable {
         }
     }
 
+    /// Writes the site's files as they are in the saved version, over what is in the folder.
+    func writeFiles() async throws {
+        if try await saved() != nil { try await engine.writeFiles(in: directory) }
+    }
+
     /// The version that is saved on this computer; `nil` when nothing is saved yet.
     public func saved() async throws -> SharedCopyVersion? {
         try await engine.version(of: "HEAD", in: directory)
     }
+
+    /// The newest version of the shared copy that is on this computer. It uses no network.
+    func newestHere() async throws -> SharedCopyVersion? { try await engine.version(of: Self.trackingRef, in: directory) }
 
     /// Gets what is new in the shared copy. The site's own files stay as they are.
     ///
@@ -162,6 +222,33 @@ public struct SharedCopy: Sendable {
     /// - Throws: ``SharedCopyFailure``.
     public func contents(of path: String, at version: SharedCopyVersion) async throws -> Data? {
         try await engine.contents(of: path, at: version, in: directory)
+    }
+
+    /// The versions that came after another one, newest first.
+    ///
+    /// - Parameters:
+    ///   - old: The version to start after; `nil` for the whole history.
+    ///   - new: The newest version to include.
+    ///   - limit: The most entries to give.
+    /// - Returns: The entries.
+    /// - Throws: ``SharedCopyFailure``.
+    public func publishes(after old: SharedCopyVersion?, upTo new: SharedCopyVersion, limit: Int = 50) async throws -> [SharedCopyPublish] {
+        if old == new { return [] }
+        return try await engine.publishes(after: old, upTo: new, limit: limit, in: directory)
+    }
+
+    /// Saves files of the site on this computer, and nothing else that changed there. The caller has
+    /// the site's turn in ``SiteHistoryQueue``.
+    ///
+    /// - Parameters:
+    ///   - written: The files to save as they are now.
+    ///   - deleted: The files that are gone.
+    ///   - message: What the change is, for the history on this computer.
+    ///   - author: Whose change it is.
+    /// - Returns: The saved version. It is the one before when these files have no change.
+    /// - Throws: ``SharedCopyFailure``.
+    func save(written: [String], deleted: [String], message: String, author: SharedCopyAuthor) async throws -> SharedCopyVersion {
+        try await engine.save(written: written, deleted: deleted, message: message, author: author, in: directory)
     }
 
     /// Sends the files of a saved version as one new version of the shared copy, with the person's
@@ -210,8 +297,10 @@ public struct SharedCopy: Sendable {
 /// The steps that libgit2 and the `git` program each do in their own way. ``SharedCopy`` puts them
 /// together.
 protocol SharedCopyEngine: Sendable {
-    /// Makes a full copy of the repository at `address`, with its files.
+    /// Makes a full copy of the repository at `address`, and writes none of the site's files.
     func clone(from address: String, to directory: URL) async throws
+    /// Writes the files of `HEAD`, which has a version, over what is there.
+    func writeFiles(in directory: URL) async throws
     /// Gets the new versions from `origin`, and forgets a branch that isn't there any more.
     func fetch(in directory: URL) async throws
     /// The version that a name such as `HEAD` stands for; `nil` when there is none. It throws when the
@@ -223,6 +312,10 @@ protocol SharedCopyEngine: Sendable {
     func tree(of version: SharedCopyVersion, in directory: URL) async throws -> String
     func changes(from old: SharedCopyVersion?, to new: SharedCopyVersion, in directory: URL) async throws -> [SharedCopyChange]
     func contents(of path: String, at version: SharedCopyVersion, in directory: URL) async throws -> Data?
+    /// The versions after `old` up to `new`, newest first.
+    func publishes(after old: SharedCopyVersion?, upTo new: SharedCopyVersion, limit: Int, in directory: URL) async throws -> [SharedCopyPublish]
+    /// Saves these files on top of `HEAD`. A deleted one that `HEAD` doesn't have is no error.
+    func save(written: [String], deleted: [String], message: String, author: SharedCopyAuthor, in directory: URL) async throws -> SharedCopyVersion
     /// Makes a version with the files of `saved` that comes after `parent`. No branch moves.
     func commit(
         filesOf saved: SharedCopyVersion, after parent: SharedCopyVersion?, message: String, author: SharedCopyAuthor, in directory: URL

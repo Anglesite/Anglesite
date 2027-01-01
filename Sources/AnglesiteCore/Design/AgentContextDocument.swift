@@ -23,7 +23,7 @@ public enum AgentContextDocument {
         - Read `PRODUCT.md`, when the site has one, for who the site is for and what it is for.
         - Change colors, fonts, corner sizes and spacing only through the CSS custom properties in \
         `src/styles/global.css`. Do not hard-code a color or a font anywhere else.
-        - Put new rules in `src/styles/global.css` too. `src/styles/look.css`, when the site has it, \
+        - Put new rules in `src/styles/global.css` too, and in no `@layer`, so that they win over the theme. `src/styles/look.css`, when the site has it, \
         is the style of its theme, and a change of theme replaces it.
         - When you change one of those properties, change the same token in `DESIGN.md`, so the \
         two stay in step.

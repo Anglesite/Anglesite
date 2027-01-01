@@ -43,6 +43,8 @@ final class TranslationsModel {
     ) async -> OwnerFacingCopy.Failure? = { _, _, _ in nil }
 
     private let contentGraph: SiteContentGraph
+    /// The sheet that makes and checks a draft translation.
+    @ObservationIgnored private(set) lazy var drafts = TranslationDraftModel(translations: self)
 
     init(contentGraph: SiteContentGraph) {
         self.contentGraph = contentGraph
@@ -74,6 +76,7 @@ final class TranslationsModel {
     /// Reads the translations of `page` for the inspector.
     func load(_ page: Page?) async {
         guard let page, let site = openSite() else {
+            drafts.load(nil)
             self.page = nil
             rows = []
             failure = nil
@@ -86,6 +89,7 @@ final class TranslationsModel {
         }.value
         guard !Task.isCancelled else { return }
         self.page = page
+        drafts.load(page)
         layoutShowsNoLinks = layout == .ownersOwn
         switch read {
         case .success(let translations):
@@ -255,6 +259,12 @@ final class TranslationsModel {
             let order = $0.title.localizedStandardCompare($1.title)
             return order == .orderedSame ? $0.page.path < $1.page.path : order == .orderedAscending
         }
+    }
+
+    /// The title of `page`, or its address when it has none.
+    func title(of page: Page) async -> String {
+        guard let site = openSite() else { return page.path }
+        return await candidates(in: site).first { $0.page.file == page.file }?.title ?? page.path
     }
 
     private func title(ofFile file: String?) -> String {

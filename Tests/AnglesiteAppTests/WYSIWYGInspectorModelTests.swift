@@ -5,6 +5,7 @@ import Testing
 import UniformTypeIdentifiers
 import AnglesiteTestSupport
 @testable import AnglesiteAppCore
+@testable import AnglesiteBridgeCore
 @testable import AnglesiteCore
 
 @Suite("WYSIWYGInspectorModel")
@@ -104,6 +105,29 @@ struct WYSIWYGInspectorModelTests {
         try await waitUntil("the fire-and-forget Task's commit") { model.stringValue(for: "title") == "new" }
 
         #expect(model.stringValue(for: "title") == "new")
+    }
+
+    @Test("an image is decoration only when the owner says so, and a cleared field is no answer")
+    func imageDescription() async throws {
+        let (controller, blockId) = Self.makeController(componentName: "img", props: ["src": .string("/images/a.png")])
+        let model = WYSIWYGInspectorModel(controller: controller, blockId: blockId)
+        #expect(model.descriptors.map(\.kind) == [.text, .imageDescription])
+        #expect(model.imageDescription(for: "alt") == .notWritten)
+
+        for description in [ImageDescription.words("A barn"), .notWritten, .decoration, .notWritten] {
+            model.setImageDescription(description, for: "alt")
+            try await waitUntil("the description is on the page") {
+                ImageDescription(alt: controller.model.blocks[blockId]?.props["alt"]) == description
+            }
+        }
+
+        // The owner types a letter and takes it away before the page has it.
+        model.setImageDescription(.words("A"), for: "alt")
+        model.setImageDescription(.notWritten, for: "alt")
+        #expect(model.imageDescription(for: "alt") == .notWritten)
+        model.setString("/images/b.png", for: "src")
+        try await waitUntil("the later change is on the page") { model.stringValue(for: "src") == "/images/b.png" }
+        #expect(ImageDescription(alt: controller.model.blocks[blockId]?.props["alt"]) == .notWritten)
     }
 
     @Test("boolValue defaults to false for a prop not yet set on the block")
@@ -241,7 +265,7 @@ struct WYSIWYGInspectorModelTests {
         #expect(metadata("") == ("Text", nil))
         #expect(metadata("ul") == ("Unordered List", "ul"))
         // The Format menu and Metadata say the same.
-        for tag in WYSIWYGSlashMenuItems.textTypes + WYSIWYGSlashMenuItems.listTypes {
+        for tag in WYSIWYGTextType.text + WYSIWYGTextType.lists {
             #expect(metadata(tag).0 == WYSIWYGSlashMenuItems.title(of: tag))
         }
     }

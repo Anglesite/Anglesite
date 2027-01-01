@@ -26,20 +26,12 @@ public enum PreviewDevServer {
     ///   - port: The guest port `astro dev` listens on.
     ///   - host: The address `astro dev` binds.
     ///   - cloudflareConfig: `Config/cloudflare.config.ts`, or `nil` when the site has none.
-    ///   - keepsCopy: Whether the clone is from an earlier open (``KeptSiteCopy``). Its packages are
-    ///     then used again. It can also have the lock file of an `astro dev` that the guest's end
-    ///     stopped, and Astro would take any process with the same number for that one.
     /// - Returns: `sh -lc <script> sh <base64 config>`. The file's text travels as `$1`, base64
     ///   encoded, never spliced into the script.
-    public static func launchArgv(
-        siteDirectory: String, port: Int, host: String, cloudflareConfig: String?, keepsCopy: Bool = false
-    ) -> [String] {
-        let install = keepsCopy
-            ? KeptSiteCopy.installScript(siteDirectory: siteDirectory)
-            : "/usr/local/bin/anglesite-hydrate \(siteDirectory)"
-        let script = "\(install) && cd \(siteDirectory) && "
+    public static func launchArgv(siteDirectory: String, port: Int, host: String, cloudflareConfig: String?) -> [String] {
+        let script = "/usr/local/bin/anglesite-hydrate \(siteDirectory) && cd \(siteDirectory) && "
             + "{ \(configStagingScript) || echo \(stagingFailedNote) >&2; true; } && "
-            + "npx astro dev\(keepsCopy ? " --ignore-lock" : "") --port \(port) --host \(host)"
+            + "npx astro dev --port \(port) --host \(host)"
         return ["sh", "-lc", script, "sh", configArgument(cloudflareConfig)]
     }
 
@@ -68,7 +60,7 @@ public enum PreviewDevServer {
     public static let servesWorkerTest =
         "[ -f \(CloudflareConfigFile.filename) ] && \(cfInstalledTest)"
 
-    /// `$1` for ``launchArgv(siteDirectory:port:host:cloudflareConfig:keepsCopy:)``: the file's text in
+    /// `$1` for ``launchArgv(siteDirectory:port:host:cloudflareConfig:)``: the file's text in
     /// base64, or empty for none.
     static func configArgument(_ cloudflareConfig: String?) -> String {
         cloudflareConfig.map { Data($0.utf8).base64EncodedString() } ?? ""

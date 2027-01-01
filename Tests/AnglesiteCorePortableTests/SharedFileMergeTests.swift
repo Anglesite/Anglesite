@@ -7,7 +7,27 @@ import Testing
 @Suite("SharedFileMerge")
 struct SharedFileMergeTests {
     private static func merge(_ path: String, _ base: String, _ ours: String, _ theirs: String) -> SharedTextMerge {
-        SharedFileMerge.merge(path: path, base: base, ours: ours, theirs: theirs)
+        let merge = SharedFileMerge.merge(path: path, base: base, ours: ours, theirs: theirs)
+        expectStable(merge, path, theirs)
+        return merge
+    }
+
+    /// A merge from ``SharedTextMerge/openBase`` asks the questions again that had no answer, and no others.
+    private static func expectStable(_ merge: SharedTextMerge, _ path: String, _ theirs: String) {
+        if merge.questions.isEmpty {
+            #expect(merge.openBase == theirs)
+            return
+        }
+        let joined = merge.text { _ in .ours }
+        let again = SharedFileMerge.merge(path: path, base: merge.openBase, ours: joined, theirs: theirs)
+        // A part that one person deleted and the other changed and moved can settle as the changed one.
+        func texts(_ merge: SharedTextMerge) -> [[String?]] { merge.questions.filter { $0.theirs != nil }.map { [$0.ours, $0.theirs] } }
+        #expect(texts(again) == texts(merge) && again.questions.count <= merge.questions.count, """
+            base: \(merge.openBase)
+            ours: \(joined)
+            theirs: \(theirs)
+            """)
+        #expect(again.text { _ in .ours } == joined)
     }
 
     /// Checks a merge that needs no question, and that it is the same when the two people change places.
@@ -63,6 +83,23 @@ struct SharedFileMergeTests {
         let theirs = Self.post.replacingOccurrences(of: "- Lights\n", with: "- Lights\n- Pump\n")
         #expect(Self.merge("a.md", Self.post, ours, theirs).mergedText
             == Self.post.replacingOccurrences(of: "- Lights\n", with: "- Lights\n- Pump\n- Gloves\n\nSee you!\n"))
+    }
+
+    @Test("while a question waits, a teammate's paragraph that this person deletes doesn't come back")
+    func openBase() throws {
+        let ours = Self.post.replacingOccurrences(of: "at the park", with: "at the library")
+        let theirs = Self.post.replacingOccurrences(of: "at the park", with: "at the station")
+            .replacingOccurrences(of: "Bring water.", with: "Bring water.\n\nBring a friend.")
+        let merge = Self.merge("a.md", Self.post, ours, theirs)
+        let joined = merge.text { _ in .ours }
+        #expect(joined.contains("Bring a friend."))
+        let edited = joined.replacingOccurrences(of: "\n\nBring a friend.", with: "")
+        let again = Self.merge("a.md", merge.openBase, edited, theirs)
+        #expect(again.questions.count == 1)
+        #expect(!again.text { _ in .ours }.contains("Bring a friend."))
+        // An answer that is typed in the page settles it.
+        let settled = joined.replacingOccurrences(of: "at the library", with: "at the station")
+        #expect(Self.merge("a.md", merge.openBase, settled, theirs).questions.isEmpty)
     }
 
     @Test("the same paragraph is one question, and each answer gives a whole file")

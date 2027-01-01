@@ -1,3 +1,4 @@
+import AnglesiteCore
 import Foundation
 import Observation
 
@@ -65,9 +66,15 @@ final class MarkdownEditorController {
     /// Installed by `MarkdownTextView`; asks for the reading of the selected text. `nil` in a file whose
     /// format shows HTML tags as text.
     var presentRuby: (() -> Void)?
+    /// Installed by `MarkdownTextView`; opens the Equation sheet for the formula at the caret, or for a new
+    /// one. `nil` in the same files as `presentRuby`.
+    var presentEquation: (() -> Void)?
     /// What the text at the caret is, such as `h2` or `ul`, for the check marks in the Format menu.
     /// `nil` in a table and in the frontmatter.
     var textType: String?
+    /// Installed by `MarkdownTextView`; Format ▸ Font ▸ Copy Style and Paste Style.
+    var copyStyle: (() -> Void)?
+    var pasteStyle: ((CopiedTextStyle) -> Void)?
     /// Installed by `MarkdownTextView`; adds one of the same blocks at the caret.
     var insertBlock: ((String) -> Void)?
 

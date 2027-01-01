@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import AnglesiteAppCore
 @testable import AnglesiteCore
+@testable import AnglesiteBridgeCore
 
 @Suite("WYSIWYGCanvasController")
 @MainActor
@@ -35,6 +36,34 @@ struct WYSIWYGCanvasControllerTests {
         #expect(controller.isEditingText)
         controller.updateTextEditing(false, revision: 4)
         #expect(!controller.isEditingText)
+    }
+
+    @Test("Find Next opens the find bar when there are no words to look for yet")
+    func findWithoutWords() {
+        let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
+        let controller = WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
+        controller.find()
+        #expect(controller.isFindBarPresented)
+    }
+
+    @Test("Find says when the page doesn't have the words, until they change")
+    func findFoundNothing() {
+        let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
+        let controller = WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
+        controller.findQuery = "barn"
+        controller.didFind("barn", found: false)
+        #expect(controller.findFoundNothing)
+        controller.findQuery = "barns"
+        #expect(!controller.findFoundNothing)
+        // The answer for the old words comes late.
+        controller.didFind("barn", found: false)
+        #expect(!controller.findFoundNothing)
+    }
+
+    @Test("Edit ▸ Rewrite can ask for another text after one that failed, but not while one is on its way")
+    func rewriteStage() {
+        let stages: [WYSIWYGTextBar.Phase] = [.buttons, .failed(message: nil), .rewriting, .preview(text: "a", notice: nil)]
+        #expect(stages.map(WYSIWYGCanvasController.RewriteStage.init) == [.ready, .ready, .writing, .suggested])
     }
 
     @Test("submit adopts the fresh model on a version-mismatch rejection without calling onOpApplied")
@@ -336,12 +365,12 @@ struct WYSIWYGCanvasControllerTests {
     @Test("the text blocks and Image have a title, a symbol and other words that find them (#2831)")
     func slashMenuItems() {
         let items = WYSIWYGSlashMenuItems.textItems + [WYSIWYGSlashMenuItems.image]
-        #expect(items.map(\.id) == ["p", "h2", "h3", "ul", "ol", "blockquote", "pre", "hr", "table", "img"])
+        #expect(items.map(\.id) == ["p", "h2", "h3", "ul", "ol", "blockquote", "pre", "hr", "table", "math", "img"])
         for item in items {
             #expect(!item.title.isEmpty && !item.symbolName.isEmpty && !item.keywords.isEmpty, "\(item.id)")
         }
-        #expect(WYSIWYGSlashMenuItems.pageItems.map(\.id) == ["p", "h2", "h3", "ul", "ol", "dl", "blockquote", "pre", "address", "hr", "table"])
-        #expect((WYSIWYGSlashMenuItems.textTypes + WYSIWYGSlashMenuItems.listTypes).allSatisfy { WYSIWYGSlashMenuItems.title(of: $0) != $0 })
+        #expect(WYSIWYGSlashMenuItems.pageItems.map(\.id) == ["p", "h2", "h3", "ul", "ol", "dl", "blockquote", "pre", "address", "hr", "table", "math"])
+        #expect((WYSIWYGTextType.text + WYSIWYGTextType.lists).allSatisfy { WYSIWYGSlashMenuItems.title(of: $0) != $0 })
         // The words that these blocks had before still find them.
         let old = ["bul": "ul", "num": "ol", "quote": "blockquote", "code": "pre", "div": "hr", "sub": "h3", "dict": "dl"]
         for (query, id) in old {
@@ -352,11 +381,11 @@ struct WYSIWYGCanvasControllerTests {
 
     @Test("the choice of a checked list or quote ends it, as in other Mac text editors")
     func choosesTextType() {
-        #expect(WYSIWYGSlashMenuItems.result(ofChoosing: "ul", current: "ul") == "p")
-        #expect(WYSIWYGSlashMenuItems.result(ofChoosing: "blockquote", current: "blockquote") == "p")
-        #expect(WYSIWYGSlashMenuItems.result(ofChoosing: "ol", current: "ul") == "ol")
-        #expect(WYSIWYGSlashMenuItems.result(ofChoosing: "h2", current: "h2") == "h2")
-        #expect(WYSIWYGSlashMenuItems.result(ofChoosing: "ul", current: nil) == "ul")
+        #expect(WYSIWYGTextType.result(ofChoosing: "ul", current: "ul") == "p")
+        #expect(WYSIWYGTextType.result(ofChoosing: "blockquote", current: "blockquote") == "p")
+        #expect(WYSIWYGTextType.result(ofChoosing: "ol", current: "ul") == "ol")
+        #expect(WYSIWYGTextType.result(ofChoosing: "h2", current: "h2") == "h2")
+        #expect(WYSIWYGTextType.result(ofChoosing: "ul", current: nil) == "ul")
     }
 
     @Test("the canvas offers the site's own blocks after the text blocks")
@@ -789,11 +818,13 @@ extension WYSIWYGCanvasControllerTests {
     /// A canvas whose site answers with `markup` for the heading's source, and with a page that has a
     /// rule for each of `ruleSelectors`.
     private static func canvas(
-        _ page: BlockModel, transport: any WYSIWYGHostTransport, markup: String, ruleSelectors: [String] = []
+        _ page: BlockModel, transport: any WYSIWYGHostTransport, markup: String, ruleSelectors: [String] = [],
+        declaring property: String? = nil
     ) -> WYSIWYGCanvasController {
         let controller = WYSIWYGCanvasController(initialModel: page, transport: transport)
+        let declarations = property.map { #"{"property":"\#($0)","value":"1px","span":[0,1]}"# } ?? ""
         let rules = ruleSelectors.enumerated().map { index, selector in
-            #"{"selector":"\#(selector)","media":null,"span":[\#(index * 10),\#(index * 10 + 9)],"declarations":[]}"#
+            #"{"selector":"\#(selector)","media":null,"span":[\#(index * 10),\#(index * 10 + 9)],"declarations":[\#(declarations)]}"#
         }
         let model = """
         {"version":"\(page.version)","path":"\(page.path)","template":{"id":"n0","kind":"fragment"},
@@ -842,6 +873,68 @@ extension WYSIWYGCanvasControllerTests {
             Issue.record("expected an object"); return
         }
         #expect(component["ruleSpan"] == .array([.int(10), .int(19)]))
+    }
+
+    @Test("a style for dark mode gets a rule of its own in that condition")
+    func styleInCondition() async throws {
+        let page = Self.page(class: "ang-1a2b3c")
+        let transport = FakeInvertibleTransport(model: page)
+        let controller = Self.canvas(
+            page, transport: transport, markup: #"<h1 class="ang-1a2b3c">Hello</h1>"#, ruleSelectors: [".ang-1a2b3c"])
+        #expect(await controller.submitStyle(blockId: "n1", property: "color", value: "white", when: .dark))
+        #expect(transport.replayed.map(\.op) == [EditMessage.Op.addStyleRule])
+        guard case .object(let component)? = transport.replayed.first?.component else {
+            Issue.record("expected an object"); return
+        }
+        #expect(component["selector"] == .string(".ang-1a2b3c"))
+        #expect(component["media"] == .string("(prefers-color-scheme: dark)"))
+    }
+
+    @Test("a style goes away from the element's own rule only")
+    func removeStyle() async throws {
+        let page = Self.page(class: "ang-1a2b3c")
+        let transport = FakeInvertibleTransport(model: page)
+        let controller = Self.canvas(
+            page, transport: transport, markup: "", ruleSelectors: ["h1", ".ang-1a2b3c"], declaring: "top")
+        #expect(await !controller.removeStyle(blockId: "n1", property: "color", when: .always))
+        #expect(await !controller.removeStyle(blockId: "n1", property: "top", when: .dark))
+        #expect(transport.replayed.isEmpty)
+        #expect(await controller.removeStyle(blockId: "n1", property: "top", when: .always))
+        #expect(transport.replayed.first?.op == EditMessage.Op.removeStyleProperty)
+        guard case .object(let component)? = transport.replayed.first?.component else {
+            Issue.record("expected an object"); return
+        }
+        #expect(component["ruleSpan"] == .array([.int(10), .int(19)]))
+    }
+
+    @Test("the Style tab shows the element's own style, and a late report about another block changes nothing")
+    func elementStyleModel() async throws {
+        let page = Self.page(class: "ang-1a2b3c")
+        let controller = Self.canvas(
+            page, transport: FakeInvertibleTransport(model: page), markup: #"<h1 class="ang-1a2b3c">Hello</h1>"#,
+            ruleSelectors: ["h1", ".ang-1a2b3c"], declaring: "top")
+        let model = ElementStyleModel(controller: controller, blockId: "n1", sourceDirectory: nil, register: { _ in })
+        model.catalog = try CSSPropertyCatalog(data: Data(#"""
+            {"modules": {"css-position": "Positioned Layout"}, "properties": [
+              {"name": "top", "module": "css-position", "href": "https://example.com/top", "level": "standard", "kinds": ["length"]}
+            ]}
+            """#.utf8))
+        await model.load()
+        #expect(model.canStyle == true)
+        #expect(model.sections?.sections(usual: []).flatMap(\.rows).map(\.id) == ["top"])
+
+        func report(_ block: String) throws -> MatchedStylesReport {
+            let body: [String: Any] = [
+                "type": MatchedStylesReport.messageType, "block": block, "rules": [] as [Any], "elements": [] as [Any],
+            ]
+            return try MatchedStylesReport.decode(from: body).get()
+        }
+        controller.receive(try report("n2"))
+        #expect(controller.matchedStyles == nil)
+        controller.receive(try report("n1"))
+        #expect(controller.matchedStyles != nil)
+        model.stop()
+        #expect(controller.matchedStyles == nil)
     }
 
     @Test("a class or an attribute that is the owner's code is never written over", arguments: [

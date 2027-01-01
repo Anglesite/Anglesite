@@ -2,6 +2,7 @@
 import Clibgit2
 import Foundation
 import SwiftGit2
+import Synchronization
 
 /// ``SharedCopy``'s steps with libgit2, for the app on a Mac. Its sandbox can't start the `git`
 /// program (#640).
@@ -15,12 +16,76 @@ struct LibGit2SharedCopyEngine: SharedCopyEngine {
         guard let url = URL(string: address) else { throw SharedCopyFailure(reason: "\(address) isn't an address") }
         await log("getting a first copy of \(address)…")
         let secret = await artifactsSecret(for: address, scope: .read)
-        try await work { [tokenProvider] in
-            // First, because it sets the limits for a connection that stops answering (#2406).
-            SwiftGit2Bootstrap.ensureInitialized
-            let credentials = try Self.credentials(for: address, tokenProvider: tokenProvider, artifacts: secret)
-            _ = try Repository.clone(from: url, to: directory, credentials: credentials)
-                .mapError { SharedCopyFailure(reason: InProcessGit.pushFailureDetail($0, remoteURL: address)) }.get()
+        let stop = Stop()
+        try await withTaskCancellationHandler {
+            try await work { [tokenProvider] in
+                // First, because it sets the limits for a connection that stops answering (#2406).
+                SwiftGit2Bootstrap.ensureInitialized
+                let credentials = try Self.credentials(for: address, tokenProvider: tokenProvider, artifacts: secret)
+                try Self.clone(from: url, to: directory, download: Download(credentials: credentials, stop: stop))
+            }
+        } onCancel: {
+            stop.isOn.withLock { $0 = true }
+        }
+    }
+
+    /// Ends a download from another thread.
+    private final class Stop: Sendable {
+        let isOn = Mutex(false)
+    }
+
+    /// What the callbacks of one first copy need.
+    private final class Download {
+        let credentials: Credentials
+        let stop: Stop
+        var attempts = 0
+
+        init(credentials: Credentials, stop: Stop) {
+            self.credentials = credentials
+            self.stop = stop
+        }
+
+        var isStopped: Bool { stop.isOn.withLock { $0 } }
+    }
+
+    /// `Repository.clone`, with a stop: a first copy can be some gigabytes, and a person who cancels
+    /// must not wait for the rest of it.
+    private static func clone(from url: URL, to directory: URL, download: Download) throws {
+        var options = git_clone_options()
+        try check(git_clone_options_init(&options, UInt32(GIT_CLONE_OPTIONS_VERSION)), "git_clone_options_init")
+        options.checkout_opts.checkout_strategy = GIT_CHECKOUT_NONE.rawValue
+        options.fetch_opts.callbacks.payload = Unmanaged.passUnretained(download).toOpaque()
+        options.fetch_opts.callbacks.transfer_progress = { _, payload in
+            guard let payload else { return 0 }
+            return Unmanaged<Download>.fromOpaque(payload).takeUnretainedValue().isStopped ? GIT_EUSER.rawValue : 0
+        }
+        options.fetch_opts.callbacks.credentials = { credential, _, _, _, payload in
+            guard let payload else { return GIT_EUSER.rawValue }
+            let download = Unmanaged<Download>.fromOpaque(payload).takeUnretainedValue()
+            // The same answer again doesn't help: the server refused it.
+            download.attempts += 1
+            guard download.attempts == 1 else { return GIT_EAUTH.rawValue }
+            guard case .plaintext(let user, let password) = download.credentials else { return git_cred_default_new(credential) }
+            return git_cred_userpass_plaintext_new(credential, user, password)
+        }
+        var repository: OpaquePointer?
+        let result = withExtendedLifetime(download) { git_clone(&repository, url.absoluteString, directory.path, &options) }
+        defer { git_repository_free(repository) }
+        if result != GIT_OK.rawValue, download.isStopped { throw CancellationError() }
+        if result == GIT_EAUTH.rawValue { throw SharedCopyFailure(reason: "the server didn't accept the sign-in") }
+        try check(result, "git_clone")
+    }
+
+    func writeFiles(in directory: URL) async throws {
+        try await work {
+            var options = git_checkout_options()
+            try Self.check(git_checkout_options_init(&options, UInt32(GIT_CHECKOUT_OPTIONS_VERSION)), "git_checkout_options_init")
+            options.checkout_strategy = GIT_CHECKOUT_FORCE.rawValue
+            let repository = try Self.open(directory)
+            // The repository closes when nothing holds it, also while libgit2 still works with it.
+            try withExtendedLifetime(repository) {
+                try Self.check(git_checkout_head(repository.pointer, &options), "git_checkout_head")
+            }
         }
     }
 
@@ -101,23 +166,95 @@ struct LibGit2SharedCopyEngine: SharedCopyEngine {
         try await work {
             let repository = try Self.open(directory)
             return try Self.withTree(of: saved, in: repository) { tree in
-                var signature: UnsafeMutablePointer<git_signature>?
-                try Self.check(git_signature_now(&signature, author.name, author.email), "git_signature_now")
-                defer { git_signature_free(signature) }
-                let parentCommit = try parent.map { try Self.commit($0, in: repository) }
-                defer { if let parentCommit { git_commit_free(parentCommit) } }
-                let parents: ContiguousArray<OpaquePointer?> = parentCommit.map { [$0] } ?? []
-                var oid = git_oid()
-                let result = parents.withUnsafeBufferPointer { parents in
-                    // No name of a branch: the version is saved, and no branch moves to it.
-                    git_commit_create(
-                        &oid, repository.pointer, nil, signature, signature, "UTF-8", message + "\n", tree,
-                        parents.count, UnsafeMutablePointer(mutating: parents.baseAddress))
-                }
-                try Self.check(result, "git_commit_create")
-                guard let version = SharedCopyVersion(OID(oid).description) else { throw SharedCopyFailure(reason: "git_commit_create gave no version") }
-                return version
+                // No name of a branch: the version is saved, and no branch moves to it.
+                try Self.commit(tree: tree, after: parent, message: message, author: author, movesHead: false, in: repository)
             }
+        }
+    }
+
+    private static func commit(
+        tree: OpaquePointer, after parent: SharedCopyVersion?, message: String, author: SharedCopyAuthor, movesHead: Bool,
+        in repository: Repository
+    ) throws -> SharedCopyVersion {
+        var signature: UnsafeMutablePointer<git_signature>?
+        try check(git_signature_now(&signature, author.name, author.email), "git_signature_now")
+        defer { git_signature_free(signature) }
+        let parentCommit = try parent.map { try commit($0, in: repository) }
+        defer { if let parentCommit { git_commit_free(parentCommit) } }
+        let parents: ContiguousArray<OpaquePointer?> = parentCommit.map { [$0] } ?? []
+        var oid = git_oid()
+        let result = parents.withUnsafeBufferPointer { parents in
+            git_commit_create(
+                &oid, repository.pointer, movesHead ? "HEAD" : nil, signature, signature, "UTF-8", message + "\n", tree,
+                parents.count, UnsafeMutablePointer(mutating: parents.baseAddress))
+        }
+        try check(result, "git_commit_create")
+        guard let version = SharedCopyVersion(OID(oid).description) else { throw SharedCopyFailure(reason: "git_commit_create gave no version") }
+        return version
+    }
+
+    func publishes(after old: SharedCopyVersion?, upTo new: SharedCopyVersion, limit: Int, in directory: URL) async throws -> [SharedCopyPublish] {
+        try await work {
+            let repository = try Self.open(directory)
+            var walk: OpaquePointer?
+            try Self.check(git_revwalk_new(&walk, repository.pointer), "git_revwalk_new")
+            defer { git_revwalk_free(walk) }
+            var first = try Self.oid(new)
+            try Self.check(git_revwalk_push(walk, &first), "git_revwalk_push")
+            if let old {
+                var last = try Self.oid(old)
+                try Self.check(git_revwalk_hide(walk, &last), "git_revwalk_hide")
+            }
+            var publishes: [SharedCopyPublish] = [], oid = git_oid()
+            while publishes.count < limit {
+                let result = git_revwalk_next(&oid, walk)
+                if result == GIT_ITEROVER.rawValue { break }
+                try Self.check(result, "git_revwalk_next")
+                guard let version = SharedCopyVersion(OID(oid).description) else { continue }
+                let commit = try Self.commit(version, in: repository)
+                defer { git_commit_free(commit) }
+                guard let author = git_commit_author(commit)?.pointee else { continue }
+                publishes.append(SharedCopyPublish(
+                    version: version, author: author.name.map { String(cString: $0) } ?? "",
+                    date: Date(timeIntervalSince1970: TimeInterval(author.when.time)),
+                    message: git_commit_summary(commit).map { String(cString: $0) } ?? ""))
+            }
+            return publishes
+        }
+    }
+
+    func save(written: [String], deleted: [String], message: String, author: SharedCopyAuthor, in directory: URL) async throws -> SharedCopyVersion {
+        guard let saved = try await version(of: "HEAD", in: directory) else { throw SharedCopyFailure(reason: "there is no version to save on") }
+        return try await work {
+            let repository = try Self.open(directory)
+            // An index of its own has only these files on top of `HEAD`, so nothing else that is staged goes in.
+            var index: OpaquePointer?
+            try Self.check(git_index_new(&index), "git_index_new")
+            defer { git_index_free(index) }
+            try Self.withTree(of: saved, in: repository) { try Self.check(git_index_read_tree(index, $0), "git_index_read_tree") }
+            var staged: OpaquePointer?
+            try Self.check(git_repository_index(&staged, repository.pointer), "git_repository_index")
+            defer { git_index_free(staged) }
+            for path in deleted {
+                for list in [index, staged] {
+                    let result = git_index_remove_bypath(list, path)
+                    if result != GIT_ENOTFOUND.rawValue { try Self.check(result, "git_index_remove_bypath") }
+                }
+            }
+            for path in written {
+                try Self.check(git_index_add_bypath(staged, path), "git_index_add_bypath")
+                guard let entry = git_index_get_bypath(staged, path, 0) else { throw SharedCopyFailure(reason: "\(path) can't be saved") }
+                try Self.check(git_index_add(index, entry), "git_index_add")
+            }
+            try Self.check(git_index_write(staged), "git_index_write")
+            var treeID = git_oid()
+            try Self.check(git_index_write_tree_to(&treeID, index, repository.pointer), "git_index_write_tree_to")
+            var tree: OpaquePointer?
+            try Self.check(git_tree_lookup(&tree, repository.pointer, &treeID), "git_tree_lookup")
+            guard let tree else { throw SharedCopyFailure(reason: "git_tree_lookup gave no files") }
+            defer { git_tree_free(tree) }
+            let isSame = try Self.withTree(of: saved, in: repository) { OID(git_tree_id($0).pointee) == OID(treeID) }
+            return isSame ? saved : try Self.commit(tree: tree, after: saved, message: message, author: author, movesHead: true, in: repository)
         }
     }
 
@@ -147,7 +284,7 @@ struct LibGit2SharedCopyEngine: SharedCopyEngine {
     /// Runs blocking libgit2 work off the cooperative pool, and writes what failed to the log.
     private func work<T: Sendable>(_ body: @escaping @Sendable () throws -> T) async throws -> T {
         let result = await InProcessGit.offPool { Result { try body() } }
-        if case .failure(let error) = result {
+        if case .failure(let error) = result, !(error is CancellationError) {
             await LogCenter.shared.append(
                 source: SharedCopyEngines.logSource, stream: .stderr, text: (error as? SharedCopyFailure)?.reason ?? "\(error)")
         }
@@ -249,7 +386,7 @@ struct LibGit2SharedCopyEngine: SharedCopyEngine {
             guard let bytes = kind == .deleted ? delta.old_file.path : delta.new_file.path, let path = String(validatingCString: bytes) else {
                 throw SharedCopyFailure(reason: SharedCopyEngines.unreadableNames)
             }
-            return SharedCopyChange(path: path, kind: kind)
+            return SharedCopyChange(path: path, kind: kind, mode: UInt32(kind == .deleted ? delta.old_file.mode : delta.new_file.mode))
         }
     }
 }

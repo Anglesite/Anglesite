@@ -108,13 +108,14 @@ public enum SiteContentChunker {
     /// above) keeps the raw markdown body instead so model excerpts stay verbatim substrings of
     /// the file on disk (#465 review).
     public static func plainText(markdown body: String) -> String {
-        var text = MarkdownRuby.withBrackets(body)
+        let source = TextWithoutFormulas(MarkdownRuby.withBrackets(body), isMarkdown: true)
+        var text = source.text
         text = text.replacingOccurrences(of: #"\[([^\]]*)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
         text = text.replacingOccurrences(of: #"(?m)^```.*$"#, with: "", options: .regularExpression)
         text = text.replacingOccurrences(of: #"(?m)^#{1,6}\s*"#, with: "", options: .regularExpression)
         text = text.replacingOccurrences(of: #"(?m)^\s*[-*+]\s+"#, with: "", options: .regularExpression)
         text = text.replacingOccurrences(of: #"[*_`]"#, with: "", options: .regularExpression)
-        return collapsed(text)
+        return source.withWords(collapsed(text))
     }
 
     /// `.astro` source → inline human text: frontmatter fence (via `Frontmatter.body`, the same
@@ -127,10 +128,11 @@ public enum SiteContentChunker {
             text = text.replacingOccurrences(
                 of: "<\(block)[\\s\\S]*?</\(block)>", with: " ", options: [.regularExpression, .caseInsensitive])
         }
-        text = MarkdownRuby.withBrackets(text)
+        let source = TextWithoutFormulas(MarkdownRuby.withBrackets(text), isMarkdown: false)
+        text = source.text
         text = text.replacingOccurrences(of: #"<[^>]+>"#, with: " ", options: .regularExpression)
         text = text.replacingOccurrences(of: #"\{[^}]*\}"#, with: " ", options: .regularExpression)
-        return collapsed(text)
+        return source.withWords(collapsed(text))
     }
 
     /// Truncates to ``maxChunkCharacters`` (appending an ellipsis) and reports whether it did —

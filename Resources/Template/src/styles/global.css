@@ -1,5 +1,11 @@
-/* The style of the theme (src/styles/look.css). An import must come first. */
-@import "./look.css";
+/* The layers of the site, the weakest first. They are the parts of CUBE CSS (https://cube.fyi), then the
+   theme. A rule in a later layer wins, whatever the selectors are. scripts/css-layers.ts puts the styles of
+   each .astro file in `block`, and it looks for this line. A rule in no layer wins
+   over all of them, so write your own rules below the layers. */
+@layer base, composition, utility, block, exception, theme;
+
+/* The style of the theme (src/styles/look.css). An import must come before all rules. */
+@import "./look.css" layer(theme);
 
 :root {
   --color-primary: #2563eb;
@@ -77,328 +83,363 @@
   }
 }
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-
-/* A control is never lower or narrower than a finger needs (WCAG 2.2, 2.5.8). The reset above takes
-   away the space that a browser puts in one. `:where()` lets any other rule win. */
-:where(button, select, textarea, input:not([type="checkbox"], [type="radio"])) {
-  min-width: 1.5rem;
-  min-height: 1.5rem;
-}
-
-html {
-  font-family: var(--font-body);
-  color: var(--color-text);
-  background-color: var(--color-background);
-  line-height: var(--line-height-body, 1.6);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-
-body {
-  font-size: var(--font-size-body, 1rem);
-  min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
-}
-
-h1, h2, h3, h4, h5, h6 {
-  font-family: var(--font-heading);
-  line-height: 1.2;
-}
-
-h1 {
-  font-size: var(--font-size-h1, 2em);
-}
-
-h2 {
-  font-size: var(--font-size-h2, 1.5em);
-}
-
-h3 {
-  font-size: var(--font-size-h3, 1.17em);
-}
-
-a {
-  color: var(--color-link);
-  text-decoration: none;
-}
-
-a:hover {
-  text-decoration: underline;
-}
-
-:focus-visible {
-  outline: 2px solid var(--color-link);
-  outline-offset: 2px;
-}
-
-/* First focusable element on every page (BaseLayout). Visually hidden until it receives
-   keyboard focus, then shown as a small pill over the top-left corner. */
-.skip-link {
-  position: absolute;
-  inset-block-start: calc(var(--spacing-unit) * 2);
-  inset-inline-start: calc(var(--spacing-unit) * 2);
-  z-index: 100;
-  padding: calc(var(--spacing-unit) * 2) calc(var(--spacing-unit) * 4);
-  background-color: var(--color-link);
-  color: var(--color-background);
-  border-radius: var(--radius-sm);
-  transform: translateY(calc(-100% - var(--spacing-unit) * 4));
-}
-
-/* The shadow only while shown: a large one would reach past the hidden link's edge. */
-.skip-link:focus {
-  transform: none;
-  box-shadow: var(--shadow-sm, none);
-}
-
-main {
-  flex: 1;
-  width: 100%;
-  max-width: var(--content-width, 72rem);
-  margin-inline: auto;
-  padding-inline: calc(var(--spacing-unit) * 6);
-}
-
-/* Space between the parts of a page, and lines that are not too long to read. `:where()` keeps
-   these weaker than any rule of a component. */
-:where(main) {
-  padding-block: calc(var(--spacing-unit) * 14) calc(var(--spacing-unit) * 18);
-}
-
-:where(main, .hero, .e-content) > :where(* + *) {
-  margin-block-start: 1rem;
-}
-
-:where(main, .e-content) > :where(* + :is(h2, h3)) {
-  margin-block-start: 2.25rem;
-}
-
-:where(main) > :where(h1, h2, h3, p, ul, ol, article) {
-  max-width: 46rem;
-}
-
-:where(main, .e-content) > :where(ul, ol) {
-  padding-inline-start: 1.25rem;
-}
-
-:where(main, .e-content) :where(p, li) > :where(a) {
-  text-decoration: underline;
-}
-
-/* The skip link's target: it takes programmatic focus (tabindex="-1") so assistive tech
-   follows the jump, but a focus ring around the whole content region is just noise. */
-main:focus {
-  outline: none;
-}
-
-.hero {
-  padding-block: calc(var(--spacing-unit) * 24);
-  text-align: center;
-}
-
-.site-logo {
-  display: block;
-  width: min(12rem, 48vw);
-  max-height: 6rem;
-  object-fit: contain;
-  margin: 0 auto calc(var(--spacing-unit) * 6);
-}
-
-.hero h1 {
-  font-size: clamp(2rem, 5vw, 3.5rem);
-  margin-block-end: calc(var(--spacing-unit) * 4);
-}
-
-.hero p {
-  font-size: 1.25rem;
-  color: var(--color-text-muted);
-  max-width: 40rem;
-  margin-inline: auto;
-}
-
-/* The parts of a page that a theme can place: a first screen with a picture, sections, a price on a
-   card, and one call to action. A theme's style file gives them its own layout. The order in the
-   page file is the order for the keyboard and a screen reader, and it is also the one here. */
-.hero:has(> .hero-image) {
-  display: grid;
-  gap: calc(var(--spacing-unit) * 6) calc(var(--spacing-unit) * 12);
-  align-items: center;
-  padding-block: calc(var(--spacing-unit) * 10);
-  text-align: start;
-}
-
-.hero:has(> .hero-image) p {
-  margin-inline: 0;
-}
-
-@media (min-width: 48rem) {
-  .hero:has(> .hero-image) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.hero-image img {
-  display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 3 / 2;
-  object-fit: cover;
-  border-radius: var(--radius-lg);
-}
-
-:where(.hero-text, .section, .call-to-action) > :where(* + *) {
-  margin-block-start: 1rem;
-}
-
-:where(main) > :where(.section, .call-to-action) {
-  margin-block-start: calc(var(--spacing-unit) * 16);
-}
-
-:where(.section, .call-to-action) > :where(p, .e-content) {
-  max-width: 46rem;
-}
-
-:where(.hero-text, .call-to-action) > :where(.actions) {
-  display: flex;
-  flex-wrap: wrap;
-  gap: calc(var(--spacing-unit) * 3) calc(var(--spacing-unit) * 6);
-  align-items: center;
-}
-
-/* With no picture, the words of the first screen are in the middle, and the links too. */
-:where(.hero:not(:has(> .hero-image)) > .hero-text) > :where(.actions) {
-  justify-content: center;
-}
-
-:where(.columns) {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
-  gap: calc(var(--spacing-unit) * 4);
-}
-
-:where(.card-grid) {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
-  gap: calc(var(--spacing-unit) * 4);
-}
-
-:where(ul.card-grid) {
-  max-width: none;
-  padding: 0;
-  list-style: none;
-}
-
-/* A card that a page writes in plain HTML. Card.astro has the same in its own styles. */
-:where(.card-grid, .columns) > :where(.card) {
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--spacing-unit) * 3);
-  padding: calc(var(--spacing-unit) * 5);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  color: var(--color-text);
-  box-shadow: var(--shadow-md, none);
-}
-
-:where(.card-title) {
-  font-family: var(--font-heading);
-  font-weight: 700;
-}
-
-:where(.card-price) {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Embed cards (#682). Global rather than scoped: the remark plugin injects this markup as an
-   HTML string, which Astro's scoped-style attributes never reach. */
-.embed-card {
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--spacing-unit) * 2);
-  margin-block: calc(var(--spacing-unit) * 6);
-  padding: calc(var(--spacing-unit) * 4);
-  border: 1px solid var(--color-text-muted);
-  border-radius: var(--radius-md);
-  background-color: var(--color-surface);
-  box-shadow: var(--shadow-md, none);
-}
-
-.embed-card__author {
-  display: flex;
-  align-items: center;
-  gap: calc(var(--spacing-unit) * 2);
-  font-weight: 600;
-  text-decoration: none;
-  color: var(--color-text);
-}
-
-.embed-card__avatar {
-  width: 3rem;
-  height: 3rem;
-  border-radius: 50%;
-  object-fit: cover;
-}
-
-.embed-card__handle {
-  font-weight: 400;
-  color: var(--color-text-muted);
-}
-
-.embed-card__text {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.embed-card__media,
-.embed-card__video {
-  width: 100%;
-  height: auto;
-  border-radius: var(--radius-sm);
-}
-
-.embed-card__video {
-  aspect-ratio: 16 / 9;
-  border: 0;
-}
-
-.embed-card__play {
-  font-size: 1.5rem;
-  color: var(--color-link);
-}
-
-.embed-card__permalink {
-  font-size: 0.875rem;
-  color: var(--color-text-muted);
-}
-
-/* A video card's permalink wraps the thumbnail and the play glyph, so the whole thing is one
-   click target. It stacks its children the way the card itself does. */
-.embed-card__permalink--thumbnail {
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--spacing-unit) * 2);
-  text-decoration: none;
-}
-
-/* Neutralize animation for visitors who ask for reduced motion — including anything
-   integrations or future components add on top of this sheet. */
-@media (prefers-reduced-motion: reduce) {
+/* Text, headings and links. */
+@layer base {
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    transition-delay: 0ms !important;
-    scroll-behavior: auto !important;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  /* A control is never lower or narrower than a finger needs (WCAG 2.2, 2.5.8). The reset above
+     takes away the space that a browser puts in one. `:where()` lets any other rule win. */
+  :where(button, select, textarea, input:not([type="checkbox"], [type="radio"])) {
+    min-width: 1.5rem;
+    min-height: 1.5rem;
+  }
+
+  html {
+    font-family: var(--font-body);
+    color: var(--color-text);
+    background-color: var(--color-background);
+    line-height: var(--line-height-body, 1.6);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    font-size: var(--font-size-body, 1rem);
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-heading);
+    line-height: 1.2;
+  }
+
+  h1 {
+    font-size: var(--font-size-h1, 2em);
+  }
+
+  h2 {
+    font-size: var(--font-size-h2, 1.5em);
+  }
+
+  h3 {
+    font-size: var(--font-size-h3, 1.17em);
+  }
+
+  a {
+    color: var(--color-link);
+    text-decoration: none;
+  }
+
+  a:hover {
+    text-decoration: underline;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-link);
+    outline-offset: 2px;
+  }
+
+  :where(main, .e-content) :where(p, li) > :where(a) {
+    text-decoration: underline;
+  }
+
+  /* Neutralize animation for visitors who ask for reduced motion — including anything
+     integrations or future components add on top of this sheet. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      transition-delay: 0ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* The layout of a page: what goes where, and the space between. */
+@layer composition {
+  main {
+    flex: 1;
+    width: 100%;
+    max-width: var(--content-width, 72rem);
+    margin-inline: auto;
+    padding-inline: calc(var(--spacing-unit) * 6);
+  }
+
+  /* Space between the parts of a page, and lines that are not too long to read. `:where()` keeps
+     these weaker than any rule of a component. */
+  :where(main) {
+    padding-block: calc(var(--spacing-unit) * 14) calc(var(--spacing-unit) * 18);
+  }
+
+  :where(main, .hero, .e-content) > :where(* + *) {
+    margin-block-start: 1rem;
+  }
+
+  :where(main, .e-content) > :where(* + :is(h2, h3)) {
+    margin-block-start: 2.25rem;
+  }
+
+  :where(main) > :where(h1, h2, h3, p, ul, ol, article) {
+    max-width: 46rem;
+  }
+
+  :where(main, .e-content) > :where(ul, ol) {
+    padding-inline-start: 1.25rem;
+  }
+
+  :where(.hero-text, .section, .call-to-action) > :where(* + *) {
+    margin-block-start: 1rem;
+  }
+
+  :where(main) > :where(.section, .call-to-action) {
+    margin-block-start: calc(var(--spacing-unit) * 16);
+  }
+
+  :where(.section, .call-to-action) > :where(p, .e-content) {
+    max-width: 46rem;
+  }
+
+  :where(.hero-text, .call-to-action) > :where(.actions) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--spacing-unit) * 3) calc(var(--spacing-unit) * 6);
+    align-items: center;
+  }
+
+  /* With no picture, the words of the first screen are in the middle, and the links too. */
+  :where(.hero:not(:has(> .hero-image)) > .hero-text) > :where(.actions) {
+    justify-content: center;
+  }
+
+  :where(.columns) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+    gap: calc(var(--spacing-unit) * 4);
+  }
+
+  :where(.card-grid) {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr));
+    gap: calc(var(--spacing-unit) * 4);
+  }
+
+  :where(ul.card-grid) {
+    max-width: none;
+    padding: 0;
+    list-style: none;
+  }
+}
+
+/* The parts of a page that have no component of their own. */
+@layer block {
+  /* First focusable element on every page (BaseLayout). Visually hidden until it receives
+     keyboard focus, then shown as a small pill over the top-left corner. */
+  .skip-link {
+    position: absolute;
+    inset-block-start: calc(var(--spacing-unit) * 2);
+    inset-inline-start: calc(var(--spacing-unit) * 2);
+    z-index: 100;
+    padding: calc(var(--spacing-unit) * 2) calc(var(--spacing-unit) * 4);
+    background-color: var(--color-link);
+    color: var(--color-background);
+    border-radius: var(--radius-sm);
+    transform: translateY(calc(-100% - var(--spacing-unit) * 4));
+  }
+
+  /* The shadow only while shown: a large one would reach past the hidden link's edge. */
+  .skip-link:focus {
+    transform: none;
+    box-shadow: var(--shadow-sm, none);
+  }
+
+  /* The skip link's target: it takes programmatic focus (tabindex="-1") so assistive tech
+     follows the jump, but a focus ring around the whole content region is just noise. */
+  main:focus {
+    outline: none;
+  }
+
+  .hero {
+    padding-block: calc(var(--spacing-unit) * 24);
+    text-align: center;
+  }
+
+  .site-logo {
+    display: block;
+    width: min(12rem, 48vw);
+    max-height: 6rem;
+    object-fit: contain;
+    margin: 0 auto calc(var(--spacing-unit) * 6);
+  }
+
+  .hero h1 {
+    font-size: clamp(2rem, 5vw, 3.5rem);
+    margin-block-end: calc(var(--spacing-unit) * 4);
+  }
+
+  .hero p {
+    font-size: 1.25rem;
+    color: var(--color-text-muted);
+    max-width: 40rem;
+    margin-inline: auto;
+  }
+
+  /* The parts of a page that a theme can place: a first screen with a picture, sections, a price on a
+     card, and one call to action. A theme's style file gives them its own layout. The order in the
+     page file is the order for the keyboard and a screen reader, and it is also the one here. */
+  .hero:has(> .hero-image) {
+    display: grid;
+    gap: calc(var(--spacing-unit) * 6) calc(var(--spacing-unit) * 12);
+    align-items: center;
+    padding-block: calc(var(--spacing-unit) * 10);
+    text-align: start;
+  }
+
+  .hero:has(> .hero-image) p {
+    margin-inline: 0;
+  }
+
+  @media (min-width: 48rem) {
+    .hero:has(> .hero-image) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .hero-image img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 3 / 2;
+    object-fit: cover;
+    border-radius: var(--radius-lg);
+  }
+
+  /* A card that a page writes in plain HTML. Card.astro has the same in its own styles. */
+  :where(.card-grid, .columns) > :where(.card) {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--spacing-unit) * 3);
+    padding: calc(var(--spacing-unit) * 5);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: var(--color-text);
+    box-shadow: var(--shadow-md, none);
+  }
+
+  :where(.card-title) {
+    font-family: var(--font-heading);
+    font-weight: 700;
+  }
+
+  :where(.card-price) {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Embed cards (#682). Global rather than scoped: the remark plugin injects this markup as an
+     HTML string, which Astro's scoped-style attributes never reach. */
+  .embed-card {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--spacing-unit) * 2);
+    margin-block: calc(var(--spacing-unit) * 6);
+    padding: calc(var(--spacing-unit) * 4);
+    border: 1px solid var(--color-text-muted);
+    border-radius: var(--radius-md);
+    background-color: var(--color-surface);
+    box-shadow: var(--shadow-md, none);
+  }
+
+  .embed-card__author {
+    display: flex;
+    align-items: center;
+    gap: calc(var(--spacing-unit) * 2);
+    font-weight: 600;
+    text-decoration: none;
+    color: var(--color-text);
+  }
+
+  .embed-card__avatar {
+    width: 3rem;
+    height: 3rem;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+
+  .embed-card__handle {
+    font-weight: 400;
+    color: var(--color-text-muted);
+  }
+
+  .embed-card__text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .embed-card__media,
+  .embed-card__video {
+    width: 100%;
+    height: auto;
+    border-radius: var(--radius-sm);
+  }
+
+  .embed-card__video {
+    aspect-ratio: 16 / 9;
+    border: 0;
+  }
+
+  .embed-card__play {
+    font-size: 1.5rem;
+    color: var(--color-link);
+  }
+
+  .embed-card__permalink {
+    font-size: 0.875rem;
+    color: var(--color-text-muted);
+  }
+
+  /* A video card's permalink wraps the thumbnail and the play glyph, so the whole thing is one
+     click target. It stacks its children the way the card itself does. */
+  .embed-card__permalink--thumbnail {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--spacing-unit) * 2);
+    text-decoration: none;
+  }
+
+  :is(.embed-card__author, .embed-card__permalink--thumbnail):hover {
+    text-decoration: underline;
+  }
+}
+
+/* Text alignment: Format ▸ Text in Anglesite. Start is the left in a text that goes from left to
+   right. Justified text has wide spaces in a narrow column, so a small screen doesn't get it. */
+.text-start,
+.text-justify {
+  text-align: start !important;
+}
+
+.text-center {
+  text-align: center !important;
+}
+
+.text-end {
+  text-align: end !important;
+}
+
+@media (min-width: 48rem) {
+  .text-justify {
+    text-align: justify !important;
+    hyphens: auto;
   }
 }

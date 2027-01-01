@@ -1,23 +1,8 @@
 import Foundation
 import Observation
 import UniformTypeIdentifiers
+import AnglesiteBridgeCore
 import AnglesiteCore
-
-/// What the owner pasted in an Embed block (#2944) and the page doesn't have yet.
-enum PendingEmbed: Equatable {
-    /// The app asks the service whether other sites can show the page. Holds the pasted text.
-    case checking(String)
-    /// The owner is asked whether the site may show the service.
-    case question(EmbedAddress)
-
-    /// What the address field shows meanwhile.
-    var text: String {
-        switch self {
-        case .checking(let text): text
-        case .question(let address): address.url.absoluteString
-        }
-    }
-}
 
 /// The native inspector's model for one selected WYSIWYG block (#1588 Task 6) — the WYSIWYG
 /// analog of `TypedEntryEditorModel`'s per-field binding methods (`TypedEntryEditorModel.swift`),
@@ -34,6 +19,10 @@ final class WYSIWYGInspectorModel {
 
     let controller: WYSIWYGCanvasController
     let blockId: BlockId
+    /// The Microdata section.
+    let microdata: MicrodataModel
+    /// What the Style tab shows for the block.
+    let style: ElementStyleModel
     private let sourceDirectory: URL?
     private let collection: LicensableCollection?
     private let licensingPolicy: LicensingPolicy
@@ -51,13 +40,17 @@ final class WYSIWYGInspectorModel {
     /// tests that don't need the license section); `routePath` is the active preview route,
     /// resolved to a `LicensableCollection` the same way `InsertCommands.insertImage` does.
     /// Both default so every existing 2-arg call site keeps compiling unchanged.
-    /// `embedCheck` is for tests.
+    /// `registerStyleChange` makes a change in the Style tab one ⌘Z step. `embedCheck` is for tests.
     init(
         controller: WYSIWYGCanvasController, blockId: BlockId, sourceDirectory: URL? = nil, routePath: String = "/",
+        registerStyleChange: @escaping @MainActor ([AssistantEditSnapshot.FileChange]) -> Void = { _ in },
         embedCheck: EmbedFrameCheck = EmbedFrameCheck()
     ) {
+        style = ElementStyleModel(
+            controller: controller, blockId: blockId, sourceDirectory: sourceDirectory, register: registerStyleChange)
         self.controller = controller
         self.blockId = blockId
+        self.microdata = MicrodataModel(controller: controller, blockId: blockId)
         self.embedCheck = embedCheck
         self.sourceDirectory = sourceDirectory
         self.collection = LicensableCollection(routePath: routePath)
@@ -77,7 +70,9 @@ final class WYSIWYGInspectorModel {
     /// The editable props for this block's kind, from the site's list of blocks.
     var descriptors: [WYSIWYGPropDescriptor] {
         guard let node else { return [] }
+        let hasCaptions = !stringValue(for: "captions").isEmpty
         return WYSIWYGBlockPalette.props(of: node.componentName, in: controller.blockPalette)
+            .filter { $0.kind != .language || hasCaptions }
     }
 
     // MARK: - The element (Metadata)
@@ -114,7 +109,9 @@ final class WYSIWYGInspectorModel {
     /// text, and an edit of the first one would write over code.
     var elementAttributes: [ElementAttribute] {
         guard let node else { return [] }
-        let isEditedAbove = Set(descriptors.map(\.name))
+        var isEditedAbove = Set(descriptors.map(\.name))
+        // They have a section of their own, but not for a block of the site.
+        if microdata.availability == .element { isEditedAbove.formUnion(MicrodataAttribute.allCases.map(\.rawValue)) }
         let always = elementTag == nil ? [] : ["id", "class"]
         let others = node.props.keys.filter { !always.contains($0) }.sorted()
         return (always + others).filter { !isEditedAbove.contains($0) }.compactMap { name -> ElementAttribute? in
@@ -152,6 +149,23 @@ final class WYSIWYGInspectorModel {
 
     func setString(_ value: String, for name: String) {
         Task { await commit(name: name, value: .string(value)) }
+    }
+
+    /// The descriptions that the page doesn't have yet, by prop.
+    private var sentDescriptions: [String: ImageDescription] = [:]
+
+    func imageDescription(for name: String) -> ImageDescription {
+        sentDescriptions[name] ?? ImageDescription(alt: node?.props[name])
+    }
+
+    func setImageDescription(_ description: ImageDescription, for name: String) {
+        // Not only what the page has: the owner can take back a change that is still on its way.
+        guard description != imageDescription(for: name) else { return }
+        sentDescriptions[name] = description
+        Task {
+            await commit(name: name, value: description.alt)
+            if sentDescriptions[name] == description { sentDescriptions[name] = nil }
+        }
     }
 
     func numberValue(for name: String) -> Double {
@@ -377,7 +391,9 @@ final class WYSIWYGInspectorModel {
     /// by the canvas: whichever no page uses any more is moved out of the published site, and back
     /// again on Undo/Redo (`WYSIWYGCanvasController.reconcileMedia()`).
     @discardableResult
-    func chooseFile(at url: URL, for descriptor: WYSIWYGPropDescriptor) async -> Bool {
+    func chooseFile(
+        at url: URL, for descriptor: WYSIWYGPropDescriptor, undoActionName: String = String(localized: "Choose File")
+    ) async -> Bool {
         guard let kind = descriptor.fileKind else { return false }
         guard let sourceDirectory else {
             fileChoiceProblems[descriptor.name] = String(localized: "Open a site to add files to it.")
@@ -405,7 +421,7 @@ final class WYSIWYGInspectorModel {
         controller.trackMedia(tracked)
         let result = await controller.submit(
             .setProp(blockId: blockId, propName: descriptor.name, value: .string(path), previousValue: previous),
-            undoActionName: String(localized: "Choose File"))
+            undoActionName: undoActionName)
         await controller.reconcileMedia()
         guard case .applied = result else {
             fileChoiceProblems[descriptor.name] = String(localized: "The file couldn't be added. Try again.")
@@ -414,6 +430,46 @@ final class WYSIWYGInspectorModel {
         fileChoiceProblems[descriptor.name] = nil
         await controller.commitMedia([path])
         return true
+    }
+
+    // MARK: - Captions
+
+    /// The sheet in which the owner makes or corrects the captions of this Video Player.
+    @ObservationIgnored private(set) lazy var captions = VideoCaptionsModel(inspector: self, siteDirectory: sourceDirectory)
+
+    /// The site's own language tag.
+    @ObservationIgnored private(set) lazy var siteLanguage =
+        sourceDirectory.map { PageTranslationsEditor(sourceDirectory: $0).siteLanguage } ?? "en"
+
+    /// The language of the block's captions, as a tag.
+    var captionsLanguage: String {
+        let own = stringValue(for: "captionsLanguage")
+        return own.isEmpty ? siteLanguage : own
+    }
+
+    /// Sets a language, or goes back to the site's own with an empty tag.
+    func setLanguage(_ tag: String, for name: String) {
+        Task { await commit(name: name, value: tag.isEmpty ? .null : .string(tag)) }
+    }
+
+    /// Gives the block the captions file at `url`, and the language of the captions when the site's own is
+    /// another one.
+    ///
+    /// - Parameter language: The language that the captions are in, as a tag. `nil` keeps what the block has.
+    /// - Returns: Whether the block has the captions. If not, it is as before, and `fileChoiceProblems` says why.
+    func setCaptions(fileAt url: URL, language: String?, undoActionName: String) async -> Bool {
+        let name = "captionsLanguage"
+        guard let descriptor = descriptors.first(where: { $0.fileKind == .captions }) else { return false }
+        func primary(_ tag: String) -> Substring { tag.lowercased().prefix { $0 != "-" } }
+        let before = node?.props[name] ?? .null
+        let needed = language.map { primary($0) == primary(siteLanguage) ? PropValue.null : .string($0) } ?? before
+        // The language first, so that Undo takes the captions back before it.
+        if needed != before { await commit(name: name, value: needed) }
+        let isSet = (node?.props[name] ?? .null) == needed
+        if isSet, await chooseFile(at: url, for: descriptor, undoActionName: undoActionName) { return true }
+        if !isSet { fileChoiceProblems[descriptor.name] = String(localized: "The file couldn't be added. Try again.") }
+        if (node?.props[name] ?? .null) != before { await commit(name: name, value: before) }
+        return false
     }
 
     private static func problemText(for error: Error, kind: WYSIWYGMediaFileKind) -> String {

@@ -60,12 +60,14 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 </script>
 
 <style>
-  /* `:defined` is the standard way to ask "did the custom element upgrade?" — so the fallback
+  /* Pagefind's own stylesheet is in no cascade layer, so only `!important` wins over it.
+
+     `:defined` is the standard way to ask "did the custom element upgrade?" — so the fallback
      shows exactly when the Pagefind bundle is missing (a dev server, or a build whose index
      step didn't run) and hides itself the moment the real search box is live. Pure CSS, so it
      works before and without any script running. */
   pagefind-searchbox:not(:defined) {
-    display: none;
+    display: none !important;
   }
 
   pagefind-searchbox:defined ~ .search-unavailable {

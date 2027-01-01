@@ -143,44 +143,6 @@ struct ProcessSupervisorWindowsTests {
         #expect(HostTool.shell(besideGit: "C:\\no\\cmd\\git.exe") == nil)
     }
 
-    @Test("the git in the app's own folder comes before the one on PATH")
-    func appGit() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("w-git-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        #expect(HostTool.git(in: folder) == nil)
-        let git = folder.appendingPathComponent("git/cmd/git.exe"), shell = folder.appendingPathComponent("git/usr/bin/sh.exe")
-        for file in [git, shell] {
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try FileManager.default.copyItem(at: cmd, to: file)
-        }
-        #expect(HostTool.git(in: folder) == git.path)
-        #expect(HostTool.shell(besideGit: git.path) == shell.path)
-    }
-
-    // The installer of Git for Windows turns this setting on, and a person can have it in their own
-    // file. A merge would then take each line of a page for a change. An older site can say only that its
-    // files are text, and then `core.eol` decides.
-    @Test("git keeps the line ends of a file, whatever the computer's own setup says",
-          arguments: ["/usr/bin/git", "/usr/bin/env"], ["", "* text=auto\n"])
-    func lineEnds(_ program: String, attributes: String) async throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("w-eol-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let setup = folder.appendingPathComponent("setup"), page = folder.appendingPathComponent("page.md")
-        try Data("[core]\n\tautocrlf = true\n[user]\n\tname = Test\n\temail = test@example.invalid\n".utf8).write(to: setup)
-        try Data("one\ntwo\n".utf8).write(to: page)
-        try Data(attributes.utf8).write(to: folder.appendingPathComponent(".gitattributes"))
-        let environment = ProcessInfo.processInfo.environment.merging(["GIT_CONFIG_GLOBAL": setup.path]) { $1 }
-        for arguments in [["init", "-q"], ["add", "page.md"], ["commit", "-q", "-m", "page"], ["rm", "-q", "page.md"], ["reset", "-q", "--hard"]] {
-            let result = try await ProcessSupervisor().run(
-                source: "w-eol", executable: URL(fileURLWithPath: program),
-                arguments: (program.hasSuffix("env") ? ["git"] : []) + arguments,
-                environment: environment, currentDirectoryURL: folder)
-            #expect(result.exitCode == 0, "\(arguments): \(result.stderr)")
-        }
-        #expect(try Data(contentsOf: page) == Data("one\ntwo\n".utf8))
-    }
-
     @Test("runDetaching returns while a grandchild still runs", .timeLimit(.minutes(1)))
     func detaching() async throws {
         let start = ContinuousClock.now

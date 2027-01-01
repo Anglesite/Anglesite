@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 import WebKit
+import AnglesiteBridgeCore
 import AnglesiteCore
 import AnglesiteIntents
 
@@ -619,14 +620,27 @@ struct SiteWindow: View {
             .accessibilityIdentifier(AXID.toolbar(.insert))
 
         case .sync:
-            SyncStatusView(model: model.sync)
-                .accessibilityIdentifier(AXID.toolbar(.sync))
+            // A site has a team or iCloud sync, never both.
+            if let status = model.team.status {
+                SharedSiteStatusView(status: status) { model.team.checkNow() }
+                    .accessibilityIdentifier(AXID.toolbar(.sync))
+            } else {
+                SyncStatusView(model: model.sync)
+                    .accessibilityIdentifier(AXID.toolbar(.sync))
+            }
 
         case .saveStatus:
             SaveStatusView(status: model.saveStatus) {
                 Task { await model.saveAllEdits() }
             }
             .accessibilityIdentifier(AXID.toolbar(.saveStatus))
+
+        case .publishStatus where model.team.status != nil:
+            let publish = model.team.publish
+            SharedSitePublishStatusView(
+                hasChanges: !publish.review.isEmpty, live: publish.live,
+                onPublish: { model.publishing.deploySite() }, onShowFailure: { publish.liveFailurePresented = true })
+                .accessibilityIdentifier(AXID.toolbar(.publishStatus))
 
         case .publishStatus:
             PublishStatusView(
@@ -1576,6 +1590,9 @@ struct SiteWindow: View {
         .sheet(item: Bindable(model.translations).adding) { page in
             AddTranslationSheet(model: model.translations, page: page)
         }
+        .sheet(item: Bindable(model.translations.drafts).subject) { subject in
+            TranslationDraftSheet(model: model.translations.drafts, subject: subject)
+        }
         .sheet(isPresented: Bindable(model.domainTools).aiSearch.sheetPresented) {
             AISearchSheetView(model: model.domainTools.aiSearch, sourceDirectory: site.sourceDirectory)
         }
@@ -1672,6 +1689,7 @@ struct SiteWindow: View {
                 }
             }
         }
+        .modifier(SharedSitePublishSheets(model: model))
         .sheet(isPresented: $bindableModel.publish.tokenPromptPresented) {
             GitHubTokenPromptView(model: model.publish) {
                 model.publish.cancelTokenPrompt()
@@ -2455,6 +2473,8 @@ struct SiteWindow: View {
                     // writes their own description while the model works, `offerSuggestion` sees
                     // the change and drops the suggestion instead of offering to overwrite it.
                     let insertedModel = dropped.model
+                    // The model reads photos only, and a drawing can bring its own description.
+                    guard !SiteDrawing.isDrawing(assetPath) else { return }
                     guard AssistantSwitch.isOn(), AppSettings.shared.autoGenerateAltText else { return }
                     let proposer = WYSIWYGAltTextProposer(
                         produce: { imageURL, context in

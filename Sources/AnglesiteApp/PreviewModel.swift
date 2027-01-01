@@ -1,6 +1,7 @@
 import SwiftUI
 import WebKit
 import AnglesiteBridge
+import AnglesiteBridgeCore
 import AnglesiteCore
 
 /// SwiftUI-facing wrapper over a `SiteRuntime` actor: mirrors the runtime's `SiteRuntimeState` into

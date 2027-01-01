@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
+import AnglesiteBridgeCore
 import AnglesiteCore
 
 /// The Insert menu (menu-bar spec §2.4). Every item emits semantic HTML/MDX into the page
@@ -106,6 +107,10 @@ struct InsertCommands: Commands {
         panel.prompt = String(localized: "Insert")
         panel.message = String(localized: "Choose an image to insert into this page.")
 
+        let descriptionFields = InsertImageDescriptionFields()
+        panel.accessoryView = descriptionFields.view
+        panel.isAccessoryViewDisclosed = true
+
         var licenseCheckbox: NSButton?
         var licensePopup: NSPopUpButton?
         var initialChoice = InsertImageLicenseChoice(isEnabled: false, catalogID: LicenseCatalog.entries[0].id)
@@ -114,7 +119,7 @@ struct InsertCommands: Commands {
                 resolvedDefault: policy.resolvedLicense(for: collection),
                 lastUsed: AppSettings.shared.lastUsedFileLicenseSelection)
             let (accessory, checkbox, popup) = makeLicenseAccessory(initial: initialChoice)
-            panel.accessoryView = accessory
+            panel.accessoryView = InsertImageDescriptionFields.stack(descriptionFields.view, above: accessory)
             licenseCheckbox = checkbox
             licensePopup = popup
         }
@@ -132,6 +137,14 @@ struct InsertCommands: Commands {
         let claimedType = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType
         guard let mimeType = SniffedFileType.imageType(of: bytes, claimed: claimedType) else {
             presentFailure(WYSIWYGDropFailure.notUsableImage)
+            return
+        }
+
+        // While the page is edited, an SVG goes in as a drawing. The way below makes a pixel copy of it.
+        if mimeType == UTType.svg.preferredMIMEType, let canvas = preview.wysiwygCanvas, let siteDirectory = preview.openSiteDirectory {
+            if await !insertChosenDrawing(bytes, canvas: canvas, siteDirectory: siteDirectory) {
+                presentFailure(WYSIWYGDropFailure.notUsableImage)
+            }
             return
         }
 
@@ -159,7 +172,8 @@ struct InsertCommands: Commands {
             path: preview.activeRoute ?? "/",
             filename: fileName(of: url, claimedType: claimedType, type: mimeType),
             mimeType: mimeType,
-            dataURL: dataURL
+            dataURL: dataURL,
+            description: descriptionFields.answer
         )
 
         let reply = await preview.editRouter.apply(message)
@@ -302,7 +316,15 @@ struct InsertCommands: Commands {
 
             Divider()
 
-            PlannedItem("Equation…", shortcut: "e", modifiers: [.command, .option])
+            Button("Equation…") {
+                if let markdownController {
+                    markdownController.presentEquation?()
+                } else {
+                    Task { await wysiwygCanvas?.editEquation() }
+                }
+            }
+            .keyboardShortcut("e", modifiers: [.command, .option])
+            .disabled(markdownController.map { $0.presentEquation == nil } ?? (wysiwygCanvas == nil))
 
             Menu("Advanced") {
                 block("Embed", siteBlock("Embed"))

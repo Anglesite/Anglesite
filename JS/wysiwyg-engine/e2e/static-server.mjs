@@ -15,6 +15,9 @@ const ROUTES = {
   "/breakpoints-fixture.html": { file: "breakpoints-fixture.html", type: "text/html" },
   "/frame.html": { file: "frame.html", type: "text/html" },
   "/.generated/breakpoints-bundle.js": { file: ".generated/breakpoints-bundle.js", type: "text/javascript" },
+  // The component canvas runs only on this path of the dev server.
+  "/_anglesite/component/Card": { file: "style-report-fixture.html", type: "text/html" },
+  "/.generated/style-report-bundle.js": { file: ".generated/style-report-bundle.js", type: "text/javascript" },
 };
 
 createServer(async (req, res) => {

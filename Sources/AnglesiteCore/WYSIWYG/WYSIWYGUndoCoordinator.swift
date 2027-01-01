@@ -1,6 +1,3 @@
-// UndoManager is a Darwin-only Foundation type — see UndoBridge.swift's header for the same
-// rationale; this coordinator compiles out on non-Darwin for the identical reason.
-#if canImport(Darwin)
 import Foundation
 
 /// What a `WYSIWYGUndoCoordinator.Performer` reports back after replaying one `WYSIWYGReversal`.
@@ -112,9 +109,16 @@ public final class WYSIWYGUndoCoordinator {
         }
     }
 
+    /// Registers more than one applied edit as one step: a command that sets two attributes is one thing to
+    /// the owner. `redo` does them again.
+    public func registerApplied(steps inverse: WYSIWYGReversal, redo: WYSIWYGReversal, actionName: String) {
+        bridge.register(
+            inverse, redo: redo, actionName: actionName, onFire: { [weak self] _ in self?.lastEditTextRegistration = nil })
+        lastEditTextRegistration = nil
+    }
+
     /// The in-flight `perform` spawned by the most recent undo/redo fire. Exposed for tests
     /// (and any other caller that needs to observe completion), which `await` it to see the
     /// conditional-registration-rollback/-correction behavior deterministically.
     var pendingPerform: Task<Void, Never>? { bridge.pendingPerform }
 }
-#endif
