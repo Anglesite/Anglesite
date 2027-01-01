@@ -20,6 +20,9 @@ enum Guest {
 enum ContainerProof {
     static func main() {
         setvbuf(stdout, nil, _IONBF, 0)
+        // The API is COM, and wants each thread that calls it in the multithreaded apartment. A window
+        // wants the opposite, so an app must call the API from a thread of its own.
+        _ = CoInitializeEx(nil, DWORD(COINIT_MULTITHREADED.rawValue))
         do {
             let arguments = CommandLine.arguments.dropFirst()
             switch arguments.first {
