@@ -6,7 +6,7 @@ import Testing
 /// `WorkerCatalogFetcherTests`' `WorkerCatalogStubURLProtocol`.
 private final class LinkStubURLProtocol: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) static var statusCode = 200
-    nonisolated(unsafe) static var body = ""
+    nonisolated(unsafe) static var data = Data()
     nonisolated(unsafe) static var mimeType: String? = "text/html"
     nonisolated(unsafe) static var shouldFailToLoad = false
 
@@ -24,7 +24,7 @@ private final class LinkStubURLProtocol: URLProtocol, @unchecked Sendable {
             url: request.url!, statusCode: Self.statusCode,
             httpVersion: "HTTP/1.1", headerFields: headers)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(Self.body.utf8))
+        client?.urlProtocol(self, didLoad: Self.data)
         client?.urlProtocolDidFinishLoading(self)
     }
 
@@ -41,7 +41,7 @@ private final class LinkStubURLProtocol: URLProtocol, @unchecked Sendable {
 struct LinkMetadataFetcherTests {
     private func reset(status: Int = 200, body: String = "", mime: String? = "text/html", fail: Bool = false) {
         LinkStubURLProtocol.statusCode = status
-        LinkStubURLProtocol.body = body
+        LinkStubURLProtocol.data = Data(body.utf8)
         LinkStubURLProtocol.mimeType = mime
         LinkStubURLProtocol.shouldFailToLoad = fail
     }
@@ -98,13 +98,16 @@ struct LinkMetadataFetcherTests {
         #expect(meta.title == "No MIME")
     }
 
-    @Test("declared charset drives the decode (ISO-8859-1 body decodes correctly)")
-    func charsetDecode() {
-        // Exercises the CFStringConvertIANACharSetNameToEncoding branch of decode(_:textEncodingName:)
-        // directly: 0xE9 is "é" in ISO-8859-1 but invalid as a UTF-8 sequence.
-        let latin1 = Data([0xE9])
-        #expect(LinkMetadataFetcher.decode(latin1, textEncodingName: "iso-8859-1") == "é")
-        #expect(LinkMetadataFetcher.decode(latin1, textEncodingName: nil) == "\u{FFFD}")  // lossy UTF-8 fallback
+    @Test("the title of an old page keeps its quotes and accents, whether the header or the page names the encoding", arguments: [
+        ("text/html; charset=iso-8859-1", ""), ("text/html", "<meta charset=\"windows-1252\">"), ("text/html", ""),
+    ])
+    func oldEncoding(mime: String, meta: String) async throws {
+        reset(mime: mime)
+        // "“café”" in windows-1252.
+        LinkStubURLProtocol.data = Data("<head>\(meta)<title>".utf8) + Data([0x93, 0x63, 0x61, 0x66, 0xE9, 0x94]) + Data("</title></head>".utf8)
+        let fetcher = LinkMetadataFetcher(session: LinkStubURLProtocol.makeSession())
+        let meta = try await fetcher.fetch(url: URL(string: "https://example.com/old")!)
+        #expect(meta.title == "“café”")
     }
 
     @Test("og:image is resolved against the page URL and narrowed to http(s)")

@@ -63,7 +63,7 @@ public struct MicropubEndpointDiscovery: Sendable {
         }
 
         let baseURL = http.url ?? siteURL
-        let html = String(data: data, encoding: .utf8) ?? ""
+        let html = WebText.html(data, response: http)
         let linkHeader = http.value(forHTTPHeaderField: "Link") ?? ""
 
         func endpoint(rel: String) -> URL? {
