@@ -33,7 +33,9 @@ public enum GitEditPersistence {
                 }
             }
             // The objects stay when the edit is refused. Git removes them later.
-            let refs = try await need("unpack the edit", "bundle", "unbundle", bundle.path(percentEncoded: false))
+            // `URL.path` has a slash before the drive's letter on Windows, which git doesn't take.
+            let file = bundle.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } } ?? bundle.path
+            let refs = try await need("unpack the edit", "bundle", "unbundle", file)
                 .split(whereSeparator: \.isNewline)
             guard refs.count == 1 else { throw failure("exported bundle did not carry exactly one ref") }
             guard refs[0].hasPrefix("\(commit) ") else { throw failure("exported commit did not match the requested edit") }

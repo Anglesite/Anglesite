@@ -178,6 +178,12 @@ final class MainWindow {
                 for key in shortcut.accelerators({ [weak self] in self?.editor.perform(command) }) { rows.keyboardAccelerators.append(key) }
             }
         }
+        // A list takes each Enter for itself, also the one with Alt, before the keys above are looked at.
+        rows.previewKeyDown.addHandler { [weak self] _, args in
+            guard let args, args.key == .enter, args.keyStatus.isMenuKeyDown else { return }
+            args.handled = true
+            ui { self?.perform(.showSettings) }
+        }
         // The menus show the keys. Without this, Windows shows all of them at the pointer.
         rows.keyboardAcceleratorPlacementMode = .hidden
         return rows
