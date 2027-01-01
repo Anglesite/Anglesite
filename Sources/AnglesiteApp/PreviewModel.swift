@@ -1,6 +1,7 @@
 import SwiftUI
 import WebKit
 import AnglesiteBridge
+import AnglesiteBridgeCore
 import AnglesiteCore
 
 /// SwiftUI-facing wrapper over a `SiteRuntime` actor: mirrors the runtime's `SiteRuntimeState` into
@@ -359,7 +360,7 @@ final class PreviewModel {
     /// - canvas off by preference (``isEditModeDesired`` false) → nothing;
     /// - a canvas already mounted for `path` → keep it (an HMR reload or ⌘R of the same page —
     ///   `PreviewView.Coordinator.webView(_:didFinish:)` remounts the JS engine on its own), and
-    ///   ``WYSIWYGCanvasController/refreshFromSource(stillCurrent:)`` it: the reload may be the dev
+    ///   `WYSIWYGCanvasController.refreshFromSource(stillCurrent:)` it: the reload may be the dev
     ///   server answering a change made outside the canvas, which leaves that remount's model stale
     ///   (#2215);
     /// - otherwise → ``enterEditMode(path:undoManager:)`` with ``windowUndoManager``, which
@@ -759,70 +760,47 @@ final class PreviewModel {
     /// navigation. Without this, `activeRoute` would persist and keep showing the old page.
     func clearRoute() { request(nil) }
 
-    /// True from a page change that the app asked for until the next page finishes loading, or can't
-    /// load. A page that finishes in between is one that the app already left, or where the site
-    /// redirected to.
+    /// Whether a page that the app asked for still loads (``PreviewLocation/isRequestedPageComing``).
     private(set) var isRequestedPageComing = false
 
     private func request(_ route: String?) {
-        let before = displayURL
-        activeRoute = route
-        guard let base = readyURL, let target = displayURL else { return }
-        if target != before {
-            // `PreviewView` loads nothing when the web view shows the page already, such as after a
-            // redirect to it. No load then finishes, so there is no page to wait for.
-            isRequestedPageComing = webView?.url.map { !PreviewNavigation.isShowing(target, in: $0) } ?? true
-        } else if !isRequestedPageComing, let webView, let shown = webView.url,
-                  PreviewNavigation.route(of: shown, base: base) == nil {
-            // The owner followed a link to another website and now asks for the page they left.
-            // `displayURL` is the same as before, so `PreviewView` sees no change to load.
-            isRequestedPageComing = true
-            webView.load(URLRequest(url: target))
+        let base = readyURL, view = webView
+        let load = changePage {
+            $0.request(route, base: base, shown: view?.url, unprocessedESI: EsiPreviewMode.shared.unprocessed)
         }
+        if let load { view?.load(URLRequest(url: load)) }
     }
 
-    /// Call once for each load that failed. The page before it stays in the preview, and a link in it
-    /// must work again. A load that was cancelled is one that a newer load replaced, which still comes.
+    /// Call once for each load that failed (``PreviewLocation/loadDidFail(cancelled:)``).
     func loadDidFail(_ error: any Error) {
         let error = error as NSError
-        guard error.domain != NSURLErrorDomain || error.code != NSURLErrorCancelled else { return }
-        isRequestedPageComing = false
+        changePage { $0.loadDidFail(cancelled: error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled) }
     }
 
-    /// Where a finished load left the preview.
-    enum Landing: Equatable {
-        /// A page of the site.
-        case page(route: String)
-        /// Another website: the owner followed a link out of the site.
-        case elsewhere
+    /// Call once for each finished load (``PreviewLocation/landing(at:base:)``).
+    func landing(at url: URL?) -> PreviewLocation.Landing? {
+        let base = readyURL
+        return changePage { $0.landing(at: url, base: base) }
     }
 
-    /// Call once for each finished load. `nil` when it says nothing about the page that the owner
-    /// wants to see, because the app has already asked for another one.
-    func landing(at url: URL?) -> Landing? {
-        let wasRequestedPageComing = isRequestedPageComing
-        isRequestedPageComing = false
-        guard let url, let base = readyURL, let displayURL else { return nil }
-        guard let route = PreviewNavigation.route(of: url, base: base) else {
-            return wasRequestedPageComing ? nil : .elsewhere
-        }
-        let requested = PreviewNavigation.route(of: displayURL, base: base) ?? "/"
-        if wasRequestedPageComing, !PreviewNavigation.isSamePage(route, requested) { return nil }
-        return .page(route: route)
-    }
-
-    /// Takes `route` as the page to show, because the web view already shows it: the owner clicked a
-    /// link in the page, or went back. Without this, ``displayURL`` would stay on the page they
-    /// left, and a click on that page's row in the sidebar would do nothing.
+    /// Takes `route` as the page to show, because the web view already shows it
+    /// (``PreviewLocation/follow(to:base:)``).
     ///
     /// - Returns: Whether that is another page than before.
     @discardableResult
     func follow(toRoute route: String) -> Bool {
-        guard let base = readyURL, let displayURL,
-              !PreviewNavigation.isSamePage(route, PreviewNavigation.route(of: displayURL, base: base) ?? "/")
-        else { return false }
-        activeRoute = route == "/" ? nil : route
-        return true
+        let base = readyURL
+        return changePage { $0.follow(to: route, base: base) }
+    }
+
+    /// Runs one change of ``PreviewLocation``. Its two values stay properties of their own here, and only
+    /// one that changed is set, so a view that reads one doesn't draw again when the other changes.
+    private func changePage<Value>(_ change: (inout PreviewLocation) -> Value) -> Value {
+        var page = PreviewLocation(route: activeRoute, isRequestedPageComing: isRequestedPageComing)
+        let result = change(&page)
+        if page.route != activeRoute { activeRoute = page.route }
+        if page.isRequestedPageComing != isRequestedPageComing { isRequestedPageComing = page.isRequestedPageComing }
+        return result
     }
 
     /// The URL the preview WKWebView should load: the active page route against the ready base
@@ -831,8 +809,7 @@ final class PreviewModel {
     /// `EsiInclude`'s dev shim can read it.
     var displayURL: URL? {
         guard let base = readyURL else { return nil }
-        let target = activeRoute.map { PreviewNavigation.targetURL(base: base, route: $0) } ?? base
-        return PreviewNavigation.applyingEsiPreviewMode(target, unprocessed: EsiPreviewMode.shared.unprocessed)
+        return PreviewLocation(route: activeRoute).url(base: base, unprocessedESI: EsiPreviewMode.shared.unprocessed)
     }
 
     // MARK: Preview navigation (#514)

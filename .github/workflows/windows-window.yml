@@ -1,0 +1,123 @@
+name: Windows window
+
+# Builds the Windows test window (#568, #569), opens it, and keeps a picture of it. Only for a change
+# to the window itself: the shared code has windows.yml. The runbook is in
+# docs/ci-troubleshooting.md, "windows-window".
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'Sources/AnglesiteWindows/**'
+      - 'packaging/windows/**'
+      - 'scripts/windows-swift.ps1'
+      - '.github/workflows/windows-window.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SWIFT_VERSION: '6.4.4'
+  ANGLESITE_WINDOWS_SHELL: '1'
+
+jobs:
+  windows-window:
+    name: Windows (test window, ${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Not windows-2022: only this image has the WSL app, which serves the site in the last step.
+          - { arch: x64, os: windows-2025, platform: windows10 }
+          # For ARM PCs, and for a virtual machine on a Mac.
+          - { arch: arm64, os: windows-11-arm, platform: windows10-arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Set git for long paths and unchanged line ends
+        run: |
+          git config --system core.longpaths true
+          git config --system core.autocrlf false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The same as in windows.yml, which has the reasons.
+      - name: Install Swift
+        run: |
+          $release = "swift-$env:SWIFT_VERSION-RELEASE"
+          $url = "https://download.swift.org/$($release.ToLower())/${{ matrix.platform }}/$release/$release-${{ matrix.platform }}.exe"
+          $installer = "$env:RUNNER_TEMP\swift-installer.exe"
+          curl.exe -fsSL --retry 3 -o $installer $url
+          if ($LASTEXITCODE) { throw "Could not download $url" }
+          $signature = Get-AuthenticodeSignature $installer
+          "$($signature.Status): $($signature.SignerCertificate.Subject)"
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '^CN=Apple Inc\.,') {
+            throw 'The Swift installer is not signed by Apple.'
+          }
+          $process = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList '/quiet'
+          if ($process.ExitCode) { throw "The Swift installer failed with exit code $($process.ExitCode)." }
+          foreach ($scope in 'Machine', 'User') {
+            foreach ($entry in [Environment]::GetEnvironmentVariables($scope).GetEnumerator()) {
+              if ($entry.Key -eq 'Path') {
+                $entry.Value -split ';' | Where-Object { $_ -match 'Swift' } | Out-File -Append $env:GITHUB_PATH
+              } elseif ($entry.Key -match '^(SDKROOT|SWIFT)') {
+                "$($entry.Key)=$($entry.Value)" | Out-File -Append $env:GITHUB_ENV
+              }
+            }
+          }
+
+      - name: Make the Swift code for the window parts
+        run: packaging/windows/WindowsUI/generate.ps1
+
+      # This image has Visual Studio 2026, whose C++ library refuses the clang in Swift 6.4. The
+      # library names this definition for that case. windows-2022 does not need it.
+      - name: Build the window (debug)
+        run: |
+          scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\swift.log" -Minutes 25 -Tries 2 `
+            -Arguments 'build', '-c', 'debug', '--product', 'anglesite-windows', `
+            '-Xcxx', '-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH'
+
+      - name: Install the window parts
+        run: packaging/windows/install-runtime.ps1
+
+      - name: Open the window with its test page
+        run: packaging/windows/window-test.ps1 -Picture "$env:RUNNER_TEMP\test-page.png"
+
+      # The developers' option that shows a site from another computer. Our own container image takes
+      # the place of the Mac: it has the same two servers.
+      - name: Serve the template from the container image
+        if: matrix.arch == 'x64'
+        run: packaging/windows/serve-template.ps1
+
+      - name: Open the window with that site
+        if: matrix.arch == 'x64'
+        run: |
+          packaging/windows/window-test.ps1 -LanHost 127.0.0.1 -Picture "$env:RUNNER_TEMP\site.png" `
+            -Expect 'message bar: Preview from another computer' -Open '/blog/hello-post/'
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-window-pictures-${{ matrix.arch }}
+          path: ${{ runner.temp }}/*.png
+          if-no-files-found: warn
+
+      - name: Put the window in one folder
+        run: packaging/windows/pack-test-window.ps1 -Output "$env:RUNNER_TEMP\pack"
+
+      # For the README's steps with a virtual machine.
+      - name: Keep the window
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-window-${{ matrix.arch }}
+          path: ${{ runner.temp }}/pack
+          retention-days: 30

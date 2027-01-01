@@ -70,6 +70,11 @@ public enum CaptionDraft {
                 pieces.append(String(character))
             }
         }
+        // The space after the last word is no word of its own, or the last word would end too early.
+        if pieces.count > 1, let last = pieces.last, last.allSatisfy(\.isWhitespace) {
+            pieces.removeLast()
+            pieces[pieces.count - 1] += last
+        }
         guard pieces.count > 1 else { return [word] }
         let perCharacter = (word.end - word.start) / Double(word.text.count)
         var start = word.start

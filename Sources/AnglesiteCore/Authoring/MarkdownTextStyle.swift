@@ -28,12 +28,12 @@ public enum MarkdownTextStyle {
         let place = selection.location - range.location
         let shown = block.units.indices.filter { !block.units[$0].isMark }
         let found = selection.length > 0 ? shown.first { $0 >= place } : shown.last { $0 < place } ?? shown.first
-        return Set((found.map { block.units[$0].formats } ?? []).map(\.rawValue))
+        return Set((found.map(block.formats) ?? []).map(\.rawValue))
     }
 
     /// Gives `selection`, or all of the block around a caret, the formats in `style` that Markdown has, and
-    /// none of the other two. Links and code in it stay, and one that is only partly selected gets the style
-    /// as a whole. `nil` where that can't be written, and where it changes nothing.
+    /// none of the other two. Links, code and HTML elements in it stay, and one that is only partly selected
+    /// gets the style as a whole. `nil` where that can't be written, and where it changes nothing.
     public static func apply(
         _ style: Set<String>, to selection: NSRange, in text: NSString, isWholeFile: Bool
     ) -> Edit? {
@@ -148,8 +148,11 @@ public enum MarkdownTextStyle {
     fileprivate struct Block {
         let text: String
         private(set) var units: [Unit]
-        /// Where each link or picture starts, where its text starts and ends, and where its address ends.
-        private var links: [(start: Int, textStart: Int, textEnd: Int, end: Int)] = []
+        /// The links, pictures and HTML elements. An element is after those in it.
+        private var elements: [Element] = []
+        /// How many marks start in an HTML element and end out of it, or in another part of its text. The page
+        /// would not have correct HTML there.
+        private var crossings = 0
         private(set) var usesUnderscoreForEm = false
         private(set) var usesUnderscoreForStrong = false
 
@@ -157,7 +160,23 @@ public enum MarkdownTextStyle {
             self.text = text
             units = text.utf16.map { Unit(value: $0) }
             findFixed()
+            findElements()
             findMarks()
+        }
+
+        private struct Element {
+            /// All of it, with its tags or its address.
+            var whole: Range<Int>
+            /// The parts that can have marks. A `<ruby>` has one before each reading, a picture and a formula none.
+            var texts: [Range<Int>]
+
+            /// Is `index` in its tags, its address or its readings?
+            func isOutsideText(_ index: Int) -> Bool { whole.contains(index) && !texts.contains { $0.contains(index) } }
+
+            /// Is a place of `range` in one of those? Then it has more than a part of one text.
+            func goesOutOfText(_ range: Range<Int>) -> Bool {
+                range.overlaps(whole) && !texts.contains { $0.lowerBound <= range.lowerBound && range.upperBound <= $0.upperBound }
+            }
         }
 
         // Escapes, code, addresses and tags, in the order that Markdown looks for them.
@@ -176,8 +195,50 @@ public enum MarkdownTextStyle {
                 for inside in start + 1 ..< index where units[inside].link == nil { units[inside].link = start }
                 let address = units[index + 1].fixed
                 let isImage = start > 0 && units[start - 1].value == 0x21 && units[start - 1].fixed == nil
-                links.append((isImage ? start - 1 : start, start + 1, index, units[index...].lastIndex { $0.fixed == address }! + 1))
+                elements.append(Element(
+                    whole: (isImage ? start - 1 : start) ..< units[index...].lastIndex { $0.fixed == address }! + 1,
+                    texts: isImage || start + 1 == index ? [] : [start + 1 ..< index]))
             }
+        }
+
+        /// The HTML elements that end in this block. Those of a formula and of a reading are a part of it.
+        private mutating func findElements() {
+            guard text.contains("</"), let tags = try? NSRegularExpression(pattern: #"<(/?)([A-Za-z][A-Za-z0-9-]*)[^<>]*>"#) else { return }
+            var open: [(name: String, start: Int, texts: [Range<Int>], textStart: Int?)] = []
+            let readings: Set = ["rt", "rp", "rtc"]
+            func endText(of element: Int, at end: Int) {
+                if let start = open[element].textStart, start < end { open[element].texts.append(start ..< end) }
+                open[element].textStart = nil
+            }
+            for match in tags.matches(in: text, range: NSRange(location: 0, length: units.count)) {
+                let start = match.range.location, end = NSMaxRange(match.range)
+                // Not one in code, or with an escape before it.
+                guard let fixed = units[start].fixed, units[end - 1].fixed == fixed, start == 0 || units[start - 1].fixed != fixed,
+                      end == units.count || units[end].fixed != fixed else { continue }
+                let name = (text as NSString).substring(with: match.range(at: 2)).lowercased()
+                if match.range(at: 1).length == 0 {
+                    if readings.contains(name), let ruby = open.lastIndex(where: { $0.name == "ruby" }) { endText(of: ruby, at: start) }
+                    open.append((name, start, [], end))
+                } else if let opener = open.lastIndex(where: { $0.name == name }) {
+                    endText(of: opener, at: start)
+                    let whole = open[opener].start ..< end
+                    let isFormula = name == "math"
+                    if isFormula || readings.contains(name) { elements.removeAll { whole.contains($0.whole.lowerBound) } }
+                    if !readings.contains(name) { elements.append(Element(whole: whole, texts: isFormula ? [] : open[opener].texts)) }
+                    open.removeSubrange(opener...)
+                    // The text of a `<ruby>` goes on after a reading.
+                    if readings.contains(name), let ruby = open.indices.last, open[ruby].name == "ruby" { open[ruby].textStart = end }
+                }
+            }
+        }
+
+        /// What the reader sees at `index`. A tag and an address have the formats of the text beside them, and
+        /// a reading has those of the text that it is for.
+        func formats(at index: Int) -> Set<Format> {
+            guard let element = elements.last(where: { !$0.texts.isEmpty && $0.isOutsideText(index) }) else { return units[index].formats }
+            let before = element.texts.last { $0.upperBound <= index }
+            let shown = (before ?? element.texts[0]).filter { !units[$0].isMark }
+            return (before == nil ? shown.first : shown.last).map(formats) ?? units[index].formats
         }
 
         private struct Delimiter {
@@ -192,6 +253,11 @@ public enum MarkdownTextStyle {
 
         /// The rules for emphasis of CommonMark, and `~~` of GitHub.
         private mutating func findMarks() {
+            // The text that each place is in, by where that starts.
+            var texts = [Int?](repeating: nil, count: units.count)
+            for text in elements.flatMap(\.texts).sorted(by: { $0.count > $1.count }) {
+                for index in text { texts[index] = text.lowerBound }
+            }
             var delimiters: [Delimiter] = []
             var index = 0
             while index < units.count {
@@ -227,6 +293,7 @@ public enum MarkdownTextStyle {
                 delimiters[opener].count -= used
                 let opened = delimiters[opener].place + delimiters[opener].count
                 let closed = delimiters[closer].place
+                if texts[opened] != texts[closed] { crossings += 1 }
                 delimiters[closer].place += used
                 delimiters[closer].count -= used
                 for mark in Array(opened ..< opened + used) + Array(closed ..< closed + used) { units[mark].isMark = true }
@@ -251,36 +318,52 @@ public enum MarkdownTextStyle {
         /// The block with `style` on the characters in `range`, and where those are in it. `nil` when Markdown
         /// would read the result another way.
         func applying(_ style: Set<Format>, to range: Range<Int>) -> (text: String, selection: Range<Int>)? {
-            var shown = units.indices.filter { !units[$0].isMark }.map { (index: $0, unit: units[$0]) }
-            // A mark can't be in the middle of a link: more than a part of its text means all of it.
-            var range = range
-            for link in links.reversed() where range.overlaps(link.start ..< link.textStart) || range.overlaps(link.textEnd ..< link.end) {
-                range = min(range.lowerBound, link.start) ..< max(range.upperBound, link.end)
-            }
-            let touched = Set(shown.compactMap { range.contains($0.index) ? $0.unit.fixed : nil })
-            func isSelected(_ place: (index: Int, unit: Unit)) -> Bool {
-                range.contains(place.index) || place.unit.fixed.map(touched.contains) == true
-            }
+            let shown = units.indices.filter { !units[$0].isMark }
+            // A mark can't be in the middle of a link or an element: more than a part of its text means all of it.
+            var range = range, before: Range<Int>
+            repeat {
+                before = range
+                for element in elements where element.goesOutOfText(range) {
+                    range = min(range.lowerBound, element.whole.lowerBound) ..< max(range.upperBound, element.whole.upperBound)
+                }
+            } while range != before
+            let touched = Set(shown.compactMap { range.contains($0) ? units[$0].fixed : nil })
+            func isSelected(_ index: Int) -> Bool { range.contains(index) || units[index].fixed.map(touched.contains) == true }
             guard let first = shown.firstIndex(where: isSelected), let last = shown.lastIndex(where: isSelected) else { return (text, range) }
-            guard shown[first...last].contains(where: { $0.unit.formats != style && !isSpace($0.unit) }) else { return (text, range) }
-            for index in first...last { shown[index].unit.formats = style }
-            let wanted = shown.map(\.unit)
+            guard shown[first...last].contains(where: { units[$0].formats != style && !isSpace(units[$0]) }) else { return (text, range) }
+            var wanted = shown.map { units[$0] }
+            for index in first...last { wanted[index].formats = style }
+            if let written = writing(wanted, shown, selected: first...last) { return written }
+            // Markdown reads no mark between a tag and a letter, and Japanese has no space there. And a mark
+            // can't go on in an element when a part of it gets another style. Then the marks are only in the
+            // texts of the elements, as `MarkdownRuby` has them, and not around a tag.
+            let around = elements.filter { !$0.texts.isEmpty && $0.whole.overlaps(range) }
+            for index in wanted.indices where around.contains(where: { $0.isOutsideText(shown[index]) }) { wanted[index].formats = [] }
+            return around.isEmpty ? nil : writing(wanted, shown, selected: first...last)
+        }
 
+        /// The block with the characters in `wanted`, which are those at the places `shown`, each with its formats.
+        private func writing(_ wanted: [Unit], _ shown: [Int], selected: ClosedRange<Int>) -> (text: String, selection: Range<Int>)? {
             // Only the part whose marks change is written again.
-            var from = first, to = last
-            while from > 0, !wanted[from - 1].formats.isEmpty || !shown[from - 1].unit.formats.isDisjoint(with: units[shown[from].index].formats) { from -= 1 }
-            while to < wanted.count - 1, !wanted[to + 1].formats.isEmpty || !shown[to + 1].unit.formats.isDisjoint(with: units[shown[to].index].formats) { to += 1 }
-            let start = markStart(before: shown[from].index), end = markEnd(after: shown[to].index)
+            let changed = wanted.indices.filter { wanted[$0].formats != units[shown[$0]].formats }
+            var from = min(changed.first ?? selected.lowerBound, selected.lowerBound)
+            var to = max(changed.last ?? selected.upperBound, selected.upperBound)
+            func isJoined(_ one: Int, _ other: Int) -> Bool {
+                !wanted[one].formats.isEmpty || !units[shown[one]].formats.isDisjoint(with: units[shown[other]].formats)
+            }
+            while from > 0, isJoined(from - 1, from) { from -= 1 }
+            while to < wanted.count - 1, isJoined(to + 1, to) { to += 1 }
+            let start = markStart(before: shown[from]), end = markEnd(after: shown[to])
             let old = Array(text.utf16)
             for (em, strong) in candidates {
                 let (middle, places) = Self.write(Array(wanted[from...to]), em: em, strong: strong)
                 let all = Array(old[..<start]) + middle + Array(old[end...])
-                let result = String(decoding: all, as: UTF16.self)
-                let check = Block(result).units.filter { !$0.isMark }
-                guard check.count == wanted.count, zip(check, wanted).allSatisfy({
+                let new = Block(String(decoding: all, as: UTF16.self))
+                let check = new.units.filter { !$0.isMark }
+                guard new.crossings <= crossings, check.count == wanted.count, zip(check, wanted).allSatisfy({
                     $0.value == $1.value && ($0.formats == $1.formats || isSpace($1))
                 }) else { continue }
-                return (result, start + places[first - from] ..< start + places[last - from] + 1)
+                return (new.text, start + places[selected.lowerBound - from] ..< start + places[selected.upperBound - from] + 1)
             }
             return nil
         }

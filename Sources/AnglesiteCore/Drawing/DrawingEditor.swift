@@ -136,6 +136,23 @@ public struct DrawingEditor: Sendable {
     /// Whether the drawing can go into the page: it says what it shows, or that it is only decoration.
     public var canFinish: Bool { isDecorative || !drawing.description.isEmpty }
 
+    /// A finished drawing, as the page gets it.
+    public struct Result: Equatable, Sendable {
+        public let drawing: SVGDrawing
+        /// Whether it is only decoration.
+        public let isDecorative: Bool
+        /// What the drawing shows, and empty for a decoration.
+        public var description: String { drawing.description }
+
+        public init(drawing: SVGDrawing, isDecorative: Bool) {
+            self.drawing = drawing
+            self.isDecorative = isDecorative
+        }
+    }
+
+    /// What the page gets at the end of the work.
+    public var result: Result { Result(drawing: finished, isDecorative: isDecorative) }
+
     /// The drawing for the file, with the site's colors now. A decoration has no description.
     public var finished: SVGDrawing {
         var drawing = drawing

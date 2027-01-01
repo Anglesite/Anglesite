@@ -1,6 +1,7 @@
 import Testing
 import AppKit
 @testable import AnglesiteAppCore
+@testable import AnglesiteBridgeCore
 @testable import AnglesiteCore
 
 @Suite("WYSIWYGBlockContextMenu")

@@ -48,6 +48,8 @@ final class JoinSiteModel {
     private let findSitesHere: @Sendable () async -> [String: SiteStore.Site]
     private let join: Join
     private let register: @MainActor (AnglesitePackage) async throws -> SiteStore.Site
+    /// Asks for a folder, and starts at the one it gets. `nil` when the person cancels.
+    private let askForFolder: @MainActor (URL) -> URL?
     @ObservationIgnored private var task: Task<Void, Never>?
 
     init(
@@ -56,7 +58,8 @@ final class JoinSiteModel {
         readToken: (@MainActor () async -> String?)? = nil, storeToken: (@MainActor (String) throws -> Void)? = nil,
         load: (@Sendable (String) async throws -> GitHubSharedSites.Answer)? = nil,
         findSitesHere: (@Sendable () async -> [String: SiteStore.Site])? = nil, join: Join? = nil,
-        register: (@MainActor (AnglesitePackage) async throws -> SiteStore.Site)? = nil
+        register: (@MainActor (AnglesitePackage) async throws -> SiteStore.Site)? = nil,
+        askForFolder: (@MainActor (URL) -> URL?)? = nil
     ) {
         self.folder = folder ?? Self.defaultFolder(AppSettings.shared)
         self.verifier = verifier
@@ -81,6 +84,7 @@ final class JoinSiteModel {
             try await SharedSiteJoiner().join(site.address, name: site.name, author: author, into: folder, onStep: onStep)
         }
         self.register = register ?? { try await SiteActions.registerPackage($0) }
+        self.askForFolder = askForFolder ?? { Self.folderFromPanel(startingAt: $0) }
         self.gitHubSignIn?.onConnected = { [weak self] account in
             AppSettings.shared.gitHubAccount = account
             self?.start()
@@ -175,6 +179,13 @@ final class JoinSiteModel {
     /// Asks where the new site goes.
     @discardableResult
     func chooseFolder() -> Bool {
+        guard let url = askForFolder(folder) else { return false }
+        folder = url
+        return true
+    }
+
+    /// Waits for a person, so a test gives its own `askForFolder`.
+    private static func folderFromPanel(startingAt folder: URL) -> URL? {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
@@ -182,9 +193,7 @@ final class JoinSiteModel {
         panel.directoryURL = folder
         panel.prompt = String(localized: "Choose")
         panel.message = String(localized: "Choose the folder for the site. It can't be in iCloud Drive.")
-        guard panel.runModal() == .OK, let url = panel.url else { return false }
-        folder = url
-        return true
+        return panel.runModal() == .OK ? panel.url : nil
     }
 
     /// Downloads the chosen site and opens it. A site that is on this Mac already only opens.

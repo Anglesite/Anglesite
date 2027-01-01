@@ -324,6 +324,13 @@ protocol SharedCopyEngine: Sendable {
     func push(_ version: SharedCopyVersion, in directory: URL) async throws
     /// Notes that `version` is the newest one at `origin`.
     func record(_ version: SharedCopyVersion, in directory: URL) async throws
+    /// The same steps for work that nobody just asked for: when the system would ask the person whether
+    /// the app can read the sign-in, the step fails (see ``SecretStore/withoutUserInteraction``).
+    var withoutUserInteraction: any SharedCopyEngine { get }
+}
+
+extension SharedCopyEngine {
+    var withoutUserInteraction: any SharedCopyEngine { self }
 }
 
 enum SharedCopyEngines {

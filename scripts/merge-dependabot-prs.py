@@ -163,7 +163,11 @@ def pages(path, key=None):
 
 
 def look(repo, number, merge_majors):
-    """Reads one PR and assesses it. Returns (verdict, reason, head commit)."""
+    """Reads one PR and assesses it. Returns (verdict, reason, head commit, CI run to report).
+
+    The last is the page of the passed required check when GitHub will not count it by itself: see
+    `report`. Otherwise None.
+    """
     for _ in range(6):  # GitHub works out `mergeable` after the first request for it
         pr = api(f"repos/{repo}/pulls/{number}")
         if pr["mergeable"] is not None:
@@ -182,14 +186,36 @@ def look(repo, number, merge_majors):
              "labels": [label["name"] for label in pr["labels"]], "mergeable": pr["mergeable"]}
     files = [f["filename"] for f in pages(f"repos/{repo}/pulls/{number}/files")]
     checks = [{**c, "head": True} for c in pages(f"repos/{repo}/commits/{head}/check-runs", "check_runs")]
-    # GitHub holds back CodeQL and Windows on a commit that a workflow pushed, until a person
-    # approves them. The regenerated manifests hold nothing that they test, so their results on
-    # Dependabot's own commit count.
+    # GitHub holds back CodeQL on a commit that a workflow pushed, until a person approves it. The
+    # regenerated manifests hold nothing that it scans, so its result on Dependabot's own commit
+    # counts. So does any other check that did not run again on the new commit.
     own = [c["sha"] for c in commits if c["author"] == DEPENDABOT]
+    run = None
     if own and own[-1] != head:
+        required = [c for c in checks if c["name"] == REQUIRED_CHECK]
+        run = max(required, key=lambda c: c["started_at"] or "")["html_url"] if required else None
         checks += [{**c, "head": False}
                    for c in pages(f"repos/{repo}/commits/{own[-1]}/check-runs", "check_runs")]
-    return *assess(facts, commits, files, checks, datetime.now(timezone.utc), merge_majors), head
+    return *assess(facts, commits, files, checks, datetime.now(timezone.utc), merge_majors), head, run
+
+
+def report(repo, head, run):
+    """Reports a passed CI run on `head` as a commit status with the required check's name.
+
+    dependabot-attributions.yml starts CI with workflow_dispatch, because GitHub holds back the
+    `pull_request` run of a commit that a workflow pushed. But GitHub does not count the checks of a
+    dispatched run for the ruleset, only a commit status. Call this only for a commit that `assess`
+    found ready: by then the run passed on this same commit, and the PR changes no workflow file.
+    """
+    api(f"repos/{repo}/statuses/{head}", "-f", "state=success", "-f", f"context={REQUIRED_CHECK}",
+        "-f", f"target_url={run}", "-f", "description=Passed in the run that a workflow started")
+
+
+def is_merged(repo, number):
+    try:
+        return bool(api(f"repos/{repo}/pulls/{number}").get("merged"))
+    except APIError:
+        return False  # it is then listed, and the next night corrects the list
 
 
 def count_reports(repo):
@@ -248,7 +274,7 @@ def main():
                 continue
             number = pr["number"]
             try:
-                verdict, reason, head = look(repo, number, merge_majors)
+                verdict, reason, head, run = look(repo, number, merge_majors)
             except APIError as error:
                 print(f"::error::#{number} could not be read: {error}")
                 held.append((number, "it could not be read"))
@@ -256,13 +282,19 @@ def main():
                 continue
             if verdict == MERGE and not dry_run and not main_red:
                 try:
+                    if run:
+                        report(repo, head, run)
                     # `sha` makes GitHub refuse if the branch moved after the look above. The ruleset
                     # still applies: GitHub also refuses while a review thread is open, for example.
                     api(f"repos/{repo}/pulls/{number}/merge", "-X", "PUT", "-f", "merge_method=squash", "-f", f"sha={head}")
                     merged.append(number)
                     verdict = "merged"
                 except APIError as error:
-                    verdict, reason = PERSON, f"GitHub refused the merge ({str(error).rstrip('.')})"
+                    # With auto-merge on, GitHub can merge the PR as soon as it has the status.
+                    if run and is_merged(repo, number):
+                        verdict = "merged"
+                    else:
+                        verdict, reason = PERSON, f"GitHub refused the merge ({str(error).rstrip('.')})"
             print(f"#{number}: {verdict} ({reason})")
             if verdict == PERSON:
                 held.append((number, reason))

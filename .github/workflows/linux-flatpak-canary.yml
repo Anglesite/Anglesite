@@ -76,12 +76,12 @@ jobs:
               packaging/flatpak/build-dir packaging/flatpak/io.dwk.anglesite.linux.yml
           } 2>&1 | tee -a "$CANARY_LOG"
 
-      - name: Run AnglesiteLinuxTests inside the build sandbox
+      - name: Run AnglesiteShellCoreTests inside the build sandbox
         run: |
           { dbus-run-session -- flatpak-builder --build-shell=anglesite-linux \
               packaging/flatpak/build-dir packaging/flatpak/io.dwk.anglesite.linux.yml <<'SHELL_EOF'
           set -e
-          ANGLESITE_LINUX_SHELL=1 swift test --filter AnglesiteLinuxTests
+          ANGLESITE_LINUX_SHELL=1 swift test --filter AnglesiteShellCoreTests
           exit
           SHELL_EOF
           } 2>&1 | tee -a "$CANARY_LOG"

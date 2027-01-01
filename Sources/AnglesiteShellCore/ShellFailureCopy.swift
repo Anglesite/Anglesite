@@ -1,13 +1,13 @@
 import Foundation
 import AnglesiteCore
 
-/// The Linux shell's owner copy for a site that won't open or a preview that won't start (#2292).
+/// The owner copy of the Linux and Windows shells for a site that won't open or a preview that won't start (#2292).
 /// Each failure says what happened, what is safe, and the next step. The technical text (the
 /// runtime's message, or the thrown error) is returned as `detail`: the shell writes it to the
 /// log, which the launching terminal shows, and never puts it on the status page.
 ///
-/// Plain strings, not `String(localized:)`: the Linux shell has no String Catalog yet. The
-/// classification is the shared `OwnerPhrasing.previewKind(for:)`, so the Mac and Linux shells
+/// Plain strings, not `String(localized:)`: these shells have no String Catalog yet. The
+/// classification is the shared `OwnerPhrasing.previewKind(for:)`, so all shells
 /// agree about what a failure means.
 public enum ShellFailureCopy {
     /// A failure as the shell shows it: `summary` on the status page, `detail` in the log.
@@ -15,6 +15,13 @@ public enum ShellFailureCopy {
         public let summary: String
         public let detail: String?
     }
+
+    /// What runs the container on this system, by the name that the owner can look for.
+    #if os(Windows)
+    static let containerTool = "Windows Subsystem for Linux"
+    #else
+    static let containerTool = "Podman"
+    #endif
 
     /// The package couldn't be opened. Only a missing marker means "wrong folder"; a marker that
     /// exists but can't be read (permissions, a damaged file, a newer format) needs a different
@@ -47,11 +54,11 @@ public enum ShellFailureCopy {
             // Already owner copy, or unrecognized: show it as-is, with nothing behind it.
             return Failure(summary: detail, detail: nil)
         case .virtualizationUnavailable, .runtimeUnavailable:
-            // On Linux this is `LocalContainerError.runtimeMissing`: podman isn't installed.
+            // `LocalContainerError.runtimeMissing`: what runs the container isn't installed.
             summary = OwnerPhrasing.compose(
-                happened: "This computer can't run the preview, because Podman isn't installed.",
+                happened: "This computer can't run the preview, because \(containerTool) isn't installed.",
                 safe: safe,
-                next: "Install Podman, then open the site again.")
+                next: "Install \(containerTool), then open the site again.")
         case .imageMissing:
             summary = OwnerPhrasing.compose(
                 happened: "Anglesite couldn't start the preview, because part of Anglesite is missing.",
@@ -82,7 +89,7 @@ public enum ShellFailureCopy {
                 safe: safe,
                 next: "Open the site again.")
         case .notConnected, .signInRejected, .cloudflareUnreachable:
-            // The Linux shell runs only the local runtime; these come from the remote one.
+            // These shells run only the local runtime; these come from the remote one.
             summary = OwnerPhrasing.compose(
                 happened: "Anglesite couldn't start the preview on Cloudflare.",
                 safe: safe,
