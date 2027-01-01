@@ -79,6 +79,8 @@ function renderRuns(runs: RichTextRun[]): string {
           return `<code>${text}</code>`;
         case "break":
           return "<br>";
+        case "math":
+          return run.value ?? "";
         default:
           return text;
       }

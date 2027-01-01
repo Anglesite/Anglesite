@@ -1,5 +1,7 @@
 import { FORMAT_KINDS, findAncestorTag, hasFormat, toTopLevelViewport, valueElement } from "../rich-text.js";
 import type { FormatKind, RichTextEditor, ValueKind, ViewportRect } from "../rich-text.js";
+import { FORMULA_TEXT } from "../formula.js";
+import { t } from "../strings.js";
 import type { HostTransport, WritingHelpReply } from "../types.js";
 
 /** Extends `HostTransport` with the writing-help round trip (#1227 PR 2, Task 3) —
@@ -133,6 +135,7 @@ export class SelectionToolbar {
     const phase: TextBarPhase = { kind: "rewriting" };
     const text = this.#richText.currentSelectionContext(this.#doc)?.text;
     if (text === undefined) return;
+    if (text.includes(FORMULA_TEXT)) return this.#update({ kind: "failed", message: t("rewrite.formula") }, range);
     this.#update(phase, range);
     let next: TextBarPhase;
     try {

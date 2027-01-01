@@ -337,7 +337,7 @@ public enum ComponentStructureEditBuilder {
         )
     }
 
-    /// Flattens one `RichTextRun` into the sidecar's flat `{text, marks, href?, time?, ruby?, br?, wbr?}` wire runs.
+    /// Flattens one `RichTextRun` into the sidecar's flat `{text, marks, href?, time?, ruby?, br?, wbr?, math?}` wire runs.
     /// `.link` carries no mark of its own on the wire — the sidecar's `serializeRuns` wraps in
     /// `<a href="...">` from `href` alone. A run with `children` (formatting inside formatting,
     /// e.g. italic inside bold) becomes one wire run per innermost child, each with every mark
@@ -347,7 +347,7 @@ public enum ComponentStructureEditBuilder {
         var marks = marks
         var values = values
         switch run.kind {
-        case .text, .lineBreak, .wordBreak: break
+        case .text, .lineBreak, .wordBreak, .math: break
         case .link:
             if let href = run.href { values["href"] = .string(href) }
         case .time, .ruby:
@@ -363,6 +363,7 @@ public enum ComponentStructureEditBuilder {
         // A sidecar that doesn't know `br` writes the run's newline, which shows as a space.
         if run.kind == .lineBreak { obj["br"] = .bool(true) }
         if run.kind == .wordBreak { obj["wbr"] = .bool(true) }
+        if run.kind == .math, let formula = run.value { obj["math"] = .string(formula) }
         return [.object(obj)]
     }
 

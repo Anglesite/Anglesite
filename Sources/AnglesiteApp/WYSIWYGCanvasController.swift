@@ -1289,11 +1289,12 @@ extension WYSIWYGCanvasController: WYSIWYGBlockTextAccess {
     /// Replaces the block's rich text with a single plain-text run (see plan Global Constraints
     /// on formatting loss — a chat-driven whole-block rewrite has no selection-scoped DOM to
     /// mutate the way the canvas toolbar's `applyTextReplacement` does, so this always replaces
-    /// the block's entire content).
+    /// the block's entire content). A text that lost a formula isn't submitted.
     func submitRewrite(blockId: String, newText: String) async -> Bool {
         guard let node = model.blocks[blockId] else { return false }
-        let runs = RichTextRun.plain(newText)
-        let result = await submit(.editText(blockId: blockId, runs: runs, previousRuns: node.richText ?? []))
+        let previous = node.richText ?? []
+        guard let runs = RichTextRun.plain(newText, keepingFormulasOf: previous) else { return false }
+        let result = await submit(.editText(blockId: blockId, runs: runs, previousRuns: previous))
         if case .applied = result { return true }
         return false
     }

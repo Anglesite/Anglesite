@@ -88,10 +88,11 @@ public enum PageModelBlockAdapter {
         if run.href != nil { kinds.insert(.link, at: 0) }
         if run.br { kinds.append(.lineBreak) }
         if run.wbr { kinds.append(.wordBreak) }
+        if run.math != nil { kinds.append(.math) }
         func nest(_ kind: RichTextRun.Kind, around children: [RichTextRun]?) -> RichTextRun {
             RichTextRun(
                 kind: kind, text: run.text, href: kind == .link ? run.href : nil,
-                value: kind == .time ? run.time : kind == .ruby ? run.ruby : nil, children: children)
+                value: kind == .time ? run.time : kind == .ruby ? run.ruby : kind == .math ? run.math : nil, children: children)
         }
         guard let innermost = kinds.popLast() else { return RichTextRun(kind: .text, text: run.text) }
         var nested = nest(innermost, around: nil)

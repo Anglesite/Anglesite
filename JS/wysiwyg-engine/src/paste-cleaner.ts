@@ -1,3 +1,4 @@
+import { copiedFormula } from "./formula.js";
 import { FORMAT_KINDS, codeLines } from "./rich-text.js";
 import type { FormatKind } from "./types.js";
 
@@ -76,6 +77,8 @@ class PasteCleaner {
       return;
     }
     if (el.localName === "br") return this.#lineBreak(place);
+    const formula = el.localName === "math" ? copiedFormula(el, this.#doc) : null;
+    if (formula) return this.#put(formula, marks, place);
     if (!el.matches(BLOCKS)) return this.#children(el, this.#marksOf(el, marks), place);
 
     const tag = el.localName;
@@ -141,12 +144,16 @@ class PasteCleaner {
     let text = raw.replace(/[ \t\n\r\f]+/g, " ").replace(/\u00a0(?= )|(?<= )\u00a0/g, "");
     if (!place.text || endsLine(place.text) || place.text.textContent?.endsWith(" ")) text = text.replace(/^ /, "");
     if (text === "" || (!place.text && text.trim() === "")) return;
+    this.#put(this.#doc.createTextNode(text), marks, place);
+  }
+
+  /** Adds `node` to the text, in the formats and the link of `marks`. */
+  #put(node: Node, marks: Marks, place: Place): void {
     if (!place.text) {
       place.text = this.#doc.createElement("p");
       place.holder?.append(place.text);
     }
     const tags = [...(marks.href !== null ? ["a"] : []), ...FORMAT_KINDS.filter((kind) => marks.formats.has(kind))];
-    let node: Node = this.#doc.createTextNode(text);
     for (const tag of tags.reverse()) {
       const format = this.#doc.createElement(tag);
       if (tag === "a") format.setAttribute("href", marks.href!);
@@ -318,7 +325,7 @@ function append(parent: Node, node: Node): void {
   const last = parent.lastChild;
   if (last?.nodeType === 3 && node.nodeType === 3) {
     last.textContent += node.textContent ?? "";
-  } else if (last instanceof Element && node instanceof Element && last.localName === node.localName && last.getAttribute("href") === node.getAttribute("href")) {
+  } else if (last instanceof Element && node instanceof Element && last.localName === node.localName && node.localName !== "math" && last.getAttribute("href") === node.getAttribute("href")) {
     for (const child of Array.from(node.childNodes)) append(last, child);
   } else {
     parent.appendChild(node);
@@ -336,7 +343,7 @@ function finish(el: HTMLElement): void {
       if (text !== "") last.textContent = text;
       else last.remove();
       if (text !== "") return;
-    } else if (!(last as Element).matches("ul, ol")) {
+    } else if (!(last as Element).matches("ul, ol, math")) {
       trim(last);
       if (last.hasChildNodes()) return;
       last.remove();

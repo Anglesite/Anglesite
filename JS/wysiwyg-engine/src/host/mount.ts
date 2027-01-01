@@ -16,6 +16,7 @@ import { SelectionToolbar } from "./selection-toolbar.js";
 import type { TextBarState } from "./selection-toolbar.js";
 import { NativeHostTransport } from "./native-host-transport.js";
 import { SelfWriteAnnouncingTransport, postToDevServer } from "./self-write-transport.js";
+import { markFormulas, unmarkFormulas } from "../formula.js";
 import { clearBlockIds, countMarkable, refreshSourceLocs, renameBlockIds, snapshotSourceAnnotations, stampBlockIds } from "./block-stamping.js";
 import { DragReorderController, computeDropTarget } from "../drag-drop.js";
 import { renderHoverOutline } from "./hover-outline.js";
@@ -545,6 +546,7 @@ function readStoredNotice(): string | undefined {
 function wireBlockStamping(engine: WysiwygEngine): () => void {
   const stamp = (model: BlockModel) => {
     const marked = stampBlockIds(model, document).length;
+    markFormulas(model, document);
     const markable = countMarkable(model);
     const message = `marked ${marked} of ${markable} blocks on ${model.path}`;
     postLog(markable > 0 && marked === 0 ? `${message} — the page has no Astro source annotations to match` : message,
@@ -561,6 +563,7 @@ function wireBlockStamping(engine: WysiwygEngine): () => void {
   return () => {
     unsubscribe();
     clearBlockIds(document);
+    unmarkFormulas(document);
   };
 }
 

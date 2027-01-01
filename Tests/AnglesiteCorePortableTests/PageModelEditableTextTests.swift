@@ -88,6 +88,42 @@ struct PageModelEditableTextTests {
         #expect(try JSONDecoder().decode([RichTextRun].self, from: JSONEncoder().encode(text)) == text)
     }
 
+    private static let square = "<math  alttext='{x}'><msup><mi>x</mi><mn>2</mn></msup></math>"
+
+    @Test("a formula goes to the page and back with its source as it was, with the link and the format on it")
+    func formulaRoundTrip() throws {
+        let runs: [PageModel.TextRun] = [.init(text: "So "), .init(text: "\u{FFFC}", marks: ["strong"], href: "/math", math: Self.square)]
+        let text = try #require(PageModelBlockAdapter.adapt(page([node("n1", .element, tag: "p", runs: runs)])).blocks["n1"]?.richText)
+        #expect(text[1].children?.first?.children?.first == RichTextRun(kind: .math, text: "\u{FFFC}", value: Self.square))
+        let wire = try JSONEncoder().encode(JSONValue.array(text.flatMap { ComponentStructureEditBuilder.wireRuns($0) }))
+        #expect(try JSONDecoder().decode([PageModel.TextRun].self, from: wire) == runs)
+        #expect(try JSONDecoder().decode([RichTextRun].self, from: JSONEncoder().encode(text)) == text)
+        #expect(RichTextRun.plainText(text) == "So $x^2$")
+        let copied = WYSIWYGBlockClipboardWriter.render(
+            BlockNode(id: "n1", kind: .text, componentName: "p", props: [:], slots: [:], sourceSpan: [0, 0], richText: text))
+        #expect(copied.plainText == "So $x^2$")
+        #expect(copied.html.hasSuffix("<math data-anglesite-mathml=\"&lt;math  alttext=&#39;{x}&#39;&gt;&lt;msup&gt;&lt;mi&gt;x&lt;/mi&gt;&lt;mn&gt;2&lt;/mn&gt;&lt;/msup&gt;&lt;/math&gt;\"  alttext='{x}'><msup><mi>x</mi><mn>2</mn></msup></math></strong></a></p>"))
+    }
+
+    @Test("a formula that LaTeX can't say is its letters and numbers in plain text")
+    func formulaWithoutLaTeX() {
+        let run = RichTextRun(kind: .math, text: "\u{FFFC}", value: "<math><mmultiscripts><mi>C</mi><mprescripts/><mn>6</mn><mn>14</mn></mmultiscripts></math>")
+        #expect(RichTextRun.plainText([run]) == "$C 6 14$")
+    }
+
+    @Test("a text that is written again keeps its formulas, or isn't saved")
+    func rewriteKeepsFormulas() {
+        let x = RichTextRun(kind: .math, text: "\u{FFFC}", value: Self.square)
+        let y = RichTextRun(kind: .math, text: "\u{FFFC}", value: "<math><mi>y</mi></math>")
+        let old = [RichTextRun(kind: .text, text: "So "), RichTextRun(kind: .strong, text: "\u{FFFC} \u{FFFC}", children: [x, RichTextRun(kind: .text, text: " "), y])]
+        #expect(RichTextRun.plainText(old) == "So $x^2$ $y$")
+        #expect(RichTextRun.plain("$y$ and\n$x^2$.", keepingFormulasOf: old) == [
+            y, RichTextRun(kind: .text, text: " and"), .lineBreak, x, RichTextRun(kind: .text, text: "."),
+        ])
+        #expect(RichTextRun.plain("Only $y$", keepingFormulasOf: old) == nil)
+        #expect(RichTextRun.plain("No formula", keepingFormulasOf: [RichTextRun(kind: .text, text: "Old")]) == RichTextRun.plain("No formula"))
+    }
+
     @Test func manifestBlockWithRunsKeepsItsOwnKind() {
         let badge = node(
             "n1", .component, tag: "Badge",

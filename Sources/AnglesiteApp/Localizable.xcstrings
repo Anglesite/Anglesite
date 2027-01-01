@@ -651,6 +651,9 @@
     "A ready-made design with pages of its own." : {
 
     },
+    "A rewrite can't keep a formula. Select the words before or after it." : {
+      "comment" : "Block editor notice under the rewrite buttons: the owner asked for a rewrite of text with a math formula in it."
+    },
     "Abbreviation" : {
 
     },
@@ -4620,6 +4623,9 @@
     },
     "Entries" : {
 
+    },
+    "Equation" : {
+      "comment" : "Metadata inspector: the kind of the selected element, a math formula."
     },
     "Equation…" : {
 

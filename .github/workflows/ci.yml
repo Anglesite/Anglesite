@@ -318,7 +318,7 @@ jobs:
           lcov: JS/wysiwyg-engine/coverage/lcov.info
           title: JS coverage (wysiwyg-engine)
           artifact-name: js-coverage-wysiwyg-engine
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:e2e
 
   template-worker:

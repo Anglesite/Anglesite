@@ -196,6 +196,13 @@ describe("SelectionToolbar", () => {
     await answered();
     expect(latest()?.phase).toEqual({ kind: "failed", message: "Turn on Apple Intelligence." });
   });
+
+  it("doesn't ask for a rewrite of a text with a formula in it, which would be lost", () => {
+    select(makeRange("Range \ufffc"));
+    toolbar.perform("rewrite");
+    expect(latest()?.phase).toMatchObject({ kind: "failed", message: expect.stringContaining("formula") });
+    expect(transport.asked).toEqual([]);
+  });
 });
 
 describe("the formats in the bar (#2831)", () => {

@@ -1,6 +1,7 @@
 import type { WysiwygEngine } from "./engine.js";
 import type { RichTextEditor } from "./rich-text.js";
 import type { BlockId } from "./types.js";
+import { withoutFiller } from "./formula.js";
 import { BLOCK_ID_ATTR, blockIdForElement } from "./hit-test.js";
 
 /** A click on one of these does something of its own, and a mouse can't put a caret in some of
@@ -174,8 +175,8 @@ function toEdge(el: Element, caret: Range, back: boolean): Range {
 export function isAtEdge(el: Element, caret: Range, back: boolean): boolean {
   const rest = toEdge(el, caret, back);
   if (rest.cloneContents().querySelector("br") !== null) return false;
-  const text = rest.toString();
-  if (text === "") return true;
+  const text = withoutFiller(rest.toString());
+  if (text === "") return rest.cloneContents().querySelector("math") === null;
   const keepsSpaces = /^(pre|break)/.test(el.ownerDocument.defaultView?.getComputedStyle(el).whiteSpace ?? "");
   return !keepsSpaces && /^[ \t\n\r\f]+$/.test(text) && !clientRects(rest).some((rect) => rect.width > 0);
 }

@@ -17,11 +17,13 @@ export type ValueKind = "time" | "ruby";
 
 export interface RichTextRun {
   /** `"break"` is a line break inside the block (`<br>`); its `text` is `"\n"`. `"wbr"` is a place where a
-   *  long word can break; its `text` is a zero-width space, which is the same thing as a character. */
-  kind: "text" | "link" | "break" | "wbr" | ValueKind | FormatKind;
+   *  long word can break; its `text` is a zero-width space, which is the same thing as a character.
+   *  `"math"` is a formula; its `text` is the character that stands for an object in a text. */
+  kind: "text" | "link" | "break" | "wbr" | "math" | ValueKind | FormatKind;
   text: string;
   /** The date and time of a `"time"` in the form that computers read, empty where it has none, or the
-   *  reading of a `"ruby"`, which isn't part of its `text`. */
+   *  reading of a `"ruby"`, which isn't part of its `text`. Of a `"math"`, the whole `<math>` element, as
+   *  the page's file has it. */
   value?: string;
   /** Only meaningful when kind === "link". */
   href?: string;

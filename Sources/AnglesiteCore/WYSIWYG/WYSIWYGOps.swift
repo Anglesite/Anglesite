@@ -53,6 +53,9 @@ public struct RichTextRun: Codable, Equatable, Sendable {
         case time, ruby
         /// A place where a long word can break (`<wbr>`). Its `text` is a zero-width space.
         case wordBreak = "wbr"
+        /// A MathML formula. Its `text` is only a sign for it, and its `value` is the `<math>` element, as the
+        /// page's file has it.
+        case math
 
         /// Every inline element, in the order that the page's file has them in when a text has more than
         /// one, outermost first (`MARKS` in the sidecar's `text-run-edit.mjs`).
@@ -63,13 +66,13 @@ public struct RichTextRun: Codable, Equatable, Sendable {
 
         /// All that this app can show and write back, for the sidecar. It locks a text with any other
         /// element, which an edit here would lose.
-        static let known: [String] = (marks + [.time, .ruby, .wordBreak]).map(\.rawValue)
+        static let known: [String] = (marks + [.time, .ruby, .wordBreak, .math]).map(\.rawValue)
     }
     public var kind: Kind
     public var text: String
     public var href: String?
     /// The date of a `.time` in the form that computers read, empty where it has none, or the reading of
-    /// a `.ruby`. The reading isn't part of `text`.
+    /// a `.ruby`. The reading isn't part of `text`. Of a `.math`, all of the formula.
     public var value: String?
     public var children: [RichTextRun]?
 
@@ -84,7 +87,8 @@ public struct RichTextRun: Codable, Equatable, Sendable {
     public static let lineBreak = RichTextRun(kind: .lineBreak, text: "\n")
 
     /// The runs' text as the reader sees it: a newline for each line break and nowhere else. A line
-    /// wrap in the page's source is only a space there, so `plain(_:)` must not get it as a newline.
+    /// wrap in the page's source is only a space there, so `plain(_:)` must not get it as a newline. A
+    /// formula is its LaTeX (`formulaInText`).
     public static func plainText(_ runs: [RichTextRun]) -> String {
         var text = ""
         func dropSpace() { if text.last == " " { text.removeLast() } }
@@ -94,6 +98,8 @@ public struct RichTextRun: Codable, Equatable, Sendable {
                 text.unicodeScalars.append("\n")
             } else if let children = run.children, !children.isEmpty {
                 children.forEach(read)
+            } else if let formula = run.formulaInText {
+                text += formula
             } else if run.kind != .wordBreak {
                 for scalar in run.text.unicodeScalars {
                     if !" \t\n\r\u{c}".unicodeScalars.contains(scalar) {
