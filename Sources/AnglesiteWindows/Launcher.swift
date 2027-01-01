@@ -12,7 +12,7 @@ enum Launcher {
         while CoInitializeEx(nil, DWORD(COINIT_APARTMENTTHREADED.rawValue)) == changedMode { CoUninitialize() }
         try WindowsAppRuntime.load()
         var app: AnglesiteWindowsApp?
-        Application.start { _ in
+        try Application.start { _ in
             app = AnglesiteWindowsApp()
             // WinUI runs a Windows message loop, which knows nothing of Swift's main actor.
             SetTimer(nil, 0, 15) { _, _, _, _ in _ = RunLoop.main.limitDate(forMode: .default) }

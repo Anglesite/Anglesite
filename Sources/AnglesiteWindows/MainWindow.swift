@@ -53,7 +53,7 @@ final class MainWindow {
 
         tree.selectionMode = .single
         tree.canDragItems = false
-        AutomationProperties.setName(tree, "Pages")
+        try? AutomationProperties.setName(tree, "Pages")
         tree.itemInvoked.addHandler { [weak self] _, args in
             guard let path = (args?.invokedItem as? TreeViewNode)?.content as? String else { return }
             self?.preview.open(path: path)
@@ -73,7 +73,7 @@ final class MainWindow {
         }
         let parts: [FrameworkElement] = [commands, messages, columns]
         for (index, part) in parts.enumerated() {
-            Grid.setRow(part, Int32(index))
+            try? Grid.setRow(part, Int32(index))
             rows.children.append(part)
         }
         return rows
@@ -94,7 +94,7 @@ final class MainWindow {
     }
 
     private func add(_ part: FrameworkElement, to grid: Grid, column: Int32) {
-        Grid.setColumn(part, column)
+        try? Grid.setColumn(part, column)
         grid.children.append(part)
     }
 
