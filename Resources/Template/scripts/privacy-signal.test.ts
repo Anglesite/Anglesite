@@ -54,15 +54,26 @@ function visit(html: string, options: { signal?: boolean; cookie?: string; timeZ
   if (options.cookie) page.cookie = `consent=${encodeURIComponent(options.cookie)}`;
   const navigator = { globalPrivacyControl: options.signal };
   const intl = { DateTimeFormat: () => ({ resolvedOptions: () => ({ timeZone: options.timeZone ?? "America/Los_Angeles" }) }) };
-  // In the order of the page.
-  for (const script of page.querySelectorAll("script[src^='/']")) {
-    const src = script.getAttribute("src");
-    if (src === PRIVACY_SIGNAL_SCRIPT_PATH) new Function("document", "navigator", PAGE_SCRIPT)(page, navigator);
-    if (src === "/scripts/consent-banner.js") new Function("window", "document", "Intl", BANNER_SCRIPT)(window, page, intl);
-  }
+  const ran = new Set<unknown>();
+  /** Runs the site's own scripts that didn't run yet, in the order of the page. */
+  const runOwn = () => {
+    for (const script of page.querySelectorAll("script[src^='/']")) {
+      if (ran.has(script) || script.getAttribute("type") === "text/plain") continue;
+      ran.add(script);
+      Object.defineProperty(page, "currentScript", { configurable: true, value: script });
+      const src = script.getAttribute("src");
+      if (src === PRIVACY_SIGNAL_SCRIPT_PATH) new Function("document", "navigator", PAGE_SCRIPT)(page, navigator);
+      if (src === "/scripts/consent-banner.js") new Function("window", "document", "Intl", BANNER_SCRIPT)(window, page, intl);
+    }
+  };
+  runOwn();
+  runOwn(); // What the banner started.
   return {
     running: () => [...page.querySelectorAll("script[src^='https:']")].filter((script) => script.getAttribute("type") !== "text/plain").map((script) => new URL(script.getAttribute("src")!).hostname),
-    press: (action: string) => page.querySelector<import("happy-dom").HTMLElement>(`[data-consent-action=${action}]`)!.click(),
+    press: (action: string) => {
+      page.querySelector<import("happy-dom").HTMLElement>(`[data-consent-action=${action}]`)!.click();
+      runOwn();
+    },
     bannerShows: () => page.getElementById("consent-banner")?.hasAttribute("hidden") === false,
     script: (host: string) => [...page.querySelectorAll("script")].find((script) => script.getAttribute("src")?.includes(host))!,
   };
@@ -115,4 +126,33 @@ test("a banner that doesn't ask about analytics has no say in them", () => {
   const html = document(block(BEACON), banner("embeds", "strict"));
   assert.deepEqual(visit(html).running(), [BOTH[0]]);
   assert.deepEqual(visit(html, { signal: true }).running(), []);
+});
+
+test("with a banner, a module waits for the answer too, and starts as a module", () => {
+  const html = document(block('<script type="module" src="https://ads.example/m.js"></script>' + PIXEL), banner("analytics"));
+  const grants = (analytics: boolean) => JSON.stringify({ version: "1", grants: { analytics } });
+  assert.deepEqual(visit(html, { cookie: grants(false) }).running(), []);
+  const allowed = visit(html, { signal: true, cookie: grants(true) });
+  assert.deepEqual(allowed.running(), ["ads.example", "ads.example"]);
+  assert.equal(allowed.script("m.js").getAttribute("type"), "module");
+});
+
+test("the tags start in the order of the page, also after the banner allows them", () => {
+  // A script that a script adds runs when it arrives, unless `async` is set to false.
+  const order: [string, boolean][] = [];
+  const source = PAGE_SCRIPT.replace("held.replaceWith(script);", "order.push([script.getAttribute('src'), script.async]);");
+  assert.notEqual(source, PAGE_SCRIPT);
+  const window = new Window();
+  window.document.body.innerHTML = '<script type="text/plain" data-privacy-signal src="a.js"></script><script type="text/plain" data-privacy-signal src="b.js"></script><script data-consent="analytics"></script>';
+  Object.defineProperty(window.document, "currentScript", { value: window.document.querySelector("[data-consent]") });
+  const create = window.document.createElement.bind(window.document);
+  // happy-dom reads `async` from the attribute. A browser starts it as true for these.
+  window.document.createElement = ((name: string) => Object.defineProperty(create(name), "async", { writable: true, value: true })) as never;
+  new Function("document", "navigator", "order", source)(window.document, {}, order);
+  assert.deepEqual(order, [["a.js", false], ["b.js", false]]);
+});
+
+test("a letter that gets longer in lower case doesn't move the script", () => {
+  const held = holdTrackers(document(block(BEACON), "<p>İstanbul, İzmir</p>"));
+  assert.ok(held.endsWith(`<p>İstanbul, İzmir</p><script src="${PRIVACY_SIGNAL_SCRIPT_PATH}"></script></body></html>`));
 });

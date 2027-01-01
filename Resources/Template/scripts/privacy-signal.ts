@@ -13,7 +13,10 @@
  * advertising services. An inline script stays as it is: the site's security policy doesn't run one.
  *
  * On a site whose consent banner asks about analytics, the tags wait for the banner
- * (`public/scripts/consent-banner.js`) for every visitor, because that is what it says it does.
+ * (`public/scripts/consent-banner.js`) for every visitor, because that is what it says it does. The
+ * banner starts one tag when it allows analytics: `PRIVACY_SIGNAL_SCRIPT_PATH` once more, which then
+ * starts the others. The banner's own script loses the order of the tags and the type of a module,
+ * and a site that exists already keeps the copy that it has.
  *
  * It has no imports from Node, because an EmDash site runs it in the Worker.
  */
@@ -66,27 +69,25 @@ export function holdTrackers(html: string): string {
     return src !== "" && (inBlock(element) || isAnalytics(src));
   });
   const banner = elements.find((element) => element.attributes.get("id") === "consent-banner");
-  if (trackers.length === 0 && !banner) return html;
-
-  const bannerAsks = (banner?.attributes.get("data-consent-categories") ?? "").split(",").includes("analytics");
-  const edits = trackers.map((element) => {
-    const tag = html.slice(element.start, element.end);
-    const type = element.attributes.get("type")?.trim().toLowerCase();
-    // The banner's script starts a tag as an ordinary script. The known services work that way, and
-    // another service's module may not.
-    const waits = element.attributes.has("data-consent")
-      ? ""
-      : bannerAsks && (type !== "module" || isAnalytics(address(element))) ? ' data-consent="analytics"' : " data-privacy-signal";
-    const held = tag
-      .replace(/\stype\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+)/i, "")
-      .replace(/^<script/i, `<script type="text/plain"${type === "module" ? ' data-type="module"' : ""}${waits}`);
-    return { start: element.start, end: element.end, text: held };
-  });
-  // After everything that it reads, and before the banner's own script.
-  const script = `<script src="${PRIVACY_SIGNAL_SCRIPT_PATH}"></script>`;
   const bannerScript = banner
     && elements.find((element) => element.tag === "script" && element.start > banner.start && address(element) === "/scripts/consent-banner.js");
-  const bodyEnd = html.toLowerCase().lastIndexOf("</body>");
+  if (trackers.length === 0 && !bannerScript) return html;
+
+  const edits = trackers.map((element) => {
+    const module = element.attributes.get("type")?.trim().toLowerCase() === "module";
+    const held = html.slice(element.start, element.end)
+      .replace(/\stype\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+)/i, "")
+      .replace(/^<script/i, `<script type="text/plain"${module ? ' data-type="module"' : ""} data-privacy-signal`);
+    return { start: element.start, end: element.end, text: held };
+  });
+  const bannerAsks = bannerScript && (banner.attributes.get("data-consent-categories") ?? "").split(",").includes("analytics");
+  const script = bannerAsks
+    ? `<script src="${PRIVACY_SIGNAL_SCRIPT_PATH}" data-wait></script>`
+      + `<script type="text/plain" data-consent="analytics" src="${PRIVACY_SIGNAL_SCRIPT_PATH}"></script>`
+    : `<script src="${PRIVACY_SIGNAL_SCRIPT_PATH}"></script>`;
+  // After everything that it reads, and before the banner's own script. Not `toLowerCase()` on the
+  // page: it makes one letter (İ) longer, so every place after that letter would be wrong.
+  const bodyEnd = Math.max(html.lastIndexOf("</body>"), html.lastIndexOf("</BODY>"));
   const at = bannerScript ? bannerScript.start : bodyEnd === -1 ? html.length : bodyEnd;
   edits.push({ start: at, end: at, text: script });
 
