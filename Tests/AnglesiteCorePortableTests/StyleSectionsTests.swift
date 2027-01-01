@@ -1,0 +1,162 @@
+import Foundation
+import Testing
+@testable import AnglesiteCore
+
+private func declaration(_ property: String, _ value: String, important: Bool? = nil) -> ComponentModel.Declaration {
+    ComponentModel.Declaration(property: property, value: value, span: .init(start: 0, end: 0), important: important)
+}
+
+@Suite("The control for a style value")
+struct StyleControlTests {
+    private let catalog: CSSPropertyCatalog
+    init() throws { catalog = try .template() }
+
+    @Test("the value decides the control, and text keeps what no control can show", arguments: [
+        ("width", "auto", StyleControl.keyword("auto")), ("width", "INHERIT", .keyword("inherit")), ("width", "", .keyword(nil)),
+        ("width", "1.5rem", .measure(number: 1.5, unit: "rem")), ("width", "-.5em", .measure(number: -0.5, unit: "em")),
+        ("width", "100%", .measure(number: 100, unit: "%")), ("width", "10svw", .text("10svw")), ("width", "12", .text("12")),
+        ("width", "calc(100% - 1rem)", .text("calc(100% - 1rem)")), ("line-height", "1.4", .measure(number: 1.4, unit: "")),
+        ("color", "#ABC", .color("#ABC")), ("color", "rgb(1 2 3 / 50%)", .color("rgb(1 2 3 / 50%)")), ("color", "tomato", .text("tomato")),
+        ("color", "color-mix(in oklab, var(--a), red)", .color("color-mix(in oklab, var(--a), red)")),
+        ("color", "var(--color-text)", .siteValue("var(--color-text)")), ("color", "var(--a, red)", .text("var(--a, red)")),
+        ("padding", "calc(var(--spacing-unit) * 4)", .siteValue("calc(var(--spacing-unit) * 4)")), ("padding", "1rem 2rem", .text("1rem 2rem")),
+        ("rotate", "15deg", .measure(number: 15, unit: "deg")), ("box-shadow", "none", .keyword("none")),
+    ])
+    func control(property: String, value: String, expected: StyleControl) throws {
+        let control = StyleControl(value: value, for: try #require(catalog[property]))
+        #expect(control == expected)
+        if !value.isEmpty { #expect(control.css?.lowercased() == value.lowercased().replacing("-.5", with: "-0.5")) }
+    }
+
+    @Test("a number has no more decimals than it needs")
+    func format() {
+        #expect([1.0, 0.1 + 0.2, -0.25, 1e-9].map(StyleControl.format) == ["1", "0.3", "-0.25", "0"])
+    }
+
+    @Test("the site's own values fit the property")
+    func siteValues() throws {
+        let variables = [
+            ("--color-text", "#1e293b"), ("--font-body", "system-ui, sans-serif"), ("--font-size-h1", "2em"), ("--spacing-unit", "0.25rem"),
+            ("--radius-md", "0.5rem"), ("--shadow-sm", "none"), ("--content-width", "72rem"), ("--line-height-body", "1.6"),
+        ].map { (name: $0.0, value: $0.1) }
+        func values(_ name: String) throws -> [String] {
+            StyleSiteValue.values(for: try #require(catalog[name]), among: variables).map(\.css)
+        }
+        #expect(try values("color") == ["var(--color-text)"])
+        #expect(try values("font-family") == ["var(--font-body)"])
+        #expect(try values("font-size") == ["var(--font-size-h1)"])
+        #expect(try values("border-radius") == ["var(--radius-md)"])
+        #expect(try values("max-width") == ["var(--content-width)"])
+        #expect(try values("padding-top").prefix(2) == ["calc(var(--spacing-unit) * 1)", "calc(var(--spacing-unit) * 2)"])
+        #expect(try values("display").isEmpty)
+        let titles = ["--color-text-muted", "--font-size-h1", "--font-body", "--content-width", "--color"]
+        #expect(titles.map { StyleSiteValue(variable: $0, current: "", step: nil).title } == ["text muted", "h1", "body", "content width", "color"])
+    }
+}
+
+@Suite("The sections of the Style tab")
+struct StyleSectionsTests {
+    private let catalog: CSSPropertyCatalog
+    init() throws { catalog = try .template() }
+
+    private func report(_ rules: [[String: Any]], _ elements: [[String: Any]]) throws -> MatchedStylesReport {
+        try MatchedStylesReport.decode(from: matchedStylesBody(rules: rules, elements: elements)).get()
+    }
+
+    @Test("a property shows in the section of its module, once, with the usual ones first")
+    func sections() {
+        let sections = StyleSections(catalog: catalog, declarations: [
+            declaration("padding-top", "1px"), declaration("margin-inline", "auto"), declaration("word-wrap", "normal"),
+            declaration("--space", "1rem"), declaration("zoomy", "1"),
+        ])
+        let found = sections.sections(usual: ["display", "padding", "not-css"])
+        #expect(found.map(\.id) == ["css-display", "css-box", "css-text"])
+        #expect(found.map(\.title) == ["Display", "Box Model", "Text"])
+        #expect(found[1].rows.map(\.id) == ["padding", "margin-inline"])
+        #expect(found.map(\.isSet) == [false, true, true])
+        #expect(found[2].rows.map(\.id) == ["overflow-wrap"])
+        #expect(sections.others.map(\.property) == ["--space", "zoomy"])
+    }
+
+    @Test("a shorthand shows its parts, as the browser splits it")
+    func shorthand() throws {
+        let sections = StyleSections(
+            catalog: catalog, declarations: [declaration("padding", "1px 2px"), declaration("padding-left", "9px", important: true)],
+            reported: [
+                .init(property: "padding-top", value: "1px", important: nil), .init(property: "padding-right", value: "2px", important: nil),
+                .init(property: "padding-bottom", value: "1px", important: nil), .init(property: "padding-left", value: "9px", important: true),
+            ])
+        let row = sections.row(for: try #require(catalog["padding"]))
+        #expect(row.value == "1px 2px")
+        #expect(row.parts.map(\.value) == ["1px", "2px", "1px", "9px"])
+        #expect(row.parts.map(\.shorthand) == ["padding", "padding", "padding", nil])
+        #expect(row.parts.map(\.isDeclared) == [false, false, false, true])
+        #expect(row.parts.map(\.isImportant) == [false, false, false, true])
+    }
+
+    @Test("the last of two declarations counts, or the last one with !important")
+    func duplicates() throws {
+        let color = try #require(catalog["color"])
+        let red = declaration("color", "red"), blue = declaration("color", "blue"), pink = declaration("color", "pink", important: true)
+        #expect(StyleSections(catalog: catalog, declarations: [red, blue]).row(for: color).value == "blue")
+        #expect(StyleSections(catalog: catalog, declarations: [pink, blue]).row(for: color).value == "pink")
+    }
+
+    @Test("a property that the rule does not set shows what the element has")
+    func effective() throws {
+        let cascade = StyleCascade(
+            report: try report([reportedRule("body", ["color": "red"])], [["matches": []], ["matches": [reportedMatch(0)]]]), catalog: catalog)
+        let sections = StyleSections(catalog: catalog, declarations: [], cascade: cascade)
+        #expect(sections.row(for: try #require(catalog["color"])).effective == "red")
+        #expect(sections.row(for: try #require(catalog["width"])).effective == "auto")
+        #expect(sections.row(for: try #require(catalog["padding"])).effective == nil)
+    }
+
+    @Test("flexbox and grid show only where they have an effect, or where the rule has them")
+    func layout() throws {
+        func ids(_ display: String, _ declarations: [ComponentModel.Declaration] = []) throws -> [String] {
+            let cascade = StyleCascade(
+                report: try report([reportedRule("p", ["display": display])], [["matches": [reportedMatch(0)]]]), catalog: catalog)
+            return StyleSections(catalog: catalog, declarations: declarations, cascade: cascade)
+                .sections(usual: ["flex-direction", "grid-template-columns", "gap"]).map(\.id)
+        }
+        #expect(try ids("block").isEmpty)
+        #expect(try ids("inline-flex") == ["css-flexbox", "css-gaps"])
+        #expect(try ids("grid") == ["css-grid", "css-gaps"])
+        #expect(try ids("block", [declaration("gap", "1px")]) == ["css-gaps"])
+        #expect(StyleSections(catalog: catalog, declarations: []).sections(usual: ["gap"]).count == 1)
+    }
+
+    @Test("the rules to change are the ones of the component that apply now, the strongest first")
+    func targets() throws {
+        let styles: [[String: Any]] = [".card", ".card:hover", "p", ".card"].map {
+            ["selector": $0, "media": NSNull(), "span": [0, 1], "declarations": []]
+        }
+        let model = try JSONDecoder().decode(ComponentModel.self, from: JSONSerialization.data(withJSONObject: [
+            "version": "1", "path": "src/components/Card.astro", "template": ["id": "0", "kind": "fragment"], "styles": styles,
+        ] as [String: Any]))
+        let file = ["file": "/src/components/Card.astro", "of": 4] as [String: Any]
+        func rule(_ selector: String, _ index: Int) -> [String: Any] { reportedRule(selector, [:], file.merging(["index": index]) { $1 }) }
+        let report = try report(
+            [rule(".card[data-astro-cid-x]", 0), rule(".card[data-astro-cid-x]:hover", 1), rule("p[data-astro-cid-x]", 2),
+             rule(".card[data-astro-cid-x]", 3), reportedRule(".card", [:], ["file": "/src/styles/global.css"])],
+            [["classes": ["card", "astro-x", "wide"], "matches": [
+                reportedMatch(0, [0, 2, 0]), reportedMatch(1, [0, 3, 0], ["states": ["hover"]]), reportedMatch(2, [0, 1, 1]),
+                reportedMatch(3, [0, 2, 0]), reportedMatch(4),
+            ]]])
+        let targets = StyleTarget.targets(in: model, for: report)
+        #expect(targets.map(\.id) == [".card", ".card 2", "p", ".wide"])
+        #expect(targets.map(\.ruleIndex) == [3, 0, 2, nil])
+        #expect(targets[0].browserSelector == ".card[data-astro-cid-x]")
+        #expect(StyleTarget.targets(in: model, for: try self.report([], [["tag": "h2", "matches": []]])).map(\.selector) == ["h2"])
+    }
+
+    @Test("custom properties come with the value that the element has")
+    func customProperties() throws {
+        let cascade = StyleCascade(
+            report: try report(
+                [reportedRule(":root", ["--a": "1", "--b": "2"]), reportedRule(".x", ["--b": "3", "top": "0"])],
+                [["matches": [reportedMatch(1)]], ["matches": [reportedMatch(0)]]]), catalog: catalog)
+        #expect(cascade.customProperties.map { "\($0.name) \($0.value)" } == ["--a 1", "--b 3"])
+    }
+}

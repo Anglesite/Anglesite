@@ -1,0 +1,173 @@
+import Foundation
+
+/// One property in the Style tab.
+public struct StyleRow: Identifiable, Equatable, Sendable {
+    /// What CSS says about the property.
+    public let property: CSSProperty
+    /// The value that the rule sets, or `nil` when it sets none.
+    public let value: String?
+    /// Whether the rule sets it with `!important`.
+    public let isImportant: Bool
+    /// The shorthand in the rule that gives the value: `padding` for `padding-top`. `nil` when the rule
+    /// has the property itself, and when it does not set it.
+    public let shorthand: String?
+    /// What the element has now from any rule, or what it has when no rule sets one.
+    public let effective: String?
+    /// The properties that this one sets together, when it is a shorthand.
+    public let parts: [StyleRow]
+
+    public var id: String { property.name }
+    /// The control that can show ``value``.
+    public var control: StyleControl { StyleControl(value: value, for: property) }
+    /// Whether the rule has the property itself, so that it can be taken away.
+    public var isDeclared: Bool { value != nil && shorthand == nil }
+    /// Whether the rule sets the property, all of it or a part.
+    public var isSet: Bool { value != nil || parts.contains(where: \.isSet) }
+}
+
+/// A part of the Style tab: the properties of one CSS module.
+public struct StyleSection: Identifiable, Equatable, Sendable {
+    /// The id of the module, such as `css-box`.
+    public let id: String
+    /// The title of the module, such as "Box Model".
+    public let title: String
+    /// The usual properties first, then the others that the rule sets.
+    public let rows: [StyleRow]
+
+    /// Whether the rule sets one of its properties.
+    public var isSet: Bool { rows.contains(where: \.isSet) }
+}
+
+/// Sorts what a style rule sets into the modules of CSS.
+public struct StyleSections: Sendable {
+    private let catalog: CSSPropertyCatalog
+    private let declarations: [ComponentModel.Declaration]
+    private let reported: [String: MatchedStylesReport.Declaration]
+    private let cascade: StyleCascade?
+    /// The value of `display` that the element has, or `nil` when it is not known.
+    private let display: String?
+
+    /// - Parameters:
+    ///   - declarations: What the rule has in the source.
+    ///   - reported: The same rule as the browser has it, where a shorthand is split.
+    ///   - cascade: What the selected element has from all rules. `nil` with no element selected.
+    public init(
+        catalog: CSSPropertyCatalog, declarations: [ComponentModel.Declaration],
+        reported: [MatchedStylesReport.Declaration] = [], cascade: StyleCascade? = nil
+    ) {
+        self.catalog = catalog
+        self.declarations = declarations
+        self.reported = Dictionary(reported.map { ($0.property, $0) }) { _, last in last }
+        self.cascade = cascade
+        display = cascade?.entries(for: "display").first?.value
+    }
+
+    /// The declarations of the rule that the list of CSS properties does not have: the custom ones, and
+    /// those of one browser. The tab shows them as text.
+    public var others: [ComponentModel.Declaration] {
+        declarations.filter { catalog[$0.property] == nil }
+    }
+
+    /// The sections, in the order of their first usual property.
+    ///
+    /// - Parameter usual: The properties that show without a value, in the order that they show.
+    public func sections(usual: [String]) -> [StyleSection] {
+        var names = usual.filter(isUseful)
+        for declaration in declarations {
+            guard let name = catalog[declaration.property]?.name, !names.contains(name),
+                  !names.contains(where: { isPart(name, of: $0) }) else { continue }
+            names.append(name)
+        }
+        var order: [String] = []
+        var rows: [String: [StyleRow]] = [:]
+        for property in names.compactMap({ catalog[$0] }) {
+            let module = Self.section(of: property)
+            if rows[module] == nil { order.append(module) }
+            rows[module, default: []].append(row(for: property))
+        }
+        return order.map { StyleSection(id: $0, title: catalog.title(ofModule: $0), rows: rows[$0] ?? []) }
+    }
+
+    /// The row of one property, such as one that a search found.
+    public func row(for property: CSSProperty) -> StyleRow {
+        // As the browser takes it: the last one, or the last one with `!important`.
+        let same = declarations.filter { catalog[$0.property]?.name == property.name }
+        let declared = same.last { $0.important == true } ?? same.last
+        // A longhand can be there only as a part of its shorthand. Then the browser has split it.
+        let part = reported[property.name]
+        let shorthand = declared == nil && part != nil
+            ? declarations.last { isPart(property.name, of: $0.property) }.flatMap { catalog[$0.property]?.name } : nil
+        let value = declared?.value ?? (shorthand == nil ? nil : part?.value)
+        return StyleRow(
+            property: property, value: value, isImportant: (declared?.important ?? part?.important) == true && value != nil,
+            shorthand: shorthand,
+            effective: property.isShorthand ? nil : cascade?.entries(for: property.name).first?.value ?? property.initialValue,
+            parts: property.longhands.compactMap { catalog[$0] }.map(row))
+    }
+
+    /// The module that a property shows under. The logical ones, such as `margin-inline`, go with the
+    /// physical ones: both set the same margin, and a person looks for it in one place.
+    static func section(of property: CSSProperty) -> String {
+        guard property.module == "css-logical" else { return property.module }
+        if property.name.hasPrefix("border") { return "css-borders" }
+        if property.name.hasPrefix("inset") { return "css-position" }
+        return property.name.hasSuffix("size") ? "css-sizing" : "css-box"
+    }
+
+    private func isPart(_ name: String, of shorthand: String) -> Bool {
+        catalog[shorthand]?.longhands.contains { $0 == name || isPart(name, of: $0) } ?? false
+    }
+
+    /// Whether a property can do something for the element. Flexbox and grid have no effect on a box of
+    /// another kind. With no element selected, all can.
+    private func isUseful(_ name: String) -> Bool {
+        guard let property = catalog[name] else { return false }
+        guard let display, !row(for: property).isSet else { return true }
+        switch property.module {
+        case "css-flexbox": return display.contains("flex")
+        case "css-grid": return display.contains("grid")
+        case "css-align", "css-gaps": return display.contains("flex") || display.contains("grid")
+        default: return true
+        }
+    }
+}
+
+/// A rule that the Style tab can change for the selected element.
+public struct StyleTarget: Identifiable, Equatable, Sendable {
+    /// The selector in the source.
+    public let selector: String
+    /// The position in ``ComponentModel/styles``, or `nil` for a rule that the first change makes.
+    public let ruleIndex: Int?
+    /// The selector as the browser has it, for a preview of a change. It has Astro's scope, so that the
+    /// preview is as strong as the rule.
+    public let browserSelector: String
+    /// Two rules can have one selector, so this has a number too.
+    public let id: String
+
+    /// The rules of the component that apply to the selected element without a condition, the strongest
+    /// first. Then a new rule for each class that has none, or for the tag of an element with no class.
+    public static func targets(in model: ComponentModel, for report: MatchedStylesReport) -> [StyleTarget] {
+        guard let element = report.elements.first else { return [] }
+        var targets: [StyleTarget] = []
+        var counts: [String: Int] = [:]
+        func add(_ selector: String, _ index: Int?, _ browserSelector: String) {
+            let count = counts[selector, default: 0]
+            counts[selector] = count + 1
+            targets.append(StyleTarget(
+                selector: selector, ruleIndex: index, browserSelector: browserSelector,
+                id: count == 0 ? selector : "\(selector) \(count + 1)"))
+        }
+        let rules = element.matches
+            .filter { $0.states == nil && $0.pseudoElement == nil && $0.container == nil }
+            .sorted { ($0.specificity + [$0.rule]).lexicographicallyPrecedes($1.specificity + [$1.rule]) }.reversed()
+            .map { report.rules[$0.rule] }
+        for rule in rules where rule.atRules.allSatisfy({ $0.name == "layer" }) {
+            guard let index = model.styleIndex(of: rule), !targets.contains(where: { $0.ruleIndex == index }) else { continue }
+            add(model.styles[index].selector, index, rule.selector)
+        }
+        let classes = element.classes.filter { !$0.hasPrefix("astro-") }.map { ".\($0)" }
+        for selector in classes where !targets.contains(where: { $0.selector == selector }) { add(selector, nil, selector) }
+        if targets.isEmpty { add(element.tag, nil, element.tag) }
+        return targets
+    }
+}

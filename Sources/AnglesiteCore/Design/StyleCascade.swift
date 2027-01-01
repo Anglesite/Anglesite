@@ -86,6 +86,17 @@ public struct StyleCascade: Sendable {
             .filter { !$0.applies || !$0.entry.states.isEmpty }.map(\.entry)
     }
 
+    /// The custom properties that the selected element has, each with its value, in the order of their names
+    /// in the page.
+    public var customProperties: [(name: String, value: String)] {
+        var names: [String] = []
+        for element in report.elements.reversed() {
+            let declared = element.matches.flatMap { report.rules[$0.rule].declarations } + element.inline
+            for name in declared.map(\.property) where name.hasPrefix("--") && !names.contains(name) { names.append(name) }
+        }
+        return names.compactMap { name in entries(for: name).first.map { (name, $0.value) } }
+    }
+
     private func declarations(
         of property: String, on element: MatchedStylesReport.Element, at distance: Int, pseudoElement: String?
     ) -> [(entry: Entry, applies: Bool)] {
