@@ -944,10 +944,10 @@ jobs:
           # declares (#2366) — an older sidecar rejects the whole manifest. v1.16.0 adds the
           # `get_node_source` read tool that block and outline Copy use (#2316). v1.16.2 refuses
           # an insert that would put a component inside itself (`nests-itself`, #2625). v1.17.0
-          # adds the `replaceBlocks` op and the text runs that the block editor needs (#2831), and
-          # is MIN_SIDECAR_VERSION. Bump this pin again the next time a newer sidecar feature
+          # adds the `replaceBlocks` op and the text runs that the block editor needs (#2831).
+          # v1.18.0 adds the inline elements of the Format menu (#2831), and is MIN_SIDECAR_VERSION. Bump this pin again the next time a newer sidecar feature
           # becomes load-bearing for CI.
-          ref: v1.17.0
+          ref: v1.18.0
           path: anglesite-plugin
 
       - name: Set up Node (for plugin MCP server tests)

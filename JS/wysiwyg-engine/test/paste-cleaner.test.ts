@@ -20,6 +20,11 @@ describe("cleanHtml (#2831)", () => {
     );
   });
 
+  it("keeps the inline elements, in the order that the page has them in", () => {
+    expect(html(`<p>H<sub class="x">2</sub>O <kbd><strong>Esc</strong></kbd> <strike>old</strike> <tt>tt</tt> <abbr title="x">HTML</abbr></p>`)).toBe(
+      `<p>H<sub>2</sub>O <strong><kbd>Esc</kbd></strong> <s>old</s> <code>tt</code> <abbr>HTML</abbr></p>`);
+  });
+
   it("makes a paragraph of each division and each empty line", () => {
     expect(html(`<div>One</div><div><br></div><div>Two<br>three</div>four<br><br>five<section><div>six</div></section>`)).toBe(
       `<p>One</p><p>Two<br>three</p><p>four</p><p>five</p><p>six</p>`);
