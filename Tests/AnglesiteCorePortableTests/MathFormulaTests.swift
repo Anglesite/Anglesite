@@ -218,4 +218,25 @@ struct MathFormulaTests {
             #expect(formula.row == [symbol.count == 1 && MathSymbols.isLetter(symbol) ? .letter(symbol) : .op(Character(symbol))])
         }
     }
+
+    @Test func typedMathMLIsOnlyMathML() {
+        #expect(MathFormula(typedMathML: "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><menclose notation=box><mi>x</mi></menclose></math>") != nil)
+        for source in [
+            "<math><mtext><img src=x></mtext></math>", "<math><mi onclick=\"x()\">x</mi></math>", "<math><mi href=\"/\">x</mi></math>",
+            "<math><mi set:html=\"x\"></mi></math>", "<math><mi>x</mi>", "<math><!-- x --><mi>x</mi></math>", "x", "",
+        ] { #expect(MathFormula(typedMathML: source) == nil, "\(source)") }
+    }
+
+    @Test func aPasteIsMathMLOrLaTeX() throws {
+        let html = "<p>So <math><msup><mi>x</mi><mn>2</mn></msup></math> and</p>"
+        #expect(try MathFormula.pasted(html: html, text: "x2").latex == "x^2")
+        #expect(try MathFormula.pasted(html: "<b>$a_1$</b>", text: "$a_1$").latex == "a_1")
+        #expect(try MathFormula.pasted(html: nil, text: " <math display=block><mi>x</mi></math>\n").isBlock)
+        #expect(throws: MathLaTeXProblem.unknownCommand("\\foo")) { try MathFormula.pasted(html: nil, text: "\\foo") }
+    }
+
+    @Test func wordsKeepTheirMarksInLaTeX() throws {
+        let formula = MathFormula(row: [.words("~5^a \\ {b}")], isBlock: false)
+        #expect(try MathFormula(latex: #require(formula.latex), isBlock: false) == formula)
+    }
 }

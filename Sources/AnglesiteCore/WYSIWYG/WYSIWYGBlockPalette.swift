@@ -208,7 +208,7 @@ extension WYSIWYGSlashMenuItem.Block {
     func content(props: [String: PropValue] = [:]) -> BlockNodeContent {
         BlockNodeContent(
             kind: kind, componentName: componentName, props: self.props.merging(props) { $1 }, slots: [:], sourceSpan: [0, 0],
-            manifestName: manifestName, markup: manifestName == nil && (!children.isEmpty || text != nil) ? markup(adding: props) : nil)
+            manifestName: manifestName, markup: manifestName == nil && (!children.isEmpty || text != nil || math != nil) ? markup(adding: props) : nil)
     }
 
     private func markup(adding props: [String: PropValue] = [:]) -> String {
@@ -217,7 +217,7 @@ extension WYSIWYGSlashMenuItem.Block {
         }
         let start = "<\(componentName)\(attributes.joined())"
         if WYSIWYGOpTranslator.voidTags.contains(componentName) { return "\(start) />" }
-        return "\(start)>\(Self.escaped(text ?? ""))\(children.map { $0.markup() }.joined())</\(componentName)>"
+        return "\(start)>\(math ?? Self.escaped(text ?? ""))\(children.map { $0.markup() }.joined())</\(componentName)>"
     }
 
     /// For text and for a value between quotation marks in an Astro file, where `{` starts code.

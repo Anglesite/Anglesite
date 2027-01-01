@@ -42,3 +42,17 @@ extension RichTextRun {
         return runs
     }
 }
+
+extension BlockModel {
+    /// The change of a formula that is a block of its own, and not part of a text.
+    /// - Parameters:
+    ///   - id: The block.
+    ///   - source: The new `<math>` element.
+    /// - Returns: `nil` when the page has no such block any more.
+    public func replacingFormula(_ id: BlockId, with source: String) -> Op? {
+        guard let old = blocks[id], old.math != nil, let place = place(of: id) else { return nil }
+        var new = old
+        (new.id, new.math) = (UUID().uuidString, source)
+        return .replaceBlocks(parentId: place.parentId, slot: place.slot, removed: [old], inserted: [NewBlock(new)])
+    }
+}

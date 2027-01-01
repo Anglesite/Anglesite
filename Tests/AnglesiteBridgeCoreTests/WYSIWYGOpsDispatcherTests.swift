@@ -172,6 +172,21 @@ struct WYSIWYGOpsDispatcherTests {
         #expect(update == .init(revision: 8, state: nil))
     }
 
+    @Test("dispatch decodes a request for the Equation sheet, for a block and for the text being edited")
+    func decodesEditFormula() async {
+        let block = await WYSIWYGOpsDispatcher.dispatch(body: ["type": "edit-formula", "blockId": "n3"], via: nil)
+        guard case .editFormula(blockId: "n3") = block else { Issue.record("expected .editFormula, got \(block)"); return }
+        let text = await WYSIWYGOpsDispatcher.dispatch(body: ["type": "edit-formula", "blockId": NSNull()], via: nil)
+        guard case .editFormula(blockId: nil) = text else { Issue.record("expected .editFormula, got \(text)"); return }
+    }
+
+    @Test("the page's reply for a formula has its source, or none for a new one")
+    func decodesFormulaContext() {
+        #expect(WYSIWYGFormulaEdit.Context(jsReply: ["source": "<math></math>", "isAlone": false]) == .init(source: "<math></math>", isAlone: false))
+        #expect(WYSIWYGFormulaEdit.Context(jsReply: ["source": NSNull(), "isAlone": true]) == .init(source: nil, isAlone: true))
+        #expect(WYSIWYGFormulaEdit.Context(jsReply: NSNull()) == nil)
+    }
+
     @Test("dispatch rejects a text-layout message it can't read", arguments: ["revision", "blockId", "align", "direction"])
     func rejectsBadTextLayout(missing: String) async {
         var state = ["blockId": "n3", "align": "left", "direction": "ltr"]

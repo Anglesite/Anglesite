@@ -34,7 +34,7 @@ extension MathFormula {
     }
 
     /// What ``init(mathML:)`` can read, without the elements that are around each formula.
-    private static let maxElementDepth = 90
+    static let maxElementDepth = 90
 
     private static func withoutDelimiters(_ latex: String) -> String {
         let trimmed = latex.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -86,8 +86,10 @@ extension MathFormula {
     }
 
     private static func words(_ words: String) -> String {
-        words.reduce(into: "") { $0 += "{}%$#_&".contains($1) ? "\\\($1)" : $1 == "\\" ? "\\backslash " : String($1) }
+        words.reduce(into: "") { $0 += "{}%$#_&".contains($1) ? "\\\($1)" : textSymbols[$1].map { "\\\($0) " } ?? String($1) }
     }
+    /// What LaTeX calls the marks that mean something else in its text.
+    private static let textSymbols: [Character: String] = ["\\": "textbackslash", "^": "textasciicircum", "~": "textasciitilde"]
 
     private static func latex(_ node: MathNode) -> String {
         switch node {
@@ -135,7 +137,7 @@ extension MathFormula {
 
 extension [MathNode] {
     /// Whether this is digits and nothing else.
-    fileprivate var isNumber: Bool {
+    var isNumber: Bool {
         !isEmpty && allSatisfy { if case .digit = $0 { true } else { false } }
     }
 }
@@ -277,8 +279,8 @@ private struct LaTeXReader {
             case "}" where open == 0: return text
             case "{": open += 1
             case "}": open -= 1
-            case "\\backslash", "\\textbackslash":
-                text += "\\"
+            case "\\backslash", "\\textbackslash", "\\textasciicircum", "\\textasciitilde":
+                text += token == "\\textasciicircum" ? "^" : token == "\\textasciitilde" ? "~" : "\\"
                 if index < tokens.count, tokens[index] == " " { index += 1 }
             case "~", "\\ ", "\\,", "\\:", "\\;": text += " "
             case "\\!": break

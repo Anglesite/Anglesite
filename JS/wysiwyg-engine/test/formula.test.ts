@@ -4,6 +4,8 @@ import { WysiwygEngine } from "../src/engine.js";
 import { FixtureHost } from "../src/testing/fixture-host.js";
 import { BLOCK_ID_ATTR } from "../src/hit-test.js";
 import { formulaSource, markFormulas } from "../src/formula.js";
+import { KeyboardNavigation } from "../src/keyboard-nav.js";
+import { TextNavigation } from "../src/text-navigation.js";
 import { cleanHtml } from "../src/paste-cleaner.js";
 import { RichTextEditor, runsFromElement } from "../src/rich-text.js";
 import type { BlockModel, RichTextRun } from "../src/types.js";
@@ -16,6 +18,8 @@ const formula = (value: string): RichTextRun => ({ kind: "math", text: "\ufffc",
 describe("formulas in a text", () => {
   let richText: RichTextEditor;
   let host: FixtureHost;
+  let engine: WysiwygEngine;
+  let asked: number;
   const p = () => document.querySelector("p")!;
   const saved = () => host.model.blocks.n1!.richText;
   const selection = () => document.getSelection()!;
@@ -42,7 +46,9 @@ describe("formulas in a text", () => {
       blocks: { n1: { id: "n1", kind: "text", componentName: "p", props: {}, slots: {}, sourceSpan: [0, 0], richText: runs } },
     };
     host = new FixtureHost(model);
-    richText = new RichTextEditor(new WysiwygEngine(model, host), { debounceMs: 0 });
+    asked = 0;
+    engine = new WysiwygEngine(model, host);
+    richText = new RichTextEditor(engine, { debounceMs: 0, onEditFormula: () => asked++ });
     richText.enter("n1");
   }
   const text = (value: string): RichTextRun => ({ kind: "text", text: value });
@@ -129,6 +135,94 @@ describe("formulas in a text", () => {
     await Promise.resolve();
     expect(saved()!.map((run) => run.kind)).toEqual(["strong", "math", "strong"]);
     expect(saved()![1]).toEqual(formula(SQUARE));
+  });
+
+  it("changes a formula that was double-clicked, in its place", async () => {
+    p().querySelector("math")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, cancelable: true }));
+    expect(asked).toBe(1);
+    expect(richText.beginFormulaEdit()).toEqual({ source: SQUARE, isAlone: false });
+    p().dispatchEvent(new FocusEvent("blur")); // the sheet has the keyboard now
+    expect(richText.commitFormulaEdit(ROOT)).toBe("applied");
+    await Promise.resolve();
+    expect(saved()).toEqual([text("So "), formula(ROOT), text(" and "), formula(ROOT)]);
+    expect(place()).toBe("So y|");
+  });
+
+  it("opens a selected formula with Return, and not two times for a held key", () => {
+    expect(key("Enter", { shiftKey: true })).toBe(false);
+    p().querySelectorAll("math")[1]!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(key("Enter")).toBe(true);
+    expect(key("Enter", { repeat: true })).toBe(true);
+    expect(asked).toBe(1);
+    expect(richText.beginFormulaEdit()).toEqual({ source: ROOT, isAlone: false });
+    richText.cancelLinkEdit();
+    expect(place()).toBe("[y]");
+  });
+
+  it.each([
+    ["in the words", 0, 1, "S|", ["S", ROOT, "o ", SQUARE, " and ", ROOT]],
+    ["before a formula", 0, 3, "So |", ["So ", ROOT, SQUARE, " and ", ROOT]],
+    ["after a formula", 2, 0, "So x2−1|", ["So ", SQUARE, ROOT, " and ", ROOT]],
+  ] as const)("puts a new formula at the caret: %s", async (_, child, offset, before, runs) => {
+    selection().collapse(p().childNodes[child]!, offset);
+    expect(richText.beginFormulaEdit()).toEqual({ source: null, isAlone: false });
+    richText.cancelLinkEdit();
+    expect(place()).toBe(before);
+    richText.beginFormulaEdit();
+    expect(richText.commitFormulaEdit("<math></math><p>x</p>")).toBe("stale");
+    selection().collapse(p().childNodes[child]!, offset);
+    richText.beginFormulaEdit();
+    expect(richText.commitFormulaEdit(ROOT)).toBe("applied");
+    await Promise.resolve();
+    expect(saved()).toEqual(runs.map((run) => (run.startsWith("<") ? formula(run) : text(run))));
+  });
+
+  it("keeps the selected words, and puts a new formula after them", async () => {
+    selection().setBaseAndExtent(p().firstChild!, 0, p().firstChild!, 2);
+    expect(richText.beginFormulaEdit()).toEqual({ source: null, isAlone: false });
+    richText.commitFormulaEdit(ROOT);
+    await Promise.resolve();
+    expect(saved()!.slice(0, 3)).toEqual([text("So"), formula(ROOT), text(" ")]);
+  });
+
+  it("puts a formula in an empty text, after `/` too", async () => {
+    richText.dispose();
+    start([text("/")], "/");
+    (p().firstChild as Text).data = "";
+    richText.askForFormula();
+    expect(asked).toBe(1);
+    expect(p().innerHTML).toBe("<br>");
+    expect(richText.beginFormulaEdit()).toEqual({ source: null, isAlone: true });
+    expect(richText.commitFormulaEdit(SQUARE)).toBe("applied");
+    await Promise.resolve();
+    expect(saved()).toEqual([formula(SQUARE)]);
+    expect(p().querySelector("br")).toBeNull();
+  });
+
+  it("changes nothing when the formula is gone, and with no text being edited", () => {
+    p().querySelector("math")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    richText.beginFormulaEdit();
+    p().querySelector("anglesite-formula")!.remove();
+    expect(richText.commitFormulaEdit(ROOT)).toBe("stale");
+    expect(p().querySelectorAll("math")).toHaveLength(1);
+    richText.exit();
+    expect(richText.beginFormulaEdit()).toBeNull();
+    expect(richText.commitFormulaEdit(ROOT)).toBe("stale");
+  });
+
+  it("opens a formula that isn't in a text with a double click, or with Return", () => {
+    richText.exit();
+    document.body.innerHTML = `<math ${BLOCK_ID_ATTR}="n1"><mi>x</mi></math>`;
+    Object.assign(engine.modelSync.current.blocks.n1!, { kind: "element", componentName: "math", math: "<math><mi>x</mi></math>", richText: undefined });
+    const opened: string[] = [];
+    const navigation = new TextNavigation(engine, richText, document, () => {}, (id) => opened.push(id));
+    const keys = new KeyboardNavigation(engine, richText, document, () => {}, () => {}, (id) => opened.push(id));
+    document.querySelector("mi")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    engine.selection.select("n1");
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(opened).toEqual(["n1", "n1"]);
+    navigation.dispose();
+    keys.dispose();
   });
 
   it("has no bar for a formula alone, and its sign in the text of a longer selection", () => {

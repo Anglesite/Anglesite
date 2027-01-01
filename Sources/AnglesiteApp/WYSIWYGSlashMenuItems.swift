@@ -17,6 +17,7 @@ enum WYSIWYGSlashMenuItems {
         case "dl": String(localized: "Description List", comment: "Format menu and block menus: the HTML element for a list of terms, each with its description.")
         case "hr": String(localized: "Horizontal Rule")
         case "table": String(localized: "Table")
+        case equationID: String(localized: "Equation", comment: "Metadata inspector: the kind of the selected element, a math formula.")
         default: tag
         }
     }
@@ -31,9 +32,13 @@ enum WYSIWYGSlashMenuItems {
         tag == current && (tag == "blockquote" || listTypes.contains(tag)) ? "p" : tag
     }
 
+    /// The item that opens the Equation sheet. The sheet makes the formula, so the item has no block of its
+    /// own to add.
+    static let equationID = "math"
+
     /// The blocks of a text. A post, which is Markdown, has these only.
     static var textItems: [WYSIWYGSlashMenuItem] {
-        pageItems.filter { !["dl", "address"].contains($0.id) }
+        pageItems.filter { !["dl", "address", equationID].contains($0.id) }
     }
 
     /// The blocks of a text on a page.
@@ -75,6 +80,9 @@ enum WYSIWYGSlashMenuItems {
             item(
                 "table", String(localized: "rows, columns", comment: "Block editor / menu: other words that find Table. Give the words an owner may type in your language, with commas."),
                 symbolName: "tablecells", block: table),
+            item(
+                equationID, String(localized: "math, formula, LaTeX", comment: "Block editor / menu: other words that find Equation. Give the words an owner may type in your language, with commas."),
+                symbolName: "x.squareroot", block: .init(kind: .element, componentName: equationID)),
         ]
     }
 

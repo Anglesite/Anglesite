@@ -30,6 +30,7 @@ export class KeyboardNavigation {
   #target: GlobalEventHandlers;
   #onFocusInspectorRequested: (direction: "forward" | "backward", blockId: BlockId) => void;
   #onLockedText: (blockId: BlockId) => void;
+  #onEditFormula: (blockId: BlockId) => void;
   #onKeydown = (event: Event) => this.#handleKeydown(event as KeyboardEvent);
 
   constructor(
@@ -40,12 +41,15 @@ export class KeyboardNavigation {
     /** Return on a block whose text can't be edited in place (`BlockNode.textLocked`, #2393):
      *  the host tells the owner why, since nothing else happens. */
     onLockedText: (blockId: BlockId) => void = () => {},
+    /** Return on a formula that isn't in a text. */
+    onEditFormula: (blockId: BlockId) => void = () => {},
   ) {
     this.#engine = engine;
     this.#richText = richText;
     this.#target = target;
     this.#onFocusInspectorRequested = onFocusInspectorRequested;
     this.#onLockedText = onLockedText;
+    this.#onEditFormula = onEditFormula;
     target.addEventListener("keydown", this.#onKeydown);
   }
 
@@ -111,6 +115,10 @@ export class KeyboardNavigation {
     const selected = this.#engine.selection.current;
     if (selected === null) return false;
     const node = this.#engine.modelSync.current.blocks[selected];
+    if (node?.math !== undefined) {
+      this.#onEditFormula(selected);
+      return true;
+    }
     if (node?.textLocked) {
       this.#onLockedText(selected);
       return true;

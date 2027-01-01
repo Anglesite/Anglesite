@@ -31,7 +31,7 @@ const saved = (page: Page) =>
   page.evaluate(() => {
     const { rootIds, blocks } = window.__engine.modelSync.current;
     const words = (run: { kind: string; text: string; value?: string }) =>
-      run.kind === "math" ? `{${run.value!.replace(/<[^>]*>/g, "")}}` : run.text.replaceAll("\u00a0", " ");
+      run.kind === "math" ? `{${new DOMParser().parseFromString(run.value!, "text/html").body.textContent}}` : run.text.replaceAll("\u00a0", " ");
     return (blocks[rootIds.at(-1)!]?.richText ?? []).map(words).join("");
   });
 
@@ -48,7 +48,8 @@ test("typing goes on before, between and after formulas", async ({ page }) => {
 
 test("the arrow keys select a formula on the way in the two directions", async ({ page }) => {
   await open(page, `a${SQUARE}b`);
-  const selected = () => page.evaluate(() => getSelection()!.toString().replace(/\s|\ufeff/g, ""));
+  // Chromium gives the letter as it draws it, in italics.
+  const selected = () => page.evaluate(() => getSelection()!.toString().normalize("NFKC").replace(/\s|\ufeff/g, ""));
   await page.keyboard.press("ArrowLeft"); // before the b
   await page.keyboard.press("ArrowLeft");
   expect(await selected()).toBe("x2");
@@ -110,4 +111,21 @@ test("the edit leaves nothing on the page", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(page.locator("#canvas anglesite-formula")).toHaveCount(0);
   expect(await page.locator("#canvas > p").last().evaluate((p) => p.textContent)).toBe("ax2");
+});
+
+test("a new formula goes at the caret, and a changed one in its old place", async ({ page }) => {
+  await open(page, `a${SQUARE}b`);
+  const put = (source: string) =>
+    page.evaluate((source) => {
+      const context = window.__richText.beginFormulaEdit();
+      (document.activeElement as HTMLElement | null)?.blur(); // the sheet takes the keyboard
+      return { old: context?.source ?? null, result: window.__richText.commitFormulaEdit(source) };
+    }, source);
+  expect(await put(ROOT)).toEqual({ old: null, result: "applied" });
+  await page.keyboard.type("!");
+  await expect.poll(() => saved(page)).toBe("a{x2}b{y}!");
+  await page.locator("#canvas math").first().dblclick();
+  expect(await put(ROOT)).toEqual({ old: SQUARE, result: "applied" });
+  await page.keyboard.type("?");
+  await expect.poll(() => saved(page)).toBe("a{y}?b{y}!");
 });

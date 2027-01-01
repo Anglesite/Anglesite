@@ -340,7 +340,7 @@ struct WYSIWYGCanvasControllerTests {
         for item in items {
             #expect(!item.title.isEmpty && !item.symbolName.isEmpty && !item.keywords.isEmpty, "\(item.id)")
         }
-        #expect(WYSIWYGSlashMenuItems.pageItems.map(\.id) == ["p", "h2", "h3", "ul", "ol", "dl", "blockquote", "pre", "address", "hr", "table"])
+        #expect(WYSIWYGSlashMenuItems.pageItems.map(\.id) == ["p", "h2", "h3", "ul", "ol", "dl", "blockquote", "pre", "address", "hr", "table", "math"])
         #expect((WYSIWYGSlashMenuItems.textTypes + WYSIWYGSlashMenuItems.listTypes).allSatisfy { WYSIWYGSlashMenuItems.title(of: $0) != $0 })
         // The words that these blocks had before still find them.
         let old = ["bul": "ul", "num": "ol", "quote": "blockquote", "code": "pre", "div": "hr", "sub": "h3", "dict": "dl"]

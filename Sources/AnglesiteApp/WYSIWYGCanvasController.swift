@@ -730,6 +730,7 @@ final class WYSIWYGCanvasController {
     /// A refused insert shows the same message on the canvas as a refused drop, and is logged. It
     /// can be a site whose `blocks.manifest.json` has no block with this name.
     func insertBlock(_ item: WYSIWYGSlashMenuItem, logCenter: LogCenter = .shared) async {
+        if item.id == WYSIWYGSlashMenuItems.equationID { return await editEquation(logCenter: logCenter) }
         await addBlock(item.block, logCenter: logCenter)
     }
 
@@ -1067,6 +1068,53 @@ final class WYSIWYGCanvasController {
         guard let webView else { return }
         textBar.close()
         Task { await linkPopover.presentValue(kind, in: webView) }
+    }
+
+    /// Whether the Equation sheet is open.
+    @ObservationIgnored
+    private var isEditingEquation = false
+
+    /// Insert ▸ Equation…, and a double click or Return on a formula. The sheet changes the formula that is
+    /// selected, or adds one: at the caret, or as a new paragraph where no text is being edited.
+    /// - Parameters:
+    ///   - blockId: The formula, when it is a block of its own.
+    ///   - place: Where a new one goes, for a drop from the block palette.
+    func editEquation(
+        _ blockId: BlockId? = nil, at place: BlockModel.Place? = nil, logCenter: LogCenter = .shared
+    ) async {
+        guard !isEditingEquation, let webView, let window = webView.window else { return }
+        isEditingEquation = true
+        defer { isEditingEquation = false }
+        closeFloatingPanels()
+        let block = place == nil ? blockId ?? (isEditingText ? nil : selectedBlockId) : nil
+        if let block, let old = model.blocks[block]?.math {
+            guard let new = await EquationSheetPresenter.ask(old, isBlock: true, over: window) else { return }
+            guard let op = model.replacingFormula(model.blocks[block] == nil ? selectedBlockId ?? block : block, with: new) else { return NSSound.beep() }
+            return await reportInsert(of: "math", await submitAndSelectNew(op), logCenter: logCenter)
+        }
+        var context: WYSIWYGFormulaEdit.Context?
+        if place == nil {
+            let reply = try? await webView.callAsyncJavaScript(
+                WYSIWYGFormulaEdit.beginScript, arguments: [:], in: nil, contentWorld: .page)
+            context = WYSIWYGFormulaEdit.Context(jsReply: reply)
+        }
+        let new = await EquationSheetPresenter.ask(context?.source, isBlock: context?.isAlone ?? true, over: window)
+        window.makeFirstResponder(webView)
+        let paragraph = WYSIWYGSlashMenuItem.Block(kind: .text, componentName: "p", math: new)
+        guard let context else {
+            guard new != nil else { return }
+            guard let place else { return await addBlock(paragraph, logCenter: logCenter) }
+            return await reportInsert(of: "math", await insertBlock(paragraph, at: place), logCenter: logCenter)
+        }
+        guard let new else {
+            _ = try? await webView.evaluateJavaScript(WYSIWYGLinkEdit.cancelScript)
+            return
+        }
+        let result = try? await webView.callAsyncJavaScript(
+            WYSIWYGFormulaEdit.commitScript, arguments: ["source": new], in: nil, contentWorld: .page)
+        if result as? String == WYSIWYGLinkEdit.CommitResult.applied.rawValue { return }
+        // The text changed under the sheet, such as after a reload. A new formula isn't lost.
+        if context.source == nil { await addBlock(paragraph, logCenter: logCenter) } else { NSSound.beep() }
     }
 
     /// Format ▸ Remove Link — unwraps the link under the caret or selection (#2216).

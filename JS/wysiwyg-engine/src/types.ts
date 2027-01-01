@@ -78,6 +78,9 @@ export interface BlockNode {
    *  text edit would lose (a component, a live value, …). Return on it explains why, in place of
    *  starting an edit (#2393). Mirrors Swift's `BlockNode.textLocked`. */
   textLocked?: boolean;
+  /** The source of a `<math>` that isn't in a text, which the host's Equation sheet changes. Mirrors
+   *  Swift's `BlockNode.math`. */
+  math?: string;
   /** `true` when the source has an HTML comment between this block and the one before it, which
    *  joining the two would delete (#2831). Mirrors Swift's `BlockNode.commentBefore`. */
   commentBefore?: boolean;

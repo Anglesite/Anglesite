@@ -71,7 +71,8 @@ public enum PageModelBlockAdapter {
             componentPath: node.block?.manifestPath,
             textLocked: node.textEditable == false ? true : nil,
             commentBefore: node.commentBefore,
-            commentInside: node.commentInside)
+            commentInside: node.commentInside,
+            math: node.math)
         for child in node.children {
             walk(child, into: &blocks)
         }

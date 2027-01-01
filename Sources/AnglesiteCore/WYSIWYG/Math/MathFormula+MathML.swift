@@ -11,13 +11,13 @@ extension MathFormula {
     /// are left out: they describe the old one.
     public var mathML: String {
         let start = (["math"] + (isBlock ? ["display=\"block\""] : []) + attributes).joined(separator: " ")
-        let body = "<mrow>\(Self.markup(of: row).joined())</mrow>"
+        let body = "<mrow>\(Self.markup(of: row, at: nil).joined())</mrow>"
         guard let latex else { return "<\(start)>\(body)</math>" }
         return "<\(start)><semantics>\(body)<annotation encoding=\"application/x-tex\">\(Self.escaped(latex))</annotation></semantics></math>"
     }
 
     /// Text as HTML has it. The braces are for an Astro page, where one starts an expression.
-    private static func escaped(_ text: String) -> String {
+    fileprivate static func escaped(_ text: String) -> String {
         text.reduce(into: "") { escaped, character in
             switch character {
             case "&": escaped += "&amp;"
@@ -31,18 +31,31 @@ extension MathFormula {
         }
     }
 
+    /// The formula as the Equation sheet draws it: each part has its path in the tree, so that a click finds
+    /// it, each digit is a part of its own, and an empty place shows a square. It never goes in a page.
+    var editorMarkup: String {
+        "<math\(isBlock ? " display=\"block\"" : "")>\(Self.one(row, at: []))</math>"
+    }
+    /// The attribute with the path of a part or of a place (``MathEditor/Caret/path``).
+    static let pathAttribute = "data-path"
+
+    private static func pathAttribute(_ path: [Int]) -> String {
+        " \(pathAttribute)=\"\(path.map(String.init).joined(separator: "."))\""
+    }
+
     /// One element for each part, but one number for digits that follow each other.
-    private static func markup(of row: [MathNode]) -> [String] {
+    /// - Parameter path: Where the place is, for ``editorMarkup``. `nil` for a page.
+    private static func markup(of row: [MathNode], at path: [Int]?) -> [String] {
         var parts: [String] = []
         var number = ""
         for (index, node) in row.enumerated() {
-            if case .digit(let digit) = node {
+            if path == nil, case .digit(let digit) = node {
                 number.append(digit)
                 continue
             }
             if !number.isEmpty { parts.append("<mn>\(number)</mn>") }
             number = ""
-            parts.append(markup(of: node))
+            parts.append(markup(of: node, at: path.map { $0 + [index] }))
             if node.isFunction, index + 1 < row.count { parts += application(to: row[index + 1]) }
         }
         if !number.isEmpty { parts.append("<mn>\(number)</mn>") }
@@ -64,12 +77,28 @@ extension MathFormula {
 
     /// A place as one element, for the elements that count their children. A pair of brackets gets an
     /// `<mrow>` around its own one, because the first `<mrow>` in a place only holds its parts together.
-    private static func one(_ row: [MathNode]) -> String {
-        let parts = markup(of: row)
+    private static func one(_ row: [MathNode], at path: [Int]?) -> String {
+        if path != nil { return all(row, at: path) }
+        let parts = markup(of: row, at: nil)
         return parts.count == 1 && !row[0].isBracketed ? parts[0] : "<mrow>\(parts.joined())</mrow>"
     }
 
-    private static func markup(of node: MathNode) -> String {
+    /// A place in an element that takes any number of parts.
+    private static func all(_ row: [MathNode], at path: [Int]?) -> String {
+        let parts = markup(of: row, at: path).joined()
+        guard let path else { return parts }
+        return "<mrow\(pathAttribute(path))>\(row.isEmpty ? "<mi class=\"empty\">\u{25A1}</mi>" : parts)</mrow>"
+    }
+
+    private static func markup(of node: MathNode, at path: [Int]?) -> String {
+        let markup = element(for: node, at: path)
+        guard let path, let end = markup.firstIndex(where: { $0 == " " || $0 == ">" }) else { return markup }
+        if case .sealed = node { return "<mrow\(pathAttribute(path)) class=\"sealed\">\(markup)</mrow>" }
+        return markup[..<end] + pathAttribute(path) + markup[end...]
+    }
+
+    private static func element(for node: MathNode, at path: [Int]?) -> String {
+        func place(_ index: Int) -> [Int]? { path.map { $0 + [index] } }
         func bracket(_ bracket: String) -> String { bracket.isEmpty ? "" : "<mo>\(escaped(bracket))</mo>" }
         switch node {
         case .letter(let letter): return "<mi>\(escaped(letter))</mi>"
@@ -85,11 +114,11 @@ extension MathFormula {
             while text.last == " " { text.removeLast(); after += "\u{A0}" }
             return "<mtext>\(escaped(before + text + after))</mtext>"
         case .space(let width): return "<mspace width=\"\(width)\"></mspace>"
-        case .fraction(let top, let bottom): return "<mfrac>\(one(top))\(one(bottom))</mfrac>"
-        case .root(let body, nil): return "<msqrt>\(markup(of: body).joined())</msqrt>"
-        case .root(let body, let degree?): return "<mroot>\(one(body))\(one(degree))</mroot>"
-        case .accent(let mark, let body): return "<mover accent=\"true\">\(one(body))<mo>\(escaped(String(mark)))</mo></mover>"
-        case .fence(let open, let body, let close): return "<mrow>\(bracket(open))\(markup(of: body).joined())\(bracket(close))</mrow>"
+        case .fraction(let top, let bottom): return "<mfrac>\(one(top, at: place(0)))\(one(bottom, at: place(1)))</mfrac>"
+        case .root(let body, nil): return "<msqrt>\(all(body, at: place(0)))</msqrt>"
+        case .root(let body, let degree?): return "<mroot>\(one(body, at: place(1)))\(one(degree, at: place(0)))</mroot>"
+        case .accent(let mark, let body): return "<mover accent=\"true\">\(one(body, at: place(0)))<mo>\(escaped(String(mark)))</mo></mover>"
+        case .fence(let open, let body, let close): return "<mrow>\(bracket(open))\(all(body, at: place(0)))\(bracket(close))</mrow>"
         case .script(let base, let lower, let upper):
             let isBelow = base.count == 1 && base[0].hasLimits
             let tag = switch (lower, upper) {
@@ -97,10 +126,10 @@ extension MathFormula {
             case (_, nil): isBelow ? "munder" : "msub"
             case (nil, _): isBelow ? "mover" : "msup"
             }
-            return "<\(tag)>\([base, lower, upper].compactMap { $0.map(one) }.joined())</\(tag)>"
+            return "<\(tag)>\([base, lower, upper].compactMap(\.self).enumerated().map { one($1, at: place($0)) }.joined())</\(tag)>"
         case .table(let open, let columns, let cells, let close):
             let rows = stride(from: 0, to: cells.count, by: max(columns, 1)).map { start in
-                "<mtr>\(cells[start..<min(start + columns, cells.count)].map { "<mtd>\(markup(of: $0).joined())</mtd>" }.joined())</mtr>"
+                "<mtr>\((start..<min(start + columns, cells.count)).map { "<mtd>\(all(cells[$0], at: place($0)))</mtd>" }.joined())</mtr>"
             }
             let table = "<mtable>\(rows.joined())</mtable>"
             return open.isEmpty && close.isEmpty ? table : "<mrow>\(bracket(open))\(table)\(bracket(close))</mrow>"
@@ -128,12 +157,38 @@ extension MathNode {
         }
     }
 
-    fileprivate var hasLimits: Bool {
+    /// Whether its index and its power are the limits below and above it.
+    var hasLimits: Bool {
         switch self {
         case .op(let op): MathSymbols.withLimits.contains(String(op))
         case .name(let name): MathSymbols.withLimits.contains(name)
         default: false
         }
+    }
+}
+
+// MARK: - What a screen reader says
+
+extension MathFormula {
+    /// What a screen reader says in place of the formula (`aria-label`). Empty when it has none, and the
+    /// reader reads the formula itself.
+    public var label: String {
+        get {
+            guard let source = attributes.first(where: Self.isLabel) else { return "" }
+            let value = source.drop { $0 != "=" }.dropFirst().trimmingCharacters(in: .whitespacesAndNewlines)
+            let isQuoted = value.count > 1 && ["\"", "'"].contains(value.first) && value.last == value.first
+            let text = isQuoted ? String(value.dropFirst().dropLast()) : value
+            return MathElementReader.decoded(text, allowsBraces: true) ?? text
+        }
+        set {
+            attributes.removeAll(where: Self.isLabel)
+            let text = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty { attributes.append("aria-label=\"\(Self.escaped(text).replacing("\"", with: "&quot;"))\"") }
+        }
+    }
+
+    private static func isLabel(_ attribute: String) -> Bool {
+        attribute.prefix { $0 != "=" }.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "aria-label"
     }
 }
 
@@ -152,6 +207,29 @@ extension MathFormula {
     public init?(mathML source: String) {
         guard !source.contains("<!--"), var reader = MathElementReader(source), let math = reader.read(), math.tag == "math" else { return nil }
         self.init(math, in: source)
+    }
+
+    /// Reads a `<math>` element that the owner typed or pasted. A page shows HTML in a formula too, which can
+    /// load or run something, so here only MathML itself is a formula.
+    /// - Returns: `nil` also when the source has an element that isn't MathML, a link or an event handler.
+    public init?(typedMathML source: String) {
+        guard !source.contains("<!--"), var reader = MathElementReader(source), let math = reader.read(), math.tag == "math", math.isPlain
+        else { return nil }
+        self.init(math, in: source)
+    }
+
+    /// Reads what the owner copied from another place: MathML, or else LaTeX.
+    /// - Parameters:
+    ///   - html: The HTML on the clipboard.
+    ///   - text: The plain text on the clipboard.
+    /// - Throws: What isn't right in the LaTeX.
+    public static func pasted(html: String?, text: String) throws(MathLaTeXProblem) -> MathFormula {
+        for source in [html, text].compactMap(\.self) {
+            guard let start = source.range(of: "<math"), let end = source.range(of: "</math>", range: start.upperBound..<source.endIndex),
+                  let formula = MathFormula(typedMathML: String(source[start.lowerBound..<end.upperBound])) else { continue }
+            return formula
+        }
+        return try MathFormula(latex: text, isBlock: false)
     }
 
     private init?(_ math: MathElement, in source: String) {
@@ -185,6 +263,20 @@ private struct MathElement {
 
     /// Whether there is text beside the children, where MathML has no place for it.
     var hasOwnText: Bool { text != "" }
+
+    private static let names: Set = [
+        "math", "annotation", "maction", "menclose", "merror", "mfenced", "mfrac", "mi", "mmultiscripts", "mn", "mo", "mover", "mpadded",
+        "mphantom", "mprescripts", "mroot", "mrow", "ms", "mspace", "msqrt", "mstyle", "msub", "msubsup", "msup", "mtable", "mtd", "mtext",
+        "mtr", "munder", "munderover", "none", "semantics",
+    ]
+
+    /// Whether this and all in it is MathML that loads and runs nothing.
+    var isPlain: Bool {
+        Self.names.contains(tag) && children.allSatisfy(\.isPlain) && attributes.allSatisfy { attribute in
+            let name = attribute.name.lowercased()
+            return !name.hasPrefix("on") && !name.hasSuffix("href") && name != "src" && (!name.contains(":") || name.hasPrefix("xmlns:"))
+        }
+    }
 
     func has(only name: String, _ value: String) -> Bool {
         attributes.count == 1 && attributes[0].name == name && attributes[0].value == value
@@ -434,9 +526,9 @@ private struct MathElementReader {
 
     /// `text` with its references as characters and no spaces at its ends, or `nil` when one isn't known or
     /// it has a brace.
-    private static func decoded(_ text: String) -> String? {
+    static func decoded(_ text: String, allowsBraces: Bool = false) -> String? {
         let trimmed = text.trimmingCharacters(in: CharacterSet(charactersIn: " \t\n\r\u{C}"))
-        guard !trimmed.contains(where: { $0 == "{" || $0 == "}" }) else { return nil }
+        guard allowsBraces || !trimmed.contains(where: { $0 == "{" || $0 == "}" }) else { return nil }
         guard trimmed.contains("&") else { return trimmed }
         var decoded = ""
         var rest = Substring(trimmed)

@@ -96,13 +96,41 @@ struct PageModelEditableTextTests {
         let text = try #require(PageModelBlockAdapter.adapt(page([node("n1", .element, tag: "p", runs: runs)])).blocks["n1"]?.richText)
         #expect(text[1].children?.first?.children?.first == RichTextRun(kind: .math, text: "\u{FFFC}", value: Self.square))
         let wire = try JSONEncoder().encode(JSONValue.array(text.flatMap { ComponentStructureEditBuilder.wireRuns($0) }))
-        #expect(try JSONDecoder().decode([PageModel.TextRun].self, from: wire) == runs)
+        // A sidecar that doesn't know formulas writes the text of the run, which is then the LaTeX.
+        let sent: [PageModel.TextRun] = [runs[0], .init(text: "$x^2$", marks: ["strong"], href: "/math", math: Self.square)]
+        #expect(try JSONDecoder().decode([PageModel.TextRun].self, from: wire) == sent)
         #expect(try JSONDecoder().decode([RichTextRun].self, from: JSONEncoder().encode(text)) == text)
         #expect(RichTextRun.plainText(text) == "So $x^2$")
         let copied = WYSIWYGBlockClipboardWriter.render(
             BlockNode(id: "n1", kind: .text, componentName: "p", props: [:], slots: [:], sourceSpan: [0, 0], richText: text))
         #expect(copied.plainText == "So $x^2$")
         #expect(copied.html.hasSuffix("<math data-anglesite-mathml=\"&lt;math  alttext=&#39;{x}&#39;&gt;&lt;msup&gt;&lt;mi&gt;x&lt;/mi&gt;&lt;mn&gt;2&lt;/mn&gt;&lt;/msup&gt;&lt;/math&gt;\"  alttext='{x}'><msup><mi>x</mi><mn>2</mn></msup></math></strong></a></p>"))
+    }
+
+    @Test("a formula outside a text is one block, and its change puts the new source in its place")
+    func formulaBlock() throws {
+        let json = """
+            {"id":"n2","kind":"element","tag":"math","attrs":[],"span":[0,9],"children":[],"math":"<math><mi>x</mi></math>"}
+            """
+        let node = try JSONDecoder().decode(PageModel.Node.self, from: Data(json.utf8))
+        #expect(node.math == "<math><mi>x</mi></math>")
+        let block = BlockNode(id: "n2", kind: .element, componentName: "math", props: [:], slots: [:], sourceSpan: [0, 9], math: node.math)
+        let model = BlockModel(path: "src/pages/index.astro", version: "v1", rootIds: ["n2"], blocks: ["n2": block])
+        let op = try #require(model.replacingFormula("n2", with: Self.square))
+        #expect(model.replacingFormula("n1", with: Self.square) == nil)
+        let message = WYSIWYGOpTranslator.translate(op, requestId: "r", path: model.path, baseVersion: "v1", rootId: "n0")
+        guard case .object(let component)? = message.component else { Issue.record("no component"); return }
+        #expect(component["nodeIds"] == .array([.string("n2")]))
+        #expect(component["nodes"] == .array([.object(["kind": .string("raw"), "markup": .string(Self.square)])]))
+    }
+
+    @Test("a new formula with no text around it goes in a paragraph of its own")
+    func newFormula() throws {
+        let block = WYSIWYGSlashMenuItem.Block(kind: .text, componentName: "p", math: Self.square)
+        #expect(block.content().markup == "<p>\(Self.square)</p>")
+        #expect(block.newBlock().node.richText == [RichTextRun(kind: .math, text: "\u{FFFC}", value: Self.square)])
+        struct Sent: Decodable { var richText: [RichTextRun] }
+        #expect(try JSONDecoder().decode(Sent.self, from: JSONEncoder().encode(block)).richText == block.newBlock().node.richText)
     }
 
     @Test("a formula that LaTeX can't say is its letters and numbers in plain text")

@@ -3,7 +3,7 @@ import type { BlockId } from "./types.js";
 import type { WysiwygEngine, EngineEvent } from "./engine.js";
 import { findBlockElement } from "./selection.js";
 import {
-  FORMULA_TEXT, caretBeside, formulaAround, formulaBeside, formulaSource, growOverFormulas, holdFormulas, keepCaretPlaces, markFormulas,
+  FORMULA_TEXT, caretBeside, createFormula, formulaAround, formulaBeside, formulaSource, growOverFormulas, holdFormulas, keepCaretPlaces, markFormulas,
   releaseFormulas, selectFormula, selectedFormula, withoutFiller,
 } from "./formula.js";
 
@@ -661,12 +661,32 @@ function rangeFromTextOffsets(root: HTMLElement, start: number, end: number): Ra
   return null;
 }
 
+/** The caret after `offset` characters of `root`'s text, and never in a formula. */
+function caretFromTextOffset(root: HTMLElement, offset: number): Range {
+  const walker = root.ownerDocument.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
+  const caret = root.ownerDocument.createRange();
+  caret.setStart(root, root.textContent === "" ? 0 : root.childNodes.length); // before the `<br>` of an empty text
+  let seen = 0;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const { length } = (node as Text).data;
+    if (offset <= seen + length && !formulaAround(node)) {
+      caret.setStart(node, Math.max(0, offset - seen));
+      break;
+    }
+    seen += length;
+  }
+  caret.collapse(true);
+  return caret;
+}
+
 /** The selection `beginLinkEdit` holds, as text offsets in the block rather than a live `Range`,
  *  so it survives a re-render of the block while the popover is open (#2223 review). */
 interface HeldLinkSelection {
   start: number;
   end: number;
   text: string;
+  /** What `beginFormulaEdit` holds: a formula, or the place for a new one. */
+  formula?: "old" | "new";
 }
 
 /** What `beginLinkEdit` hands the native host to anchor and pre-fill its URL popover. */
@@ -725,6 +745,9 @@ export interface RichTextEditorOptions {
    *  when Cut/Paste belong to the text rather than to the selected block (#2316). Switching
    *  straight from one block to another reports `false` then `true`. */
   onEditingChange?: (editing: boolean) => void;
+  /** A double click or Return on a formula in the text: the host opens its Equation sheet, which calls
+   *  `beginFormulaEdit`. */
+  onEditFormula?: () => void;
 }
 
 const DEFAULT_DEBOUNCE_MS = 400;
@@ -751,12 +774,12 @@ export function plainSpaceBefore(el: HTMLElement, next: Node | undefined): void 
   const after = el.ownerDocument.createRange();
   after.setStartBefore(next);
   after.setEnd(el, el.childNodes.length);
-  if (!/[^\s]\u00a0$/.test(before.toString()) || !/^\S/.test(after.toString())) return;
+  if (!/[^\s]\u00a0$/.test(withoutFiller(before.toString())) || !/^\S/.test(withoutFiller(after.toString()))) return;
   const walker = el.ownerDocument.createTreeWalker(el, 4 /* NodeFilter.SHOW_TEXT */);
   walker.currentNode = next;
   let text = walker.previousNode() as Text | null;
-  while (text?.data === "") text = walker.previousNode() as Text | null;
-  text?.replaceData(text.length - 1, 1, " ");
+  while (text && withoutFiller(text.data) === "") text = walker.previousNode() as Text | null;
+  text?.replaceData(text.data.lastIndexOf("\u00a0"), 1, " ");
 }
 
 /** The formats that a browser, or a service of the system, can ask for by itself. */
@@ -772,6 +795,7 @@ export class RichTextEditor {
   #unsubscribeEngine: (() => void) | null = null;
   #blurExitDelayMs: number;
   #blurTimer: ReturnType<typeof setTimeout> | null = null;
+  #onEditFormula: RichTextEditorOptions["onEditFormula"];
   #onEditingChange: ((editing: boolean) => void) | undefined;
   /** The selection saved by `beginLinkEdit`, while the native link popover holds the session. */
   #held: HeldLinkSelection | null = null;
@@ -802,7 +826,7 @@ export class RichTextEditor {
       const after = text.ownerDocument.createRange(); // a paste puts its text in nodes of its own
       after.setStart(text, text.length);
       after.setEnd(this.#activeElement, this.#activeElement.childNodes.length);
-      next = after.toString()[0];
+      next = withoutFiller(after.toString())[0];
     }
     if (text.data[at] === "\u00a0" && next === undefined && text.isConnected) return; // still at the end
     this.#spaceAtEnd = null;
@@ -866,6 +890,10 @@ export class RichTextEditor {
    * something else.
    */
   #formulaKey(event: KeyboardEvent): boolean {
+    if (event.key === "Enter" && this.hasSelectedFormula && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
+      if (!event.repeat) this.#onEditFormula?.();
+      return true;
+    }
     const el = this.#activeElement;
     const selection = el?.ownerDocument.getSelection();
     if (!el || !selection?.rangeCount || event.isComposing || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return false;
@@ -884,11 +912,40 @@ export class RichTextEditor {
     return true;
   }
 
+  /** Whether a formula is selected, and nothing else. */
+  get hasSelectedFormula(): boolean {
+    const el = this.#activeElement;
+    const selection = el?.ownerDocument.getSelection();
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+    return !!el && !!range && el.contains(range.commonAncestorContainer) && selectedFormula(el, range) !== null;
+  }
+
+  /** After `/equation` went out of the text: has the host ask for a formula, which goes at the caret. */
+  askForFormula(): void {
+    const el = this.#activeElement;
+    if (!el) return;
+    this.change(() => this.#keepOpen(el));
+    this.#onEditFormula?.();
+  }
+
+  #onDoubleClick = (event: MouseEvent) => {
+    const formula = formulaAround(event.target as Node | null);
+    if (!formula || !this.#activeElement?.contains(formula)) return;
+    event.preventDefault();
+    selectFormula(formula);
+    this.#onEditFormula?.();
+  };
+
   #deleteFormula(el: HTMLElement, formula: HTMLElement): void {
     caretBeside(formula, true);
     formula.remove();
+    this.#keepOpen(el);
+  }
+
+  /** Keeps the line of an empty text open, with the caret in it. */
+  #keepOpen(el: HTMLElement): void {
     if (readRuns(el).length > 0) return;
-    el.replaceChildren(el.ownerDocument.createElement("br")); // keeps the line of an empty text open
+    el.replaceChildren(el.ownerDocument.createElement("br"));
     el.ownerDocument.getSelection()?.collapse(el, 0);
   }
 
@@ -916,6 +973,7 @@ export class RichTextEditor {
     this.#committer = new DebouncedCommitter(() => this.#commit(), options.debounceMs ?? DEFAULT_DEBOUNCE_MS);
     this.#blurExitDelayMs = options.blurExitDelayMs ?? DEFAULT_BLUR_EXIT_DELAY_MS;
     this.#onEditingChange = options.onEditingChange;
+    this.#onEditFormula = options.onEditFormula;
   }
 
   /** Whether a link edit currently holds the session open (`beginLinkEdit` → commit/cancel). */
@@ -1149,6 +1207,7 @@ export class RichTextEditor {
       this.#activeElement.removeEventListener("keydown", this.#onKeydown);
       this.#activeElement.removeEventListener("beforeinput", this.#onBeforeInput);
       this.#activeElement.removeEventListener("click", this.#onClick);
+      this.#activeElement.removeEventListener("dblclick", this.#onDoubleClick);
       for (const ruby of this.#activeElement.querySelectorAll("ruby")) ruby.removeAttribute("contenteditable");
       releaseFormulas(this.#activeElement);
       this.#activeElement.contentEditable = "false";
@@ -1364,6 +1423,45 @@ export class RichTextEditor {
     return value === null ? "removed" : "applied";
   }
 
+  /**
+   * Insert ▸ Equation…, step 1: holds the selected formula, or the caret, where a new one goes. With words
+   * selected, it goes after them. Then `commitFormulaEdit` or `cancelLinkEdit`. Returns `null` with no text
+   * being edited, and in code. `isAlone` says that the text has nothing in it yet.
+   */
+  beginFormulaEdit(): { source: string | null; isAlone: boolean } | null {
+    const el = this.#activeElement;
+    const selection = el?.ownerDocument.getSelection();
+    if (!el || el.localName === "pre" || !selection?.rangeCount) return null;
+    const range = growOverFormulas(selection.getRangeAt(0).cloneRange());
+    if (!el.contains(range.commonAncestorContainer)) return null;
+    const formula = selectedFormula(el, range);
+    if (!formula) range.collapse(false);
+    this.#hold(el, range);
+    this.#held!.formula = formula ? "old" : "new";
+    return { source: formula && formulaSource(formula.querySelector("math")!), isAlone: blockRuns(el).length === 0 };
+  }
+
+  /** Step 2: puts the formula of `source` in the held place. One undo step. `"stale"` changes nothing: the
+   *  text changed since then, or `source` isn't one `<math>`. */
+  commitFormulaEdit(source: string): Exclude<LinkCommitResult, "invalid" | "removed"> {
+    const el = this.#activeElement;
+    const held = this.#held;
+    if (!held || !el) return "stale";
+    const isNew = held.formula === "new";
+    const range = isNew ? caretFromTextOffset(el, held.start) : this.#releaseHold(el);
+    this.#held = null;
+    const old = range && selectedFormula(el, range);
+    const math = createFormula(source, el.ownerDocument);
+    if (!range || !math || (!isNew && !old)) {
+      el.focus();
+      return "stale";
+    }
+    if (old) range.selectNode(old);
+    this.#restoreSelection(el, range);
+    this.insert([math]);
+    return "applied";
+  }
+
   /** Insert ▸ Line Break Opportunity: a place where a long word can go on in the next line. */
   insertWordBreak(): void {
     const el = this.#activeElement;
@@ -1398,7 +1496,7 @@ export class RichTextEditor {
    *  selection and focus back where they were, changing nothing. */
   cancelLinkEdit(): void {
     const el = this.#activeElement;
-    const range = el ? this.#releaseHold(el) : null;
+    const range = el && this.#held?.formula === "new" ? caretFromTextOffset(el, this.#held.start) : el ? this.#releaseHold(el) : null;
     this.#held = null;
     if (range && el) this.#restoreSelection(el, range);
   }
@@ -1464,6 +1562,7 @@ export class RichTextEditor {
     element.addEventListener("keydown", this.#onKeydown);
     element.addEventListener("beforeinput", this.#onBeforeInput);
     element.addEventListener("click", this.#onClick);
+    element.addEventListener("dblclick", this.#onDoubleClick);
     for (const ruby of element.querySelectorAll("ruby")) ruby.setAttribute("contenteditable", "false");
     holdFormulas(element);
   }
@@ -1486,6 +1585,7 @@ export class RichTextEditor {
       this.#activeElement?.removeEventListener("keydown", this.#onKeydown);
       this.#activeElement?.removeEventListener("beforeinput", this.#onBeforeInput);
       this.#activeElement?.removeEventListener("click", this.#onClick);
+      this.#activeElement?.removeEventListener("dblclick", this.#onDoubleClick);
       this.#activeElement = current;
       this.#attach(current);
       // The replacement node arrives from a fresh render — plain, non-editable DOM, same as any

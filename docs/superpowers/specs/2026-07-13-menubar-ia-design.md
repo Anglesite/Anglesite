@@ -149,7 +149,8 @@ write path lands.
   YouTube/Vimeo embed component) · Import from Phone ▸ (Continuity Camera: Take Photo / Scan
   Documents / Add Sketch) · Record Audio… (AVFoundation)
 - Equation… ⌥⌘E — editor sheet emitting **MathML** (native browser rendering); accepts LaTeX
-  input
+  input. The owner types in the formula itself, LaTeX is a second field, and no library is used
+  *(owner decision, 2026-12-31)*
 - **Advanced ▸** — lesser-used elements: Embed · Details & Summary · Dialog · Progress Bar ·
   Meter · Custom Element… *(attribute editing is NOT here — it lives in the
   Inspector's Attributes tab, §2.8)*

@@ -288,7 +288,9 @@ struct InsertCommands: Commands {
 
             Divider()
 
-            PlannedItem("Equation…", shortcut: "e", modifiers: [.command, .option])
+            Button("Equation…") { Task { await wysiwygCanvas?.editEquation() } }
+                .keyboardShortcut("e", modifiers: [.command, .option])
+                .disabled(markdownController != nil || wysiwygCanvas == nil)
 
             Menu("Advanced") {
                 block("Embed", siteBlock("Embed"))

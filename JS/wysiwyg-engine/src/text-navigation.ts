@@ -21,6 +21,7 @@ export class TextNavigation {
   #richText: RichTextEditor;
   #doc: Document;
   #onLockedText: () => void;
+  #onEditFormula: (blockId: BlockId) => void;
   #pressIsInText = false;
 
   constructor(
@@ -29,11 +30,14 @@ export class TextNavigation {
     doc: Document = document,
     /** A double click on text that can't be edited in place: the host tells the owner why. */
     onLockedText: () => void = () => {},
+    /** A double click on a formula that isn't in a text. */
+    onEditFormula: (blockId: BlockId) => void = () => {},
   ) {
     this.#engine = engine;
     this.#richText = richText;
     this.#doc = doc;
     this.#onLockedText = onLockedText;
+    this.#onEditFormula = onEditFormula;
     doc.addEventListener("mousedown", this.#onMouseDown);
     doc.addEventListener("click", this.#onClick);
     doc.addEventListener("dblclick", this.#onDoubleClick);
@@ -90,7 +94,9 @@ export class TextNavigation {
 
   #onDoubleClick = (event: MouseEvent): void => {
     const id = blockIdForElement(event.target as Element | null);
-    if (id !== null && this.#engine.modelSync.getBlock(id)?.textLocked) this.#onLockedText();
+    const block = id === null ? undefined : this.#engine.modelSync.getBlock(id);
+    if (block?.math !== undefined) this.#onEditFormula(block.id);
+    else if (block?.textLocked) this.#onLockedText();
   };
 
   #onKeydown = (event: KeyboardEvent): void => {

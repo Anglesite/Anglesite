@@ -363,7 +363,11 @@ public enum ComponentStructureEditBuilder {
         // A sidecar that doesn't know `br` writes the run's newline, which shows as a space.
         if run.kind == .lineBreak { obj["br"] = .bool(true) }
         if run.kind == .wordBreak { obj["wbr"] = .bool(true) }
-        if run.kind == .math, let formula = run.value { obj["math"] = .string(formula) }
+        if run.kind == .math, let formula = run.value {
+            obj["math"] = .string(formula)
+            // For a sidecar that doesn't know `math`, which writes only the text.
+            obj["text"] = .string(run.formulaInText ?? run.text)
+        }
         return [.object(obj)]
     }
 
@@ -382,11 +386,15 @@ public enum ComponentStructureEditBuilder {
         indirect case new(
             Kind, attrs: [String: String] = [:], attrsFrom: String? = nil, runs: [RichTextRun]? = nil,
             children: [ReplacementNode] = [])
+        /// Source text of one whole block, such as a formula.
+        case raw(markup: String)
 
         var jsonValue: JSONValue {
             switch self {
             case .existing(let nodeId):
                 return .object(["kind": .string("existing"), "nodeId": .string(nodeId)])
+            case .raw(let markup):
+                return .object(["kind": .string("raw"), "markup": .string(markup)])
             case .new(let kind, let attrs, let attrsFrom, let runs, let children):
                 var obj: [String: JSONValue] = switch kind {
                 case .element(let tag): ["kind": .string("element"), "tag": .string(tag)]

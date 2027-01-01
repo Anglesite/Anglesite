@@ -173,8 +173,11 @@ public struct BlockNode: Codable, Equatable, Sendable {
     /// `true` when the source has an HTML comment beside this block's children
     /// (`PageModel.Node.commentInside`, #2831), so the engine doesn't take the last item out of the list.
     public var commentInside: Bool?
+    /// The source of a `<math>` element that isn't in a text (`PageModel.Node.math`), which the Equation
+    /// sheet changes. `nil` everywhere else.
+    public var math: String?
 
-    public init(id: BlockId, kind: BlockKind, componentName: String, props: [String: PropValue], slots: [String: [BlockId]], sourceSpan: [Int], richText: [RichTextRun]? = nil, manifestName: String? = nil, sourceLoc: PageModel.Loc? = nil, componentPath: String? = nil, textLocked: Bool? = nil, commentBefore: Bool? = nil, commentInside: Bool? = nil) {
+    public init(id: BlockId, kind: BlockKind, componentName: String, props: [String: PropValue], slots: [String: [BlockId]], sourceSpan: [Int], richText: [RichTextRun]? = nil, manifestName: String? = nil, sourceLoc: PageModel.Loc? = nil, componentPath: String? = nil, textLocked: Bool? = nil, commentBefore: Bool? = nil, commentInside: Bool? = nil, math: String? = nil) {
         self.id = id
         self.kind = kind
         self.componentName = componentName
@@ -188,6 +191,7 @@ public struct BlockNode: Codable, Equatable, Sendable {
         self.textLocked = textLocked
         self.commentBefore = commentBefore
         self.commentInside = commentInside
+        self.math = math
     }
 }
 

@@ -200,6 +200,9 @@
         }
       }
     },
+    "%@ can’t be here." : {
+      "comment" : "Equation sheet: the value is a mark in the LaTeX, such as &."
+    },
     "%@, %@" : {
       "localizations" : {
         "en" : {
@@ -305,6 +308,17 @@
     },
     "%@: dependency alert" : {
 
+    },
+    "%@. Places to fill in: %lld" : {
+      "comment" : "Equation sheet: where the caret is, such as “Top of the fraction”, and how many places are still empty.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@. Places to fill in: %2$lld"
+          }
+        }
+      }
     },
     "%lld" : {
 
@@ -593,6 +607,9 @@
     "A page or file on your site already has this address, or may have it. Choose a different short link." : {
 
     },
+    "A part that can’t be changed here" : {
+
+    },
     "A password or access key" : {
 
     },
@@ -840,6 +857,9 @@
     "Add a ${type} record to ${domain}" : {
 
     },
+    "Add a Column" : {
+
+    },
     "Add a Store" : {
 
     },
@@ -853,6 +873,9 @@
 
     },
     "Add a new page, post, or collection entry" : {
+
+    },
+    "Add a Row" : {
 
     },
     "Add a store to ${site}" : {
@@ -2465,6 +2488,9 @@
     "Banned" : {
 
     },
+    "Base" : {
+      "comment" : "Equation sheet: the part that has a power or an index on it, such as the x of x²."
+    },
     "Base URL" : {
 
     },
@@ -2485,6 +2511,9 @@
       }
     },
     "Before your first publish, pick what license covers your content. \"All rights reserved\" is a valid choice — Anglesite just never picks it for you silently." : {
+
+    },
+    "Below the accent" : {
 
     },
     "Best viewed in any browser…" : {
@@ -2557,6 +2586,12 @@
 
     },
     "Bottom" : {
+
+    },
+    "Bottom of the fraction" : {
+
+    },
+    "Brackets" : {
 
     },
     "Brand Voice" : {
@@ -2931,6 +2966,9 @@
     },
     "Card background" : {
 
+    },
+    "Cases" : {
+      "comment" : "Equation sheet: a large brace with a choice in each row, as in the definition of a function."
     },
     "Center" : {
 
@@ -4921,6 +4959,9 @@
     "Found something worth sharing? Press ⇧⌘L to save it as a link post." : {
 
     },
+    "Fraction" : {
+
+    },
     "Free each month for your Cloudflare account: 1,000 questions from readers, 10 GB of storage, and 5 million tokens (small pieces of text) to read your pages." : {
 
     },
@@ -5703,6 +5744,12 @@
 
     },
     "Later" : {
+
+    },
+    "LaTeX" : {
+
+    },
+    "LaTeX can’t say all of this equation" : {
 
     },
     "Layout" : {
@@ -6791,6 +6838,9 @@
     "On icloud.com, open Custom Email Domain, choose your domain, then View. Copy the TXT value." : {
 
     },
+    "On its own line" : {
+
+    },
     "On the web, nobody knows you’re a dog…" : {
       "comment" : "Joke: nobody can see who you are on the internet."
     },
@@ -7278,6 +7328,9 @@
     "Polar" : {
 
     },
+    "Position" : {
+
+    },
     "Post" : {
 
     },
@@ -7292,6 +7345,9 @@
     },
     "Post…" : {
 
+    },
+    "Power" : {
+      "comment" : "Equation sheet: the small part above and after a letter, such as the 2 of x²."
     },
     "Preformatted Text" : {
 
@@ -7764,6 +7820,9 @@
     "Redistribute unmodified, with credit" : {
 
     },
+    "Redo" : {
+
+    },
     "Reduce File Size…" : {
 
     },
@@ -7876,6 +7935,12 @@
 
     },
     "Remove “%@” from Anglesite?" : {
+
+    },
+    "Remove the Column" : {
+
+    },
+    "Remove the Row" : {
 
     },
     "Rename" : {
@@ -8081,6 +8146,12 @@
     "Right to Left" : {
 
     },
+    "Root" : {
+      "comment" : "Equation sheet: a square root or another root."
+    },
+    "Root with a Degree" : {
+
+    },
     "Rounded" : {
 
     },
@@ -8091,6 +8162,19 @@
 
     },
     "Routine upkeep is overdue" : {
+
+    },
+    "Row %lld, column %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Row %1$lld, column %2$lld"
+          }
+        }
+      }
+    },
+    "Rows and Columns" : {
 
     },
     "rows, columns" : {
@@ -9581,6 +9665,9 @@
     "The item was removed but couldn't be copied. Choose Edit ▸ Undo to put it back." : {
 
     },
+    "The LaTeX isn’t complete yet." : {
+
+    },
     "The license offered for your content. Anglesite never picks one for you — until you choose, your site says all rights reserved." : {
 
     },
@@ -10359,6 +10446,9 @@
     "Uploading your draft." : {
 
     },
+    "Upper limit" : {
+
+    },
     "Use %lld%% scrolled" : {
 
     },
@@ -10632,6 +10722,9 @@
     "Went back to the version from %@" : {
 
     },
+    "What a screen reader says in place of the equation. With no description, it reads the equation itself." : {
+
+    },
     "What are you selling?" : {
 
     },
@@ -10742,6 +10835,9 @@
     },
     "Without it, more of your mail goes to spam folders." : {
 
+    },
+    "Words" : {
+      "comment" : "Equation sheet: ordinary words in the equation, such as “if”."
     },
     "Words of another kind, such as a term, a thought or another language. It looks the same as Emphasis, which changes how you say the sentence." : {
       "comment" : "Format menu: the help tag of Alternate Voice."
@@ -11381,10 +11477,19 @@
     "Anglesite couldn't add this to your home page, because your site doesn't have Anglesite's own home page. It didn't change anything. Choose another style, if there is one, then try again." : {
 
     },
+    "Anglesite doesn’t know %@." : {
+      "comment" : "Equation sheet: the value is a LaTeX command, such as \\foo."
+    },
+    "Anglesite doesn’t know the environment %@." : {
+      "comment" : "Equation sheet: the value is the name in LaTeX's \\begin{…}."
+    },
     "claude-code-acp" : {
 
     },
     "default" : {
+
+    },
+    "Degree of the root" : {
 
     },
     "e.g. SourdoughLab" : {
@@ -11401,6 +11506,9 @@
     },
     "edited" : {
 
+    },
+    "Empty" : {
+      "comment" : "Equation sheet, VoiceOver: nothing is before the caret."
     },
     "en" : {
 
@@ -11447,19 +11555,52 @@
     "Import the files of one website at a time." : {
 
     },
+    "In the equation" : {
+      "comment" : "Equation sheet: where the caret is, when it isn't in a part such as a fraction."
+    },
+    "In the line of text" : {
+
+    },
+    "Index" : {
+      "comment" : "Equation sheet: the small part below and after a letter, such as the 1 of x₁."
+    },
+    "Inside the brackets" : {
+
+    },
+    "Inside the root" : {
+
+    },
+    "Integral" : {
+
+    },
     "iPhone/iPad" : {
 
     },
     "Is %@ your own domain? Then the old links to your posts can go on working." : {
 
     },
+    "Its MathML has a comment or something else that Anglesite would lose. You can change it in the page’s code, or delete it and add a new one." : {
+
+    },
     "low confidence" : {
+
+    },
+    "Lower limit" : {
 
     },
     "mac-studio.local" : {
 
     },
     "Made smaller for the web: ^[%lld image](inflect: true)." : {
+
+    },
+    "math, formula, LaTeX" : {
+      "comment" : "Block editor / menu: other words that find Equation. Give the words an owner may type in your language, with commas."
+    },
+    "MathML" : {
+
+    },
+    "Matrix" : {
 
     },
     "name" : {
@@ -11483,10 +11624,37 @@
     "selector" : {
 
     },
+    "Something is missing: %@" : {
+      "comment" : "Equation sheet: the value is a mark that LaTeX needs, such as }."
+    },
+    "Space" : {
+      "comment" : "Equation sheet, VoiceOver: a space in the equation."
+    },
+    "Square Root" : {
+
+    },
     "stays at %@" : {
 
     },
+    "Sum" : {
+      "comment" : "Equation sheet: the sign ∑ with its limits."
+    },
+    "Symbols" : {
+
+    },
     "These files are from different websites." : {
+
+    },
+    "This equation can’t be changed here" : {
+
+    },
+    "This has too many parts inside each other." : {
+
+    },
+    "This isn’t one complete <math> element with only MathML in it." : {
+
+    },
+    "Top of the fraction" : {
 
     },
     "trending down" : {

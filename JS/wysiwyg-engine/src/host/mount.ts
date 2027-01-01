@@ -450,6 +450,12 @@ function postContextMenu(blockId: BlockId, point: { x: number; y: number }): voi
   window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "context-menu", blockId, ...point });
 }
 
+/** Has the host open its Equation sheet: for a formula that is a block, or with `null` for the place in the
+ *  text being edited. */
+function postEditFormula(blockId: BlockId | null): void {
+  window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "edit-formula", blockId });
+}
+
 let lastRevision = 0;
 /** The host handles messages in no fixed order, so each one says how new it is. The clock keeps the
  *  numbers rising when the page loads again. */
@@ -628,6 +634,7 @@ window.__anglesiteWysiwygMount = {
         window.__anglesiteWysiwygSlashMenu?.refresh();
         window.__anglesiteWysiwygSelectionToolbar?.refresh();
       },
+      onEditFormula: () => postEditFormula(null),
     });
     // Same `transport` instance passed to both — `NativeHostTransport` implements both
     // `HostTransport` and `QualityGateTransport` (#1226 Task 12), so one object owns the whole
@@ -650,10 +657,11 @@ window.__anglesiteWysiwygMount = {
       // request against native's still-stale prior selection.
       (direction, blockId) => window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "focus-inspector", direction, blockId }),
       () => showToast(t("keyboard.lockedText")),
+      postEditFormula,
     );
     // One click in a text block edits it, and the arrow keys go from block to block (#2831).
     textNavigation = new TextNavigation(
-      engine, window.__anglesiteWysiwygRichTextEditor, document, () => showToast(t("keyboard.lockedText")));
+      engine, window.__anglesiteWysiwygRichTextEditor, document, () => showToast(t("keyboard.lockedText")), postEditFormula);
     // Return starts a new paragraph, Backspace joins two (#2831).
     const typing = new BlockTyping(engine, window.__anglesiteWysiwygRichTextEditor);
     // Return and Tab have another meaning in code, so its keys come first (#2831).
