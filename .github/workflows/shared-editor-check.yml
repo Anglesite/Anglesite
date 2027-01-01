@@ -22,8 +22,12 @@ jobs:
           key: swiftpm-xcode27-v1-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.resolved') }}-${{ github.sha }}
           restore-keys: |
             swiftpm-xcode27-v1-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.resolved') }}-
-      - run: swift build --build-tests -c debug 2>&1 | tail -4000 | tee build.log | grep -E "error|warning: |Compiling|Build" | grep -vE "Compiling" | sort -u | tail -120; test "${PIPESTATUS[0]}" = 0
-      - run: scripts/swift-test.sh -c debug --parallel --filter "^(AnglesiteAppTests|AnglesiteBridgeCoreTests|AnglesiteBridgeTests|AnglesiteCorePortableTests)\." 2>&1 | grep -vE "passed|started" | tail -200; test "${PIPESTATUS[0]}" = 0
+      - run: |
+          swift build --build-tests -c debug 2>&1 | tail -4000 | tee build.log | grep -E "error|warning: |Compiling|Build" | grep -vE "Compiling" | sort -u | tail -120
+          test "${PIPESTATUS[0]}" = 0
+      - run: |
+          scripts/swift-test.sh -c debug --parallel --filter "^(AnglesiteAppTests|AnglesiteBridgeCoreTests|AnglesiteBridgeTests|AnglesiteCorePortableTests)\." 2>&1 | grep -vE "passed|started" | tail -200
+          test "${PIPESTATUS[0]}" = 0
       - run: |
           for t in AnglesiteAppCore AnglesiteBridgeCore AnglesiteBridge AnglesiteCore; do
             swift package generate-documentation --target $t --warnings-as-errors 2>&1 | grep -E "warning|error" | sort -u | tail -20; echo "$t ${PIPESTATUS[0]}"
