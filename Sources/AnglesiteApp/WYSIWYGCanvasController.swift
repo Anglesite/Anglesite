@@ -151,6 +151,8 @@ final class WYSIWYGCanvasController {
         guard query == findQuery else { return }
         findFoundNothing = !found
         guard !found else { return }
+        // With the bar closed, nothing on the screen says it.
+        if !isFindBarPresented { NSSound.beep() }
         AccessibilityNotification.Announcement(String(
             localized: "\(query) not found", comment: "VoiceOver: read when Find has no match on the page. The placeholder is what the owner looks for.")).post()
     }

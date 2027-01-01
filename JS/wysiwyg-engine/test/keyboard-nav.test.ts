@@ -54,6 +54,29 @@ describe("KeyboardNavigation (#1589)", () => {
     navigation.dispose();
   });
 
+  it("the arrows don't stop at a block that nobody sees, and do at one without a box of its own", () => {
+    const { engine, navigation } = nested();
+    document.body.innerHTML = `
+      <nav style="visibility: hidden"><p data-anglesite-block-id="b1">one</p></nav>
+      <div style="display: none"><div data-anglesite-block-id="b2" style="display: contents">two</div></div>
+      <p data-anglesite-block-id="b3">three</p>`;
+    // jsdom has no layout. This is what the browsers do, for the styles of this test.
+    Element.prototype.checkVisibility = function (this: Element, options?: CheckVisibilityOptions): boolean {
+      if (getComputedStyle(this).display === "contents") return false;
+      if (this.closest(`[style*="display: none"]`)) return false;
+      return !options?.visibilityProperty || getComputedStyle(this).visibility === "visible";
+    };
+    try {
+      expect(press(engine, "ArrowDown", "ArrowUp")).toEqual(["b3", "b3"]);
+      document.querySelector<HTMLElement>("nav")!.style.visibility = "";
+      document.querySelector<HTMLElement>("body > div")!.style.display = "";
+      expect(press(engine, "ArrowUp", "ArrowUp")).toEqual(["b2", "b1"]);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "checkVisibility");
+    }
+    navigation.dispose();
+  });
+
   it("Up with nothing selected starts at the last block", () => {
     const { engine, navigation } = nested();
     expect(press(engine, "ArrowUp")).toEqual(["b3"]);

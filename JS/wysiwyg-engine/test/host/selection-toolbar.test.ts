@@ -192,6 +192,25 @@ describe("SelectionToolbar", () => {
     document.body.removeEventListener("keydown", reached);
   });
 
+  it("Command-Return accepts the suggestion, and doesn't reach the text, which would end the edit", async () => {
+    const reached = vi.fn();
+    const perform = vi.spyOn(toolbar, "perform");
+    document.body.addEventListener("keydown", reached);
+    const commandReturn = () => document.body.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true, cancelable: true }));
+    select(makeRange("Range A"));
+    toolbar.perform("formal");
+    perform.mockClear();
+    expect(commandReturn()).toBe(false);
+    expect(perform).not.toHaveBeenCalled(); // no suggestion yet
+    transport.resolveOldest({ status: "rewritten", text: "A" });
+    await answered();
+    expect(commandReturn()).toBe(false);
+    expect(perform.mock.calls).toEqual([["accept"]]);
+    expect(reached).not.toHaveBeenCalled();
+    document.body.removeEventListener("keydown", reached);
+  });
+
   it("drops an answer for a text that is no longer the selected one", async () => {
     select(makeRange("Range A"));
     toolbar.perform("rewrite");

@@ -88,12 +88,18 @@ export class SelectionToolbar {
     this.#doc.defaultView?.removeEventListener("resize", this.refresh);
   }
 
-  /** Escape takes the suggestion away first. Only the next one ends the edit in the text. */
+  /** Escape takes the suggestion away first. Only the next one ends the edit in the text.
+   *
+   *  Command-Return is Accept Suggestion. WebKit gives the key to the page before the menu bar, and the
+   *  text editor would end the edit with it. */
   #onKeydown = (event: KeyboardEvent): void => {
-    if (event.key !== "Escape" || event.isComposing || !this.#open || this.#open.phase.kind === "buttons") return;
+    if (event.isComposing || !this.#open || this.#open.phase.kind === "buttons") return;
+    const isAccept = event.key === "Enter" && event.metaKey;
+    if (event.key !== "Escape" && !isAccept) return;
     event.preventDefault();
     event.stopPropagation();
-    this.perform("discard");
+    if (!isAccept) this.perform("discard");
+    else if (this.#open.phase.kind === "preview") this.perform("accept");
   };
 
   #onPress = (event: PointerEvent): void => {

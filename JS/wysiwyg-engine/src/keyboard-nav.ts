@@ -4,6 +4,18 @@ import type { RichTextEditor } from "./rich-text.js";
 import { findBlockElement } from "./selection.js";
 import { BLOCK_ID_ATTR, blockIdForElement } from "./hit-test.js";
 
+/** Whether the page shows `element`. One with `display: contents` has no box of its own, so it shows
+ *  when the element around it does. */
+function isShown(element: Element): boolean {
+  // jsdom has no layout, and no `checkVisibility`.
+  if (!element.checkVisibility || element.checkVisibility({ visibilityProperty: true })) return true;
+  const isContents = (el: Element) => getComputedStyle(el).display === "contents";
+  if (!isContents(element) || getComputedStyle(element).visibility !== "visible") return false;
+  let around = element.parentElement;
+  while (around && isContents(around)) around = around.parentElement;
+  return around?.checkVisibility() ?? false;
+}
+
 /**
  * Keyboard-only editing grammar (design doc §8.6). The blocks of a page are a tree, and the arrows walk
  * it as they walk an outline: Down and Up go to the next and the previous block on the page, in the
@@ -141,7 +153,7 @@ export class KeyboardNavigation {
    *  element, so the model alone would stop the arrows at something that nobody sees. */
   #visibleBlocks(root: ParentNode = document): BlockId[] {
     const ids = Array.from(root.querySelectorAll(`[${BLOCK_ID_ATTR}]`))
-      .filter((element) => (element.checkVisibility?.() ?? true) || getComputedStyle(element).display === "contents")
+      .filter(isShown)
       .map((element) => element.getAttribute(BLOCK_ID_ATTR))
       .filter((id) => this.#isBlock(id));
     return [...new Set(ids)];
