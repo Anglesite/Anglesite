@@ -309,7 +309,26 @@ private struct MathElement {
 
     private var sealed: [MathNode] { [.sealed(String(source))] }
 
+    /// Each kind of part has a function of its own, so that a level of parts in parts takes little of the call
+    /// stack.
     var asNode: [MathNode] {
+        if let symbol { return symbol }
+        switch (tag, children.count) {
+        case ("mrow", _): return group
+        case ("mfrac", 2): return fraction
+        case ("msqrt", _): return [.root(children.asRow, degree: nil)]
+        case ("mroot", 2): return root
+        case ("mover", 2) where !attributes.isEmpty: return accent
+        case ("msub", 2), ("munder", 2): return script(lower: children[1], upper: nil)
+        case ("msup", 2), ("mover", 2): return script(lower: nil, upper: children[1])
+        case ("msubsup", 3), ("munderover", 3): return script(lower: children[1], upper: children[2])
+        case ("mtable", _): return table(open: "", close: "").map { [$0] } ?? sealed
+        default: return sealed
+        }
+    }
+
+    /// The symbol or the text that this is, or what can't change. `nil` for an element with parts in it.
+    private var symbol: [MathNode]? {
         guard let text else { return sealed }
         switch tag {
         case "mi" where children.isEmpty:
@@ -330,26 +349,27 @@ private struct MathElement {
             return [.space(attributes[0].value)]
         default: break
         }
-        guard !hasOwnText else { return sealed }
-        if tag == "mover", has(only: "accent", "true"), children.count == 2, children[1].tag == "mo", children[1].attributes.isEmpty,
-           let mark = children[1].text, mark.count == 1, MathSymbols.accents.values.contains(mark.first!) {
-            return [.accent(mark.first!, over: children[0].asRow)]
-        }
-        guard attributes.isEmpty else { return sealed }
-        switch (tag, children.count) {
-        case ("mrow", _):
-            guard let fence else { return children.asRow }
-            if fence.inside.count == 1, let table = fence.inside.first?.table(open: fence.open, close: fence.close) { return [table] }
-            return [.fence(open: fence.open, Array(fence.inside).asRow, close: fence.close)]
-        case ("mfrac", 2): return [.fraction(top: children[0].asRow, bottom: children[1].asRow)]
-        case ("msqrt", _): return [.root(children.asRow, degree: nil)]
-        case ("mroot", 2): return [.root(children[0].asRow, degree: children[1].asRow)]
-        case ("msub", 2), ("munder", 2): return script(lower: children[1], upper: nil)
-        case ("msup", 2), ("mover", 2): return script(lower: nil, upper: children[1])
-        case ("msubsup", 3), ("munderover", 3): return script(lower: children[1], upper: children[2])
-        case ("mtable", _): return table(open: "", close: "").map { [$0] } ?? sealed
-        default: return sealed
-        }
+        return hasOwnText || (!attributes.isEmpty && accentMark == nil) ? sealed : nil
+    }
+
+    /// The mark of an `<mover>` that is an accent.
+    private var accentMark: Character? {
+        guard tag == "mover", has(only: "accent", "true"), children.count == 2, children[1].tag == "mo", children[1].attributes.isEmpty,
+              let mark = children[1].text, mark.count == 1, MathSymbols.accents.values.contains(mark.first!) else { return nil }
+        return mark.first
+    }
+
+    private var accent: [MathNode] {
+        accentMark.map { [.accent($0, over: children[0].asRow)] } ?? sealed
+    }
+
+    private var fraction: [MathNode] { [.fraction(top: children[0].asRow, bottom: children[1].asRow)] }
+    private var root: [MathNode] { [.root(children[0].asRow, degree: children[1].asRow)] }
+
+    private var group: [MathNode] {
+        guard let fence else { return children.asRow }
+        if fence.inside.count == 1, let table = fence.inside.first?.table(open: fence.open, close: fence.close) { return [table] }
+        return [.fence(open: fence.open, Array(fence.inside).asRow, close: fence.close)]
     }
 
     /// Limits that aren't where this editor puts them stay as they are: `<munder>` on a letter would
@@ -451,8 +471,9 @@ private struct MathElementReader {
     private let source: String
     private var index: String.Index
     private var depth = 0
-    /// Deeper than any real formula. Each level is a level of the call stack too.
-    private static let maxDepth = 100
+    /// Deeper than any real formula. Each level is a level of the call stack too, and a thread of the Mac has
+    /// only 512 KB for that.
+    private static let maxDepth = 50
 
     init?(_ source: String) {
         self.source = source.trimmingCharacters(in: .whitespacesAndNewlines)
