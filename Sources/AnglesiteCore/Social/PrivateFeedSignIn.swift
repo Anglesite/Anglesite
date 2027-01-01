@@ -172,7 +172,7 @@ public struct PrivateFeedSignIn: Sendable {
         }
 
         let linkHeader = response.value(forHTTPHeaderField: "Link") ?? ""
-        let html = String(data: data, encoding: .utf8) ?? ""
+        let html = WebText.html(data, response: response)
         guard let href = MicropubEndpointDiscovery.href(rel: "indieauth-metadata", inLinkHeader: linkHeader)
                 ?? MicropubEndpointDiscovery.href(rel: "indieauth-metadata", inHTML: html),
               let metadataURL = URL(string: href, relativeTo: response.url ?? feedURL)?.absoluteURL

@@ -159,6 +159,15 @@ VENDORED_FILES = [
         "licenseSPDXId": "Apache-2.0",
         "homepage": "https://github.com/web-platform-dx/web-features",
     },
+    {
+        # The version is the start of COMMIT in scripts/generate-web-encoding-tables.py.
+        "file": os.path.join("Sources", "AnglesiteCore", "TextDecoding", "WebEncodingTables.swift"),
+        "licenseFile": os.path.join("scripts", "lib", "whatwg-encoding-license.txt"),
+        "name": "WHATWG Encoding standard (tables)",
+        "version": "12e5ae955f71",
+        "licenseSPDXId": "BSD-3-Clause",
+        "homepage": "https://github.com/whatwg/encoding",
+    },
 ]
 
 
