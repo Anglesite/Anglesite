@@ -20,6 +20,12 @@ const links = await headerMenu();
 </header>
 
 <style>
+  /* The header stays at the top, so the page stops below it when the keyboard or a link goes to
+     something further up. Without this the header can cover it (WCAG 2.2, 2.4.11). */
+  :global(html) {
+    scroll-padding-block-start: 6rem;
+  }
+
   .aw-header {
     position: sticky;
     top: 0;

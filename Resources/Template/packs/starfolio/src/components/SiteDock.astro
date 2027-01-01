@@ -24,6 +24,12 @@ const links = await headerMenu();
 </div>
 
 <style>
+  /* The dock stays at the bottom, so the page stops above it when the keyboard goes to something
+     further down. Without this the dock can cover it (WCAG 2.2, 2.4.11). */
+  :global(html) {
+    scroll-padding-block-end: 8rem;
+  }
+
   /* Pinned to the bottom of the viewport and centred. The wrapper spans the viewport but is
      click-through, so only the pill itself intercepts pointer events over the page. */
   .sf-dock-wrap {

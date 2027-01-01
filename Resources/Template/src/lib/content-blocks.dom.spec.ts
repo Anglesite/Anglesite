@@ -522,3 +522,49 @@ describe("Embed, enhanced", () => {
     expect(visit("geo", "America/Los_Angeles", { cookie: JSON.stringify({ version: "1", grants: {} }) }).seen).toEqual([]);
   });
 });
+
+describe("the consent banner", () => {
+  const script = readFileSync("public/scripts/consent-banner.js", "utf8");
+  /** The banner as the component renders it, with its script run. The dialog is a <div> on an older site. */
+  async function banner(toOlder = (html: string) => html) {
+    const container = await AstroContainer.create();
+    const { default: ConsentBanner } = await import("../../integrations/components/ConsentBanner.astro");
+    const html = await container.renderToString(ConsentBanner, { props: { analytics: true } });
+    const { window, document } = page(toOlder(html.replace(/<(script|style)[\s\S]*?<\/\1>/g, "")));
+    new Function("window", "document", script)(window, document);
+    const press = (action: string) => document.querySelector<HTMLElement>(`[data-consent-action="${action}"]`)!.click();
+    return { window, document, press, bar: document.getElementById("consent-banner")!, dialog: document.getElementById("consent-modal") as HTMLDialogElement };
+  }
+
+  it("goes away after each answer", async () => {
+    for (const action of ["reject", "accept"]) {
+      const { bar, dialog, press } = await banner();
+      expect([bar.hidden, dialog.hidden]).toEqual([false, true]);
+      press(action);
+      expect([bar.hidden, dialog.hidden], action).toEqual([true, true]);
+    }
+  });
+
+  it("opens the preferences as a modal dialog, which keeps the keyboard inside", async () => {
+    const { bar, dialog, press } = await banner();
+    press("preferences");
+    expect([bar.hidden, dialog.hidden, dialog.open]).toEqual([true, false, true]);
+    press("save");
+    expect([bar.hidden, dialog.hidden, dialog.open]).toEqual([true, true, false]);
+  });
+
+  it("asks again when Escape closes the preferences", async () => {
+    const { window, bar, dialog, press } = await banner();
+    press("preferences");
+    dialog.dispatchEvent(new window.Event("cancel") as unknown as Event);
+    expect(bar.hidden).toBe(false);
+  });
+
+  it("still works with the <div> of an older site", async () => {
+    const { dialog, press } = await banner((html) => html.replace("<dialog", "<div").replace("</dialog>", "</div>"));
+    press("preferences");
+    expect(dialog.hidden).toBe(false);
+    press("save");
+    expect(dialog.hidden).toBe(true);
+  });
+});

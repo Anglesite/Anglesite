@@ -9,6 +9,7 @@ import {
   classifyHeuristicSeverity,
   classifyPa11ySeverity,
   dedupContrast,
+  dedupTargetSize,
   exitCodeFor,
   extractWcagCriteria,
   formatReport,
@@ -45,7 +46,7 @@ test("suggestFix: falls back to message keyword when rule is unknown", () => {
 });
 
 test("suggestFix: returns the generic fallback when nothing matches", () => {
-  assert.match(suggestFix("totally-unknown", "some unrelated message"), /WCAG 2\.1 AA/);
+  assert.match(suggestFix("totally-unknown", "some unrelated message"), /WCAG 2\.2 AA/);
 });
 
 // ---------------------------------------------------------------------------
@@ -56,6 +57,11 @@ test("classifyPa11ySeverity: maps known pa11y types directly", () => {
   assert.equal(classifyPa11ySeverity("error"), "error");
   assert.equal(classifyPa11ySeverity("warning"), "warning");
   assert.equal(classifyPa11ySeverity("notice"), "notice");
+});
+
+test("classifyPa11ySeverity: a rule that WCAG 2.2 took out is no error", () => {
+  assert.equal(classifyPa11ySeverity("error", "WCAG2AA.Principle4.Guideline4_1.4_1_1.F77"), "notice");
+  assert.equal(classifyPa11ySeverity("error", "WCAG2AA.Principle4.Guideline4_1.4_1_2.H91.A.NoContent"), "error");
 });
 
 test("classifyPa11ySeverity: defaults to notice for unknown types", () => {
@@ -152,6 +158,7 @@ function reportWith(errors: number, warnings: number, notices = 0): A11yAuditRep
     issues: [],
     totals: { errors, warnings, notices },
     toolsRun: ["heuristic"],
+    handChecks: [],
   };
 }
 
@@ -181,7 +188,7 @@ test("exitCodeFor: always returns 0 in warn-only mode", () => {
 
 test("formatReport: includes a clean message when there are no issues", () => {
   const out = formatReport(aggregateReport([], ["heuristic"]));
-  assert.match(out, /No accessibility issues found/);
+  assert.match(out, /The checks found no issues/);
 });
 
 test("formatReport: includes the per-page summary table for issues", () => {
@@ -194,6 +201,15 @@ test("formatReport: includes the per-page summary table for issues", () => {
 test("formatReport: includes the suggested fix for each issue", () => {
   const out = formatReport(aggregateReport([issue("/x.html", "warning", "color-contrast")], ["heuristic"]));
   assert.match(out, /Fix:/);
+});
+
+test("formatReport: says what a person must try, also when there are no issues", () => {
+  for (const issues of [[], [issue("/x.html", "warning", "color-contrast")]]) {
+    const out = formatReport(aggregateReport(issues, ["heuristic"]));
+    assert.match(out, /## Check these yourself/);
+    for (const criterion of ["2.4.11", "2.5.7", "2.5.8", "3.2.6", "3.3.7", "3.3.8"]) assert.ok(out.includes(`| ${criterion} `), criterion);
+    assert.doesNotMatch(out, /\bpass(ed|es)?\b/i);
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -272,6 +288,34 @@ test("runHeuristicScan: returns no issues for clean HTML", () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("runHeuristicScan: reports what breaks a rule that is new in WCAG 2.2, once for the site", () => {
+  const dir = mkdtempSync(join(tmpdir(), "a11y-audit-"));
+  try {
+    writeFileSync(join(dir, "site.css"), "header { position: sticky; top: 0 }");
+    for (const name of ["a.html", "b.html"]) {
+      writeFileSync(
+        join(dir, name),
+        '<!doctype html><html lang="en"><head><link rel="stylesheet" href="/site.css"></head><body><header><a href="/">Home</a></header><main><h1>Hi</h1></main></body></html>',
+      );
+    }
+    const issues = runHeuristicScan(dir);
+    assert.equal(issues.length, 1);
+    assert.deepEqual([issues[0].page, issues[0].rule, issues[0].severity, issues[0].wcag], ["a.html", "focus-not-obscured", "warning", ["SC 2.4.11"]]);
+    assert.match(issues[0].suggestion, /scroll-padding/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("dedupTargetSize: a size that a browser measured takes the place of the estimate", () => {
+  const estimate = { ...issue("/a.html", "warning", "target-size"), tool: "heuristic" as const };
+  const measured = { ...issue("/b.html", "error", "target-size"), tool: "axe-core" as const };
+  const failed = { ...issue("/a.html", "warning", "axe-runtime-error"), tool: "axe-core" as const };
+  assert.deepEqual(dedupTargetSize([estimate, measured], false), [estimate, measured]);
+  assert.deepEqual(dedupTargetSize([estimate, measured], true), [measured]);
+  assert.deepEqual(dedupTargetSize([estimate, failed], true), [estimate, failed]);
 });
 
 test("runHeuristicScan: uses paths relative to the dist directory", () => {

@@ -14,6 +14,18 @@ const { appName = "this site" } = Astro.props;
 </div>
 
 <style>
+  /* The `display` below is stronger than what a browser does for `hidden`. */
+  .install-prompt[hidden] {
+    display: none;
+  }
+  /* While the prompt shows, the page keeps this much free for it, so that it never covers the link
+     or field that a visitor reaches with the keyboard (WCAG 2.2, 2.4.11). */
+  :global(html:has(.install-prompt:not([hidden]))) {
+    scroll-padding-block-end: min(9rem, 50vh);
+  }
+  :global(html:has(.install-prompt:not([hidden])) body) {
+    padding-block-end: min(9rem, 50vh);
+  }
   .install-prompt {
     position: fixed;
     bottom: var(--spacing-unit, 1rem);

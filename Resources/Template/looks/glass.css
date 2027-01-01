@@ -81,7 +81,6 @@
     margin-block: 1rem;
     padding: clamp(1.5rem, 4vw, 3.5rem);
     border-radius: 2rem;
-    scroll-margin-block-start: 6rem;
   }
 
   /* The sign on the wall becomes three glass balls. */
@@ -271,4 +270,10 @@
   @media (prefers-contrast: more) {
     --look-edge: var(--color-text);
   }
+}
+
+/* The header stays at the top, so the page stops below it when the keyboard or a link goes to
+   something further up. Without this the header can cover it (WCAG 2.2, 2.4.11). */
+:root:root {
+  scroll-padding-block-start: 6.5rem;
 }
