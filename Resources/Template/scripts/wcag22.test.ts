@@ -250,7 +250,7 @@ test("while both show, the page keeps the room of the consent banner, which is h
   assert.equal(room(banner + prompt), 256);
   assert.equal(room(banner), 256);
   assert.equal(room(prompt), 144);
-  assert.equal(room(banner.replace(">", " hidden>") + prompt), 144);
+  assert.equal(room('<div class="consent-banner" hidden></div>' + prompt), 144);
 });
 
 test("the consent banner and the install prompt go away, and keep room while they show", () => {
