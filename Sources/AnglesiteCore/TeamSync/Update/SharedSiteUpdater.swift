@@ -6,7 +6,7 @@ import Foundation
 /// It never asks. Where two people changed the same text, this person's text stays in the file, and the
 /// question waits until they publish.
 public struct SharedSiteUpdater: Sendable {
-    /// The result of one ``update(unless:)``.
+    /// The result of one ``update(unless:ownerIsPresent:)``.
     public struct Update: Sendable, Equatable {
         /// The files that were written or deleted, in `Source/`.
         public var paths: [String] = []
@@ -78,12 +78,16 @@ public struct SharedSiteUpdater: Sendable {
     /// Gets the newest version and puts it into the site. When something fails, the site's files are
     /// as they were.
     ///
-    /// - Parameter isEditing: Whether the person types now. It is asked right before the files change,
-    ///   after every save that was asked for.
+    /// - Parameters:
+    ///   - isEditing: Whether the person types now. It is asked right before the files change,
+    ///     after every save that was asked for.
+    ///   - ownerIsPresent: Whether a person just asked for this. When nobody did, the system can't ask for
+    ///     the sign-in, and a sign-in that needs a question is a failure.
     /// - Returns: What changed, or `nil` when the person types, so that the caller tries again soon.
     /// - Throws: ``SharedCopyFailure``, or what stopped a file from being read or written.
-    public func update(unless isEditing: @Sendable () async -> Bool) async throws -> Update? {
-        guard let newest = try await copy.get() else { throw SharedCopyFailure(reason: "the shared copy has no version") }
+    public func update(unless isEditing: @Sendable () async -> Bool, ownerIsPresent: Bool = true) async throws -> Update? {
+        let source = ownerIsPresent ? copy : SharedCopy(directory: copy.directory, engine: copy.engine.withoutUserInteraction)
+        guard let newest = try await source.get() else { throw SharedCopyFailure(reason: "the shared copy has no version") }
         // A file without this is the work of the person, and an import of it can wait behind this turn.
         await SettingsCommitter.settled(in: copy.directory)
         return try await SiteHistoryQueue.run(in: copy.directory) {

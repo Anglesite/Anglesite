@@ -12,6 +12,10 @@ import Synchronization
 struct LibGit2SharedCopyEngine: SharedCopyEngine {
     var tokenProvider: InProcessGit.TokenProvider = InProcessGit.defaultTokenProvider
 
+    var withoutUserInteraction: any SharedCopyEngine {
+        LibGit2SharedCopyEngine(tokenProvider: { try PlatformSecretStore.make().withoutUserInteraction.readGitHubToken() })
+    }
+
     func clone(from address: String, to directory: URL) async throws {
         guard let url = URL(string: address) else { throw SharedCopyFailure(reason: "\(address) isn't an address") }
         await log("getting a first copy of \(address)…")
@@ -74,6 +78,9 @@ struct LibGit2SharedCopyEngine: SharedCopyEngine {
         if result != GIT_OK.rawValue, download.isStopped { throw CancellationError() }
         if result == GIT_EAUTH.rawValue { throw SharedCopyFailure(reason: "the server didn't accept the sign-in") }
         try check(result, "git_clone")
+        // What the `git` program sets for each copy that it makes on a Mac. A Mac can give "é" as two
+        // characters, and the versions have it as one. Without this, `git` takes that for another file.
+        try set("core.precomposeunicode", in: directory)
     }
 
     func writeFiles(in directory: URL) async throws {
@@ -327,11 +334,16 @@ struct LibGit2SharedCopyEngine: SharedCopyEngine {
 
     /// Sets what `git fetch --prune` does for `origin`. libgit2 reads it when it opens the remote.
     private static func forgetsDeletedBranches(in directory: URL) throws {
+        try set("remote.origin.prune", in: directory)
+    }
+
+    /// Turns a setting of the copy on.
+    private static func set(_ name: String, in directory: URL) throws {
         let repository = try open(directory)
         var config: OpaquePointer?
         try check(git_repository_config(&config, repository.pointer), "git_repository_config")
         defer { git_config_free(config) }
-        try check(git_config_set_bool(config, "remote.origin.prune", 1), "git_config_set_bool")
+        try check(git_config_set_bool(config, name, 1), "git_config_set_bool")
     }
 
     private static func check(_ result: Int32, _ call: String) throws {

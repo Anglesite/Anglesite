@@ -41,6 +41,7 @@ jobs:
       issues: write # the list of what needs a person
       actions: write # start CI on main after a merge (a GITHUB_TOKEN merge starts none)
       checks: read # the PRs' check results
+      statuses: write # report a passed CI run that GitHub does not count by itself
       security-events: read # number of open code scanning alerts
       vulnerability-alerts: read # number of open Dependabot alerts
     steps:

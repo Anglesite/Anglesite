@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import AnglesiteAppCore
+@testable import AnglesiteBridgeCore
 @testable import AnglesiteCore
 
 /// Assistant suggestions on the canvas (#2287): a suggestion never changes the page by itself,

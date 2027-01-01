@@ -164,6 +164,15 @@ struct CaptionsTests {
         #expect(cues.map(\.end) == [2.15, 2.15 + CaptionDraft.minimumDuration])
     }
 
+    @Test("the space after a phrase takes no time from its last word")
+    func spaceAtEnd() {
+        let cues = CaptionDraft.cues(from: [
+            .init(text: "Welcome to Blue Door Bakery. ", start: 0.5, end: 2), .init(text: "Come in.", start: 4, end: 5),
+        ])
+        #expect(cues.map(\.text) == ["Welcome to Blue Door Bakery.", "Come in."])
+        #expect(WebVTT(cues: cues).fileText.contains("00:00:00.500 --> 00:00:02.000\nWelcome to Blue Door Bakery.\n"))
+    }
+
     @Test("a phrase with one time, and a language with no spaces, are cut")
     func phrases() {
         let text = String(repeating: "毎朝パンを焼いています", count: 12)

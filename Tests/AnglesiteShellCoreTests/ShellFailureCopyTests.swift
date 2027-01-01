@@ -1,10 +1,10 @@
-// The Linux shell's owner copy for open and preview failures (#2292). Runs on the plain Linux CI
-// leg with the rest of AnglesiteLinuxTests, so it also covers the shared
+// The Linux and Windows shells' owner copy for open and preview failures (#2292). Runs on the plain Linux CI
+// leg with the rest of AnglesiteShellCoreTests, so it also covers the shared
 // `OwnerPhrasing.previewKind(for:)` classification against the runtimes' real message openers.
 import Foundation
 import Testing
 @testable import AnglesiteCore
-@testable import AnglesiteLinuxCore
+@testable import AnglesiteShellCore
 
 @Suite("ShellFailureCopy")
 struct ShellFailureCopyTests {

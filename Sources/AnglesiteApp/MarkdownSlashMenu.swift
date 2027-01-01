@@ -1,3 +1,4 @@
+import AnglesiteBridgeCore
 import AnglesiteCore
 import AppKit
 
@@ -110,7 +111,7 @@ final class MarkdownSlashMenu: NSObject {
         }
         if command.range.location != dismissedAt { dismissedAt = nil }
         let items = dismissedAt == nil
-            ? allItems.filter { allowsHTML || $0.id != WYSIWYGSlashMenuItems.equationID }.matching(command.query) : []
+            ? allItems.filter { allowsHTML || $0.id != WYSIWYGTextType.equation }.matching(command.query) : []
         guard !items.isEmpty else {
             close()
             return
@@ -183,7 +184,7 @@ final class MarkdownSlashMenu: NSObject {
     // MARK: - The choice
 
     func choose(_ id: String) {
-        if id == WYSIWYGSlashMenuItems.equationID, let command = state?.command {
+        if id == WYSIWYGTextType.equation, let command = state?.command {
             // The equation takes the place of what was typed.
             textView?.setSelectedRange(command.range)
             return editEquation(inPlaceOfCommand: true)
