@@ -10,7 +10,8 @@ seen from the top. The design and its rules are in
 docs/specs/2026-12-26-spray-paint-identity-decision.md.
 
     scripts/generate-app-art.py              # draw all of it (about five minutes)
-    scripts/generate-app-art.py icon         # only the icons
+    scripts/generate-app-art.py icon         # only the icons of the Mac app
+    scripts/generate-app-art.py mobile       # only the icon of the iPhone and iPad app
     scripts/generate-app-art.py about wall panels
 
 Nothing in the build or in CI runs this file: the images that it writes are committed. It needs
@@ -20,6 +21,7 @@ seed, so the same versions of the libraries draw the same pictures.
 Writes:
   icon    Resources/Assets.xcassets/AppIcon.appiconset, Resources/SafariExtension/images and the
           Help Book icon
+  mobile  Resources/Assets-iOS.xcassets/AppIcon.appiconset: light, dark and tinted
   about   Resources/Assets.xcassets/AboutArt*.imageset, with the neon on, partly on and off
   wall    Resources/Assets.xcassets/SprayWall.imageset
   panels  Resources/Assets.xcassets/Phase*.imageset, the three panels of the loading screen
@@ -212,9 +214,11 @@ def gem_top(detail, cx=512, cy=517, R=238):
         F.append(([P(a+22.5, .74), P(a+45, 1), P(a+22.5, 1)], L(a+34, .30)*(.98 if i % 2 else .58)))
     return F
 
-def mark(px, detail=2, on=None):
+def mark(px, detail=2, on=None, bare=False):
     """the mark on its wall, in linear light. detail is 2 from 128 px, 1 at 64, .5 at 32, 0 at 16 px.
-    on: how much each of the three strokes glows, from 0 to 1, for the neon flicker"""
+    on: how much each of the three strokes glows, from 0 to 1, for the neon flicker
+    bare: leave out the wall and keep only the light. The canvas then has
+    solid, which paint and stone cover, paint, which paint covers, and core, the bright middle of the strokes"""
     cv = Canvas(px, 31); F = gem_top(detail)
     v = np.zeros_like(cv.x); st = np.zeros_like(cv.x); lines = np.zeros_like(cv.x)
     for p, b in F:
@@ -250,6 +254,7 @@ def mark(px, detail=2, on=None):
     base = hexc('#2c3142')
     if detail == 2: h, alb = wall(cv, base, 1, [(100, 868, 924, 862, 2.6), (158, 100, 154, 924, 2.2)])
     else: h, alb = np.zeros_like(cv.x), base*np.ones((px, px, 3), np.float32)
+    if bare: h, alb = h*0, alb*0     # after the wall is drawn, so that the random numbers stay the same
     vig = 1-.55*smooth(200, 620, np.hypot(cv.x-512, cv.y-500))
     bg = light(cv, h, alb, glow, hexc('#0b46ff')*1.12, vig[..., None]*.6)+light(cv, h, alb*0, gg, hexc('#ffcf3a')*.34, 0)
     cg = st
@@ -267,6 +272,7 @@ def mark(px, detail=2, on=None):
     if detail == 2: paint = paint*(1+.10*cv.noise(1.2)[..., None]*(1-core[..., None]))
     if on: paint = paint*lamp[..., None]+(hexc('#1b2b66')*(.55+.35*np.clip(core, 0, 1.2))[..., None])*(1-lamp[..., None])
     rgb = rgb*(1-cov[..., None])+paint*cov[..., None]*1.18+glow[..., None]*hexc('#1a5bff')*.13*(1-.6*st[..., None])
+    cv.paint, cv.core, cv.solid = cov, core, 1-(1-cov)*(1-cg)
     return cv, rgb
 
 def cap(cv, pts, w):
@@ -482,6 +488,32 @@ def plain_wall(w, h, seed=3, glow=None):
     if glow: x, y, amt = glow; g = np.exp(-(np.hypot(cv.x-x*k, cv.y-y*k)/330)**1.7)*amt
     return tonemap(light(cv, hm, alb, g, hexc('#0b46ff')*.62, .50))[:h, :w]
 
+def mobile():
+    # iOS cuts the corners and adds the rim, so each picture is the full square inside the Mac icon's
+    # edge. The mark has the same size in its tile as on the Mac. iOS makes the smaller sizes from it.
+    px = 2048; edge = round(100*px/C); inside = (slice(edge, px-edge),)*2; size = (1024, 1024)
+    d = ROOT/'Resources/Assets-iOS.xcassets/AppIcon.appiconset'; d.mkdir(parents=True, exist_ok=True)
+    def write(name, a, mode):
+        im = Image.fromarray((np.clip(a[inside], 0, 1)*255+.5).astype(np.uint8), mode).resize(size, Image.LANCZOS)
+        im.save(d/name, optimize=True); print(f'  {(d/name).relative_to(ROOT)}')
+    write('icon-light.png', srgb(tonemap(mark(px)[1])), 'RGB')
+    # Dark: no wall. The system's own dark background shows through the glow.
+    cv, l = mark(px, bare=True); c = srgb(tonemap(l)); a = np.maximum(c.max(-1), cv.solid)
+    write('icon-dark.png', np.dstack([c/np.maximum(a, 1e-4)[..., None], a]), 'RGBA')
+    # Tinted: gray on black, and the system adds the color. The strokes are the brightest part, as in the
+    # other two, so the stone has to step back: in plain gray, yellow is as bright as the paint.
+    write('icon-tinted.png', gray(cv, c), 'L')
+    look = lambda v: {'appearances': [{'appearance': 'luminosity', 'value': v}]} if v else {}
+    c = {'images': [{**look(v), 'filename': f'icon-{n}.png', 'idiom': 'universal', 'platform': 'ios', 'size': '1024x1024'}
+                    for n, v in (('light', None), ('dark', 'dark'), ('tinted', 'tinted'))], 'info': {'author': 'xcode', 'version': 1}}
+    (d/'Contents.json').write_text(json.dumps(c, indent=2, separators=(',', ' : '))+'\n')
+    (d.parent/'Contents.json').write_text(json.dumps({'info': c['info']}, indent=2, separators=(',', ' : '))+'\n')
+
+def gray(cv, c):
+    """the picture c in gray: white cores in the strokes, softer edges, and a stone that steps back"""
+    y = c@np.array([.30, .59, .11], np.float32); stone = smooth(-.10, .10, c[..., 0]-c[..., 2])
+    return cv.paint*(.44+.56*np.clip(cv.core, 0, 1))+(1-cv.paint)*(stone*y*.50+(1-stone)*np.maximum(y, .50*c[..., 2]))
+
 def about():
     """400 × 500 points: the mark fades into the wall, and the lower part stays quiet for the text.
     The neon flicker needs two more pictures: with every stroke off, and with only the last one off."""
@@ -505,7 +537,7 @@ def panels():
             image_set(f'Phase{name}{state}', picture(frame).resize((224, 224), Image.LANCZOS))
 
 if __name__ == '__main__':
-    parts = {'icon': icon, 'about': about, 'wall': loading_wall, 'panels': panels, 'motion': motion}
+    parts = {'icon': icon, 'mobile': mobile, 'about': about, 'wall': loading_wall, 'panels': panels, 'motion': motion}
     names = sys.argv[1:] or list(parts)
     if bad := [n for n in names if n not in parts]: sys.exit(f"error: unknown part {bad[0]!r}; use {', '.join(parts)}")
     for n in names: print(n); parts[n]()
