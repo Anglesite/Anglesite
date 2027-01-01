@@ -1,8 +1,9 @@
-name: Windows editor (TEMPORARY)
+name: Windows keys (TEMPORARY)
 permissions:
   contents: read
+  actions: read
 concurrency:
-  group: temporary-editor
+  group: temporary-keys
   cancel-in-progress: true
 env:
   SWIFT_VERSION: 6.4.4
@@ -28,163 +29,80 @@ jobs:
         git config --system core.longpaths true
         git config --system core.autocrlf false
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-    - name: Install Swift
-      run: |
-        $release = "swift-$env:SWIFT_VERSION-RELEASE"
-        $url = "https://download.swift.org/$($release.ToLower())/${{ matrix.platform }}/$release/$release-${{ matrix.platform }}.exe"
-        $installer = "$env:RUNNER_TEMP\swift-installer.exe"
-        curl.exe -fsSL --retry 3 -o $installer $url
-        if ($LASTEXITCODE) { throw "Could not download $url" }
-        $signature = Get-AuthenticodeSignature $installer
-        "$($signature.Status): $($signature.SignerCertificate.Subject)"
-        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '^CN=Apple Inc\.,') {
-          throw 'The Swift installer is not signed by Apple.'
-        }
-        $process = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList '/quiet'
-        if ($process.ExitCode) { throw "The Swift installer failed with exit code $($process.ExitCode)." }
-        foreach ($scope in 'Machine', 'User') {
-          foreach ($entry in [Environment]::GetEnvironmentVariables($scope).GetEnumerator()) {
-            if ($entry.Key -eq 'Path') {
-              $entry.Value -split ';' | Where-Object { $_ -match 'Swift' } | Out-File -Append $env:GITHUB_PATH
-            } elseif ($entry.Key -match '^(SDKROOT|SWIFT)') {
-              "$($entry.Key)=$($entry.Value)" | Out-File -Append $env:GITHUB_ENV
-            }
-          }
-        }
-    - name: Make the Swift code for the window parts
-      run: packaging/windows/WindowsUI/generate.ps1
-    - name: Get Microsoft's API for WSL containers
-      run: packaging/windows/get-wslc-sdk.ps1
-    - name: Build the window (debug)
-      run: |
-        scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\swift.log" -Minutes 25 -Tries 2 `
-          -Arguments 'build', '-c', 'debug', '--product', 'anglesite-windows', `
-          '-Xcxx', '-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH'
-    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-      with:
-        node-version-file: scripts/node-version.txt
-        package-manager-cache: false
-    - name: Build the block editor's script
-      shell: bash
-      run: scripts/build-wysiwyg-engine.sh && test -s Resources/wysiwyg-engine/engine.js
-    - name: Install the window parts
-      run: |
-        packaging/windows/install-runtime.ps1
-        packaging/windows/add-parts.ps1 -Output .build\debug
-    - name: Make two sites
-      run: |
-        packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Garden.anglesite" -Name 'Garden Club'
-        packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Books.anglesite" -Name 'Book Shop'
-    - name: Open a site on a PC that isn't ready
-      if: matrix.arch == 'arm64'
-      run: |
-        packaging/windows/window-test.ps1 -Arguments "$env:RUNNER_TEMP\Garden.anglesite" -Steps {
-          Wait-Line 'status: Get This PC Ready for Previews' 60
-          Wait-Line 'the list has'
-          Save-Picture "$env:RUNNER_TEMP\2-first-start.png"
-        }
-    - name: Pack the program
-      run: |-
-        packaging/windows/pack-test-window.ps1 -Output program
-        Copy-Item "$env:RUNNER_TEMP\Garden.anglesite" program\Garden.anglesite -Recurse
-        Get-ChildItem program | Select-Object Name, Length | Format-Table | Out-String
-    - name: Keep the program
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
       with:
         name: program
-        path: program
-        retention-days: 2
-        compression-level: 3
-    - name: Look at the keys
-      continue-on-error: true
+        path: .build/program
+        run-id: '53200151214'
+        github-token: ${{ github.token }}
+    - name: Get ready
+      run: |
+        .build/program/install-runtime.ps1
+        Copy-Item .build\program\Garden.anglesite "$env:RUNNER_TEMP\Garden.anglesite" -Recurse
+    - name: Try
       timeout-minutes: 12
       run: |
+        $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333 --remote-allow-origins=*'
         packaging/windows/window-test.ps1 -Arguments "$env:RUNNER_TEMP\Garden.anglesite" -Steps {
-          Add-Type -Namespace Anglesite -Name Mouse -MemberDefinition @'
+          Add-Type -Namespace Anglesite -Name Look -UsingNamespace System.Text -MemberDefinition @'
+        [StructLayout(LayoutKind.Sequential)] public struct Info { public int Size, Flags; public IntPtr Active, Focus, Capture, Menu, Move, Caret; public int L, T, R, B; }
+        [DllImport("user32.dll")] public static extern bool GetGUIThreadInfo(uint thread, ref Info info);
+        [DllImport("user32.dll")] public static extern int GetClassName(IntPtr window, StringBuilder name, int count);
+        [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
+        [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] public static extern IntPtr GetParent(IntPtr window);
         [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
         [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
-        [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(long point);
+        public static string Name(IntPtr window) {
+          var name = new StringBuilder(200); GetClassName(window, name, 200); uint process; GetWindowThreadProcessId(window, out process);
+          return window + " " + name + " of " + process + " in " + GetParent(window);
+        }
+        public static string Focus() {
+          var info = new Info(); info.Size = Marshal.SizeOf(info); GetGUIThreadInfo(0, ref info);
+          return "focus " + Name(info.Focus) + " | active " + Name(info.Active) + " | foreground " + Name(GetForegroundWindow());
+        }
         '@
+          function Ask($script) {
+            try {
+              $page = (Invoke-RestMethod http://127.0.0.1:9333/json -TimeoutSec 5 | Where-Object type -eq 'page')[0]
+              $socket = [Net.WebSockets.ClientWebSocket]::new()
+              $none = [Threading.CancellationToken]::None
+              $socket.ConnectAsync($page.webSocketDebuggerUrl, $none).Wait(5000) | Out-Null
+              $text = @{ id = 1; method = 'Runtime.evaluate'; params = @{ expression = $script; returnByValue = $true } } | ConvertTo-Json -Depth 5 -Compress
+              $socket.SendAsync([ArraySegment[byte]][Text.Encoding]::UTF8.GetBytes($text), 'Text', $true, $none).Wait(5000) | Out-Null
+              $buffer = [byte[]]::new(65536)
+              $got = $socket.ReceiveAsync([ArraySegment[byte]]$buffer, $none); $null = $got.Wait(5000)
+              $answer = [Text.Encoding]::UTF8.GetString($buffer, 0, $got.Result.Count)
+              $socket.Dispose(); $answer
+            } catch { "no answer: $_" }
+          }
           function Say($what) {
-            $f = $uia::FocusedElement.Current
-            "DIAG | $what | focus '$($f.Name)' $($f.ClassName) $($f.FrameworkId) process $($f.ProcessId) app $($app.Id) | foreground $([Anglesite.Mouse]::GetForegroundWindow()) window $((Get-AppWindows)[0].Current.NativeWindowHandle) | reloads $(Measure-Line 'command: reload') next $(Measure-Line 'command: nextArea')"
+            "DIAG | $what | $([Anglesite.Look]::Focus()) | reloads $(Measure-Line 'command: reload') next $(Measure-Line 'command: nextArea')"
+            "DIAG |    page: $(Ask 'JSON.stringify([document.hasFocus(), document.visibilityState, document.activeElement?.tagName, (window.__keys||[]).join(","), (window.__clicks||[]).join(",")])')"
           }
           Wait-Line 'the editor is on src/pages/index.astro' 400
+          Start-Sleep 3
+          Ask 'window.__keys=[];window.__clicks=[];addEventListener("keydown",e=>__keys.push(e.code),true);addEventListener("mousedown",e=>__clicks.push(e.clientX+"/"+e.clientY),true);1'
           Say 'start'
           Focus-Item 'About'; Say 'focus About'
-          Press-Keys '{ENTER}'; Start-Sleep 5; Say 'enter'
-          "DIAG | about: $(Measure-Line 'the editor is on src/pages/about.astro')"
-          Press-Keys '{F6}'; Say 'F6'
-          Press-Keys '{F5}'; Start-Sleep 2; Say 'F5'
-          Save-Picture "$env:RUNNER_TEMP\d1.png"
-          Press-Keys '{TAB}'; Say 'Tab'
-          Press-Keys '{F5}'; Start-Sleep 2; Say 'F5 after Tab'
+          Press-Keys '{F6}'; Start-Sleep 1; Say 'F6'
+          Press-Keys '{DOWN}'; Say 'Down'
+          Press-Keys '{F5}'; Start-Sleep 1; Say 'F5'
+          $screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $shot = [Drawing.Bitmap]::new($screen.Width, $screen.Height)
+          [Drawing.Graphics]::FromImage($shot).CopyFromScreen(0, 0, 0, 0, $screen.Size); $shot.Save("$env:RUNNER_TEMP\d1-screen.png")
           $rect = [Anglesite.Win32+Rect]::new()
           $null = [Anglesite.Win32]::GetWindowRect([IntPtr](Get-AppWindows)[0].Current.NativeWindowHandle, [ref]$rect)
-          $null = [Anglesite.Mouse]::SetCursorPos($rect.Left + 640, $rect.Top + 560)
-          [Anglesite.Mouse]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [Anglesite.Mouse]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+          $x = $rect.Left + 640; $y = $rect.Top + 400
+          "DIAG | window $($rect.Left) $($rect.Top) $($rect.Right) $($rect.Bottom), screen $($screen.Width) $($screen.Height), at the point: $([Anglesite.Look]::Name([Anglesite.Look]::WindowFromPoint(([long]$y -shl 32) -bor $x)))"
+          $null = [Anglesite.Look]::SetCursorPos($x, $y); Start-Sleep 1
+          [Anglesite.Look]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [Anglesite.Look]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
           Start-Sleep 2; Say 'click'
+          Press-Keys '{DOWN}'; Say 'Down after click'
+          Press-Keys '{F5}'; Start-Sleep 2; Say 'F5 after click'
           Save-Picture "$env:RUNNER_TEMP\d2.png"
-          Press-Keys '{F5}'; Start-Sleep 3; Say 'F5 after click'
-          Press-Keys '{F6}'; Say 'F6 again'
-          Press-Keys '{F6}'; Say 'F6 again 2'
-          Press-Keys '{F5}'; Start-Sleep 2; Say 'F5 again'
-          Save-Picture "$env:RUNNER_TEMP\d3.png"
-        }
-    - name: Edit a page
-      if: matrix.arch == 'x64'
-      run: |
-        packaging/windows/window-test.ps1 -Arguments "$env:RUNNER_TEMP\Garden.anglesite" -Steps {
-          $page = "$env:RUNNER_TEMP\Garden.anglesite\Source\src\pages\about.astro"
-          Wait-Line 'the editor is on src/pages/index.astro' 300
-          Focus-Item 'About'
-          Press-Keys '{ENTER}'
-          Wait-Line 'the editor is on src/pages/about.astro' 60
-
-          # The arrow keys choose a block, and Enter starts to type in it.
-          Press-Keys '{F6}'
-          Press-Keys '{DOWN}{DOWN}'
-          Press-Keys '{ENTER}'
-          Press-Keys '^{END}'
-          Press-Keys ' Typed by a test.'
-          Wait-File $page 'Typed by a test\.'
-          Press-Keys '^+{LEFT}^+{LEFT}'
-          Save-Picture "$env:RUNNER_TEMP\5-text-bar.png"
-          Press-Keys '^b'
-          Wait-File $page '<strong>'
-          Press-Keys '^z'
-          Wait-File $page '<strong>' 0
-
-          # Commands for the whole block: its keys, the clipboard, and Undo.
-          Press-Keys '{ESC}'
-          Press-Keys '^d'
-          Wait-File $page 'Typed by a' 2
-          Press-Keys '^x'
-          Wait-File $page 'Typed by a' 1
-          Press-Keys '^v'
-          Wait-File $page 'Typed by a' 2
-          Press-Keys '^z'
-          Wait-File $page 'Typed by a' 1
-          Press-Keys '^y'
-          Wait-File $page 'Typed by a' 2
-
-          # The Insert menu, and the list for "/".
-          Press-Keys '%i'
-          Save-Picture "$env:RUNNER_TEMP\6-insert-menu.png"
-          Press-Keys 't'
-          Wait-File $page '<table'
-          Press-Keys '{ESC}^z'
-          Wait-File $page '<table' 0
-          Press-Keys '{DOWN}{ENTER}'
-          Press-Keys '^{END}{ENTER}'
-          Press-Keys '/quo'
-          Save-Picture "$env:RUNNER_TEMP\7-slash-list.png"
-          Press-Keys '{ENTER}'
-          Press-Keys 'A quote.'
-          Wait-File $page '<blockquote'
-          Press-Keys '^f'
-          Press-Keys 'person{ENTER}'
-          Save-Picture "$env:RUNNER_TEMP\8-find.png"
+          foreach ($try in 1..3) { Press-Keys '{F6}'; Say "F6 number $try" }
         }
     - name: Print the pictures
       if: always()
@@ -198,13 +116,6 @@ jobs:
           $t = [Convert]::ToBase64String([IO.File]::ReadAllBytes($j))
           for ($i = 0; $i -lt $t.Length; $i += 4000) { "P|$($f.BaseName)|" + $t.Substring($i, [Math]::Min(4000, $t.Length - $i)) }
         }
-    - name: Keep the pictures
-      if: always()
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-      with:
-        name: windows-window-pictures-${{ matrix.arch }}
-        path: ${{ runner.temp }}/*.png
-        if-no-files-found: warn
 'on':
   push:
     branches:

@@ -255,7 +255,7 @@ public struct ShellMenu: Equatable, Sendable {
         .separator,
         .edit(.equation, "E"),
         .submenu(ShellMenu(title: "Advanced", accessKey: "A", items: [
-            .edit(.siteBlock("Embed"), "E"), .edit(.element(.details), "D"), .edit(.element(.dialog), "G"),
+            .edit(.element(.details), "D"), .edit(.element(.dialog), "G"),
             .edit(.element(.progress), "P"), .edit(.element(.meter), "M"),
         ])),
     ])
