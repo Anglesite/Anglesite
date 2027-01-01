@@ -128,6 +128,9 @@ private final class RuntimeFactory: @unchecked Sendable {
         lock.withLock { pendingStopGate = gate }
     }
 
+    /// How many runtimes the model asked for.
+    var count: Int { lock.withLock { created } }
+
     func make() -> any SiteRuntime {
         lock.withLock {
             created += 1
@@ -407,6 +410,25 @@ struct ShellModelLifecycleTests {
         #expect(failed == .failed(
             name: "Alpha Site",
             message: "Anglesite couldn't start the preview. Your site is unchanged. Open the site again."))
+        await model.stopCurrent()
+    }
+
+    // A shell that ends the iteration and then calls `stopCurrent()` must leave nothing that runs.
+    @Test("an open in a cancelled task starts nothing, and leaves the open site")
+    func cancelledOpen() async throws {
+        let root = try Self.makeTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (package, _) = try Self.makePackage(in: root, named: "Alpha", displayName: "Alpha Site")
+        let factory = RuntimeFactory()
+        let model = ShellModel(makeRuntime: { _ in factory.make() })
+        _ = try await model.open(packageURL: package.url)
+
+        let cancelled = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            _ = try await model.open(packageURL: package.url)
+        }
+        await #expect(throws: CancellationError.self) { try await cancelled.value }
+        #expect(factory.count == 1)
         await model.stopCurrent()
     }
 

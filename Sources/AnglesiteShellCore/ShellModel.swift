@@ -107,6 +107,10 @@ public actor ShellModel {
             let site: OpenedSite
             do {
                 site = try await open(packageURL: packageURL) { downloading in starting { $0.downloading = downloading } }
+            } catch is CancellationError {
+                // The shell ended the iteration before the site was open.
+                continuation.finish()
+                return
             } catch {
                 let failure = ShellFailureCopy.openFailed(error)
                 await Self.log(failure)
@@ -153,11 +157,15 @@ public actor ShellModel {
     ///   - onImageDownload: Called with `true` while this open waits for the container image to
     ///     download and with `false` when that ends. Not called when nothing needs downloading.
     /// - Returns: The opened site's identity, runtime, and edit router.
-    /// - Throws: `AnglesitePackage.PackageError` when the marker is missing or unreadable — the
-    ///   previously-open site (if any) is left running in that case.
+    /// - Throws: `AnglesitePackage.PackageError` when the marker is missing or unreadable, and
+    ///   `CancellationError` in a cancelled task — the previously-open site (if any) is left running
+    ///   in both cases.
     public func open(
         packageURL: URL, onImageDownload: @escaping @Sendable (Bool) -> Void = { _ in }
     ) throws -> OpenedSite {
+        // A shell that quits or opens another site cancels this open, and then nothing would stop the
+        // runtime that it starts.
+        try Task.checkCancellation()
         let package = AnglesitePackage(url: packageURL)
         let marker = try package.readMarker()
 
