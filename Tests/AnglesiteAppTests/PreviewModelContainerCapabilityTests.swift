@@ -71,7 +71,7 @@ private actor FakeContainerCapableSiteRuntime: SiteRuntime, SiteRuntimeContainer
 
     func persistEdit(commit: String?) async throws {
         // Mirrors `LocalContainerSiteRuntime.persistEdit`'s nil-commit branch: throw rather than
-        // silently no-op, so tests exercising `PreviewModel.editPersister(for:)` observe the same
+        // silently no-op, so tests exercising `MCPApplyEditRouter.persister(for:)` observe the same
         // "nothing verifiable to sync back" failure a real container-backed runtime would produce.
         guard let commit else { throw SiteRuntimePersistenceError.missingOrInvalidCommit }
         persistedCommits.append(commit)
@@ -163,11 +163,11 @@ struct PreviewModelContainerCapabilityTests {
         await model.syncContentFromHost()
     }
 
-    @Test("editPersister surfaces a nil commit as a thrown failure instead of silently no-op'ing (#1422)")
+    @Test("the persister surfaces a nil commit as a thrown failure instead of silently no-op'ing (#1422)")
     func editPersisterThrowsRatherThanSilentlySkippingNilCommit() async throws {
         let runtime = FakeContainerCapableSiteRuntime()
         await runtime.start(siteID: "custom-site", siteDirectory: URL(fileURLWithPath: "/unused"))
-        guard let persister = PreviewModel.editPersister(for: runtime) else {
+        guard let persister = MCPApplyEditRouter.persister(for: runtime) else {
             Issue.record("expected a persister for a container-capable runtime")
             return
         }
@@ -179,11 +179,11 @@ struct PreviewModelContainerCapabilityTests {
         #expect(await runtime.persistedCommits.isEmpty)
     }
 
-    @Test("editPersister forwards a non-nil commit to the capability (#1422)")
+    @Test("the persister forwards a non-nil commit to the capability (#1422)")
     func editPersisterForwardsCommit() async throws {
         let runtime = FakeContainerCapableSiteRuntime()
         await runtime.start(siteID: "custom-site", siteDirectory: URL(fileURLWithPath: "/unused"))
-        guard let persister = PreviewModel.editPersister(for: runtime) else {
+        guard let persister = MCPApplyEditRouter.persister(for: runtime) else {
             Issue.record("expected a persister for a container-capable runtime")
             return
         }

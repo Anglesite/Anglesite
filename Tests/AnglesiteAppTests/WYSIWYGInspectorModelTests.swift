@@ -5,6 +5,7 @@ import Testing
 import UniformTypeIdentifiers
 import AnglesiteTestSupport
 @testable import AnglesiteAppCore
+@testable import AnglesiteBridgeCore
 @testable import AnglesiteCore
 
 @Suite("WYSIWYGInspectorModel")
@@ -264,7 +265,7 @@ struct WYSIWYGInspectorModelTests {
         #expect(metadata("") == ("Text", nil))
         #expect(metadata("ul") == ("Unordered List", "ul"))
         // The Format menu and Metadata say the same.
-        for tag in WYSIWYGSlashMenuItems.textTypes + WYSIWYGSlashMenuItems.listTypes {
+        for tag in WYSIWYGTextType.text + WYSIWYGTextType.lists {
             #expect(metadata(tag).0 == WYSIWYGSlashMenuItems.title(of: tag))
         }
     }

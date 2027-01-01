@@ -1,5 +1,6 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import AnglesiteBridgeCore
 import AnglesiteCore
 
 extension UTType {

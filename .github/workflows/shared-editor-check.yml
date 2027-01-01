@@ -1,77 +1,22 @@
-name: Close loop (TEMPORARY)
-
-# Opens a large site in our container on Windows, as the app does (#569), and measures it:
-# scripts/windows-container-probe/README.md. A run takes about 25 minutes, so it starts only when the
-# container's own code changes, and by hand.
-
+name: Window parts code (TEMPORARY)
 on:
   push:
     branches: [claude/windows-proof-spike]
-
 permissions:
   contents: read
-
-concurrency:
-  group: temporary-close-loop
-  cancel-in-progress: true
-
-env:
-  SWIFT_VERSION: '6.4.4'
-
 jobs:
-  probe:
-    name: Container probe
-    # The only standard Windows runner that has the WSL app and can run a virtual machine.
+  code:
     runs-on: windows-2025
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [1, 2, 3]
-    timeout-minutes: 75
+    timeout-minutes: 15
     defaults:
       run:
         shell: pwsh
     steps:
-      - name: Set git for long paths and unchanged line ends
-        run: |
-          git config --system core.longpaths true
-          git config --system core.autocrlf false
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # The same as in windows.yml, which has the reasons.
-      - name: Install Swift
-        run: |
-          $release = "swift-$env:SWIFT_VERSION-RELEASE"
-          $url = "https://download.swift.org/$($release.ToLower())/windows10/$release/$release-windows10.exe"
-          $installer = "$env:RUNNER_TEMP\swift-installer.exe"
-          curl.exe -fsSL --retry 3 -o $installer $url
-          if ($LASTEXITCODE) { throw "Could not download $url" }
-          $signature = Get-AuthenticodeSignature $installer
-          "$($signature.Status): $($signature.SignerCertificate.Subject)"
-          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '^CN=Apple Inc\.,') {
-            throw 'The Swift installer is not signed by Apple.'
-          }
-          $process = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList '/quiet'
-          if ($process.ExitCode) { throw "The Swift installer failed with exit code $($process.ExitCode)." }
-          foreach ($scope in 'Machine', 'User') {
-            foreach ($entry in [Environment]::GetEnvironmentVariables($scope).GetEnumerator()) {
-              if ($entry.Key -eq 'Path') {
-                $entry.Value -split ';' | Where-Object { $_ -match 'Swift' } | Out-File -Append $env:GITHUB_PATH
-              } elseif ($entry.Key -match '^(SDKROOT|SWIFT)') {
-                "$($entry.Key)=$($entry.Value)" | Out-File -Append $env:GITHUB_ENV
-              }
-            }
-          }
-
-      # Drive D has 220 GB free, and drive C only 25.
-      - name: Open a large site two times
-        run: scripts/windows-container-probe/run.ps1 -Work D:\probe -Posts 60 -Photos 40 -PhotoBytes 200000
-
-      - name: Show the results
-        if: always()
-        run: |
-          if (-not (Test-Path D:\probe\result.txt)) { exit 0 }
-          '| Step | Result |', '| --- | --- |' | Out-File -Append $env:GITHUB_STEP_SUMMARY
-          Select-String -Path D:\probe\result.txt -Pattern '^RESULT (.*)$' |
-            ForEach-Object { $_.Matches[0].Groups[1].Value } | Out-File -Append $env:GITHUB_STEP_SUMMARY
+      - run: packaging/windows/WindowsUI/generate.ps1
+      - run: |
+          cd packaging/windows/WindowsUI/Sources/Generated
+          tar -czf $env:RUNNER_TEMP\g.tgz --exclude '*ABI*' --exclude '*Impl*' WinUI WinAppSDK WebView2Core UWP WindowsFoundation
+          $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:RUNNER_TEMP\g.tgz"))
+          "size $($b.Length)"
+          for ($i = 0; $i -lt $b.Length; $i += 4000) { 'G|' + $b.Substring($i, [Math]::Min(4000, $b.Length - $i)) }

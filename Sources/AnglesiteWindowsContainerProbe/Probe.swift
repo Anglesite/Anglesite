@@ -32,8 +32,6 @@ enum AnglesiteWindowsContainerProbe {
                     posts: Int(arguments[3])!, photos: Int(arguments[4])!, photoBytes: Int(arguments[5])!)
             case "open" where arguments.count == 3:
                 try await Probe(site: URL(filePath: arguments[1]), storage: URL(filePath: arguments[2])).run()
-            case "loop" where arguments.count == 3:
-                try await Probe(site: URL(filePath: arguments[1]), storage: URL(filePath: arguments[2])).loop()
             default:
                 throw ProbeError("the arguments are in scripts/windows-container-probe/README.md")
             }
@@ -89,33 +87,6 @@ final class Probe {
         try await checkPages(home)
         try await edits(home)
         await runtime.stop()
-    }
-
-    /// Looks for the close that never ended: an owner's work and a close, again and again.
-    func loop() async throws {
-        let log = Task { await Probe.printLog() }
-        defer { log.cancel() }
-        let end = clock.now + .seconds(50 * 60)
-        var round = 0
-        while clock.now < end {
-            round += 1
-            let begin = clock.now
-            let (runtime, home) = try await open()
-            let opened = clock.now
-            for number in [10, 20] {
-                let path = TestSite.postPath(number)
-                _ = await fetch(path, home)
-                try await waitFor(try change(post: number, in: site), at: path, home)
-            }
-            if round % 3 == 0 { try await commands() }
-            try await memory(0)
-            if round % 2 == 0 { _ = try change(post: 30, in: site) }
-            if round % 4 == 0 { try await Task.sleep(for: .milliseconds(Int.random(in: 250...900))) }
-            let stop = clock.now
-            print("  stops \(round)")
-            await runtime.stop()
-            report("ROUND \(round)", "open \(Self.seconds(begin.duration(to: opened))), close \(Self.seconds(stop.duration(to: clock.now)))")
-        }
     }
 
     private func open() async throws -> (LocalContainerSiteRuntime, URL) {
