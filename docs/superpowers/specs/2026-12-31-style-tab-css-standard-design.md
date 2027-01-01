@@ -31,6 +31,10 @@ and agreed to this design and its preview on 2026-12-31.
 The value selects the control: a menu for a keyword, a number and a unit menu for a length, a color menu and a color
 well for a color, and a text field for a function. In the templates, two thirds of the values need one control only.
 
+The unit menus have no points or other print units. They have `px` only for borders and outlines. All other lengths are in
+`rem` or another [relative unit](https://www.w3.org/TR/css-values-4/#relative-lengths), so that they follow the text size
+that a visitor sets. An owner can still type each unit, such as `px` in a shadow.
+
 ## 3. Which properties
 
 The list is data, and `JS/css-properties` makes it (`Resources/CSSProperties/properties.json`, `CSSPropertyCatalog`):

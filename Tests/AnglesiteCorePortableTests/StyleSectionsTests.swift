@@ -28,6 +28,20 @@ struct StyleControlTests {
         if !value.isEmpty { #expect(control.css?.lowercased() == value.lowercased().replacing("-.5", with: "-0.5")) }
     }
 
+    @Test("a menu offers pixels only for lines, and a value in pixels keeps its number")
+    func pixels() throws {
+        func offered(_ name: String) throws -> [String] { try #require(catalog[name]).offeredUnits }
+        for name in ["border-top-width", "border-radius", "outline-width", "outline-offset", "column-rule-width"] {
+            #expect(try offered(name).first == "px", "\(name)")
+        }
+        for name in ["font-size", "padding-top", "width", "gap", "letter-spacing"] {
+            #expect(try offered(name).first == "rem", "\(name)")
+            #expect(try !offered(name).contains("px"), "\(name)")
+        }
+        #expect(StyleControl(value: "16px", for: try #require(catalog["font-size"])) == .measure(number: 16, unit: "px"))
+        #expect(catalog.properties.allSatisfy { Set($0.offeredUnits).isDisjoint(with: ["pt", "pc", "in", "cm", "mm", "q"]) })
+    }
+
     @Test("a number has no more decimals than it needs")
     func format() {
         #expect([1.0, 0.1 + 0.2, -0.25, 1e-9].map(StyleControl.format) == ["1", "0.3", "-0.25", "0"])
