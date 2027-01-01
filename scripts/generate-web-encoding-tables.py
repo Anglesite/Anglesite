@@ -6,22 +6,28 @@ Usage: scripts/generate-web-encoding-tables.py [--source DIR] [--check]
 Reads encodings.json and indexes.json of https://github.com/whatwg/encoding, the source of
 https://encoding.spec.whatwg.org, at the commit in COMMIT, and writes
 Sources/AnglesiteCore/TextDecoding/WebEncodingTables.swift. With --source, it reads the two files
-from a folder and not from the network. With --check, it writes nothing and fails when the committed
-file is different.
+from a folder and not from the network.
+
+With --check, which CI runs, it needs no network and writes nothing. It fails when somebody changed
+the Swift file by hand, or changed COMMIT here and not the rest.
 
 To move to a newer version of the standard, change COMMIT here and the version in
-scripts/generate-swift-attributions.sh, run both scripts, and commit the results.
+scripts/generate-swift-attributions.sh, run this script, and put the SHA256 that it prints here. Then
+run scripts/generate-attributions.sh and commit the results.
 The standard's license is in scripts/lib/whatwg-encoding-license.txt.
 """
 import argparse
 import base64
+import hashlib
 import json
 import pathlib
 import sys
 import urllib.request
 
 COMMIT = "12e5ae955f719d0cbb597547af9e1c68b28db923"
-OUTPUT = pathlib.Path(__file__).parent.parent / "Sources/AnglesiteCore/TextDecoding/WebEncodingTables.swift"
+SHA256 = "7129963000094413eccee0a55390a813d76a08f41a22d1bb35ffe4b691d1e12e"
+ROOT = pathlib.Path(__file__).parent.parent
+OUTPUT = ROOT / "Sources/AnglesiteCore/TextDecoding/WebEncodingTables.swift"
 
 # The indexes that only an encoder needs are not here: Anglesite writes UTF-8 only.
 MULTI_BYTE = ["big5", "euc-kr", "gb18030", "jis0208", "jis0212"]
@@ -104,16 +110,27 @@ enum WebEncodingTables {{
 '''
 
 
+def problems():
+    """What doesn't agree with COMMIT and SHA256."""
+    text = OUTPUT.read_bytes()
+    if hashlib.sha256(text).hexdigest() != SHA256:
+        yield f"{OUTPUT.name} is not the file that this script wrote. Run scripts/generate-web-encoding-tables.py."
+    if COMMIT.encode() not in text:
+        yield f"{OUTPUT.name} is from another commit of the standard. Run scripts/generate-web-encoding-tables.py."
+    if f'"version": "{COMMIT[:12]}"' not in (ROOT / "scripts/generate-swift-attributions.sh").read_text(encoding="utf-8"):
+        yield f"scripts/generate-swift-attributions.sh needs the version {COMMIT[:12]} for the tables."
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--source", help="a folder with encodings.json and indexes.json")
-    parser.add_argument("--check", action="store_true", help="only compare with the committed file")
+    parser.add_argument("--check", action="store_true", help="only check the committed file")
     options = parser.parse_args()
+    if options.check:
+        sys.exit("\n".join(problems()) or 0)
     text = swift(load("encodings.json", options.source), load("indexes.json", options.source))
-    if not options.check:
-        OUTPUT.write_text(text, encoding="utf-8")
-    elif OUTPUT.read_text(encoding="utf-8") != text:
-        sys.exit(f"{OUTPUT.name} is out of date: run scripts/generate-web-encoding-tables.py")
+    OUTPUT.write_text(text, encoding="utf-8")
+    print(f'SHA256 = "{hashlib.sha256(text.encode()).hexdigest()}"')
 
 
 if __name__ == "__main__":

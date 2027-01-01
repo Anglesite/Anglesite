@@ -89,14 +89,12 @@ struct WebTextTests {
 
     // MARK: - XML
 
-    @Test("an XML file is in the encoding that its declaration names, and in UTF-8 without one")
-    func xmlDeclaration() {
-        #expect(WebText.xml(bytes("<?xml version='1.0' encoding='ISO-8859-1'?><a>\u{92}</a>")).hasSuffix("<a>’</a>"))
-        #expect(WebText.xml(Data("<a>é</a>".utf8)) == "<a>é</a>")
-        #expect(WebText.xml(bytes("<?xml version='1.0' encoding='iso-8859-1'?>\u{B1}"), contentType: "text/xml; charset=iso-8859-2").hasSuffix("ą"))
+    @Test("an XML file without a declaration for its encoding is UTF-8, or UTF-16 if it looks like it")
+    func xmlWithoutName() {
+        #expect(parsed(WebText.forXMLParser(Data("<a>é</a>".utf8))) == "é")
         // Without a byte order mark, "<?x" is enough to see UTF-16.
         let utf16 = "<?xml version=\"1.0\" encoding=\"utf-16\"?><a>é</a>".utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }
-        #expect(WebText.xml(Data(utf16)).hasSuffix("<a>é</a>"))
+        #expect(parsed(WebText.forXMLParser(Data(utf16))) == "é")
     }
 
     @Test("an XML parser gets the correct text of a file in any encoding", arguments: [
@@ -122,6 +120,21 @@ struct WebTextTests {
         #expect(parsed(file) == nil)
         let plain = Data("<a>é</a>".utf8)
         #expect(WebText.forXMLParser(plain) == plain)
+    }
+
+    @Test("a file with a label that the standard doesn't have goes to the parser as it is, unless it is UTF-8")
+    func unknownLabel() {
+        for label in ["nonsense", "cp437"] {
+            let file = bytes("<?xml version=\"1.0\" encoding=\"\(label)\"?><a>\u{82}</a>")
+            #expect(WebText.forXMLParser(file) == file)
+        }
+        #expect(parsed(bytes("<?xml version=\"1.0\" encoding=\"nonsense\"?><a>\u{82}</a>")) == nil)
+    }
+
+    @Test("one wrong byte in an old file becomes a replacement character")
+    func damagedOldFile() {
+        let file = bytes("<?xml version=\"1.0\" encoding=\"euc-kr\"?><a>\u{C7}\u{D1}\u{FF}!</a>")
+        #expect(parsed(WebText.forXMLParser(file)) == "한\u{FFFD}!")
     }
 
     private func parsed(_ data: Data) -> String? {

@@ -53,28 +53,23 @@ enum WebText {
 
     // MARK: - XML
 
-    /// The text of an XML file, such as a feed.
-    ///
-    /// - Parameters:
-    ///   - data: The bytes of the file.
-    ///   - contentType: The file's `Content-Type` header. A file from a disk has none.
-    static func xml(_ data: Data, contentType: String? = nil) -> String {
-        xmlEncoding(data, contentType: contentType).decode(data)
-    }
-
-    static func xmlEncoding(_ data: Data, contentType: String? = nil) -> WebEncoding {
-        WebEncoding.byteOrderMark(in: data)?.encoding
-            ?? encoding(inContentType: contentType)
-            ?? xmlDeclaration(in: data)?.encoding
-            ?? .utf8
-    }
-
     /// `data` for an `XMLParser`, which knows only some of the encodings and doesn't read their labels
-    /// as browsers do. UTF-8 stays as it is, so the parser still refuses a file that is damaged.
+    /// as browsers do.
+    ///
+    /// A file in an old encoding becomes UTF-8, and a wrong byte in it a replacement character: one
+    /// wrong byte in years of posts must not stop an import. The parser gets any other file as it is,
+    /// and refuses it if it is damaged:
+    /// - UTF-8 files.
+    /// - Files with a label that the standard doesn't have, such as `cp437`. The parser may know it. If
+    ///   the bytes are correct UTF-8, only the label is wrong, and the file is read as UTF-8.
     static func forXMLParser(_ data: Data) -> Data {
-        let encoding = xmlEncoding(data)
-        let declared = xmlDeclaration(in: data.dropFirst(WebEncoding.byteOrderMark(in: data)?.length ?? 0))
-        if encoding == .utf8, declared == nil || declared?.label.flatMap(WebEncoding.init(label:)) == .utf8 { return data }
+        let mark = WebEncoding.byteOrderMark(in: data)
+        let declaration = xmlDeclaration(in: data.dropFirst(mark?.length ?? 0))
+        let encoding = mark?.encoding ?? declaration?.encoding ?? .utf8
+        if encoding == .utf8 {
+            let isNamedCorrectly = declaration?.label.flatMap(WebEncoding.init(label:)) == .utf8
+            if declaration == nil || isNamedCorrectly || String(data: data, encoding: .utf8) == nil { return data }
+        }
         return forXMLParser(encoding.decode(data))
     }
 

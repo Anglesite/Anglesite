@@ -15,6 +15,9 @@ test("decodeHTML: the page's own name for its encoding counts", () => {
     '<!-- <meta charset="utf-8"> --><meta charset="latin1"/>',
     '<meta name="description" content="about charset=utf-8"><meta charset="windows-1252">',
     '<meta charset="nonsense"><meta charset="windows-1252">',
+    '<link title="<meta charset=utf-8>"><meta charset="windows-1252">',
+    '<meta http-equiv="Content-Type" data-x="a>b" content="text/html; charset=windows-1252">',
+    "<!--><meta charset=x-user-defined>",
     '<?xml version="1.0" encoding="iso-8859-1"?><html>',
   ]) {
     // 0xC3 0xA9 is "é" in UTF-8, so only the name makes this windows-1252.
@@ -43,4 +46,16 @@ test("decodeHTML: the name also counts after the first 1024 bytes, but only in t
   const meta = "<meta charset=iso-8859-2>";
   assert.ok(decodeHTML(bytes(`<head>${style}${meta}</head>\u00B1`), null).endsWith("ą"));
   assert.ok(decodeHTML(bytes(`<head>${style}</head><body>${meta}\u00B1`), null).endsWith("±"));
+});
+
+test("decodeHTML: a page with broken markup still ends, and quickly", () => {
+  for (const page of ["<", "<!--", "<!-->", "<meta", "<meta ", "<meta charset", "<meta charset=\"utf-8", "<a b='", "</", "<?", "<a ="]) {
+    assert.equal(decodeHTML(utf8(page), null), page);
+  }
+  // With a scan that starts again at each "<", this takes minutes.
+  for (const piece of ["<meta ", "<a b=", "<!-", "<?", "<a '"]) {
+    const started = performance.now();
+    decodeHTML(utf8(piece.repeat(300_000)), null);
+    assert.ok(performance.now() - started < 5_000, piece);
+  }
 });

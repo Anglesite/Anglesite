@@ -4,8 +4,11 @@
  * `response.text()` reads every page as UTF-8, so an older page loses its quotes and accents. This
  * goes by the page instead, as a browser does (https://html.spec.whatwg.org/multipage/parsing.html#determining-the-character-encoding):
  * the byte order mark, the `Content-Type` header, the page's own name for its encoding, and last a
- * default. `TextDecoder` knows the labels and encodings of https://encoding.spec.whatwg.org. The app
- * has the same steps in `WebText.swift`.
+ * default. The app has the same steps in `WebText.swift`.
+ *
+ * `TextDecoder` knows the labels and encodings of https://encoding.spec.whatwg.org, except a few that
+ * Node doesn't have: `iso-8859-16`, and the labels of the old encodings that the standard doesn't let
+ * anyone read, such as `iso-2022-kr`. A page in one of these gets the default.
  */
 export function decodeHTML(bytes: Uint8Array, contentType: string | null): string {
   const named = markedEncoding(bytes)
@@ -28,34 +31,90 @@ function markedEncoding(bytes: Uint8Array): string | undefined {
   return undefined;
 }
 
-/** An attribute: its name, then its value in double quotes, in single quotes, or in none. */
-const ATTRIBUTE = /([^\s=/>"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>"']+)))?/g;
-
 /** The encoding that the page names in its head, or in the XML declaration at its start. */
 function pageEncoding(bytes: Uint8Array): string | undefined {
   // One character for each byte: the names are ASCII in every encoding that can have them here.
   const page = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("latin1");
-  const end = page.slice(1024).search(/<body|<\/head/i);
-  const head = end < 0 ? page : page.slice(0, 1024 + end);
-  // A comment matches as one piece, so an element inside it doesn't count.
-  for (const [tag] of head.matchAll(/<!--[\s\S]*?(?:-->|$)|<meta[\s/][^>]*>/gi)) {
-    if (tag.startsWith("<!--")) continue;
-    const attributes = new Map<string, string>();
-    for (const [, name = "", double, single, bare] of tag.slice(5).matchAll(ATTRIBUTE)) {
-      const key = name.toLowerCase();
-      if (!attributes.has(key)) attributes.set(key, double ?? single ?? bare ?? "");
+  let position = page.indexOf("<");
+  while (position >= 0) {
+    // Long enough for every start that this looks for.
+    const start = page.slice(position, position + 7).toLowerCase();
+    let end: number;
+    if (start.startsWith("<!--")) {
+      // The two hyphens of the start can also be the ones of the end, as in `<!-->`.
+      end = page.indexOf("-->", position + 2);
+      if (end < 0) break;
+    } else if (position >= 1024 && (start.startsWith("<body") || start === "</head")) {
+      break;
+    } else if (/^<\/?[a-z]/.test(start)) {
+      const tag = attributes(page, position + 1);
+      if (/^<meta[\t\n\f\r /]/.test(start)) {
+        const encoding = metaEncoding(tag.attributes);
+        if (encoding !== undefined) return encoding;
+      }
+      end = tag.end;
+    } else {
+      end = /^<[!/?]/.test(start) ? page.indexOf(">", position) : position;
+      if (end < 0) break;
     }
-    const isContentType = attributes.get("http-equiv")?.toLowerCase() === "content-type";
-    const label = attributes.get("charset")
-      ?? (isContentType ? attributes.get("content")?.match(/charset\s*=\s*["']?([^"';\s]+)/i)?.[1] : undefined);
-    const encoding = asciiEncoding(label);
-    if (encoding !== undefined) return encoding;
+    position = page.indexOf("<", end + 1);
   }
-  return asciiEncoding(page.match(/^<\?xml[^>]*?encoding\s*=\s*["']([^"']+)["']/)?.[1]);
+  return asciiEncoding(page.match(/^<\?xml[^>]*?encoding\s*=\s*["']([^"'>]+)["']/)?.[1]);
 }
 
-/** The encoding for a label that was readable as ASCII, so the page can't be UTF-16. */
+/** The encoding that the attributes of a `<meta>` element name. */
+function metaEncoding(attributes: ReadonlyMap<string, string>): string | undefined {
+  if (attributes.has("charset")) return asciiEncoding(attributes.get("charset"));
+  if (attributes.get("http-equiv")?.toLowerCase() !== "content-type") return undefined;
+  return asciiEncoding(attributes.get("content")?.match(/charset\s*=\s*["']?([^"';\s]+)/i)?.[1]);
+}
+
+const SPACE = /[\t\n\f\r ]/;
+const SPACE_OR_SLASH = /[\t\n\f\r /]/;
+
+/**
+ * The attributes of the tag whose name starts at `start`, and the position of the `>` at its end. A
+ * `>` in a quoted value is not the end. Each character is read once, also when the tag never ends.
+ */
+function attributes(page: string, start: number): { attributes: Map<string, string>; end: number } {
+  const found = new Map<string, string>();
+  let position = start;
+  /** Moves on while there is a character and it passes `test`, and returns those characters. */
+  const take = (test: (character: string) => boolean): string => {
+    const from = position;
+    while (position < page.length && test(page.charAt(position))) position += 1;
+    return page.slice(from, position);
+  };
+  take((character) => !SPACE_OR_SLASH.test(character) && character !== ">");
+  for (;;) {
+    take((character) => SPACE_OR_SLASH.test(character));
+    if (position >= page.length || page.charAt(position) === ">") return { attributes: found, end: position };
+    const first = position;
+    const name = take((character) =>
+      !SPACE_OR_SLASH.test(character) && character !== ">" && (character !== "=" || position === first)).toLowerCase();
+    take((character) => SPACE.test(character));
+    let value = "";
+    if (page.charAt(position) === "=") {
+      position += 1;
+      take((character) => SPACE.test(character));
+      const quote = page.charAt(position);
+      if (quote === "\"" || quote === "'") {
+        position += 1;
+        value = take((character) => character !== quote);
+        // The page ended inside the value, so this isn't an attribute.
+        if (position >= page.length) return { attributes: found, end: position };
+        position += 1;
+      } else {
+        value = take((character) => !SPACE.test(character) && character !== ">");
+      }
+    }
+    if (!found.has(name)) found.set(name, value);
+  }
+}
+
+/** The encoding for a label in a page that was readable as ASCII, so the page can't be UTF-16. */
 function asciiEncoding(label: string | undefined): string | undefined {
+  if (label?.trim().toLowerCase() === "x-user-defined") return "windows-1252";
   const encoding = supported(label);
   return encoding?.startsWith("utf-16") ? "utf-8" : encoding;
 }
