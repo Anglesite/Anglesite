@@ -80,7 +80,7 @@ public actor MarkdownForAgentsCommand {
             return enabled ? .applied(hostname: hostname) : .optedOut
         } catch {
             await LogCenter.shared.append(
-                source: source, stream: .stderr,
+                source: source, level: .error,
                 text: "couldn't set Markdown for Agents (\(enabled ? "on" : "off")) for \(hostname): \(error)")
             return .failed(hostname: hostname, enabling: enabled)
         }

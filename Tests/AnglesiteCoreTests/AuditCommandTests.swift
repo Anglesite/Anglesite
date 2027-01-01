@@ -160,7 +160,7 @@ struct AuditCommandTests {
         #expect(tail.allSatisfy { $0.source == "audit:site:build" },
                 "logTail must only contain this build's output, not unrelated LogCenter sources")
         #expect(tail.contains { $0.stream == .stderr },
-                "stderr stream metadata must be preserved so the sheet can color it red")
+                "the pipe of each line must be preserved")
     }
 
     @Test("Fails when the build resolver reports unavailable")
@@ -242,6 +242,26 @@ struct AuditCommandTests {
         #expect(report.runnersSkipped.first?.category == .performance)
     }
 
+    // MARK: Rules for the owner to try
+
+    @Test("A completed runner's hand checks are in the report; those of a runner that throws are not")
+    func handChecksComeFromCompletedRunners() async {
+        struct BoomError: Error {}
+        let check = AuditReport.HandCheck(criterion: "2.4.11", name: "Focus", instruction: "Press Tab.")
+        let other = AuditReport.HandCheck(criterion: "9.9.9", name: "Never", instruction: "Never ran.")
+        let (cmd, _) = makeCommand(runners: [
+            FakeAuditRunner(category: .accessibility, result: .success([]), handChecks: [check]),
+            FakeAuditRunner(category: .performance, result: .failure(BoomError()), handChecks: [other]),
+            FakeAuditRunner(category: .seo, result: .success([]))
+        ])
+        let result = await cmd.audit(siteID: "site", siteDirectory: tmpDir)
+        guard case .succeeded(let report, _) = result else {
+            Issue.record("expected .succeeded, got \(result)")
+            return
+        }
+        #expect(report.handChecks == [check])
+    }
+
     // MARK: Multiple runners — order preserved
 
     @Test("Findings from multiple runners are concatenated in runner order")
@@ -269,6 +289,7 @@ struct AuditCommandTests {
 private struct FakeAuditRunner: AuditRunner {
     let category: AuditReport.Finding.Category
     let result: Result<[AuditReport.Finding], Error>
+    var handChecks: [AuditReport.HandCheck] = []
 
     func run(siteDirectory: URL, executor: any AuditExecutor, logCenter: LogCenter, source: String) async throws -> [AuditReport.Finding] {
         switch result {

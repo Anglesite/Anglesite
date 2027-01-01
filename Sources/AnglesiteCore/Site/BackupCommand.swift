@@ -109,7 +109,23 @@ public actor BackupCommand {
         siteID: String, siteDirectory: URL, snapshot: Bool = false, onProgress: ProgressHandler? = nil
     ) async -> Result {
         let source = "backup:\(siteID)"
+        let result = await backupSteps(
+            siteID: siteID, siteDirectory: siteDirectory, snapshot: snapshot, source: source, onProgress: onProgress)
+        switch result {
+        case .failed(let reason, _):
+            await LogCenter.shared.append(source: source, level: Task.isCancelled ? .info : .error, text: reason)
+        case .blocked(let failures, _):
+            let kinds = Set(failures.map(\.category.rawValue)).sorted().joined(separator: ", ")
+            await LogCenter.shared.append(
+                source: source, level: .error, text: "the safety check stopped the backup: \(kinds)")
+        case .succeeded, .noChanges: break
+        }
+        return result
+    }
 
+    private func backupSteps(
+        siteID: String, siteDirectory: URL, snapshot: Bool, source: String, onProgress: ProgressHandler?
+    ) async -> Result {
         // 0. Repository — refuse outside a git work tree with a clear, actionable message.
         // `git rev-parse --is-inside-work-tree` exits 0 inside any repo (including a fresh
         // one with no commits) and non-zero outside one, so it distinguishes "not a repo"
@@ -277,7 +293,7 @@ public actor BackupCommand {
     ) async -> Result {
         guard !Task.isCancelled, await snapshots.detect(siteDirectory, branch, true) else { return failure }
         await LogCenter.shared.append(
-            source: source, stream: .stdout, text: "the backup copy holds current files only; backing up the same way")
+            source: source, level: .info, text: "the backup copy holds current files only; backing up the same way")
         return await snapshotBackup(
             siteID: siteID, branch: branch, remoteURL: remoteURL, in: siteDirectory, source: source,
             gated: true, onProgress: onProgress)

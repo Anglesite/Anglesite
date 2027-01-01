@@ -131,6 +131,17 @@ test("validateLinkText: does not flag empty links with aria-label", () => {
 // validateImageAlt
 // ---------------------------------------------------------------------------
 
+test("validateImageAlt: an element with role=img needs a name", () => {
+  const rules = (html: string) => validateImageAlt(html).map((issue) => issue.rule);
+  for (const html of ['<div role="img"><svg></svg></div>', '<span class="a" role=img aria-label=" ">x</span>', '<svg role="img"><path/></svg>']) {
+    assert.deepEqual(rules(html), ["image-name-missing"], html);
+  }
+  assert.deepEqual(rules('<div role="img" aria-label="photo"></div>'), ["img-alt-placeholder"]);
+  for (const html of ['<div role="img" aria-label="A hill"></div>', '<div role="img" aria-labelledby="a"></div>', '<svg role="img"><title>A hill</title></svg>', '<div role="img" aria-hidden="true"></div>', '<div role="button"></div>']) {
+    assert.deepEqual(rules(html), [], html);
+  }
+});
+
 test("validateImageAlt: returns no issues for images with alt text", () => {
   const html = '<img src="photo.jpg" alt="A sunset over the mountains" />';
   assert.deepEqual(validateImageAlt(html), []);

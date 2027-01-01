@@ -115,11 +115,11 @@ public enum InteractionScreenerFactory {
     }
 
     private static let defaultLog: @Sendable (String) async -> Void = { text in
-        await LogCenter.shared.append(source: "InteractionScreenerFactory", stream: .stderr, text: text)
+        await LogCenter.shared.append(source: "InteractionScreenerFactory", level: .warn, text: text)
     }
 
     /// Calibration reports are status, not failures, so they go to stdout.
     private static let reportLog: @Sendable (String) async -> Void = { text in
-        await LogCenter.shared.append(source: "InteractionScreenerFactory", stream: .stdout, text: text)
+        await LogCenter.shared.append(source: "InteractionScreenerFactory", level: .info, text: text)
     }
 }

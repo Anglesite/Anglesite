@@ -77,14 +77,25 @@
       el.replaceWith(replacement);
     });
   }
-  function hide(el) { if (el) el.hidden = true; }
-  function show(el) { if (el) el.hidden = false; }
+  function hide(el) {
+    if (!el) return;
+    if (el.open) el.close();
+    el.hidden = true;
+  }
+  // A modal dialog keeps the keyboard inside it. A site from before it was a <dialog> has a <div>.
+  function show(el) {
+    if (!el) return;
+    el.hidden = false;
+    if (el.showModal && !el.open) el.showModal();
+  }
 
   var modal = document.getElementById("consent-modal");
   var stored = loadState();
   var grants = stored ? stored.grants : defaultGrants();
   applyGrants(grants);
   if (!stored) show(banner);
+  // Escape closes the dialog with no choice made, so the banner asks again.
+  if (modal) modal.addEventListener("cancel", function () { show(banner); });
 
   document.addEventListener("click", function (e) {
     var target = e.target;

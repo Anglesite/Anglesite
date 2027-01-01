@@ -683,7 +683,7 @@ public actor InProcessBackend: SupervisorBackend {
                 let delay = baseBackoff * pow(2.0, Double(entry.attempt - 1))
                 await entry.logCenter.append(
                     source: entry.logSource,
-                    stream: .stderr,
+                    level: .warn,
                     text: "[supervisor] restart attempt \(entry.attempt)/\(maxAttempts) after exit \(exitCode), waiting \(String(format: "%.2f", delay))s"
                 )
                 try? await Task.sleep(nanoseconds: UInt64(max(delay, 0) * 1_000_000_000))
@@ -696,7 +696,7 @@ public actor InProcessBackend: SupervisorBackend {
                 } catch {
                     await entry.logCenter.append(
                         source: entry.logSource,
-                        stream: .stderr,
+                        level: .error,
                         text: "[supervisor] respawn failed: \(error)"
                     )
                     await finalize(entry, reason: .retriesExhausted(lastCode: exitCode))

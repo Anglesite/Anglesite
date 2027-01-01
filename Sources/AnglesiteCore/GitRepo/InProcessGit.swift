@@ -76,7 +76,7 @@ public enum InProcessGit {
         // does network I/O, and the drawer should show "pushing…" while it happens — not a
         // batch of lines after the fact.
         if arguments.count == 3, arguments[0] == "push" {
-            await log.append(source: source, stream: .stdout, text: "pushing \(arguments[2]) to \(arguments[1])…")
+            await log.append(source: source, level: .info, text: "pushing \(arguments[2]) to \(arguments[1])…")
         }
         // Only a push needs a password, and a Cloudflare one is made for each push (#1266).
         let artifacts = arguments.count == 3 && arguments[0] == "push"
@@ -88,7 +88,7 @@ public enum InProcessGit {
             await log.append(source: source, stream: .stdout, text: line)
         }
         if !result.stderr.isEmpty {
-            await log.append(source: source, stream: .stderr, text: result.stderr)
+            await log.append(source: source, level: result.exitCode == 0 ? .warn : .error, text: result.stderr)
         }
         return (result.exitCode, result.stderr)
     }

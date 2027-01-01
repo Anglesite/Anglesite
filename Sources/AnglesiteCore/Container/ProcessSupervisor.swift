@@ -309,7 +309,7 @@ public actor ProcessSupervisor {
         } catch let error as SupervisorBackendError {
             // Executable path + OS error only — argv may carry a secret in any mode.
             await logCenter.append(
-                source: spec.logSource, stream: .stderr,
+                source: spec.logSource, level: .error,
                 text: "[supervisor] \(name) could not be spawned: \(Self.message(for: error))"
             )
             throw Self.translate(error)
@@ -317,13 +317,13 @@ public actor ProcessSupervisor {
         switch logging {
         case .redacted(let reason):
             await logCenter.append(
-                source: spec.logSource, stream: .stderr,
+                source: spec.logSource, level: result.exitCode == 0 ? .info : .warn,
                 text: "[supervisor] \(name) exited \(result.exitCode); output redacted (\(reason))"
             )
         case .streamed, .relayed:
             if result.exitCode != 0 {
                 await logCenter.append(
-                    source: spec.logSource, stream: .stderr,
+                    source: spec.logSource, level: .warn,
                     text: "[supervisor] \(name) exited \(result.exitCode)"
                 )
             }

@@ -21,6 +21,42 @@ public struct A11yAuditRunner: AuditRunner {
     /// findings and to record it in `runnersExecuted`/`runnersSkipped`.
     public let category: AuditReport.Finding.Category = .accessibility
 
+    /// The rules that are new in WCAG 2.2 at levels A and AA. The script finds only some of the
+    /// ways to break them. Its own report has the same list (`HAND_CHECKS` in the template's
+    /// `scripts/wcag22.ts`), and `A11yAuditRunnerTests` compares the two.
+    public let handChecks: [AuditReport.HandCheck] = [
+        .init(
+            criterion: "2.4.11",
+            name: "Focus is not hidden",
+            instruction: "Press Tab through each page. The link or field that you are on must never be fully behind a bar or a banner."
+        ),
+        .init(
+            criterion: "2.5.7",
+            name: "No need to drag",
+            instruction: "If you can drag something, such as a slider or a map, a simple press must do the same."
+        ),
+        .init(
+            criterion: "2.5.8",
+            name: "Large enough to press",
+            instruction: "On a phone, press each small link and button. It must be easy to press the correct one."
+        ),
+        .init(
+            criterion: "3.2.6",
+            name: "Help in the same place",
+            instruction: "If your pages have a phone number, a contact link or a chat, it must be in the same place on each page."
+        ),
+        .init(
+            criterion: "3.3.7",
+            name: "Ask only once",
+            instruction: "If a form has more than one step, it must not ask again for something the visitor already gave."
+        ),
+        .init(
+            criterion: "3.3.8",
+            name: "Sign-in without a memory test",
+            instruction: "Sign in with a password manager and by paste. Both must work, and there must be no puzzle."
+        ),
+    ]
+
     /// Nothing to configure — the runner is stateless by design (see the type doc); everything
     /// it needs arrives per-call in `run(...)`.
     public init() {}

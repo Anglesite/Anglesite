@@ -117,7 +117,7 @@ public struct SourcePublishGate: Sendable {
     ) async -> Outcome {
         guard let runtime = await runtime(siteID) else {
             await logCenter.append(
-                source: source, stream: .stderr,
+                source: source, level: .error,
                 text: "source scan could not run: no runtime is registered for \(siteID)")
             return .siteNotRunning
         }
@@ -139,12 +139,12 @@ public struct SourcePublishGate: Sendable {
             case .found(let paths):
                 historyFailures = paths.map(Self.historyFailure(path:))
             case .unreadable:
-                await logCenter.append(source: source, stream: .stderr, text: "history check could not read the site's saved versions")
+                await logCenter.append(source: source, level: .error, text: "history check could not read the site's saved versions")
                 return .error(reason: "Anglesite couldn't check the earlier saved versions of this site.")
             case .unreachable(let reason):
                 // #2389 (owner decision: fail closed) — what the backup copy already has decides
                 // which versions would be sent, so the check can't run without asking it.
-                await logCenter.append(source: source, stream: .stderr, text: "history check could not list origin: \(reason)")
+                await logCenter.append(source: source, level: .error, text: "history check could not list origin: \(reason)")
                 return .error(reason: "Anglesite couldn't reach your backup copy to see what it already has. Check your internet connection and your GitHub or Cloudflare sign-in, then try again.")
             }
         }
@@ -157,7 +157,7 @@ public struct SourcePublishGate: Sendable {
         case .blocked(let failures, let warnings):
             return .blocked(failures: failures + historyFailures, warnings: warnings)
         case .error(let reason):
-            await logCenter.append(source: source, stream: .stderr, text: "source scan could not run: \(reason)")
+            await logCenter.append(source: source, level: .error, text: "source scan could not run: \(reason)")
             return .error(reason: "Anglesite couldn't run its safety check on this site (\(reason)).")
         }
     }
@@ -201,7 +201,7 @@ public struct SourcePublishGate: Sendable {
                     try await syncFromHost()
                 } catch {
                     await logCenter.append(
-                        source: source, stream: .stderr,
+                        source: source, level: .warn,
                         text: "couldn't bring the preview up to date (\(error)); checking the saved site anyway")
                 }
                 if let reason = await executor.ensureWorkTree(source: source) {

@@ -294,7 +294,7 @@ public enum MicropubContentSync {
                 resolved.append(resolvedPost)
             } else {
                 await LogCenter.shared.append(
-                    source: "MicropubContentSync", stream: .stderr,
+                    source: "MicropubContentSync", level: .warn,
                     text: "Skipping unresolvable Micropub post \(post.url): unknown collection, "
                         + "a draft of a type with no drafts on this site, or a required field with no resolvable mf2 value.")
             }

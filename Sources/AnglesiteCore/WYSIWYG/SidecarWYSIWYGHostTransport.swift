@@ -113,7 +113,7 @@ public actor SidecarWYSIWYGHostTransport: WYSIWYGServerInvertibleTransport {
                 let freshModel = PageModelBlockAdapter.adapt(fresh)
                 if let noInverseMessage, serverInverse == nil {
                     await LogCenter.shared.append(
-                        source: "wysiwyg", stream: .stderr,
+                        source: "wysiwyg", level: .warn,
                         text: "\(message.op) applied to \(path) but the reply had no inverse; no undo step registered")
                     return (.rejected(
                         reason: .hostError,
@@ -271,7 +271,7 @@ extension SidecarWYSIWYGHostTransport: WYSIWYGRefreshableTransport {
             fresh = try await pageModelClient.fetch(path: path)
         } catch {
             await LogCenter.shared.append(
-                source: "wysiwyg", stream: .stderr,
+                source: "wysiwyg", level: .warn,
                 text: "refresh: get_page_model failed for \(path): \(error)")
             return nil
         }
