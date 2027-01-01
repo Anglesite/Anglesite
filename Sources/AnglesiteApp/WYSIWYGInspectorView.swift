@@ -116,13 +116,19 @@ struct WYSIWYGInspectorView: View {
                 set: { model.setString($0, for: descriptor.name) }))
                 .focused($focusedField, equals: descriptor.name)
         case .number:
-            Stepper(
-                "\(descriptor.label): \(Int(model.number(for: descriptor)))",
-                value: Binding(
-                    get: { model.number(for: descriptor) },
-                    set: { model.setNumber($0, for: descriptor.name) }),
-                step: descriptor.step ?? 1)
-                .focused($focusedField, equals: descriptor.name)
+            let value = Binding(
+                get: { model.number(for: descriptor) },
+                set: { model.setNumber($0, for: descriptor.name) })
+            LabeledContent(descriptor.label) {
+                HStack(spacing: 4) {
+                    TextField(descriptor.label, value: value, format: .number.grouping(.never))
+                        .multilineTextAlignment(.trailing)
+                        .frame(maxWidth: 72)
+                        .focused($focusedField, equals: descriptor.name)
+                    Stepper(descriptor.label, value: value, step: descriptor.step ?? 1)
+                }
+                .labelsHidden()
+            }
         case .boolean:
             Toggle(descriptor.label, isOn: Binding(
                 get: { model.boolValue(for: descriptor.name) },

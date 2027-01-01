@@ -94,21 +94,31 @@ public struct PageModel: Sendable, Equatable, Codable {
 
     /// One run of a node's text, in the sidecar's flat `editText` shape: the text, the inline
     /// marks on it (`RichTextRun.Kind.marks`), and the link it sits in, if any. `br` marks a
-    /// line break, whose text is a newline.
+    /// line break, whose text is a newline, and `wbr` a place where a word can break, whose text is a
+    /// zero-width space. `time` and `ruby` are the value of that element around the text.
     public struct TextRun: Sendable, Equatable, Codable {
         public let text: String
         public let marks: [String]
         public let href: String?
         public let br: Bool
+        public let time: String?
+        public let ruby: String?
+        public let wbr: Bool
 
-        public init(text: String, marks: [String] = [], href: String? = nil, br: Bool = false) {
+        public init(
+            text: String, marks: [String] = [], href: String? = nil, br: Bool = false, time: String? = nil, ruby: String? = nil,
+            wbr: Bool = false
+        ) {
             self.text = text
             self.marks = marks
             self.href = href
             self.br = br
+            self.time = time
+            self.ruby = ruby
+            self.wbr = wbr
         }
 
-        enum CodingKeys: String, CodingKey { case text, marks, href, br }
+        enum CodingKeys: String, CodingKey { case text, marks, href, br, time, ruby, wbr }
 
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -116,6 +126,9 @@ public struct PageModel: Sendable, Equatable, Codable {
             marks = try c.decodeIfPresent([String].self, forKey: .marks) ?? []
             href = try c.decodeIfPresent(String.self, forKey: .href)
             br = try c.decodeIfPresent(Bool.self, forKey: .br) ?? false
+            time = try c.decodeIfPresent(String.self, forKey: .time)
+            ruby = try c.decodeIfPresent(String.self, forKey: .ruby)
+            wbr = try c.decodeIfPresent(Bool.self, forKey: .wbr) ?? false
         }
     }
 

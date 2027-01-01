@@ -64,6 +64,17 @@ struct WYSIWYGInspectorModelTests {
         #expect(choices == ["text": "", "wall": "accent", "letters": "background", "depth": "medium"])
     }
 
+    @Test("the numbers of a progress bar are read from its attributes")
+    func numbersFromAttributes() throws {
+        let node = BlockNode(
+            id: "b1", kind: .element, componentName: "progress", props: ["value": .string("62.5")], slots: [:], sourceSpan: [0, 0])
+        let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: ["b1"], blocks: ["b1": node])
+        let controller = WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
+        let model = WYSIWYGInspectorModel(controller: controller, blockId: "b1")
+
+        #expect(model.descriptors.map { model.number(for: $0) } == [62.5, 1])
+    }
+
     @Test("a sign's letters get a notice only when the site's own colors make them hard to read")
     func hardToReadLetters() throws {
         let siteDirectory = try Self.makeSiteDirectory()
@@ -239,7 +250,7 @@ struct WYSIWYGInspectorModelTests {
         }
         #expect(metadata("Hero") == ("Hero", nil))
         #expect(metadata("open-sign") == ("open-sign", nil))
-        #expect(metadata("dialog") == ("dialog", "dialog"))
+        #expect(metadata("object") == ("object", "object"))
         #expect(metadata("") == ("Text", nil))
         #expect(metadata("ul") == ("Unordered List", "ul"))
         // The Format menu and Metadata say the same.
