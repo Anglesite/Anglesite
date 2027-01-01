@@ -1,5 +1,4 @@
 #if os(Windows)
-import AnglesiteCore
 import CWslc
 import Foundation
 import Synchronization
