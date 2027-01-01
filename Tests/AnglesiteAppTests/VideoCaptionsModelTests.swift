@@ -86,6 +86,29 @@ struct VideoCaptionsModelTests {
         #expect(model.captionsFile != nil)
     }
 
+    @Test("the owner can correct the language, and a file that can't be added changes nothing")
+    func language() async throws {
+        let fixture = try Media.Fixture()
+        defer { fixture.remove() }
+        let (model, inspector, controller, _) = try open(fixture)
+        #expect(!inspector.descriptors.contains { $0.kind == .language }, "no captions yet")
+
+        let missing = fixture.root.appendingPathComponent("none.vtt")
+        #expect(await !inspector.setCaptions(fileAt: missing, language: "es-MX", undoActionName: "Add Captions"))
+        #expect(inspector.fileChoiceProblems["captions"] != nil)
+        #expect((controller.model.blocks["b1"]?.props["captionsLanguage"] ?? .null) == .null)
+
+        let file = try fixture.ownerFile("es.vtt", contents: "WEBVTT\n\n00:01.000 --> 00:02.000\nHola\n")
+        #expect(await inspector.setCaptions(fileAt: file, language: "ar", undoActionName: "Add Captions"))
+        #expect(inspector.descriptors.contains { $0.kind == .language })
+        await model.edit()
+        #expect(model.language == "ar", "the sheet shows Arabic from right to left")
+        model.close()
+        inspector.setLanguage("", for: "captionsLanguage")
+        for _ in 0..<100 where !inspector.stringValue(for: "captionsLanguage").isEmpty { await Task.yield() }
+        #expect(inspector.captionsLanguage == "en")
+    }
+
     @Test("a correction gets a file of its own, so Undo finds the older captions")
     func edit() async throws {
         let fixture = try Media.Fixture()

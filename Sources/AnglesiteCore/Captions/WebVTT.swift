@@ -3,8 +3,8 @@ import Foundation
 /// A captions file for a video, in the [WebVTT](https://www.w3.org/TR/webvtt1/) format that every
 /// browser reads.
 ///
-/// It keeps what it has no fields for: a cue's identifier and position, and the file's notes and
-/// styles. So an owner who corrects one word of a file from another app loses nothing.
+/// A file from another app keeps all that the owner doesn't change, byte for byte and in its place:
+/// notes, styles, positions, and the cues with the same words as before.
 public struct WebVTT: Equatable, Sendable {
     /// Words that show for a part of the video.
     public struct Cue: Equatable, Sendable {
@@ -12,31 +12,52 @@ public struct WebVTT: Equatable, Sendable {
         public var start: TimeInterval
         public var end: TimeInterval
         /// The words as a person reads them, with no markup.
-        public var text: String {
-            didSet { if text != oldValue { markup = nil } }
-        }
-        /// What the file has for `text`, such as `<i>Hello</i> &amp; welcome`. `nil` when the words are new.
-        private(set) var markup: String?
-        private(set) var identifier: String?
-        /// Where the cue stands on the video, such as `line:0 align:start`.
-        private(set) var settings: String
+        public var text: String
+        /// What the cue is in the file it came from. `nil` for a new one.
+        fileprivate let source: Source?
 
         public init(start: TimeInterval, end: TimeInterval, text: String) {
-            self.init(start: start, end: end, text: text, markup: nil, identifier: nil, settings: "")
+            (self.start, self.end, self.text, source) = (start, end, text, nil)
         }
 
-        init(start: TimeInterval, end: TimeInterval, text: String, markup: String?, identifier: String?, settings: String) {
-            (self.start, self.end, self.text) = (start, end, text)
-            (self.markup, self.identifier, self.settings) = (markup, identifier, settings)
+        fileprivate init(source: Source) {
+            (start, end, text, self.source) = (source.start, source.end, source.text, source)
         }
     }
 
+    /// A cue as the file has it.
+    fileprivate struct Source: Equatable, Sendable {
+        var start: TimeInterval
+        var end: TimeInterval
+        var text: String
+        var block: Block
+        /// The line before the times.
+        var identifier: String?
+        /// Where the cue stands on the video, such as `line:0 align:start`.
+        var settings: String
+        /// Who says each line, as the file writes it: `<v Ana>`. Empty for a line that doesn't say.
+        var voices: [String]
+    }
+
+    /// Lines with no blank line between them.
+    fileprivate struct Block: Equatable, Sendable {
+        var text: String
+        /// Its place in the file.
+        var index: Int
+        /// The line breaks after it. Two make a blank line.
+        var breaks: Int
+
+        /// A cue that starts with its times can follow the lines above it with no blank line.
+        var startsWithTimes: Bool { text.prefix { $0 != "\n" }.contains(WebVTT.arrow) }
+    }
+
     public var cues: [Cue]
-    /// The file's first line after `WEBVTT`, and the lines below it.
-    private(set) var header = ""
-    /// The blocks that aren't cues: notes, styles and regions. Styles and regions are valid only before
-    /// the first cue, so all of them go there.
-    private(set) var otherBlocks: [String] = []
+    private var header = Block(text: "WEBVTT", index: -1, breaks: 2)
+    /// The notes, styles and regions, and what no browser reads.
+    private var others: [Block] = []
+    private var lineBreak = "\n"
+    private var byteOrderMark = ""
+    private var breaksAtEnd = 1
 
     public init(cues: [Cue] = []) {
         self.cues = cues
@@ -46,40 +67,74 @@ public struct WebVTT: Equatable, Sendable {
     ///
     /// - Returns: `nil` when `text` isn't a WebVTT file.
     public init?(_ text: String) {
-        var text = text.replacing("\r\n", with: "\n").replacing("\r", with: "\n")
-        if text.hasPrefix("\u{FEFF}") { text.removeFirst() }
-        guard text.hasPrefix("WEBVTT") else { return nil }
-        let rest = text.dropFirst("WEBVTT".count)
-        guard rest.first.map({ " \t\n".contains($0) }) ?? true else { return nil }
-
-        var blocks = rest.split(separator: "\n", omittingEmptySubsequences: false)
-            .split { $0.isEmpty }
-            .map { $0.map(String.init) }
-        if let first = rest.first, first != "\n" || !rest.hasPrefix("\n\n"), let block = blocks.first,
-           !block.contains(where: { $0.contains(Self.arrow) }) {
-            header = (first == "\n" ? "\n" : "") + block.joined(separator: "\n")
-            blocks.removeFirst()
-        }
         cues = []
+        if text.contains("\r\n") { lineBreak = "\r\n" }
+        var text = text.replacing("\r\n", with: "\n").replacing("\r", with: "\n")
+        if text.hasPrefix("\u{FEFF}") {
+            byteOrderMark = "\u{FEFF}"
+            text.removeFirst()
+        }
+        guard text.hasPrefix("WEBVTT"), text.dropFirst(6).first.map({ " \t\n".contains($0) }) ?? true else { return nil }
+
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        var blocks: [Block] = []
+        var next = 0
+        while next < lines.count {
+            let first = next
+            var hasTimes = false
+            next += 1
+            if first > 0, lines[first].contains(Self.arrow) { hasTimes = true }
+            while next < lines.count, !lines[next].isEmpty {
+                if lines[next].contains(Self.arrow) {
+                    // Times start a new cue, also with no blank line before them. Only the second line of a
+                    // block can have the times of the same cue, after its identifier.
+                    guard first > 0, next == first + 1, !hasTimes else { break }
+                    hasTimes = true
+                }
+                next += 1
+            }
+            let last = next - 1
+            while next < lines.count, lines[next].isEmpty { next += 1 }
+            let end = min(next, lines.count - 1)
+            blocks.append(Block(text: lines[first...last].joined(separator: "\n"), index: blocks.count, breaks: end - last))
+        }
+        if let last = blocks.indices.last {
+            breaksAtEnd = blocks[last].breaks
+            blocks[last].breaks = 2
+        }
+        header = blocks.removeFirst()
         for block in blocks {
-            if let cue = Self.cue(from: block) { cues.append(cue) } else { otherBlocks.append(block.joined(separator: "\n")) }
+            if let source = Self.source(block) { cues.append(Cue(source: source)) } else { others.append(block) }
         }
     }
 
-    /// The text of the file. Cues with no words are left out, and the rest are in the order of the video.
+    /// The text of the file. Cues with no words are left out.
     public var fileText: String {
-        let written = cues.filter { !Self.lines(of: $0.text).isEmpty }.sorted { $0.start < $1.start }.map { cue in
-            let words = cue.markup ?? Self.escaped(Self.lines(of: cue.text).joined(separator: "\n"))
-            let timing = [Self.timestamp(cue.start), Self.arrow, Self.timestamp(max(cue.end, cue.start + 0.001)), cue.settings]
-                .filter { !$0.isEmpty }.joined(separator: " ")
-            return [cue.identifier, timing, words].compactMap { $0 }.joined(separator: "\n")
+        var written = [header]
+        var waiting = others[...]
+        func write(othersBefore index: Int) {
+            while let other = waiting.first, other.index < index { written.append(waiting.removeFirst()) }
         }
-        return (["WEBVTT" + header] + otherBlocks + written).joined(separator: "\n\n") + "\n"
+        // Styles are valid only before the first cue, also before one that the owner adds at the start.
+        write(othersBefore: cues.compactMap { $0.source?.block.index }.min() ?? .max)
+        for cue in cues {
+            guard let block = Self.block(for: cue) else { continue }
+            if let index = cue.source?.block.index { write(othersBefore: index) }
+            written.append(block)
+        }
+        write(othersBefore: .max)
+
+        var text = ""
+        for (block, following) in zip(written, written.dropFirst().map(Optional.init) + [nil]) {
+            let breaks = following.map { $0.startsWithTimes ? max(block.breaks, 1) : max(block.breaks, 2) } ?? breaksAtEnd
+            text += block.text + String(repeating: "\n", count: breaks)
+        }
+        return byteOrderMark + (lineBreak == "\n" ? text : text.replacing("\n", with: lineBreak))
     }
 
     // MARK: - Times
 
-    private static let arrow = "-->"
+    fileprivate static let arrow = "-->"
 
     /// `3725.5` is `01:02:05.500`.
     static func timestamp(_ seconds: TimeInterval) -> String {
@@ -101,27 +156,39 @@ public struct WebVTT: Equatable, Sendable {
 
     // MARK: - Cues
 
-    private static func cue(from block: [String]) -> Cue? {
+    private static func source(_ block: Block) -> Source? {
+        let lines = block.text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         // The line before the times is the cue's identifier.
-        guard let line = block.prefix(2).firstIndex(where: { $0.contains(arrow) }), let range = block[line].range(of: arrow)
+        guard let line = lines.prefix(2).firstIndex(where: { $0.contains(arrow) }), let range = lines[line].range(of: arrow)
         else { return nil }
-        let after = block[line][range.upperBound...].split(maxSplits: 1) { $0 == " " || $0 == "\t" }
-        guard let start = seconds(from: block[line][..<range.lowerBound].trimmingCharacters(in: .whitespaces)),
+        let after = lines[line][range.upperBound...].split(maxSplits: 1) { $0 == " " || $0 == "\t" }
+        guard let start = seconds(from: lines[line][..<range.lowerBound].trimmingCharacters(in: .whitespaces)),
               let end = after.first.flatMap({ seconds(from: $0) })
         else { return nil }
-        let markup = block[(line + 1)...].joined(separator: "\n")
-        return Cue(
-            start: start, end: end, text: words(in: markup), markup: markup, identifier: line == 0 ? nil : block[0],
-            settings: after.count > 1 ? after[1].trimmingCharacters(in: .whitespaces) : "")
+        let markup = lines[(line + 1)...]
+        return Source(
+            start: start, end: end, text: words(in: markup.joined(separator: "\n")), block: block,
+            identifier: line == 0 ? nil : lines[0],
+            settings: after.count > 1 ? after[1].trimmingCharacters(in: .whitespaces) : "",
+            voices: markup.map { $0.prefixMatch(of: /<v[. \t][^>]*>/).map { String($0.output) } ?? "" })
     }
 
-    /// A blank line ends a cue, so the words can't have one.
-    private static func lines(of text: String) -> [String] {
-        text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-    }
-
-    private static func escaped(_ text: String) -> String {
-        text.replacing("&", with: "&amp;").replacing("<", with: "&lt;").replacing(">", with: "&gt;")
+    /// The cue for the file: as it was if it is the same, else with the new words. `nil` with no words.
+    private static func block(for cue: Cue) -> Block? {
+        let source = cue.source
+        if let source, (source.start, source.end, source.text) == (cue.start, cue.end, cue.text) { return source.block }
+        // A blank line would end the cue.
+        let lines = cue.text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard !lines.isEmpty else { return nil }
+        let words = lines.enumerated().map { index, line in
+            (source?.voices.dropFirst(index).first ?? "")
+                + line.replacing("&", with: "&amp;").replacing("<", with: "&lt;").replacing(">", with: "&gt;")
+        }
+        let times = [timestamp(cue.start), arrow, timestamp(max(cue.end, cue.start + 0.001)), source?.settings ?? ""]
+            .filter { !$0.isEmpty }.joined(separator: " ")
+        return Block(
+            text: ([source?.identifier, times].compactMap { $0 } + words).joined(separator: "\n"),
+            index: source?.block.index ?? .max, breaks: source?.block.breaks ?? 2)
     }
 
     private static func words(in markup: String) -> String {

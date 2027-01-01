@@ -153,6 +153,15 @@ struct WYSIWYGInspectorView: View {
             themeColorControl(for: descriptor)
         case .file:
             fileControl(for: descriptor)
+        case .language:
+            LabeledContent(descriptor.label) {
+                LanguagePicker(
+                    tag: Binding(get: { model.stringValue(for: descriptor.name) }, set: { model.setLanguage($0, for: descriptor.name) }),
+                    siteDefaultTag: model.siteLanguage)
+                    .id(model.blockId)
+                    .accessibilityLabel(descriptor.label)
+            }
+            .focused($focusedField, equals: descriptor.name)
         case .embedAddress:
             embedAddressControl(for: descriptor)
         case .embedLoading:

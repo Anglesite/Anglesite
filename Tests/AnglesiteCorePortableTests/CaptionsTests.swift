@@ -25,28 +25,74 @@ struct CaptionsTests {
 
     // MARK: The file
 
-    @Test("a file from another app is the same after it was read and written")
-    func roundTrip() throws {
+    /// Files as other apps write them. Each one is valid for a browser.
+    private static let files = [
+        file,
+        file.replacing("\n", with: "\r\n"),
+        "\u{FEFF}WEBVTT\n\n\n00:01.000 --> 00:02.000\nOne\n\n\n\n00:03.000 --> 00:04.000\nTwo",
+        "WEBVTT\n\n00:01.000 --> 00:02.000\nOne\n\nNOTE about the second\n\n00:03.000 --> 00:04.000\n<v Ana>Good by\n\nNOTE the end\n",
+        "WEBVTT\nKind: captions\nLanguage: en\n00:01.000 --> 00:02.000\nOne\n00:03.000 --> 00:04.000\nTwo\n",
+        "WEBVTT - Title\n00:01.000 --> 00:02.000\nOne\n",
+        "WEBVTT",
+        "WEBVTT\n",
+        "WEBVTT\n\n00:03.000 --> 00:04.000\nLater\n\n00:01.000 --> 00:02.000\nEarlier\n",
+    ]
+
+    @Test("a file from another app is the same after it was read and written", arguments: files)
+    func roundTrip(file: String) throws {
+        #expect(try #require(WebVTT(file)).fileText == file)
+    }
+
+    @Test("the words, the times and the voices")
+    func reading() throws {
         let captions = try #require(WebVTT(Self.file))
         #expect(captions.cues.map(\.text) == ["Hello & welcome\nto the shop", "2 < 3"])
         #expect(captions.cues.map(\.start) == [1, 3725.25])
         #expect(captions.cues.map(\.end) == [3.5, 3727])
-        #expect(captions.fileText == Self.file.replacing("00:01.000 --> 00:03.500", with: "00:00:01.000 --> 00:00:03.500"))
+        // A cue can follow the header with no blank line.
+        #expect(Self.files.map { WebVTT($0)?.cues.count } == [2, 2, 2, 2, 2, 1, 0, 0, 2])
     }
 
-    @Test("a corrected cue loses its markup, and the others keep theirs")
-    func correction() throws {
+    @Test("a correction changes one cue and nothing else", arguments: files)
+    func correction(file: String) throws {
+        var captions = try #require(WebVTT(file))
+        guard let last = captions.cues.last else { return }
+        captions.cues[captions.cues.count - 1].text = "Fish & chips --> £3"
+        let text = captions.fileText
+        #expect(WebVTT(text)?.cues.map(\.text) == captions.cues.map(\.text))
+        let end = try #require(last.text.split(separator: "\n").last).replacing("<", with: "&lt;")
+        // The times of a changed cue get hours.
+        #expect(text.replacing(/00:(00:0\d\.000)/) { String($0.output.1) }
+                == file.replacing(end, with: "Fish &amp; chips --&gt; £3"))
+    }
+
+    @Test("a changed cue keeps who speaks, its name and its place on the video")
+    func changedCue() throws {
         var captions = try #require(WebVTT(Self.file))
-        captions.cues[1].text = "Fish & chips --> £3"
-        #expect(captions.fileText.contains("<v Ana><i>Hello</i> &amp; welcome"))
-        #expect(captions.fileText.contains("\nFish &amp; chips --&gt; £3\n"))
-        #expect(WebVTT(captions.fileText)?.cues[1].text == "Fish & chips --> £3")
+        captions.cues[0].text = "Hi\nto the shop"
+        #expect(captions.fileText.contains("\n\nintro\n00:00:01.000 --> 00:00:03.500 line:0 align:start\n<v Ana>Hi\nto the shop\n\n"))
+        captions.cues[0].text = "Hello & welcome\nto the shop"
+        #expect(captions.fileText == Self.file, "the owner took the change back")
+    }
+
+    @Test("a new cue at the start comes after the styles, and a removed one takes only itself away")
+    func addedAndRemoved() throws {
+        var captions = try #require(WebVTT(Self.file))
+        captions.cues.insert(.init(start: 0, end: 1, text: "[music]"), at: 0)
+        #expect(captions.fileText == Self.file.replacing(
+            "\nintro\n", with: "\n00:00:00.000 --> 00:00:01.000\n[music]\n\nintro\n"))
+        var note = try #require(WebVTT(Self.files[3]))
+        note.cues.removeFirst()
+        #expect(note.fileText == Self.files[3].replacing("00:01.000 --> 00:02.000\nOne\n\n", with: ""))
+        var tight = try #require(WebVTT(Self.files[4]))
+        tight.cues[0].text = ""
+        #expect(tight.fileText == "WEBVTT\nKind: captions\nLanguage: en\n00:03.000 --> 00:04.000\nTwo\n")
     }
 
     @Test("blank lines can't cut a cue, and a cue with no words isn't in the file")
     func blankLines() {
         let captions = WebVTT(cues: [
-            .init(start: 5, end: 6, text: "Second\n\n  line \n"), .init(start: 1, end: 2, text: " \n "), .init(start: 3, end: 3, text: "First"),
+            .init(start: 1, end: 2, text: " \n "), .init(start: 3, end: 3, text: "First"), .init(start: 5, end: 6, text: "Second\n\n  line \n"),
         ])
         #expect(captions.fileText == """
             WEBVTT
@@ -63,12 +109,10 @@ struct CaptionsTests {
 
     @Test("only a WebVTT file is read", arguments: [
         ("", false), ("1\n00:00:01,000 --> 00:00:02,000\nHi", false), ("WEBVTTX\n\n", false), ("<html>", false),
-        ("WEBVTT", true), ("\u{FEFF}WEBVTT\r\n\r\n00:01.000 --> 00:02.000\r\nHi\r\n", true), ("WEBVTT\n00:01.000 --> 00:02.000\nHi", true),
+        ("WEBVTT", true), ("WEBVTT\tTitle", true),
     ])
     func detection(text: String, isCaptions: Bool) {
-        let captions = WebVTT(text)
-        #expect((captions != nil) == isCaptions)
-        if text.contains("Hi"), isCaptions { #expect(captions?.cues == [.init(start: 1, end: 2, text: "Hi", markup: "Hi", identifier: nil, settings: "")]) }
+        #expect((WebVTT(text) != nil) == isCaptions)
     }
 
     @Test("times", arguments: [(0.0, "00:00:00.000"), (59.9996, "00:01:00.000"), (3725.5, "01:02:05.500"), (-1, "00:00:00.000")])

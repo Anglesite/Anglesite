@@ -78,12 +78,8 @@ final class VideoCaptionsModel {
         guard let inspector, let video = videoFile else { return }
         reset()
         subject = Subject(video: video, title: title(of: video), isDraft: true)
-        var tag = inspector.stringValue(for: "captionsLanguage")
-        if tag.isEmpty, let siteDirectory {
-            tag = await Task.detached { PageTranslationsEditor(sourceDirectory: siteDirectory).siteLanguage }.value
-        }
         let locales = await reader.languages()
-        let nearest = await reader.language(nearestTo: tag)
+        let nearest = await reader.language(nearestTo: inspector.captionsLanguage)
         languages = locales.map { locale in
             let tag = locale.identifier(.bcp47)
             return (tag, Locale.current.localizedString(forIdentifier: locale.identifier) ?? tag)
@@ -94,8 +90,9 @@ final class VideoCaptionsModel {
 
     /// Opens the sheet with the captions that the video has.
     func edit() async {
-        guard let video = videoFile, let file = captionsFile else { return }
+        guard let inspector, let video = videoFile, let file = captionsFile else { return }
         reset()
+        language = inspector.captionsLanguage
         let captions = await Task.detached(priority: .userInitiated) {
             (try? String(contentsOf: file, encoding: .utf8)).flatMap(WebVTT.init)
         }.value
