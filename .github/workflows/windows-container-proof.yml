@@ -1,0 +1,73 @@
+name: Windows container proof
+
+# Measures our container on Windows (#569): scripts/windows-container-proof/README.md. It runs only
+# when the proof itself changes, and by hand.
+
+on:
+  push:
+    branches: [claude/569-windows-container-proof]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  SWIFT_VERSION: '6.4.4'
+
+jobs:
+  proof:
+    name: Container proof
+    # The only standard Windows runner that has the WSL app and can run a virtual machine.
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Set git for long paths and unchanged line ends
+        run: |
+          git config --system core.longpaths true
+          git config --system core.autocrlf false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The same as in windows.yml, which has the reasons.
+      - name: Install Swift
+        run: |
+          $release = "swift-$env:SWIFT_VERSION-RELEASE"
+          $url = "https://download.swift.org/$($release.ToLower())/windows10/$release/$release-windows10.exe"
+          $installer = "$env:RUNNER_TEMP\swift-installer.exe"
+          curl.exe -fsSL --retry 3 -o $installer $url
+          if ($LASTEXITCODE) { throw "Could not download $url" }
+          $signature = Get-AuthenticodeSignature $installer
+          "$($signature.Status): $($signature.SignerCertificate.Subject)"
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '^CN=Apple Inc\.,') {
+            throw 'The Swift installer is not signed by Apple.'
+          }
+          $process = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList '/quiet'
+          if ($process.ExitCode) { throw "The Swift installer failed with exit code $($process.ExitCode)." }
+          foreach ($scope in 'Machine', 'User') {
+            foreach ($entry in [Environment]::GetEnvironmentVariables($scope).GetEnumerator()) {
+              if ($entry.Key -eq 'Path') {
+                $entry.Value -split ';' | Where-Object { $_ -match 'Swift' } | Out-File -Append $env:GITHUB_PATH
+              } elseif ($entry.Key -match '^(SDKROOT|SWIFT)') {
+                "$($entry.Key)=$($entry.Value)" | Out-File -Append $env:GITHUB_ENV
+              }
+            }
+          }
+
+      # Drive D has 220 GB free, and drive C only 25.
+      - name: Measure
+        run: scripts/windows-container-proof/run.ps1 -Work D:\proof
+
+      - name: Show the results
+        if: always()
+        run: |
+          if (-not (Test-Path D:\proof\result.txt)) { exit 0 }
+          '| Step | Result |', '| --- | --- |' | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          Select-String -Path D:\proof\result.txt -Pattern '^RESULT (.*)$' |
+            ForEach-Object { $_.Matches[0].Groups[1].Value } | Out-File -Append $env:GITHUB_STEP_SUMMARY
