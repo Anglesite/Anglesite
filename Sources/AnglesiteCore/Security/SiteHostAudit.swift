@@ -176,7 +176,7 @@ public enum SiteHostAudit {
         /// gives no answer, the site being attached to the other address is enough: that is how an
         /// owner makes the other one the main address in the Cloudflare dashboard.
         private func leadsOn(worker: String) async throws -> Bool {
-            if let landed = await sources.landingProbe.landingHost(from: host) { return landed.lowercased() != host }
+            if let landed = await sources.landingProbe.landingHost(from: host) { return landed.lowercased() != WebAddress.asciiHost(host) }
             return try await sources.writer.workerAttached(to: otherHost, apiToken: apiToken) == worker
         }
 
@@ -206,7 +206,7 @@ public enum SiteHostAudit {
                       !records.contains(where: { HostAddress.isAddress($0.content, in: HostAddress.placeholder) })
                 else { return nil }
             }
-            if let landed = await sources.landingProbe.landingHost(from: host), landed.lowercased() != host { return nil }
+            if let landed = await sources.landingProbe.landingHost(from: host), landed.lowercased() != WebAddress.asciiHost(host) { return nil }
             // Another service can stand between visitors and GitHub, whose own header still shows.
             if let headers = await sources.headersProbe.fetchHeaders(domain: host),
                headers.keys.contains(where: { $0.lowercased() == "x-github-request-id" }) { return nil }

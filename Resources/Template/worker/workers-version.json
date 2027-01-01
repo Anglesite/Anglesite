@@ -6,10 +6,10 @@
   "note": "IndieAuth, Webmention (inbound receive, V-3.1), Micropub (V-3.2), WebSub (hub, V-3.3), Microsub (reader, V-4.3), ActivityPub (actor, V-4.1), and AT Protocol sign-in (#1237) are pinned to the exact published versions composed into worker.ts and verified by the template Worker integration suite; the remaining social packages remain gated on their conformance status until composed. `version` and `range` name the first release of the whole set that this template had; `packages` has the present versions.",
   "packages": {
     "@dwk/indieauth": "1.1.0",
-    "@dwk/webmention": "1.0.3",
+    "@dwk/webmention": "1.0.4",
     "@dwk/micropub": "1.0.0-beta.13",
     "@dwk/websub": "1.0.1",
-    "@dwk/microsub": "1.1.0",
+    "@dwk/microsub": "1.1.1",
     "@dwk/activitypub": "1.0.0-beta.36",
     "@dwk/webfinger": "1.0.2",
     "@dwk/atproto-oauth": "1.0.0-beta.1"

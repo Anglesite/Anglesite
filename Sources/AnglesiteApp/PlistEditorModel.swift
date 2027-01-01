@@ -891,6 +891,19 @@ final class PlistEditorModel {
         }
     }
 
+    /// Adds a list of redirects that the owner pasted, such as the URL mappings of Squarespace (#1615).
+    /// They go to disk with the next save, as a redirect from the table does.
+    ///
+    /// - Returns: How many came in, the lines that didn't because the site uses their address already or
+    ///   they lead back to it, and the lines that can't be read.
+    func addRedirects(fromList text: String) -> (added: Int, leftOut: [String], unreadLines: [String]) {
+        let list = RedirectList(text)
+        let result = list.adding(to: redirectEntries, sourceDirectory: sourceDirectory)
+        let added = result.entries.count - redirectEntries.count
+        redirectEntries = result.entries
+        return (added, result.leftOut, list.unreadLines)
+    }
+
     @discardableResult
     func saveRedirects() async -> Bool {
         guard isRedirectsDirty else { return true }
@@ -1660,7 +1673,7 @@ final class PlistEditorModel {
     /// show the Cloudflare-managed option," never a failure state worth reporting in this tab.
     private func resolvedBotPreferenceSyncZoneID() async -> String? {
         guard let siteURLString = DeployCoordinator.resolveSiteURL(siteDirectory: sourceDirectory),
-              let domain = URL(string: siteURLString)?.host else { return nil }
+              let domain = WebAddress(siteURLString)?.host else { return nil }
         guard let token = try? await cloudflareTokenForBotPreferenceSync(), !token.isEmpty else { return nil }
         return try? await reader.resolveZoneID(domain: domain, apiToken: token)
     }

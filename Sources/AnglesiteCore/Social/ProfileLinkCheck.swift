@@ -100,10 +100,8 @@ public enum ProfileLinkCheck {
 
     /// The host of a web address, in lower case; `nil` for anything else.
     private static func host(of value: String) -> String? {
-        guard let url = URLComponents(string: value.trimmingCharacters(in: .whitespacesAndNewlines)),
-              let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http",
-              url.user == nil, url.password == nil,
-              let host = url.host?.lowercased(), !host.isEmpty else { return nil }
-        return host
+        guard let address = WebAddress(value), address.isWeb, address.username.isEmpty, address.password.isEmpty
+        else { return nil }
+        return address.host
     }
 }

@@ -41,7 +41,7 @@ All three routes present the same New Site sheet on the launcher window:
 
 ### 2. Starters, kinds, themes
 
-Two steps in one fixed 720×480 sheet. First what the site is for (footer **Writers / Cancel / Next**),
+Two steps in one fixed 720×480 sheet. First what the site is for (footer **Cancel / Next**),
 then its theme (footer **Cancel / Back / Create**). Both have an answer already chosen, so Return twice
 makes a blank site.
 
@@ -69,8 +69,11 @@ makes a blank site.
   is pre-selected. The search field keeps the themes that have each word in their name, description or
   purpose. The selected theme is always one of the results (search for "kids": Playful / Expressive is
   selected), and **Create** is off when nothing matches. **Back** keeps the starter and the theme.
-- **Writers: A team, in EmDash** replaces the starters with what EmDash does, because its articles come
-  from EmDash. Its theme step has the styles and the ready-made designs.
+- **Newsroom**, the last starter, is the only one that makes an EmDash site. It has no kinds: beside the
+  sidebar it says who it is for, that it can't be changed later, and **EmDash: Set Up a New One / Connect
+  One I Already Have**. Its theme step has the styles and the ready-made designs. Search for "newspaper":
+  Blogger is chosen and a Newsroom card is the last result. Click the card: the search empties and the
+  Newsroom page opens.
 - Single click selects (accent ring); **double-click goes on**, and in the last step creates.
 - No name field, no domain question, no content step, no save panel (#1071). A starter's kind is
   recorded as `SITE_KIND`, and a ready-made design records `SITE_TYPE` (case 5).
