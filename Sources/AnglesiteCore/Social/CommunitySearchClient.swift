@@ -187,8 +187,8 @@ public struct CommunitySearchClient: Sendable {
         guard !trimmed.isEmpty else { return nil }
         let host: String
         let port: Int?
-        if let parsed = URL(string: trimmed), let parsedHost = parsed.host,
-           ["http", "https"].contains(parsed.scheme?.lowercased() ?? "") {
+        if let parsed = URL(webAddress: trimmed), let parsedHost = parsed.host,
+           parsed.scheme == "https" || parsed.scheme == "http" {
             host = parsedHost
             port = parsed.port
         } else if let colonIndex = trimmed.lastIndex(of: ":"),

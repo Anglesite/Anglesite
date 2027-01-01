@@ -45,15 +45,8 @@ public enum SiteAddress {
     /// because some compare it as text. `nil` before the first publish.
     public static func homePage(in config: String) -> String? {
         guard let published = published(in: config), published != scaffoldPlaceholder,
-              var parts = URLComponents(string: published),
-              let scheme = parts.scheme?.lowercased(), scheme == "https" || scheme == "http",
-              let host = parts.host?.lowercased(), !host.isEmpty else { return nil }
-        parts.scheme = scheme
-        parts.host = host
-        parts.query = nil
-        parts.fragment = nil
-        if !parts.path.hasSuffix("/") { parts.path += "/" }
-        return parts.string
+              let address = WebAddress(published), let origin = address.origin else { return nil }
+        return origin + address.path + (address.path.hasSuffix("/") ? "" : "/")
     }
 
     /// The `SITE_URL` that a new site has until its first publish.
@@ -77,10 +70,11 @@ public enum SiteAddress {
         URL(string: pagePath(page), relativeTo: base)?.absoluteURL ?? page
     }
 
-    /// Whether `address` is on `domain` or its `www.` host.
+    /// Whether `address` is on `domain` or its `www.` host. An international name can stand there in
+    /// its own letters or in its `xn--` form.
     private static func isAddress(_ address: String, on domain: String) -> Bool {
-        let domain = domain.lowercased()
-        guard let host = URL(string: address)?.host?.lowercased() else { return false }
+        guard let host = WebAddress(address)?.host else { return false }
+        let domain = WebAddress.asciiHost(domain)
         return host == domain || host == "www.\(domain)"
     }
 

@@ -129,13 +129,10 @@ public enum ContentScaffold {
     /// Returns `""` when `value` has no host, so callers fall back to their own default rather than
     /// producing a date-only slug that says nothing about the entry.
     public static func slugFromURL(_ value: String, now: Date) -> String {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let components = URLComponents(string: trimmed),
-              let host = components.host, !host.isEmpty
-        else { return "" }
+        guard let url = URL(webAddress: value), let host = url.host, !host.isEmpty else { return "" }
 
         let bareHost = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-        let lastSegment = components.path
+        let lastSegment = url.path
             .split(separator: "/", omittingEmptySubsequences: true)
             .last
             .map(String.init) ?? ""

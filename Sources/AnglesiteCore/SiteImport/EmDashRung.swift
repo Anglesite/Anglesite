@@ -448,13 +448,7 @@ public enum EmDashRung {
 
         init(siteURL: String, export: EmDashExport) {
             self.export = export
-            var origin = siteURL.trimmingCharacters(in: .whitespacesAndNewlines)
-            if var components = URLComponents(string: origin), components.host != nil {
-                components.path = ""
-                components.query = nil
-                components.fragment = nil
-                origin = components.string ?? origin
-            }
+            var origin = WebAddress(siteURL)?.origin ?? siteURL.trimmingCharacters(in: .whitespacesAndNewlines)
             while origin.hasSuffix("/") { origin.removeLast() }
             self.origin = origin
             termsByID = Dictionary(export.terms.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })

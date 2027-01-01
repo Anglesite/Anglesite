@@ -674,7 +674,7 @@ enum SiteActions {
     private static func requireOneSite(_ channels: [WXRChannel], fileName: String) throws {
         var hosts: [String] = []
         for channel in channels {
-            guard let host = channel.link.flatMap({ URL(string: $0)?.host?.lowercased() }) else { continue }
+            guard let host = channel.link.flatMap({ WebAddress($0)?.host }) else { continue }
             let name = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
             if !hosts.contains(name) { hosts.append(name) }
         }

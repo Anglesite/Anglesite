@@ -215,7 +215,7 @@ offers these elements (Insert, the block's context menu, `/`, the **+** button) 
 | Add Link… ⌘K / Remove Link | shipped | ⌘K claimed for links (see §3) |
 
 Left out: `span` has no meaning, and `data` has a value that only a script reads. `b`, `i`, `bdi`, `bdo`,
-`time` and `ruby` were left out until 2026-12-31, when the owner asked for them; `wbr` is in Insert.
+`time` and `ruby` were left out until 2026-12-31, when the owner asked for them. Ruby Annotation… has one reading for all of the text, or one for each character; `wbr` is in Insert.
 
 **Cut:** *Turn Into*. *Table*, *Image*, *Auto-Align Table Cell*, *Copy Animation* and *Paste Animation*
 (2026-12-30): not text commands, and none of them did anything. *Conditional Highlighting…* — Numbers
