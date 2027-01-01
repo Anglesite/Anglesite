@@ -21,14 +21,26 @@ struct TestProgramTests {
         #expect(throws: TestProgram.Failure.self) { try TestProgram.run(["/none/program"], in: folder) }
     }
 
+    #if !os(Windows)
     @Test("a program that doesn't end is stopped, with the programs that it started")
-    func limit() throws {
+    func limit() async throws {
+        let inside = try makeTempDir(prefix: "test-program")
+        defer { try? FileManager.default.removeItem(at: inside) }
+        // The second program keeps the other end of this pipe open for as long as it runs.
+        let pipe = inside.appendingPathComponent("pipe").path
+        try #require(mkfifo(pipe, 0o600) == 0)
+        let end = open(pipe, O_RDONLY | O_NONBLOCK)
+        defer { close(end) }
         let started = ContinuousClock.now
         #expect(throws: TestProgram.Failure.self) {
-            try TestProgram.run(["sh", "-c", "sleep 60; true"], in: folder, limit: 0.2)
+            try TestProgram.run(["sh", "-c", "(echo x; exec sleep 300) > pipe & wait"], in: inside, limit: 5)
         }
-        #expect(started.duration(to: .now) < .seconds(30))
+        var bytes = [UInt8](repeating: 0, count: 8)
+        #expect(read(end, &bytes, 8) == 2, "the second program ran")
+        try await waitUntil("the second program ends too") { read(end, &bytes, 8) == 0 }
+        #expect(started.duration(to: .now) < .seconds(200))
     }
+    #endif
 
     /// With `Process` and `waitUntilExit()`, a Mac can wait here for ever (#199).
     @Test("many programs at the same time all end, when tests wait for them on Swift's own threads")
