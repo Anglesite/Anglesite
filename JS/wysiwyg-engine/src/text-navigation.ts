@@ -1,6 +1,7 @@
 import type { WysiwygEngine } from "./engine.js";
 import type { RichTextEditor } from "./rich-text.js";
 import type { BlockId } from "./types.js";
+import { withoutFiller } from "./formula.js";
 import { BLOCK_ID_ATTR, blockIdForElement } from "./hit-test.js";
 
 /** A click on one of these does something of its own, and a mouse can't put a caret in some of
@@ -20,6 +21,7 @@ export class TextNavigation {
   #richText: RichTextEditor;
   #doc: Document;
   #onLockedText: () => void;
+  #onEditFormula: (blockId: BlockId) => void;
   #pressIsInText = false;
 
   constructor(
@@ -28,11 +30,14 @@ export class TextNavigation {
     doc: Document = document,
     /** A double click on text that can't be edited in place: the host tells the owner why. */
     onLockedText: () => void = () => {},
+    /** A double click on a formula that isn't in a text. */
+    onEditFormula: (blockId: BlockId) => void = () => {},
   ) {
     this.#engine = engine;
     this.#richText = richText;
     this.#doc = doc;
     this.#onLockedText = onLockedText;
+    this.#onEditFormula = onEditFormula;
     doc.addEventListener("mousedown", this.#onMouseDown);
     doc.addEventListener("click", this.#onClick);
     doc.addEventListener("dblclick", this.#onDoubleClick);
@@ -89,7 +94,9 @@ export class TextNavigation {
 
   #onDoubleClick = (event: MouseEvent): void => {
     const id = blockIdForElement(event.target as Element | null);
-    if (id !== null && this.#engine.modelSync.getBlock(id)?.textLocked) this.#onLockedText();
+    const block = id === null ? undefined : this.#engine.modelSync.getBlock(id);
+    if (block?.math !== undefined) this.#onEditFormula(block.id);
+    else if (block?.textLocked) this.#onLockedText();
   };
 
   #onKeydown = (event: KeyboardEvent): void => {
@@ -174,8 +181,8 @@ function toEdge(el: Element, caret: Range, back: boolean): Range {
 export function isAtEdge(el: Element, caret: Range, back: boolean): boolean {
   const rest = toEdge(el, caret, back);
   if (rest.cloneContents().querySelector("br") !== null) return false;
-  const text = rest.toString();
-  if (text === "") return true;
+  const text = withoutFiller(rest.toString());
+  if (text === "") return rest.cloneContents().querySelector("math") === null;
   const keepsSpaces = /^(pre|break)/.test(el.ownerDocument.defaultView?.getComputedStyle(el).whiteSpace ?? "");
   return !keepsSpaces && /^[ \t\n\r\f]+$/.test(text) && !clientRects(rest).some((rect) => rect.width > 0);
 }

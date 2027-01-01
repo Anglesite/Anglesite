@@ -17,6 +17,9 @@ final class MarkdownSlashMenu: NSObject {
 
     /// Whether the text is a file with its frontmatter, and not only the body of one.
     var isWholeFile = true
+    /// Whether the format of the file keeps HTML tags, which an equation needs.
+    var allowsHTML = true
+    private var isAskingForEquation = false
     private let allItems: [WYSIWYGSlashMenuItem]
     private let list = SlashMenuList()
     private weak var textView: NSTextView?
@@ -106,7 +109,8 @@ final class MarkdownSlashMenu: NSObject {
             return
         }
         if command.range.location != dismissedAt { dismissedAt = nil }
-        let items = dismissedAt == nil ? allItems.matching(command.query) : []
+        let items = dismissedAt == nil
+            ? allItems.filter { allowsHTML || $0.id != WYSIWYGSlashMenuItems.equationID }.matching(command.query) : []
         guard !items.isEmpty else {
             close()
             return
@@ -179,6 +183,11 @@ final class MarkdownSlashMenu: NSObject {
     // MARK: - The choice
 
     func choose(_ id: String) {
+        if id == WYSIWYGSlashMenuItems.equationID, let command = state?.command {
+            // The equation takes the place of what was typed.
+            textView?.setSelectedRange(command.range)
+            return editEquation(inPlaceOfCommand: true)
+        }
         guard let textView, let command = state?.command, let text = textView.textStorage?.mutableString,
               let edit = command.edit(choosing: id, in: text) else { return }
         close()
@@ -225,5 +234,64 @@ final class MarkdownSlashMenu: NSObject {
         textView.breakUndoCoalescing()
         textView.setSelectedRange(NSRange(location: edit.caret, length: 0))
         textView.scrollRangeToVisible(textView.selectedRange())
+    }
+
+    // MARK: - Equations
+
+    /// Opens the Equation sheet for the formula at the caret, or for a new one. Beeps where none can go, such
+    /// as in code.
+    /// - Parameter inPlaceOfCommand: Whether the selection is a `/` command, which goes also after Cancel.
+    func editEquation(inPlaceOfCommand: Bool = false) {
+        guard let textView, let window = textView.window, !isAskingForEquation else { return }
+        close()
+        guard let formula = formula(in: textView) else { return NSSound.beep() }
+        textView.setSelectedRange(formula.range)
+        textView.scrollRangeToVisible(formula.range)
+        isAskingForEquation = true
+        Task {
+            let new = await EquationSheetPresenter.ask(formula.source, isBlock: formula.isAlone, over: window)
+            isAskingForEquation = false
+            window.makeFirstResponder(textView)
+            if let new {
+                if !putEquation(new, inPlaceOf: formula, in: textView) { NSSound.beep() }
+            } else if inPlaceOfCommand, self.formula(in: textView) == formula {
+                Self.apply(formula.removal, in: textView)
+            }
+        }
+    }
+
+    private func formula(in textView: NSTextView) -> MarkdownFormula? {
+        guard textView.isEditable, !textView.hasMarkedText(), let text = textView.textStorage?.mutableString else { return nil }
+        return MarkdownFormula(in: text, selection: textView.selectedRange(), isWholeFile: isWholeFile)
+    }
+
+    /// Returns `false`, and changes nothing, when the text has another formula at the selection now, such as
+    /// after another app saved the file.
+    func putEquation(_ mathML: String, inPlaceOf old: MarkdownFormula, in textView: NSTextView) -> Bool {
+        guard let formula = formula(in: textView), formula.source == old.source else { return false }
+        Self.apply(formula.edit(mathML), in: textView)
+        return true
+    }
+
+    // MARK: - Style
+
+    /// Format ▸ Font ▸ Copy Style. Beeps in code, in a table and in the frontmatter.
+    func copyStyle(to clipboard: TextStyleClipboard = .shared) {
+        guard let textView, let text = textView.textStorage?.mutableString,
+              let formats = MarkdownTextStyle.formats(at: textView.selectedRange(), in: text, isWholeFile: isWholeFile)
+        else { return NSSound.beep() }
+        clipboard.style = CopiedTextStyle(formats: formats.sorted())
+    }
+
+    /// Format ▸ Font ▸ Paste Style: the formats of `style` that Markdown has. Beeps where they can't be
+    /// written, and where the text has them already.
+    func pasteStyle(_ style: CopiedTextStyle) {
+        guard let textView, textView.isEditable, let text = textView.textStorage?.mutableString,
+              let edit = MarkdownTextStyle.apply(
+                Set(style.formats), to: textView.selectedRange(), in: text, isWholeFile: isWholeFile)
+        else { return NSSound.beep() }
+        close()
+        Self.apply(edit.command, in: textView)
+        textView.setSelectedRange(edit.selection)
     }
 }

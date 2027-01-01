@@ -45,6 +45,8 @@ struct SiteDrawingTests {
         let picture = drawing.block(in: [])
         #expect(picture.componentName == "img")
         #expect(picture.props == ["src": .string(drawing.assetPath), "alt": .string("A hill")])
+        let other = SiteDrawing(assetPath: "/images/a.svg", description: "", removed: [])
+        #expect(other.block(in: []).props == ["src": .string("/images/a.svg")])
     }
 
     @Test("A dropped file and a chosen file go the same way")

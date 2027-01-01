@@ -137,25 +137,7 @@ struct HostSourceSyncTests {
         }
 
         static func run(_ argv: [String], in dir: URL) throws -> ContainerExecResult {
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            process.arguments = argv
-            process.currentDirectoryURL = dir
-            var environment = ProcessInfo.processInfo.environment
-            environment["GIT_CONFIG_NOSYSTEM"] = "1"
-            process.environment = environment
-            let out = Pipe()
-            let err = Pipe()
-            process.standardOutput = out
-            process.standardError = err
-            try process.run()
-            let stdout = out.fileHandleForReading.readDataToEndOfFile()
-            let stderr = err.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            return ContainerExecResult(
-                exitCode: process.terminationStatus,
-                stdout: String(decoding: stdout, as: UTF8.self),
-                stderr: String(decoding: stderr, as: UTF8.self))
+            try TestProgram.run(argv, in: dir, environment: ["GIT_CONFIG_NOSYSTEM": "1"])
         }
 
         func sync(_ paths: [String], lastSynced: [String: String] = [:]) async throws -> HostSourceSync.Outcome {

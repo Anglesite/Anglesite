@@ -425,4 +425,19 @@ import Testing
     @Test func formBodyPercentEncodesReservedCharacters() {
         #expect(GitHubDeviceFlowClient.formBody(["b": "x y&z", "a": "1"]) == "a=1&b=x%20y%26z")
     }
+
+    @Test("with the app's registration a sign-in that ends soon is refreshed, and without one nothing is asked")
+    func refreshForRegistration() async throws {
+        let store = MemorySecretStore(), github = FakeGitHub()
+        let client = GitHubDeviceFlowClient(transport: github.transport)
+        try store.writeGitHubOAuthCredential(.init(accessToken: "old", refreshToken: "r1", expiresAt: Date(timeIntervalSinceNow: 60)))
+        #expect(await GitHubOAuthTokenSource().refreshIfNeeded(for: nil, in: store, client: client) == .unchanged)
+        #expect(github.requests(to: "/login/oauth/access_token").isEmpty)
+
+        github.enqueue("/login/oauth/access_token", #"{"access_token":"new","refresh_token":"r2","expires_in":28800}"#)
+        let registration = GitHubAppRegistration(clientID: "Iv1.test", slug: "anglesite")
+        #expect(await GitHubOAuthTokenSource().refreshIfNeeded(for: registration, in: store, client: client) == .refreshed)
+        #expect(try store.readGitHubToken() == "new")
+        #expect(github.requests(to: "/login/oauth/access_token").first.map(github.body)?.contains("client_id=Iv1.test") == true)
+    }
 }

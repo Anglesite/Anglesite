@@ -128,7 +128,7 @@ public enum WYSIWYGBlockPalette {
 
     private static let imageProps: [WYSIWYGPropDescriptor] = [
         .init(name: "src", label: "Source", kind: .text),
-        .init(name: "alt", label: "Alt Text", kind: .text),
+        .init(name: "alt", label: "Alt Text", kind: .imageDescription),
     ]
 
     /// The manifest's fields, or better ones for the template's own blocks: the manifest has no default
@@ -172,6 +172,7 @@ public enum WYSIWYGBlockPalette {
             .init(name: "title", label: "Title", kind: .text),
             .file(name: "poster", label: "Poster Picture", fileKind: .image),
             .file(name: "captions", label: "Captions File", fileKind: .captions),
+            .init(name: "captionsLanguage", label: "Captions Language", kind: .language),
         ],
         // #2944. The defaults are the ones of `Embed.astro` and `embed-frame.ts`.
         "Embed": [
@@ -211,7 +212,7 @@ extension WYSIWYGSlashMenuItem.Block {
     public func content(props: [String: PropValue] = [:]) -> BlockNodeContent {
         BlockNodeContent(
             kind: kind, componentName: componentName, props: self.props.merging(props) { $1 }, slots: [:], sourceSpan: [0, 0],
-            manifestName: manifestName, markup: manifestName == nil && (!children.isEmpty || text != nil) ? markup(adding: props) : nil)
+            manifestName: manifestName, markup: manifestName == nil && (!children.isEmpty || text != nil || math != nil) ? markup(adding: props) : nil)
     }
 
     private func markup(adding props: [String: PropValue] = [:]) -> String {
@@ -220,7 +221,7 @@ extension WYSIWYGSlashMenuItem.Block {
         }
         let start = "<\(componentName)\(attributes.joined())"
         if WYSIWYGOpTranslator.voidTags.contains(componentName) { return "\(start) />" }
-        return "\(start)>\(Self.escaped(text ?? ""))\(children.map { $0.markup() }.joined())</\(componentName)>"
+        return "\(start)>\(math ?? Self.escaped(text ?? ""))\(children.map { $0.markup() }.joined())</\(componentName)>"
     }
 
     /// For text and for a value between quotation marks in an Astro file, where `{` starts code.

@@ -30,6 +30,7 @@ enum HTMLElementName {
         case "summary": String(localized: "Summary", comment: "Metadata inspector: the kind of the selected element, the line that a visitor clicks to see the details.")
         case "progress": String(localized: "Progress Bar", comment: "Insert menu and Metadata inspector: the HTML element for how much of a task is done.")
         case "meter": String(localized: "Meter", comment: "Insert menu and Metadata inspector: the HTML element for an amount in a known range, such as free seats.")
+        case "math": String(localized: "Equation", comment: "Metadata inspector: the kind of the selected element, a math formula.")
         case "div": String(localized: "Group")
         case "span": String(localized: "Text")
         case "code": String(localized: "Code")
