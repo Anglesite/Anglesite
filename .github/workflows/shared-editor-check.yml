@@ -1,28 +1,32 @@
-name: Windows app (TEMPORARY)
+name: Close loop (TEMPORARY)
+
+# Opens a large site in our container on Windows, as the app does (#569), and measures it:
+# scripts/windows-container-probe/README.md. A run takes about 25 minutes, so it starts only when the
+# container's own code changes, and by hand.
+
 on:
   push:
     branches: [claude/windows-proof-spike]
+
 permissions:
   contents: read
+
 concurrency:
-  group: temporary-windows-app
+  group: temporary-close-loop
   cancel-in-progress: true
+
 env:
   SWIFT_VERSION: '6.4.4'
-  ANGLESITE_WINDOWS_SHELL: '1'
 
 jobs:
-  windows-window:
-    name: Windows (app, ${{ matrix.arch }})
+  probe:
+    name: Container probe
+    # The only standard Windows runner that has the WSL app and can run a virtual machine.
+    runs-on: windows-2025
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Not windows-2022: only this image has the WSL app, which the preview needs.
-          - { arch: x64, os: windows-2025, platform: windows10 }
-          # For ARM PCs, and for a virtual machine on a Mac. It has no WSL, so it shows the first start.
-          - { arch: arm64, os: windows-11-arm, platform: windows10-arm64 }
-    runs-on: ${{ matrix.os }}
+        part: [1, 2, 3]
     timeout-minutes: 75
     defaults:
       run:
@@ -39,7 +43,7 @@ jobs:
       - name: Install Swift
         run: |
           $release = "swift-$env:SWIFT_VERSION-RELEASE"
-          $url = "https://download.swift.org/$($release.ToLower())/${{ matrix.platform }}/$release/$release-${{ matrix.platform }}.exe"
+          $url = "https://download.swift.org/$($release.ToLower())/windows10/$release/$release-windows10.exe"
           $installer = "$env:RUNNER_TEMP\swift-installer.exe"
           curl.exe -fsSL --retry 3 -o $installer $url
           if ($LASTEXITCODE) { throw "Could not download $url" }
@@ -60,121 +64,14 @@ jobs:
             }
           }
 
-      - name: Make the Swift code for the window parts
-        run: packaging/windows/WindowsUI/generate.ps1
+      # Drive D has 220 GB free, and drive C only 25.
+      - name: Open a large site two times
+        run: scripts/windows-container-probe/run.ps1 -Work D:\probe -Posts 60 -Photos 40 -PhotoBytes 200000
 
-      - name: Get Microsoft's API for WSL containers
-        run: packaging/windows/get-wslc-sdk.ps1
-
-      # This image has Visual Studio 2026, whose C++ library refuses the clang in Swift 6.4. The
-      # library names this definition for that case. windows-2022 does not need it.
-      - name: Build the window (debug)
-        run: |
-          scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\swift.log" -Minutes 25 -Tries 2 `
-            -Arguments 'build', '-c', 'debug', '--product', 'anglesite-windows', `
-            '-Xcxx', '-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH'
-
-      - name: Install the window parts
-        run: |
-          packaging/windows/install-runtime.ps1
-          packaging/windows/add-parts.ps1 -Output .build\debug
-
-      - name: Open the app without a site
-        run: |
-          packaging/windows/window-test.ps1 -Steps {
-            Wait-Line 'status: No Site Open'
-            Save-Picture "$env:RUNNER_TEMP\1-no-site.png"
-            Press-Keys '^+n'
-            Wait-Line 'status: No Site Open' -Count 2
-          }
-
-      - name: Make two sites
-        run: |
-          packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Garden.anglesite" -Name 'Garden Club'
-          packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Books.anglesite" -Name 'Book Shop'
-
-      - name: Open a site on a PC that isn't ready
-        if: matrix.arch == 'arm64'
-        run: |
-          packaging/windows/window-test.ps1 -Arguments "$env:RUNNER_TEMP\Garden.anglesite" -Steps {
-            Wait-Line 'status: Get This PC Ready for Previews' 60
-            Wait-Line 'the list has'
-            Save-Picture "$env:RUNNER_TEMP\2-first-start.png"
-          }
-
-      - name: Use two sites in two windows
-        if: matrix.arch == 'x64'
-        run: |
-          packaging/windows/window-test.ps1 -Arguments "$env:RUNNER_TEMP\Garden.anglesite" -Steps {
-            Wait-Line 'status: Starting' 60
-            Save-Picture "$env:RUNNER_TEMP\2-start.png"
-            Wait-Line 'preview ready' 600
-            Wait-Line ':\d+/ opened' 120
-            Save-Picture "$env:RUNNER_TEMP\3-site.png"
-
-            # A page from the list, and then the keys while the page has the focus.
-            Focus-Item 'About'
-            Press-Keys '{ENTER}'
-            Wait-Line '/about/? opened' 60
-            Focus-Item 'Preview'
-            Press-Keys '{F5}'
-            Wait-Line 'command: reload'
-            Wait-Line '/about/? opened' 60 2
-            Press-Keys '%{LEFT}'
-            Wait-Line ':\d+/ opened' 60 2
-            if ((Measure-Line 'command: reload') -ne 1) { throw 'One key did its command two times.' }
-
-            # A second start of the app gives its site to the one that runs, which opens a second window.
-            $second = Start-App "$env:RUNNER_TEMP\Books.anglesite" "$env:TEMP\second.log"
-            if (-not $second.WaitForExit(30000)) { throw 'The second start did not end.' }
-            Wait-Line 'preview ready' 300 2
-            Save-Picture "$env:RUNNER_TEMP\4-second-site.png" 'Book Shop'
-          }
-
-      # The developers' option that shows a site from another computer. Our own container image takes
-      # the place of the Mac: it has the same two servers.
-      - name: Serve the template from the container image
-        if: matrix.arch == 'x64'
-        run: packaging/windows/serve-template.ps1
-
-      - name: Open that site
-        if: matrix.arch == 'x64'
-        run: |
-          packaging/windows/window-test.ps1 -LanHost 127.0.0.1 -Steps {
-            Wait-Line 'message bar: Preview from another computer' 60
-            Focus-Item '/blog/hello-post/'
-            Press-Keys '{ENTER}'
-            Wait-Line '/blog/hello-post/? opened' 60
-          }
-
-      - name: Print the pictures
+      - name: Show the results
         if: always()
         run: |
-          Add-Type -AssemblyName System.Drawing
-          foreach ($f in Get-ChildItem $env:RUNNER_TEMP\*.png) {
-            $p = [Drawing.Image]::FromFile($f.FullName); $j = "$($f.FullName).jpg"
-            $c = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
-            $e = [Drawing.Imaging.EncoderParameters]::new(1); $e.Param[0] = [Drawing.Imaging.EncoderParameter]::new([Drawing.Imaging.Encoder]::Quality, [long]60)
-            $p.Save($j, $c, $e)
-            $t = [Convert]::ToBase64String([IO.File]::ReadAllBytes($j))
-            for ($i = 0; $i -lt $t.Length; $i += 4000) { "P|$($f.BaseName)|" + $t.Substring($i, [Math]::Min(4000, $t.Length - $i)) }
-          }
-
-      - name: Keep the pictures
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: windows-window-pictures-${{ matrix.arch }}
-          path: ${{ runner.temp }}/*.png
-          if-no-files-found: warn
-
-      - name: Put the app in one folder
-        run: packaging/windows/pack-test-window.ps1 -Output "$env:RUNNER_TEMP\pack"
-
-      # For the README's steps with a virtual machine.
-      - name: Keep the app
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: windows-window-${{ matrix.arch }}
-          path: ${{ runner.temp }}/pack
-          retention-days: 30
+          if (-not (Test-Path D:\probe\result.txt)) { exit 0 }
+          '| Step | Result |', '| --- | --- |' | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          Select-String -Path D:\probe\result.txt -Pattern '^RESULT (.*)$' |
+            ForEach-Object { $_.Matches[0].Groups[1].Value } | Out-File -Append $env:GITHUB_STEP_SUMMARY

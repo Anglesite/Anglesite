@@ -1,6 +1,6 @@
 # WindowsUI
 
-Swift code for the window parts of the [Windows App SDK](https://learn.microsoft.com/windows/apps/windows-app-sdk/) 2.7.2 (WinUI 3), and for [WebView2](https://learn.microsoft.com/microsoft-edge/webview2/). The Windows test window uses it ([#569](https://github.com/Anglesite/Anglesite/issues/569)).
+Swift code for the window parts of the [Windows App SDK](https://learn.microsoft.com/windows/apps/windows-app-sdk/) 2.7.2 (WinUI 3), and for [WebView2](https://learn.microsoft.com/microsoft-edge/webview2/). The Windows app uses it ([#569](https://github.com/Anglesite/Anglesite/issues/569)).
 
 Microsoft describes its parts in `winmd` files. [Swift/WinRT](https://github.com/thebrowsercompany/swift-winrt) reads these files and makes Swift code. The code is about 60 MB, so it is not in git. Make it one time on Windows, and again when a file in this folder changes:
 
@@ -21,7 +21,7 @@ You need the Windows SDK 10.0.26100, which comes with Swift's own instructions f
 
 ## Why not swift-winui
 
-[swift-winui](https://github.com/moreSwift/swift-winui) was the first choice for the test window. Its code is for Windows App SDK 1.5, which [Microsoft stopped supporting in February 2025](https://learn.microsoft.com/windows/apps/windows-app-sdk/release-channels), and it has no tree list, command bar or message bar.
+[swift-winui](https://github.com/moreSwift/swift-winui) was the first choice for a test window. Its code is for Windows App SDK 1.5, which [Microsoft stopped supporting in February 2025](https://learn.microsoft.com/windows/apps/windows-app-sdk/release-channels), and it has no tree list, command bar or message bar.
 
 ## Packages
 
