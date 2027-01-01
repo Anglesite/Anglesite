@@ -56,6 +56,9 @@
     "%@ (component)" : {
 
     },
+    "%@ (new rule)" : {
+
+    },
     "%@ already has its own rule in your Cloudflare account. Choose another address, or change that rule in Cloudflare." : {
 
     },
@@ -85,6 +88,9 @@
     "%@ doesn't renew automatically. Your site's address stops working when it expires, unless you renew it." : {
 
     },
+    "%@ in %@" : {
+      "comment" : "Style tab: where a value comes from: a selector in a file"
+    },
     "%@ isn't confirmed yet. Open the link in Cloudflare's email, then choose Check Again." : {
 
     },
@@ -110,6 +116,9 @@
 
     },
     "%@ already permits this use. Crawlers reading both your license and these signals will see them disagree." : {
+
+    },
+    "%@ can give you a file with your pages and posts. Pictures aren't in the file, so keep your old website open until the import is complete." : {
 
     },
     "%@ changed on disk" : {
@@ -306,16 +315,6 @@
         }
       }
     },
-    "%@: %lld" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@: %2$lld"
-          }
-        }
-      }
-    },
     "%@: dependency alert" : {
 
     },
@@ -398,6 +397,9 @@
 
     },
     "%lld selected" : {
+
+    },
+    "%lld times" : {
 
     },
     "%lld total pageviews over the last 7 days, %@" : {
@@ -507,6 +509,15 @@
     "A block of your site makes its own HTML, so microdata can't be added to it here." : {
 
     },
+    "A file with colors, fonts and sizes, from and for tools such as Figma and Penpot." : {
+
+    },
+    "A place where a long word can go on in the next line, only when the line is full." : {
+      "comment" : "Insert menu: the help tag of Line Break Opportunity."
+    },
+    "A website for a newsroom" : {
+
+    },
     "Add a Page with This Form" : {
 
     },
@@ -537,8 +548,29 @@
     "A new handle can take a few minutes. Wait, then publish again." : {
 
     },
+    "All of the Text" : {
+      "comment" : "Ruby Annotation window: one reading over all of the selected characters."
+    },
+    "About %@" : {
+
+    },
+    "Align items" : {
+      "comment" : "Style tab: the CSS property align-items"
+    },
+    "Alignment" : {
+      "comment" : "Style tab: the CSS property text-align"
+    },
+    "All Rules" : {
+
+    },
     "Also Includes" : {
 
+    },
+    "Alternate Voice" : {
+      "comment" : "Format menu: the HTML element i, for words of another kind, such as a term or another language."
+    },
+    "Always" : {
+      "comment" : "Style tab: a style with no condition"
     },
     "An address that is the same for this thing on each website, such as the number of a book." : {
 
@@ -664,13 +696,7 @@
     "A special file was left out" : {
 
     },
-    "A team, in EmDash" : {
-
-    },
     "A visitor can't open the address of the link “%@”." : {
-
-    },
-    "A website for a team of writers" : {
 
     },
     "A ready-made design with pages of its own." : {
@@ -803,9 +829,6 @@
 
     },
     "Add Contact…" : {
-
-    },
-    "Add Declaration" : {
 
     },
     "Add Email Settings" : {
@@ -1072,6 +1095,9 @@
     "Anglesite can't publish to it, because its features keep their data in more than one database. With a new name, that site stays as it is." : {
 
     },
+    "Anglesite can't read this file. Choose a file with design tokens from a design tool or from another website." : {
+
+    },
     "Anglesite can't read this sign-in" : {
 
     },
@@ -1132,6 +1158,9 @@
     "Anglesite couldn't save a new password for your site." : {
 
     },
+    "Anglesite couldn't save the file. Try again." : {
+
+    },
     "Anglesite couldn't save the kind of website." : {
 
     },
@@ -1166,6 +1195,9 @@
 
     },
     "Anglesite never sends links from hidden pages, private addresses or links to shared files." : {
+
+    },
+    "Anglesite opened the page, but couldn't find the exact place on it. The page may have changed since the audit." : {
 
     },
     "Anglesite Website" : {
@@ -1527,9 +1559,6 @@
 
     },
     "Anglesite couldn't give the links their own addresses back." : {
-
-    },
-    "Anglesite couldn't import that WordPress export." : {
 
     },
     "Anglesite couldn't import that site." : {
@@ -2207,6 +2236,9 @@
     "Another site on your Cloudflare account already uses “%@”, and Anglesite couldn't choose a free name by itself. Until you connect your own address, visitors see this name in your site's address." : {
 
     },
+    "another style of this element" : {
+      "comment" : "Style tab: where a value comes from"
+    },
     "Another tool edited the website details while you had unsaved changes." : {
 
     },
@@ -2484,6 +2516,9 @@
     "Back up ${site}" : {
 
     },
+    "Background" : {
+      "comment" : "Style tab: the CSS property background"
+    },
     "Backup" : {
 
     },
@@ -2526,6 +2561,9 @@
     },
     "Best viewed in any browser…" : {
       "comment" : "Joke: “Best viewed in…” badges on early web pages."
+    },
+    "Blend" : {
+      "comment" : "Style tab: the CSS property mix-blend-mode"
     },
     "Block AI Training Crawlers" : {
 
@@ -2578,6 +2616,9 @@
     "Blank website" : {
 
     },
+    "Blur, contrast and other effects" : {
+      "comment" : "Style tab: the section for the CSS module filter-effects"
+    },
     "Body" : {
 
     },
@@ -2592,6 +2633,9 @@
     },
     "Bookmarks" : {
 
+    },
+    "Border" : {
+      "comment" : "Style tab: the CSS property border"
     },
     "Bot blocklist managed by" : {
 
@@ -2665,6 +2709,9 @@
     "bulleted list, bullets, points" : {
       "comment" : "Block editor / menu: other words that find Unordered List. Give the words an owner may type in your language, with commas."
     },
+    "Bullets and numbers" : {
+      "comment" : "Style tab: the section for the CSS module css-lists"
+    },
     "Bumps to %@" : {
 
     },
@@ -2726,7 +2773,16 @@
     "Change Microdata" : {
 
     },
+    "Change Style" : {
+      "comment" : "Edit ▸ Undo after a change in the Style tab"
+    },
+    "changes to" : {
+
+    },
     "Changes go live when you publish the site." : {
+
+    },
+    "Changes only the selected element." : {
 
     },
     "Check box" : {
@@ -2745,6 +2801,9 @@
 
     },
     "Check the spelling. If the address is new, add it to Cloudflare first. If it's in another Cloudflare account, sign in to that account in Settings ▸ Hosting." : {
+
+    },
+    "Check These Yourself" : {
 
     },
     "Check your internet connection, then try again. If it stops again, your site may be too big: a free Cloudflare account has room for 32 MB for each site and 100 MB in total. GitHub, under Other Options, has more room." : {
@@ -2786,6 +2845,15 @@
     "Close this sheet, then open it again to see whether automatic renewal is on." : {
 
     },
+    "Collapsed" : {
+
+    },
+    "Columns" : {
+      "comment" : "Style tab: the CSS property grid-template-columns"
+    },
+    "Content that does not fit" : {
+      "comment" : "Style tab: the CSS property overflow"
+    },
     "Correct the line, then save again." : {
 
     },
@@ -2798,8 +2866,32 @@
     "Course" : {
 
     },
+    "CSS" : {
+
+    },
+    "CSS does not accept this value, so the file did not change." : {
+
+    },
+    "CSS has no property with this name." : {
+
+    },
     "Currency" : {
 
+    },
+    "Cut to a shape" : {
+      "comment" : "Style tab: the section for the CSS module css-masking"
+    },
+    "Date" : {
+
+    },
+    "Date for computers" : {
+      "comment" : "Date or Time window: the field for a date that the calendar fields can't show, such as a duration."
+    },
+    "Date of “%@”" : {
+      "comment" : "Date or Time window, for VoiceOver. The selected words."
+    },
+    "Date or Time…" : {
+      "comment" : "Format menu: the HTML element time."
     },
     "Delete answers" : {
 
@@ -2816,8 +2908,17 @@
     "Delete this form?" : {
 
     },
+    "Design tokens" : {
+
+    },
     "Detailed Opening Hours" : {
 
+    },
+    "Different sides" : {
+
+    },
+    "Direction" : {
+      "comment" : "Style tab: the CSS property flex-direction"
     },
     "Disconnect %@" : {
 
@@ -2825,10 +2926,22 @@
     "Disconnect this translation. The page itself stays in your site." : {
 
     },
+    "Distance from edges" : {
+      "comment" : "Style tab: the CSS property inset"
+    },
+    "Distribute items" : {
+      "comment" : "Style tab: the CSS property justify-content"
+    },
     "Don't ask for this here. A form isn't made for passwords, card or ID numbers, or health details." : {
 
     },
     "Draft" : {
+
+    },
+    "Each Character" : {
+      "comment" : "Ruby Annotation window: each of the selected characters has its own reading."
+    },
+    "Edit as CSS" : {
 
     },
     "Element" : {
@@ -2843,7 +2956,13 @@
     "End Date" : {
 
     },
+    "Errors" : {
+
+    },
     "Event" : {
+
+    },
+    "Expanded" : {
 
     },
     "Export…" : {
@@ -2852,7 +2971,19 @@
     "Export Messages" : {
 
     },
+    "Export Tokens" : {
+
+    },
+    "Export Tokens…" : {
+
+    },
     "Fields" : {
+
+    },
+    "Filter" : {
+      "comment" : "Style tab: the CSS property filter"
+    },
+    "Find a property" : {
 
     },
     "First choice" : {
@@ -2860,6 +2991,9 @@
     },
     "First Name" : {
 
+    },
+    "Flexibility" : {
+      "comment" : "Style tab: the CSS property flex"
     },
     "Folder" : {
 
@@ -2870,8 +3004,20 @@
     "Food Menu" : {
 
     },
+    "For a name that can be in Arabic or Hebrew, so that it doesn’t change the order of the words and numbers beside it." : {
+      "comment" : "Format menu: the help tag of Isolate from the Text Around It."
+    },
     "For example, Volunteer sign-up. It's also the subject of the messages." : {
 
+    },
+    "For several writers who sign in with a browser and publish many articles a day, as a local newspaper does. If you write most of the articles yourself, choose another starter." : {
+
+    },
+    "Force Left to Right" : {
+      "comment" : "Format menu, Writing Direction: the HTML element bdo."
+    },
+    "Force Right to Left" : {
+      "comment" : "Format menu, Writing Direction: the HTML element bdo."
     },
     "Forms" : {
 
@@ -2879,11 +3025,29 @@
     "Forms…" : {
 
     },
+    "From this site" : {
+
+    },
+    "Heading Group" : {
+      "comment" : "Insert menu and Metadata inspector: the HTML element for a heading and the line under it."
+    },
     "Headline" : {
 
     },
+    "Height" : {
+      "comment" : "Style tab: the CSS property height"
+    },
     "Hint" : {
 
+    },
+    "How it mixes with what is behind it" : {
+      "comment" : "Style tab: the section for the CSS module compositing"
+    },
+    "How the element and the things in it are placed" : {
+      "comment" : "Style tab: the section for the CSS module css-display"
+    },
+    "How to say it" : {
+      "comment" : "Ruby Annotation window: what goes in the empty field."
     },
     "I agree." : {
 
@@ -2982,9 +3146,6 @@
 
     },
     "Canceled." : {
-
-    },
-    "Canvas" : {
 
     },
     "Card background" : {
@@ -3093,9 +3254,6 @@
 
     },
     "Check that the Safari bridge is running. To see the steps, turn on Show developer tools in Settings → Advanced. Then try again." : {
-
-    },
-    "Check that the file is a WordPress export (WXR), then try again." : {
 
     },
     "Check that the preview shows your site and that the Safari bridge is running, then try again." : {
@@ -3271,9 +3429,6 @@
 
     },
     "Choose a License" : {
-
-    },
-    "Choose a WordPress export (WXR) file to import. If one website has more than one file, choose all of them." : {
 
     },
     "Choose an Address" : {
@@ -3935,9 +4090,6 @@
 
     },
     "Couldn't Import the Site" : {
-
-    },
-    "Couldn't Import the WordPress Export" : {
 
     },
     "Couldn't Insert the Image" : {
@@ -5360,12 +5512,6 @@
     "Import Existing Site…" : {
 
     },
-    "Import Site…" : {
-
-    },
-    "Import WordPress Export (WXR)…" : {
-
-    },
     "Import complete" : {
 
     },
@@ -5375,11 +5521,17 @@
     "Import from Phone" : {
 
     },
+    "Import Tokens…" : {
+
+    },
     "Importing…" : {
 
     },
     "In %@" : {
 
+    },
+    "In a wide window" : {
+      "comment" : "Style tab: when a style applies"
     },
     "In Apple Business, open Settings, then Domains, then Add Domain. Choose Copy next to the code." : {
 
@@ -5408,6 +5560,9 @@
     "In a few minutes, check your site's posts before you publish it again." : {
 
     },
+    "In dark mode" : {
+      "comment" : "Style tab: when a style applies"
+    },
     "In progress" : {
 
     },
@@ -5426,6 +5581,9 @@
     "In the Zoho Mail admin console, open Domains, choose your domain, then Verify Domain Ownership. Choose TXT and copy the value." : {
 
     },
+    "In this component" : {
+
+    },
     "Inactive — not used" : {
 
     },
@@ -5441,14 +5599,20 @@
     "Increase List Level" : {
 
     },
+    "Info" : {
+
+    },
     "Ingredient" : {
 
     },
-    "Inline Frame" : {
+    "Inherited from %@" : {
 
     },
     "Inline Quotation" : {
 
+    },
+    "Inner space" : {
+      "comment" : "Style tab: the CSS property padding"
     },
     "Input" : {
 
@@ -5504,6 +5668,9 @@
     "Is “%@” this site?" : {
 
     },
+    "Isolate from the Text Around It" : {
+      "comment" : "Format menu, Writing Direction: the HTML element bdi."
+    },
     "Issues" : {
 
     },
@@ -5512,6 +5679,9 @@
     },
     "It can take a few minutes to start. Send a message from another mailbox to test it." : {
 
+    },
+    "It comes earlier on the page." : {
+      "comment" : "Style tab: why a value has no effect"
     },
     "It contains something that looks like a password or access key." : {
 
@@ -5527,6 +5697,9 @@
     },
     "It has a Fediverse account, but not at %@. Tell Anglesite where it is, or the people who follow it won't follow this site." : {
 
+    },
+    "It is from an element further out." : {
+      "comment" : "Style tab: why a value has no effect"
     },
     "It is no longer in your site." : {
 
@@ -5585,6 +5758,9 @@
     "It's still in the chat." : {
 
     },
+    "Italic" : {
+      "comment" : "Style tab: the CSS property font-style"
+    },
     "Its address: %@" : {
 
     },
@@ -5600,8 +5776,14 @@
     "Its image stays in your website at %@, so pages that show it keep working." : {
 
     },
+    "Its layer is weaker." : {
+      "comment" : "Style tab: why a value has no effect"
+    },
     "Its link stops working for everyone. Your live site doesn't change." : {
 
+    },
+    "Its selector is less specific." : {
+      "comment" : "Style tab: why a value has no effect"
     },
     "Job Opening" : {
 
@@ -5725,6 +5907,9 @@
     },
     "Keyword" : {
 
+    },
+    "Keywords" : {
+      "comment" : "Format menu: the HTML element b, for words to notice, such as product names."
     },
     "Kind" : {
 
@@ -5853,6 +6038,15 @@
     "Lets you choose, per site, whether Anglesite's own AI-bot blocklist or Cloudflare's Bot Preference Sync (a Cloudflare dashboard setting) manages named-bot blocking in robots.txt. Off by default while this option is experimental." : {
 
     },
+    "Letter case" : {
+      "comment" : "Style tab: the CSS property text-transform"
+    },
+    "Letter spacing" : {
+      "comment" : "Style tab: the CSS property letter-spacing"
+    },
+    "Level" : {
+      "comment" : "Insert menu: the label of a new meter on the page, a bar that shows an amount such as free seats. The owner can change it."
+    },
     "License" : {
 
     },
@@ -5873,6 +6067,21 @@
     },
     "Likes" : {
 
+    },
+    "Line Break" : {
+
+    },
+    "Line Break Opportunity" : {
+      "comment" : "Insert menu: the HTML element wbr, a place where a long word can break."
+    },
+    "Line height" : {
+      "comment" : "Style tab: the CSS property line-height"
+    },
+    "Line wrap" : {
+      "comment" : "Style tab: the CSS property flex-wrap"
+    },
+    "Lines under and through text" : {
+      "comment" : "Style tab: the section for the CSS module css-text-decor"
     },
     "Lining up the invisible spacer GIFs…" : {
       "comment" : "Joke: early web pages used invisible pictures for layout."
@@ -6019,6 +6228,12 @@
     "Lock" : {
 
     },
+    "Log" : {
+
+    },
+    "Logs" : {
+
+    },
     "Logs and analytics become available after the first publish that includes a worker." : {
 
     },
@@ -6111,14 +6326,29 @@
     "Match photos to the theme" : {
       "comment" : "Design Settings: a switch. On, the theme changes the colors of photos."
     },
+    "Maximum height" : {
+      "comment" : "Style tab: the CSS property max-height"
+    },
+    "Maximum width" : {
+      "comment" : "Style tab: the CSS property max-width"
+    },
     "MCP port" : {
 
     },
     "Menu" : {
 
     },
+    "Meter" : {
+      "comment" : "Insert menu and Metadata inspector: the HTML element for an amount in a known range, such as free seats."
+    },
     "Microdata" : {
 
+    },
+    "Minimum height" : {
+      "comment" : "Style tab: the CSS property min-height"
+    },
+    "Minimum width" : {
+      "comment" : "Style tab: the CSS property min-width"
     },
     "Moods" : {
       "comment" : "Theme chooser: the heading over themes that give a feeling more than a time, such as Goth."
@@ -6209,9 +6439,6 @@
 
     },
     "Match my site" : {
-
-    },
-    "Me, in Anglesite" : {
 
     },
     "Measured after a publish %@. Changes since then aren't counted yet." : {
@@ -6327,10 +6554,10 @@
         }
       }
     },
-    "Moving from Mastodon? Add your old account here, then publish your site. After that, start the move in your old account's settings. Your followers move to your site. Your old posts stay where they are." : {
-
+    "Movement" : {
+      "comment" : "Style tab: the section for the CSS module css-animations"
     },
-    "Moving from WordPress? Choose File ▸ Import WordPress Export (WXR)… to bring your posts along." : {
+    "Moving from Mastodon? Add your old account here, then publish your site. After that, start the move in your old account's settings. Your followers move to your site. Your old posts stay where they are." : {
 
     },
     "My New Webpage" : {
@@ -6483,6 +6710,9 @@
     "New text" : {
 
     },
+    "Newsroom" : {
+
+    },
     "Next Tip" : {
 
     },
@@ -6513,6 +6743,9 @@
     "No drafts for this site" : {
 
     },
+    "No effect here: %@ has %@" : {
+
+    },
     "No element on this page has the ID “%@”." : {
 
     },
@@ -6535,6 +6768,9 @@
 
     },
     "No Recent Sites" : {
+
+    },
+    "No style of its own" : {
 
     },
     "No Suggestions" : {
@@ -6696,7 +6932,13 @@
     "No title" : {
 
     },
+    "No tool can fully check these accessibility rules. Try them on your site." : {
+
+    },
     "No traffic recorded in the last 7 days." : {
+
+    },
+    "No unit" : {
 
     },
     "No unused files found" : {
@@ -6846,6 +7088,9 @@
     "Notify when site operations finish" : {
 
     },
+    "Number" : {
+
+    },
     "Number ranges, such as 1–5" : {
 
     },
@@ -6944,6 +7189,9 @@
     },
     "Only your contacts can read this post. On your site, they sign in first. Your public pages don't show it." : {
 
+    },
+    "Opacity" : {
+      "comment" : "Style tab: the CSS property opacity"
     },
     "Open" : {
 
@@ -7164,6 +7412,12 @@
     "Other Analytics" : {
 
     },
+    "Other Color…" : {
+
+    },
+    "Other Design Tools" : {
+
+    },
     "Other Hosts" : {
 
     },
@@ -7191,6 +7445,9 @@
     "Other Services" : {
 
     },
+    "Other tools can't read these values, because the format has no place for them: %@" : {
+
+    },
     "Other Type" : {
 
     },
@@ -7202,6 +7459,12 @@
     },
     "Other…" : {
 
+    },
+    "Out of the normal flow of the page" : {
+      "comment" : "Style tab: the section for the CSS module css-position"
+    },
+    "Outer space" : {
+      "comment" : "Style tab: the CSS property margin"
     },
     "Override the site license for one kind of content. Bookmarks, replies, likes, and reviews assert nothing by default — those entries are about someone else's work." : {
 
@@ -7244,6 +7507,9 @@
     },
     "Phone Number" : {
 
+    },
+    "Picture fit" : {
+      "comment" : "Style tab: the CSS property object-fit"
     },
     "picture, photo" : {
       "comment" : "Block editor / menu: other words that find Image. Give the words an owner may type in your language, with commas."
@@ -7381,6 +7647,9 @@
     "Pick a color scheme" : {
 
     },
+    "Pictures in their frame" : {
+      "comment" : "Style tab: the section for the CSS module css-images"
+    },
     "Pill buttons" : {
 
     },
@@ -7405,8 +7674,17 @@
     "Point at a checkout of the plugin (e.g. `../anglesite`) to iterate without rebuilding the app." : {
 
     },
+    "Pointer" : {
+      "comment" : "Style tab: the CSS property cursor"
+    },
+    "Pointer over it" : {
+      "comment" : "Style tab: when a style applies"
+    },
     "Polar" : {
 
+    },
+    "Position" : {
+      "comment" : "Style tab: the CSS property position"
     },
     "Post" : {
 
@@ -7534,6 +7812,12 @@
     "Profile on Another Site" : {
 
     },
+    "Progress" : {
+      "comment" : "Insert menu: the label of a new progress bar on the page. The owner can change it."
+    },
+    "Progress Bar" : {
+      "comment" : "Insert menu and Metadata inspector: the HTML element for how much of a task is done."
+    },
     "Progress: %lld of 3 steps complete" : {
 
     },
@@ -7551,6 +7835,9 @@
     },
     "Property" : {
 
+    },
+    "Proportions" : {
+      "comment" : "Style tab: the CSS property aspect-ratio"
     },
     "Props" : {
 
@@ -7822,6 +8109,15 @@
     "Rating Value" : {
 
     },
+    "Reading" : {
+      "comment" : "Ruby Annotation window: the field for how to say the selected characters."
+    },
+    "Reading of “%@”" : {
+      "comment" : "Ruby Annotation window, for VoiceOver. The selected characters."
+    },
+    "Reading over" : {
+      "comment" : "Ruby Annotation window, for VoiceOver: the choice between All of the Text and Each Character."
+    },
     "Received" : {
 
     },
@@ -7830,6 +8126,9 @@
     },
     "Recipe" : {
 
+    },
+    "Related pages" : {
+      "comment" : "Insert menu: the name of a new navigation element, which a screen reader says. The owner can change it."
     },
     "Remove from Menu" : {
 
@@ -8129,6 +8428,9 @@
     "Rescan Now" : {
 
     },
+    "Reset" : {
+
+    },
     "Reset Conversation" : {
 
     },
@@ -8235,8 +8537,14 @@
     "Right to Left" : {
 
     },
+    "Rotation" : {
+      "comment" : "Style tab: the CSS property rotate"
+    },
     "Rounded" : {
 
+    },
+    "Rounded corners" : {
+      "comment" : "Style tab: the CSS property border-radius"
     },
     "Route" : {
 
@@ -8247,8 +8555,14 @@
     "Routine upkeep is overdue" : {
 
     },
+    "Rows" : {
+      "comment" : "Style tab: the CSS property grid-template-rows"
+    },
     "rows, columns" : {
       "comment" : "Block editor / menu: other words that find Table. Give the words an owner may type in your language, with commas."
+    },
+    "Ruby Annotation…" : {
+      "comment" : "Format menu: the HTML element ruby, for small text over characters that says how to read them."
     },
     "Rules" : {
 
@@ -8277,6 +8591,9 @@
     "Say it in your own words, such as “I tune pianos”" : {
       "comment" : "New Site: the field under “What is your website for?”. It finds a kind of website by name or by a description."
     },
+    "Scale" : {
+      "comment" : "Style tab: the CSS property scale"
+    },
     "Search engines can't read %@ from these words. They need the exact date or time, such as 2027-01-31 or 19:30." : {
 
     },
@@ -8292,14 +8609,23 @@
     "Second choice" : {
 
     },
+    "Sections" : {
+
+    },
     "See the price on Cloudflare" : {
 
     },
     "Select a field to change it." : {
 
     },
+    "Select an element in the canvas to change its style." : {
+
+    },
     "Select this item on the page" : {
 
+    },
+    "Selected with the keyboard" : {
+      "comment" : "Style tab: when a style applies"
     },
     "Send the selected element with your next message" : {
 
@@ -8349,8 +8675,17 @@
     "Setting up forwarding…" : {
 
     },
+    "Several writers and many articles a day." : {
+
+    },
+    "Shadow" : {
+      "comment" : "Style tab: the CSS property box-shadow"
+    },
     "Shadows" : {
 
+    },
+    "Shift" : {
+      "comment" : "Style tab: the CSS property translate"
     },
     "Short text" : {
 
@@ -8367,11 +8702,20 @@
     "Show Help" : {
 
     },
+    "Show on the Page" : {
+
+    },
+    "Show in Sections" : {
+
+    },
     "Shown under the question" : {
 
     },
     "Show the themes in their own colors again" : {
       "comment" : "Theme chooser: tooltip of the button that removes the logo."
+    },
+    "Show where this value comes from" : {
+
     },
     "Shows the phone number, and lets you make it public." : {
 
@@ -8394,11 +8738,29 @@
     "Small" : {
 
     },
+    "Smooth changes" : {
+      "comment" : "Style tab: the section for the CSS module css-transitions"
+    },
     "Soft" : {
 
     },
     "Something went wrong with that change, so the page was loaded again. Check the last thing you typed." : {
       "comment" : "Block editor notice, also read by VoiceOver: a new paragraph, or two joined paragraphs, maybe didn't reach the site's files, and the page shows its saved version again."
+    },
+    "Space between items" : {
+      "comment" : "Style tab: the CSS property gap"
+    },
+    "Space between the things in it" : {
+      "comment" : "Style tab: the section for the CSS module css-gaps"
+    },
+    "Space inside and outside the border" : {
+      "comment" : "Style tab: the section for the CSS module css-box"
+    },
+    "spacing × %lld" : {
+      "comment" : "Style tab: a multiple of the site's spacing unit"
+    },
+    "Stacking order" : {
+      "comment" : "Style tab: the CSS property z-index"
     },
     "Standard" : {
 
@@ -8438,6 +8800,9 @@
     },
     "Suggested themes" : {
       "comment" : "Theme chooser: heading over the themes that fit the owner's description."
+    },
+    "Summary" : {
+      "comment" : "Metadata inspector: the kind of the selected element, the line that a visitor clicks to see the details."
     },
     "SVG (web)" : {
 
@@ -8545,9 +8910,6 @@
 
     },
     "Screen new comments for spam?" : {
-
-    },
-    "Script" : {
 
     },
     "Scroll depth" : {
@@ -9190,12 +9552,6 @@
     "Squares" : {
 
     },
-    "Standard error" : {
-
-    },
-    "Standard output" : {
-
-    },
     "Start" : {
 
     },
@@ -9294,9 +9650,6 @@
     "Stopping…" : {
 
     },
-    "Stream" : {
-
-    },
     "Strikethrough" : {
 
     },
@@ -9393,6 +9746,15 @@
     "Tells search engines what this part of the page is about. Visitors don't see it." : {
 
     },
+    "Text color" : {
+      "comment" : "Style tab: the CSS property color"
+    },
+    "Text color and opacity" : {
+      "comment" : "Style tab: the section for the CSS module css-color"
+    },
+    "Text in columns" : {
+      "comment" : "Style tab: the section for the CSS module css-multicol"
+    },
     "Text on cards" : {
 
     },
@@ -9405,11 +9767,20 @@
     "Text size" : {
 
     },
+    "Text that the style adds" : {
+      "comment" : "Style tab: the section for the CSS module css-content"
+    },
+    "Text wrap" : {
+      "comment" : "Style tab: the CSS property text-wrap"
+    },
     "text, body" : {
       "comment" : "Block editor / menu: other words that find Paragraph. Give the words an owner may type in your language, with commas."
     },
     "Thanks to Our Beta Testers" : {
 
+    },
+    "the %@ part of the site" : {
+      "comment" : "Style tab: where a value comes from: a component or a layout"
     },
     "The address must be in your Cloudflare account. If Anglesite can't make a change, sign in to Cloudflare again in Settings ▸ Hosting." : {
 
@@ -9432,11 +9803,35 @@
     "The dark color did not change." : {
 
     },
+    "The edge, its corners and its shadow" : {
+      "comment" : "Style tab: the section for the CSS module css-borders"
+    },
+    "the element's own style attribute" : {
+      "comment" : "Style tab: where a value comes from"
+    },
     "The file has personal details of your visitors. Anglesite doesn't delete it later." : {
 
     },
+    "The first one has !important." : {
+      "comment" : "Style tab: why a value has no effect"
+    },
+    "The first one is on the element itself." : {
+      "comment" : "Style tab: why a value has no effect"
+    },
+    "The first one is stronger." : {
+      "comment" : "Style tab: why a value has no effect"
+    },
+    "The height of a line" : {
+      "comment" : "Style tab: the section for the CSS module css-inline"
+    },
     "The help then has examples for your kind of website. Your pages don't change." : {
 
+    },
+    "The letters" : {
+      "comment" : "Style tab: the section for the CSS module css-fonts"
+    },
+    "The lines of text" : {
+      "comment" : "Style tab: the section for the CSS module css-text"
     },
     "The link to %@ has no title." : {
 
@@ -9459,8 +9854,20 @@
     "The page %@ is in your site now." : {
 
     },
+    "The pointer and the outline" : {
+      "comment" : "Style tab: the section for the CSS module css-ui"
+    },
+    "the site" : {
+      "comment" : "Style tab: where a value comes from"
+    },
+    "the site's design" : {
+      "comment" : "Style tab: where a value comes from"
+    },
     "The table was pasted as lines of text." : {
       "comment" : "Block editor notice, also read by VoiceOver: the owner pasted a table, and each of its rows is a line of text now."
+    },
+    "the theme" : {
+      "comment" : "Style tab: where a value comes from"
     },
     "The title is too long. This collection takes %lld characters at most." : {
 
@@ -9480,7 +9887,16 @@
     "These words have no element of their own. Select the element around them." : {
 
     },
+    "Things in a row or a column" : {
+      "comment" : "Style tab: the section for the CSS module css-flexbox"
+    },
+    "Things in columns and rows" : {
+      "comment" : "Style tab: the section for the CSS module css-grid"
+    },
     "This address starts with http. Your site can only show one that starts with https." : {
+
+    },
+    "This block gets its style from the site. Select words, a heading or a picture to change how it looks." : {
 
     },
     "This can take a few minutes. It happens one time after you install or update Anglesite." : {
@@ -9496,6 +9912,15 @@
 
     },
     "This element has no “%@”, so the property has no value." : {
+
+    },
+    "This file changes ^[%lld value](inflect: true)" : {
+
+    },
+    "This file has no value that your website can use and doesn't have yet." : {
+
+    },
+    "This file only points to other files. Choose one that has the colors and sizes in it." : {
 
     },
     "This form can't show all of this value. Change it in the file yourself." : {
@@ -9525,6 +9950,12 @@
     "This isn't an address or an embed code. Copy it again from the service." : {
 
     },
+    "This one has the effect." : {
+
+    },
+    "this page" : {
+      "comment" : "Style tab: where a value comes from"
+    },
     "This page is no longer in your site." : {
 
     },
@@ -9553,6 +9984,9 @@
 
     },
     "This site's header is your own, so the menu shows beside what is in it." : {
+
+    },
+    "Time" : {
 
     },
     "title, section" : {
@@ -10390,6 +10824,9 @@
     "Turn this on and off again." : {
 
     },
+    "Turn, scale and shift" : {
+      "comment" : "Style tab: the section for the CSS module css-transforms"
+    },
     "Turns every assistant feature on or off: chat, image descriptions, copy review, writing help, and suggested page descriptions. When off, Anglesite sends nothing to Apple Intelligence. The assistant only ever suggests; nothing changes on your site until you accept." : {
 
     },
@@ -10624,6 +11061,9 @@
     "Use the Theme's Colors" : {
 
     },
+    "Use These Values" : {
+
+    },
     "Use this domain as your Bluesky handle" : {
 
     },
@@ -10789,6 +11229,9 @@
     "Warm and lively" : {
       "comment" : "Theme chooser: the heading over themes with much color and with people."
     },
+    "Warning" : {
+
+    },
     "Warning: %@" : {
 
     },
@@ -10840,6 +11283,9 @@
     "Weeks: %lld" : {
 
     },
+    "Weight" : {
+      "comment" : "Style tab: the CSS property font-weight"
+    },
     "Welcome to …" : {
 
     },
@@ -10857,6 +11303,9 @@
     },
     "What counts as a win?" : {
 
+    },
+    "What is behind the content" : {
+      "comment" : "Style tab: the section for the CSS module css-backgrounds"
     },
     "What Is Reviewed" : {
 
@@ -10879,6 +11328,9 @@
     "What's New in Anglesite" : {
 
     },
+    "When" : {
+
+    },
     "When a Worker on your site runs into an error in its own code, Anglesite reports it to the Worker's authors so they can fix it. The report is public and contains only the kind of error and where in the Worker's code it happened. The error text, your visitors' requests, and your site's address are never sent. You can turn this off at any time; it stops with your next publish." : {
 
     },
@@ -10890,6 +11342,9 @@
     },
     "When someone shares a page, it will appear without a picture." : {
 
+    },
+    "When the content does not fit" : {
+      "comment" : "Style tab: the section for the CSS module css-overflow"
     },
     "When the visitor presses a button" : {
 
@@ -10912,8 +11367,17 @@
     "When your Bluesky account is connected, Anglesite also publishes each post as a Standard.site record in your own account. That gives your posts richer preview cards on Bluesky and makes them discoverable by independent Atmosphere search tools, without changing where your site is hosted." : {
 
     },
+    "Where %@ comes from" : {
+
+    },
+    "Where It Comes From…" : {
+
+    },
     "Where Keep a Copy puts a site's private copy. A site that already has a copy stays where it is." : {
 
+    },
+    "Where the things in it go" : {
+      "comment" : "Style tab: the section for the CSS module css-align"
     },
     "Where to post: %@" : {
 
@@ -10927,6 +11391,9 @@
     "While Custom Endpoint is the active model, your chat messages, the recent conversation, and the text of the page you're editing are sent to this server with every request — they leave this Mac unless the server is one you run here. Choose a provider you trust with your site's content." : {
 
     },
+    "While it is clicked" : {
+      "comment" : "Style tab: when a style applies"
+    },
     "While the agent is the active model, your chat messages, the address of the page you're on, and the element you selected are sent to this address over the network. Only add agents you trust with your site's content." : {
 
     },
@@ -10939,14 +11406,20 @@
     "Who does this site speak to?" : {
 
     },
-    "Who writes this website's articles. This can't be changed after the website is created." : {
-
-    },
     "Wide" : {
 
     },
+    "Width" : {
+      "comment" : "Style tab: the CSS property width"
+    },
+    "Width and height" : {
+      "comment" : "Style tab: the section for the CSS module css-sizing"
+    },
     "Will activate on next publish." : {
 
+    },
+    "With a time" : {
+      "comment" : "Date or Time window: the date also has a time."
     },
     "With your colors" : {
       "comment" : "Theme chooser: VoiceOver says it for a theme that has the colors from the owner's description or logo."
@@ -10957,11 +11430,20 @@
     "Without it, more of your mail goes to spam folders." : {
 
     },
+    "Words" : {
+
+    },
+    "Words of another kind, such as a term, a thought or another language. It looks the same as Emphasis, which changes how you say the sentence." : {
+      "comment" : "Format menu: the help tag of Alternate Voice."
+    },
     "Words on buttons" : {
 
     },
     "Words or phrases to avoid" : {
 
+    },
+    "Words to notice, such as product names, that aren’t more important than the rest. It looks the same as Strong, which says that the words are important." : {
+      "comment" : "Format menu: the help tag of Keywords."
     },
     "Workers AI uses your Cloudflare sign-in and includes a free amount each day. On Cloudflare's free plan, the assistant stops when that is used up and starts again the next day. On the Workers Paid plan, Cloudflare then charges $0.011 for each 1,000 neurons, its unit of use." : {
 
@@ -10985,9 +11467,6 @@
 
     },
     "Write, edit and publish this site's posts in EmDash." : {
-
-    },
-    "Writers:" : {
 
     },
     "Writing" : {
@@ -11045,6 +11524,9 @@
 
     },
     "You can change it later." : {
+
+    },
+    "You can't change this after the website is created." : {
 
     },
     "You can't undo a move" : {
@@ -11510,6 +11992,12 @@
     "Your website belongs to you. It’s stored on your Mac, and you can take it anywhere." : {
 
     },
+    "Your website changes when you click Save in Design Settings." : {
+
+    },
+    "Your website has no place for ^[%lld other value](inflect: true) in this file." : {
+
+    },
     "Your website is online. You can connect a domain that you have, or buy one. Before you buy one, Anglesite shows the price and asks you." : {
 
     },
@@ -11595,13 +12083,67 @@
     "^[%lld public post](inflect: true) will be left out. Something in it looks like an ID number or a password, and that stops you from publishing." : {
 
     },
+    "^[%lld redirect](inflect: true) added." : {
+
+    },
     "^[Follow %lld account](inflect: true) again after the move" : {
+
+    },
+    "Add a List of Redirects" : {
+
+    },
+    "Add a List…" : {
+
+    },
+    "Address of your old website" : {
+
+    },
+    "Anglesite can't import a website from %@ yet." : {
+
+    },
+    "Anglesite couldn't find out which pages are switched off on your old site. If you have such pages, they are in the new site now, so look for them before you publish." : {
+
+    },
+    "Anglesite couldn't import your website." : {
+
+    },
+    "Anglesite couldn't open that website." : {
+
+    },
+    "Anglesite doesn't know this website" : {
+
+    },
+    "Anglesite is making your new site and copying your pictures and files. This can take a few minutes for a large website." : {
+
+    },
+    "Anglesite reads the export file of WordPress, WordPress.com and Squarespace. Keep your old website open until the import is complete, because the pictures aren't in the file." : {
+
+    },
+    "Are these pages switched off?" : {
+
+    },
+    "Check that it's the export file of your website, then try again." : {
+
+    },
+    "Choose **All content**, then click **Download Export File**." : {
+
+    },
+    "Choose the File from Your Old Website" : {
+
+    },
+    "Choose the file from your old website. If one website has more than one file, choose all of them." : {
 
     },
     "Anglesite couldn't add this to your home page, because your site doesn't have Anglesite's own home page. It didn't change anything. Choose another style, if there is one, then try again." : {
 
     },
     "claude-code-acp" : {
+
+    },
+    "Click **Export**, then the **WordPress** icon." : {
+
+    },
+    "Couldn't Import the Website" : {
 
     },
     "default" : {
@@ -11634,6 +12176,12 @@
     "example.com, example.org" : {
 
     },
+    "Example: /old-page -> /new-page 301" : {
+
+    },
+    "For a large website, the file comes by email. Double-click it in the Finder to open it, and choose all the files in it." : {
+
+    },
     "gpt-4o-mini" : {
 
     },
@@ -11652,6 +12200,9 @@
     "https://example.com/license" : {
 
     },
+    "I Have the File" : {
+
+    },
     "iCloud Sync" : {
 
     },
@@ -11664,7 +12215,28 @@
     "iCloud sync status" : {
 
     },
+    "If you can get an export file for WordPress from it, Anglesite can import the file. It can't copy a website from its address yet." : {
+
+    },
+    "If you have more than one blog, choose one, and make a file for each of them. Then click **Export**." : {
+
+    },
+    "Import" : {
+
+    },
     "Import the files of one website at a time." : {
+
+    },
+    "Import Website" : {
+
+    },
+    "Import Website…" : {
+
+    },
+    "Import Your Old Website" : {
+
+    },
+    "Importing your website…" : {
 
     },
     "iPhone/iPad" : {
@@ -11682,7 +12254,13 @@
     "Made smaller for the web: ^[%lld image](inflect: true)." : {
 
     },
+    "Moving from WordPress or Squarespace? Choose File ▸ Import Website… to bring your pages and posts along." : {
+
+    },
     "name" : {
+
+    },
+    "Not added, because your site uses the old address already, or the line leads back to it:" : {
 
     },
     "Nothing was imported." : {
@@ -11691,7 +12269,13 @@
     "owner@example.com" : {
 
     },
+    "Paste the list from your old website, one redirect on each line. In Squarespace, it's in the Developer Tools panel, under URL Mappings." : {
+
+    },
     "property" : {
+
+    },
+    "Read the full steps from %@" : {
 
     },
     "running…" : {
@@ -11703,10 +12287,28 @@
     "selector" : {
 
     },
+    "Sign in to Squarespace and open the **Import & export content** panel." : {
+
+    },
+    "Sign in to WordPress.com, and open **Tools**, then **Export**." : {
+
+    },
+    "Sign in to your website's dashboard, and open **Tools**, then **Export**." : {
+
+    },
     "stays at %@" : {
 
     },
+    "That isn't the address of a website." : {
+
+    },
+    "The lines in the field aren't a redirect. Correct them and add them again, or leave them out." : {
+
+    },
     "These files are from different websites." : {
+
+    },
+    "They are in your file, but your old website doesn't list them for visitors. Choose the ones that you want in your new site. The others stay on your old website." : {
 
     },
     "trending down" : {
@@ -11718,7 +12320,13 @@
     "type" : {
 
     },
+    "Type an address such as example.com." : {
+
+    },
     "value" : {
+
+    },
+    "Wait until the file is ready, then click **Download**." : {
 
     },
     "wysiwyg.qualityGate.apply" : {
@@ -11753,6 +12361,18 @@
           }
         }
       }
+    },
+    "You can also make a new site and copy your text and pictures into it." : {
+
+    },
+    "You left these on your old site: %@." : {
+
+    },
+    "Your pages, posts, pictures and files come into a new Anglesite site. The look doesn't come with them: you choose a new one. Your old website stays as it is." : {
+
+    },
+    "Your website is on %@" : {
+
     },
     "{category} issue: {message}" : {
       "comment" : "VoiceOver label for a page-quality check. Keep {category} and {message} exactly as written; they are replaced at run time with the category name and the problem."

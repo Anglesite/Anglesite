@@ -64,7 +64,7 @@ public struct HTTPLinkCheck: LinkChecking {
 
     /// `nil` when cancelled.
     private func checkOne(_ address: String) async -> LinkCheckResult? {
-        guard let url = URL(string: address) else { return .unclear }
+        guard let url = URL(webAddress: address) else { return .unclear }
         do {
             let head = try await status(url, method: "HEAD")
             if (200..<300).contains(head) { return .alive }

@@ -14,7 +14,7 @@ public enum ContactsAllowlistSync {
             try await client.putAllowlist(try await store.allowlist())
         } catch {
             await LogCenter.shared.append(
-                source: "ContactsAllowlistSync", stream: .stderr,
+                source: "ContactsAllowlistSync", level: .warn,
                 text: "Failed to push contacts allowlist to SOCIAL_KV: \(error). Will retry on the "
                     + "next contact change or deploy.")
         }

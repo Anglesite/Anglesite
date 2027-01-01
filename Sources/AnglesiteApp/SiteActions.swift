@@ -243,7 +243,7 @@ enum SiteActions {
             }.value
         } catch {
             await LogCenter.shared.append(
-                source: "new-site", stream: .stderr, text: "couldn't read the kinds of site: \(error)")
+                source: "new-site", level: .warn, text: "couldn't read the kinds of site: \(error)")
             return nil
         }
     }
@@ -491,7 +491,7 @@ enum SiteActions {
         /// setup failure from `resolveScaffoldingContext`, which keeps its own Show Details text.
         var setupFailure: OwnerFacingCopy.Failure?
 
-        var title: String { String(localized: "Couldn't Import the WordPress Export") }
+        var title: String { String(localized: "Couldn't Import the Website") }
 
         var failure: OwnerFacingCopy.Failure {
             if let setupFailure { return setupFailure }
@@ -505,7 +505,7 @@ enum SiteActions {
                 String(localized: "Anglesite couldn't import “\(fileName)”."),
                 safe: String(localized: "The export file is unchanged."),
                 next: underlying is WXRParseError
-                    ? String(localized: "Check that the file is a WordPress export (WXR), then try again.")
+                    ? String(localized: "Check that it's the export file of your website, then try again.")
                     : String(localized: "Try again."),
                 error: underlying)
         }
@@ -551,14 +551,27 @@ enum SiteActions {
         var errorDescription: String? { "The files are exports of \(hosts.joined(separator: ", "))." }
     }
 
+    /// What the owner says about the pages that are switched off on the old site (#1615).
+    struct PageChoice: Sendable {
+        /// The pages that stay on the old site.
+        var leavingOut: [SwitchedOffPage] = []
+        /// Whether the old site can have such pages, and nothing says which ones they are.
+        var isUnknown = false
+    }
+
+    /// Asks about the pages of the files, before anything is written. Throws `CancellationError` when the
+    /// owner stops the import.
+    typealias PageQuestion = @MainActor (_ exports: [(channel: WXRChannel, entries: [WXREntry])]) async throws -> PageChoice
+
     /// Parses WXR (WordPress export) files of one website, scaffolds a fresh site for their content, and
-    /// writes the imported posts/pages into it (#1636). Panel-free core — `importWXR()` below drives the
-    /// file picker and calls this, mirroring `importDirectory`/`importPackage`'s existing split so
+    /// writes the imported posts/pages into it (#1636). Panel-free core — `importWXR(from:question:)` below
+    /// reads the files and calls this, mirroring `importDirectory`/`importPackage`'s existing split so
     /// the actual import logic is unit-testable without driving AppKit.
     ///
     /// - Parameters:
     ///   - files: The `.xml` export files. Squarespace puts one blog in a file, so a site can need two.
     ///   - context: A scaffolding context (`resolveScaffoldingContext()`).
+    ///   - question: Asks the owner which pages to leave out.
     ///   - converter: Converts each entry's HTML body to Markdown (production:
     ///     `OffscreenHTMLConverter`).
     ///   - assetDownloader: Fetches the images and files referenced in imported content.
@@ -579,7 +592,8 @@ enum SiteActions {
     ///   package directory before rethrowing, matching `importDirectory` below — otherwise a
     ///   failed import would leave a mysterious, contentless site in the launcher.
     static func importWXR(
-        files: [WXRFile], context: ScaffoldingContext, converter: any ImportHTMLConverter,
+        files: [WXRFile], context: ScaffoldingContext, question: PageQuestion = { _ in PageChoice() },
+        converter: any ImportHTMLConverter,
         assetDownloader: WXRAssetDownloader = WXRAssetDownloader(),
         commitGit: @escaping @Sendable (_ sourceDirectory: URL) async throws -> Void = { sourceDirectory in
             try await RepoBootstrap.live().commitAll(source: sourceDirectory)
@@ -596,7 +610,9 @@ enum SiteActions {
             }
             fileName = files.first?.name ?? ""
             try requireOneSite(exports.map(\.channel), fileName: fileName)
-            let (items, extractionProblems) = await WXRRung.items(from: exports, convert: converter)
+            let choice = try await question(exports)
+            let (items, extractionProblems) = await WXRRung.items(
+                from: exports, leavingOut: Set(choice.leavingOut.map(\.id)), convert: converter)
             let menu = exports.lazy.compactMap { ImportedMenu(channel: $0.channel, entries: $0.entries) }.first
 
             var draft = NewSiteDraft(siteType: .blog,
@@ -651,8 +667,10 @@ enum SiteActions {
                         menu.install(
                             for: resolved, now: now, sourceDirectory: sourceDirectory, templateDirectory: templateURL,
                             report: &report)
-                        try report.save(to: configDirectory)
                     }
+                    if !choice.leavingOut.isEmpty { report.switchedOffPagesLeftOut = choice.leavingOut.map(\.title) }
+                    if choice.isUnknown { report.switchedOffPagesUnknown = true }
+                    try report.save(to: configDirectory)
                     return report
                 }.value
 
@@ -665,6 +683,8 @@ enum SiteActions {
             }
         } catch let error as WXRImportError {
             throw error
+        } catch let error as CancellationError {
+            throw error
         } catch {
             throw WXRImportError(fileName: fileName, underlying: error)
         }
@@ -674,7 +694,7 @@ enum SiteActions {
     private static func requireOneSite(_ channels: [WXRChannel], fileName: String) throws {
         var hosts: [String] = []
         for channel in channels {
-            guard let host = channel.link.flatMap({ URL(string: $0)?.host?.lowercased() }) else { continue }
+            guard let host = channel.link.flatMap({ WebAddress($0)?.host }) else { continue }
             let name = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
             if !hosts.contains(name) { hosts.append(name) }
         }
@@ -700,28 +720,34 @@ enum SiteActions {
         return "\(base) \(suffix)"
     }
 
-    /// Picks `.xml` files, resolves a scaffolding context, and imports them — the File ▸ Import
-    /// WordPress Export (WXR)… menu command's target.
-    /// - Returns: the newly created site, or `nil` if the panel was cancelled or the user
-    ///   cancelled a MAS sites-root access grant (both silent, non-error dismissals).
-    /// - Throws: `WXRImportError` if the template is missing, the theme catalog fails to load,
-    ///   or parsing/scaffolding/writing the import fails.
-    static func importWXR() async throws -> SiteStore.Site? {
+    /// Asks the owner for the export files of their old website.
+    /// - Returns: The files, or an empty list when the owner cancelled the panel.
+    static func chooseExportFiles() -> [URL] {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
         panel.allowedContentTypes = [.xml]
         panel.allowsMultipleSelection = true
         panel.prompt = String(localized: "Choose")
-        panel.message = String(localized: "Choose a WordPress export (WXR) file to import. If one website has more than one file, choose all of them.")
-        let urls = panel.runModal() == .OK ? panel.urls : []
+        panel.message = String(localized: "Choose the file from your old website. If one website has more than one file, choose all of them.")
+        return panel.runModal() == .OK ? panel.urls : []
+    }
+
+    /// Resolves a scaffolding context and imports the chosen files, for the Import Website window.
+    /// - Parameters:
+    ///   - urls: The `.xml` files.
+    ///   - question: Asks the owner which pages to leave out.
+    /// - Returns: the newly created site, or `nil` if the user cancelled a MAS sites-root access grant.
+    /// - Throws: `WXRImportError` if the template is missing, the theme catalog fails to load,
+    ///   or parsing/scaffolding/writing the import fails, and `CancellationError` from `question`.
+    static func importWXR(from urls: [URL], question: PageQuestion) async throws -> SiteStore.Site? {
         guard let url = urls.first else { return nil }
 
         // `onFailure` distinguishes a real setup problem (template missing, catalog load failed —
-        // worth an alert) from the MAS access-grant panel simply being cancelled (silent, like the
-        // panel above) — `resolveScaffoldingContext` returns `nil` for both, but only calls
-        // `onFailure` for the former. Without this, a broken install would make File ▸ Import
-        // WordPress Export… silently do nothing, the same gap Task 6's review caught and fixed for
+        // worth an alert) from the MAS access-grant panel simply being cancelled (silent) —
+        // `resolveScaffoldingContext` returns `nil` for both, but only calls
+        // `onFailure` for the former. Without this, a broken install would make the Import
+        // Website window silently do nothing, the same gap Task 6's review caught and fixed for
         // the New Site/New Community launcher flows.
         var setupFailure: OwnerFacingCopy.Failure?
         // The whole failure rides along, so the import alert shows its summary and keeps its
@@ -745,10 +771,12 @@ enum SiteActions {
             let files = try await Task.detached {
                 try urls.map { WXRFile(name: $0.lastPathComponent, data: try Data(contentsOf: $0)) }
             }.value
-            let (site, report) = try await importWXR(files: files, context: context, converter: OffscreenHTMLConverter())
+            let (site, report) = try await importWXR(files: files, context: context, question: question, converter: OffscreenHTMLConverter())
             presentImportSummaryAlert(for: report)
             return site
         } catch let error as WXRImportError {
+            throw error
+        } catch let error as CancellationError {
             throw error
         } catch {
             throw WXRImportError(fileName: url.lastPathComponent, underlying: error)

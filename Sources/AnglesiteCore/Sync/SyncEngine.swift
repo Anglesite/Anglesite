@@ -207,7 +207,7 @@ public actor SyncEngine {
         }
 
         await LogCenter.shared.append(
-            source: "sync:push", stream: .stdout,
+            source: "sync:push", level: .info,
             text: "wrote \(written.count) ref\(written.count == 1 ? "" : "s") to \(package.syncBundleURL.lastPathComponent)")
         return .pushed(refs: written)
     }
@@ -302,7 +302,7 @@ public actor SyncEngine {
                 break
             }
             await LogCenter.shared.append(
-                source: "sync:pull", stream: .stdout,
+                source: "sync:pull", level: .info,
                 text: "fast-forwarded \(branchName) \(localOID.description.prefix(7)) → \(remoteOID.description.prefix(7))")
             return .fastForwarded(branch: branchName, from: localOID.description, to: remoteOID.description)
         case (let ahead, 0) where ahead > 0:
@@ -374,7 +374,7 @@ public actor SyncEngine {
                     ourOID: currentOID.description, theirOID: tipOID.description, theirSource: source)
                 Self.persistConflict(conflict, package: package)
                 await LogCenter.shared.append(
-                    source: "sync:pull", stream: .stderr,
+                    source: "sync:pull", level: .warn,
                     text: "merge conflict syncing \(branchName) against \(source) — "
                         + "\(paths.count) file\(paths.count == 1 ? "" : "s") need attention: \(paths.joined(separator: ", "))")
                 return .conflicted(conflict)
@@ -404,7 +404,7 @@ public actor SyncEngine {
         Self.clearPersistedConflict(package: package)
 
         await LogCenter.shared.append(
-            source: "sync:pull", stream: .stdout,
+            source: "sync:pull", level: .info,
             text: "merged \(mergedTips.joined(separator: ", ")) into \(branchName) "
                 + "(\(localOID.description.prefix(7)) → \(currentOID.description.prefix(7)))")
 
@@ -523,7 +523,7 @@ public actor SyncEngine {
         }
 
         await LogCenter.shared.append(
-            source: "sync:bootstrap", stream: .stdout,
+            source: "sync:bootstrap", level: .info,
             text: "rebuilt \(package.liveRepositoryURL.lastPathComponent) from the synced history (\(branch))")
         return .success((repo, branch))
     }

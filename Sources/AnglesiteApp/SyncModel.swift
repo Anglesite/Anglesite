@@ -252,7 +252,7 @@ final class SyncModel {
         status = newStatus
         if case .failed(let reason) = newStatus {
             Task {
-                await LogCenter.shared.append(source: "sync", stream: .stderr, text: reason)
+                await LogCenter.shared.append(source: "sync", level: .error, text: reason)
             }
         }
         if case .needsAttention = newStatus {

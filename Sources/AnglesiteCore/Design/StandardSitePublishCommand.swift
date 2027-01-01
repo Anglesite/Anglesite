@@ -203,7 +203,7 @@ public actor StandardSitePublishCommand {
         let settings = (try? SiteConfigStore.read(from: configDirectory)) ?? SiteSettings()
         guard settings.publishToAtmosphere ?? true else {
             await logCenter.append(
-                source: source, stream: .stdout,
+                source: source, level: .info,
                 text: "standardsite: skipped — \"Publish posts to the Atmosphere\" is off in Site Settings"
             )
             return
@@ -254,7 +254,7 @@ public actor StandardSitePublishCommand {
         if let earlierURI = ledger.publicationURI, earlierURI != publicationResult.uri,
            ATProtoRecordAddress(earlierURI)?.account == session.did {
             await logCenter.append(
-                source: source, stream: .stdout,
+                source: source, level: .info,
                 text: "standardsite: the site's publication is now \(publicationResult.uri). "
                     + "The earlier record \(earlierURI) stays in the account, and you can delete it"
             )
@@ -364,13 +364,13 @@ public actor StandardSitePublishCommand {
             if isLedgered {
                 updatedCount += 1
                 await logCenter.append(
-                    source: source, stream: .stdout,
+                    source: source, level: .info,
                     text: "standardsite: updated \(entry.path) as \(documentResult.uri)"
                 )
             } else {
                 publishedCount += 1
                 await logCenter.append(
-                    source: source, stream: .stdout,
+                    source: source, level: .info,
                     text: "standardsite: published \(entry.path) as \(documentResult.uri)"
                 )
             }
@@ -384,7 +384,7 @@ public actor StandardSitePublishCommand {
                 ? "the next publish writes the rest"
                 : "the remaining posts weren't written this time"
             await logCenter.append(
-                source: source, stream: .stdout,
+                source: source, level: .info,
                 text: "standardsite: the account reached its limit on record writes for now; \(outcome)"
             )
         }
@@ -432,14 +432,14 @@ public actor StandardSitePublishCommand {
             }
             if let currentURI = currentURIs[staleEntry.path] {
                 await logCenter.append(
-                    source: source, stream: .stdout,
+                    source: source, level: .info,
                     text: "standardsite: replaced \(staleEntry.uri) with \(currentURI)"
                 )
                 continue
             }
             unpublishedCount += 1
             await logCenter.append(
-                source: source, stream: .stdout, text: "standardsite: unpublished \(staleEntry.path)"
+                source: source, level: .info, text: "standardsite: unpublished \(staleEntry.path)"
             )
         }
 
@@ -451,7 +451,7 @@ public actor StandardSitePublishCommand {
         // real skip concept — the whole pass not running at all — gets its own distinct log line
         // above ("skipped — ...") rather than a count folded into this summary.
         await logCenter.append(
-            source: source, stream: .stdout,
+            source: source, level: .info,
             text: "standardsite: done — published \(publishedCount), updated \(updatedCount), "
                 + "unpublished \(unpublishedCount), failed \(failedCount)"
                 + (skipsUnchanged ? ", unchanged \(unchangedCount)" : "")
@@ -510,7 +510,7 @@ public actor StandardSitePublishCommand {
 
     /// Reads and uploads one local image as a Standard.site blob field (v1.1, #1234) — shared by
     /// the publication `icon` and each document's `coverImage`. Never throws: a missing file, an
-    /// unsupported extension, or an oversize image (see ``StandardSiteImageBlob`` — no
+    /// unsupported format, or an oversize image (see ``StandardSiteImageBlob`` — no
     /// downscaling yet) all degrade to "no blob for this field" rather than failing the pass.
     /// `.fileNotFound` stays silent — the common case is simply no icon/cover image configured,
     /// nothing for the owner to act on — but the other two skip reasons mean the owner *did* set
@@ -536,14 +536,14 @@ public actor StandardSitePublishCommand {
             }
         case .failure(.tooLarge(let bytes)):
             await logCenter.append(
-                source: source, stream: .stdout,
+                source: source, level: .info,
                 text: "standardsite: skipped \(label) — \(bytes) bytes exceeds the 1 MB limit (no downscaling yet)"
             )
             return nil
-        case .failure(.unsupportedExtension(let ext)):
+        case .failure(.unsupportedFormat(let fileName)):
             await logCenter.append(
-                source: source, stream: .stdout,
-                text: "standardsite: skipped \(label) — unrecognized image extension \"\(ext)\""
+                source: source, level: .info,
+                text: "standardsite: skipped \(label) — \(fileName) isn't a PNG, JPEG, GIF or WebP image"
             )
             return nil
         case .failure(.fileNotFound):
@@ -581,6 +581,6 @@ public actor StandardSitePublishCommand {
     }
 
     private func logError(_ message: String, source: String) async {
-        await logCenter.append(source: source, stream: .stderr, text: "standardsite: \(message)")
+        await logCenter.append(source: source, level: .warn, text: "standardsite: \(message)")
     }
 }

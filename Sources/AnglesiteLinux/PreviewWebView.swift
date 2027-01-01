@@ -83,11 +83,11 @@ struct PreviewWebView: AdwaitaWidget {
                 // would otherwise be a completely silent dead bridge — logs are sacred.
                 let got: String
                 if let first = args.first { got = String(describing: Swift.type(of: first)) } else { got = "nothing" }
-                Task { await logCenter.append(source: "bridge-gtk", stream: .stderr, text: "script-message signal argument was not a pointer (got \(got))") }
+                Task { await logCenter.append(source: "bridge-gtk", level: .warn, text: "script-message signal argument was not a pointer (got \(got))") }
                 return
             }
             guard let jsonC = jsc_value_to_json(OpaquePointer(raw), 0) else {
-                Task { await logCenter.append(source: "bridge-gtk", stream: .stderr, text: "jsc_value_to_json returned NULL for a script message") }
+                Task { await logCenter.append(source: "bridge-gtk", level: .warn, text: "jsc_value_to_json returned NULL for a script message") }
                 return
             }
             let json = String(cString: jsonC)
@@ -100,7 +100,7 @@ struct PreviewWebView: AdwaitaWidget {
                 guard let data = json.data(using: .utf8),
                       let body = try? JSONSerialization.jsonObject(with: data)
                 else {
-                    await logCenter.append(source: "bridge-gtk", stream: .stderr, text: "undecodable script message: \(json)")
+                    await logCenter.append(source: "bridge-gtk", level: .warn, text: "undecodable script message: \(json)")
                     return
                 }
                 // Evaluates `window.__anglesiteWysiwygHost?.<callback>?.(<requestId>, <payload>)`
@@ -112,7 +112,7 @@ struct PreviewWebView: AdwaitaWidget {
                           let idData = try? JSONEncoder().encode(requestId),
                           let idJSON = String(data: idData, encoding: .utf8)
                     else {
-                        await logCenter.append(source: "bridge-gtk", stream: .stderr, text: "failed to encode \(callback) reply for id=\(requestId)")
+                        await logCenter.append(source: "bridge-gtk", level: .warn, text: "failed to encode \(callback) reply for id=\(requestId)")
                         return
                     }
                     let script = "window.__anglesiteWysiwygHost?.\(callback)?.(\(idJSON), \(payloadJSON))"
@@ -133,18 +133,18 @@ struct PreviewWebView: AdwaitaWidget {
                     // Engine chrome messages — unreachable without a mounted engine, and the GTK
                     // shell has no block-editor host chrome to drive yet.
                     return
-                case .visibleElementsHandled, .canvasSelectionHandled, .computedStylesHandled, .placementPickHandled, .goalElementPickHandled:
+                case .visibleElementsHandled, .canvasSelectionHandled, .computedStylesHandled, .matchedStylesHandled, .placementPickHandled, .goalElementPickHandled:
                     return
-                case .visibleElementsDropped, .canvasSelectionDropped, .computedStylesDropped, .placementPickDropped, .goalElementPickDropped:
+                case .visibleElementsDropped, .canvasSelectionDropped, .computedStylesDropped, .matchedStylesDropped, .placementPickDropped, .goalElementPickDropped:
                     // Expected in the MVP shell: no annotation/canvas/placement consumers are
                     // wired yet (they arrive with the component editor / Effects gallery), so
                     // these land silently — unlike the macOS adapter, where a drop means broken
                     // wiring and is logged.
                     return
                 case .log(let message, let isWarning):
-                    await logCenter.append(source: "wysiwyg-engine", stream: isWarning ? .stderr : .stdout, text: message)
+                    await logCenter.append(source: "wysiwyg-engine", level: isWarning ? .warn : .info, text: message)
                 case .rejected(let reason):
-                    await logCenter.append(source: "bridge-gtk", stream: .stderr, text: "rejected message: \(reason)")
+                    await logCenter.append(source: "bridge-gtk", level: .warn, text: "rejected message: \(reason)")
                 }
             }
         }

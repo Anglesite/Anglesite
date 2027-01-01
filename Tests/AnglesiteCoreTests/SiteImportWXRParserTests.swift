@@ -119,6 +119,15 @@ import Testing
         #expect(result.entries.contains { $0.postType == "attachment" })
     }
 
+    /// Browsers read the label iso-8859-1 as windows-1252, which has the curly quotes.
+    @Test func keepsQuotesAndAccentsOfAnOldFile() throws {
+        let file = Self.sample
+            .replacingOccurrences(of: "UTF-8", with: "ISO-8859-1")
+            .replacingOccurrences(of: "<p>About us.</p>", with: "<p>\u{93}Caf\u{E9}\u{94}</p>")
+        let (_, entries) = try WXRParser.parse(Data(file.unicodeScalars.map { UInt8($0.value) }))
+        #expect(entries[1].contentEncoded == "<p>“Café”</p>")
+    }
+
     @Test func malformedXMLThrows() {
         #expect(throws: WXRParseError.self) {
             try WXRParser.parse(Data("<rss><channel><item>".utf8))

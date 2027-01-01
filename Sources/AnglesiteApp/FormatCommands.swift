@@ -83,6 +83,19 @@ struct FormatCommands: Commands {
             .disabled(wysiwygController == nil ? markdownController == nil || markdown == nil : command == nil)
     }
 
+    /// A format with a value, such as a date, that a small window over the text asks for. `markdown` opens
+    /// it in a post, and is `nil` where that has no place for the value.
+    private func valueFormat(
+        _ title: LocalizedStringKey, _ kind: WYSIWYGValueEdit.Kind, _ format: WYSIWYGTextBar.Format, markdown: (() -> Void)? = nil
+    ) -> some View {
+        Toggle(title, isOn: Binding(
+            get: { wysiwygController?.selectionFormats.contains(format) ?? false },
+            set: { _ in
+                if let wysiwygController { wysiwygController.presentValueEditor(kind) } else { markdown?() }
+            }))
+            .disabled(wysiwygController == nil && markdown == nil)
+    }
+
     // MARK: - List levels
 
     /// Whether the list item selected on the page can move one level in or out (#2831).
@@ -134,6 +147,19 @@ struct FormatCommands: Commands {
 
                 format("Inserted Text", page: .ins)
                 format("Deleted Text", page: .del)
+
+                Divider()
+
+                // They look the same as Strong and Emphasis, so each says what it is for.
+                format("Keywords", page: .b)
+                    .help("Words to notice, such as product names, that aren’t more important than the rest. It looks the same as Strong, which says that the words are important.")
+                format("Alternate Voice", page: .i)
+                    .help("Words of another kind, such as a term, a thought or another language. It looks the same as Emphasis, which changes how you say the sentence.")
+
+                Divider()
+
+                valueFormat("Date or Time…", .time, .time)
+                valueFormat("Ruby Annotation…", .ruby, .ruby, markdown: markdownController?.presentRuby)
             }
 
             Menu("Text") {
@@ -147,6 +173,13 @@ struct FormatCommands: Commands {
                 Menu("Writing Direction") {
                     PlannedItem("Left to Right")
                     PlannedItem("Right to Left")
+
+                    Divider()
+
+                    format("Isolate from the Text Around It", page: .bdi)
+                        .help("For a name that can be in Arabic or Hebrew, so that it doesn’t change the order of the words and numbers beside it.")
+                    format("Force Left to Right", page: .bdoLeftToRight)
+                    format("Force Right to Left", page: .bdoRightToLeft)
                 }
             }
 

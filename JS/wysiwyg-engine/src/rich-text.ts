@@ -1,22 +1,170 @@
-import type { FormatKind, RichTextRun } from "./types.js";
+import type { FormatKind, RichTextRun, ValueKind } from "./types.js";
 import type { BlockId } from "./types.js";
 import type { WysiwygEngine, EngineEvent } from "./engine.js";
 import { findBlockElement } from "./selection.js";
 
-export type { FormatKind } from "./types.js";
+export type { FormatKind, ValueKind } from "./types.js";
 
 /** Every format, in the order that the page's file has them in when a text has more than one, outermost
  *  first (`MARKS` in the sidecar's `text-run-edit.mjs`). */
 export const FORMAT_KINDS: readonly FormatKind[] = [
-  "ins", "del", "strong", "em", "u", "s", "mark", "small", "q", "cite", "dfn", "abbr", "code", "kbd", "samp", "var", "sup", "sub",
+  "bdi", "bdo-ltr", "bdo-rtl", "ins", "del", "strong", "b", "em", "i", "u", "s", "mark", "small", "q", "cite", "dfn", "abbr", "code", "kbd", "samp", "var", "sup", "sub",
 ];
 
-const INLINE_TAG_TO_RUN_KIND: Partial<Record<string, RichTextRun["kind"]>> = {
-  ...Object.fromEntries(FORMAT_KINDS.map((kind) => [kind, kind])),
-  b: "strong",
-  i: "em",
-  a: "link",
-};
+/** The format that `el` gives its text. `null` for any other element. */
+export function formatOf(el: Element): FormatKind | null {
+  const kind = el.localName === "bdo" ? `bdo-${el.getAttribute("dir")?.toLowerCase()}` : el.localName;
+  return (FORMAT_KINDS as readonly string[]).includes(kind) ? (kind as FormatKind) : null;
+}
+
+function createFormat(kind: FormatKind, doc: Document): HTMLElement {
+  if (!kind.startsWith("bdo-")) return doc.createElement(kind);
+  const el = doc.createElement("bdo");
+  el.dir = kind.slice(4);
+  return el;
+}
+
+/** The reading over or beside the text of a `<ruby>`, and the brackets around it for old browsers. */
+const isReading = (node: Node): boolean => node.nodeName === "RT" || node.nodeName === "RP";
+
+/** A part of the text of a `<ruby>`, and the reading over it. */
+export interface RubyReading {
+  text: string;
+  value: string;
+}
+
+export interface RubyPart {
+  nodes: ChildNode[];
+  value: string;
+  brackets?: [string, string];
+}
+
+/** The parts of a `<ruby>`: each `<rt>` is the reading of the text right before it
+ *  (https://html.spec.whatwg.org/multipage/text-level-semantics.html#the-ruby-element). None when it has no
+ *  `<rt>`. */
+export function rubyParts(ruby: Element): RubyPart[] {
+  const parts: RubyPart[] = [];
+  let nodes: ChildNode[] = [];
+  let bracket: string | null = null;
+  let previous = "";
+  for (const node of Array.from(ruby.childNodes)) {
+    const text = node.textContent ?? "";
+    const last = parts[parts.length - 1];
+    if (node.nodeName === "RP") {
+      if (previous === "RT" && bracket !== null && last) last.brackets = [bracket, text];
+      bracket = previous === "RT" ? null : text;
+    } else if (node.nodeName !== "RT") {
+      nodes.push(node);
+    } else if (nodes.length === 0 && last) {
+      last.value += text; // a second reading of the same text
+    } else {
+      parts.push({ nodes, value: text });
+      nodes = [];
+    }
+    previous = node.nodeName;
+  }
+  if (parts.length > 0 && nodes.length > 0) parts.push({ nodes, value: "" });
+  return parts;
+}
+
+const textOf = (nodes: ChildNode[]): string => nodes.map((node) => node.textContent ?? "").join("");
+
+/** What `el` has as its value: a date, or the reading of a `<ruby>`. */
+function valueOf(el: Element): string {
+  if (el.localName === "time") return el.getAttribute("datetime") ?? "";
+  return rubyParts(el).map(({ value }) => value).join("");
+}
+
+function setValue(el: HTMLElement, value: string): void {
+  if (el.localName === "ruby") setReadings(el, [{ text: textOf(Array.from(el.childNodes).filter((node) => !isReading(node))), value }]);
+  else if (value === "") el.removeAttribute("datetime");
+  else el.setAttribute("datetime", value);
+}
+
+/** Puts each of `readings` over its part of the text of `ruby`. The formats of the text stay, and so do
+ *  the brackets that the readings had. */
+function setReadings(ruby: HTMLElement, readings: RubyReading[]): void {
+  const doc = ruby.ownerDocument;
+  const before = rubyParts(ruby);
+  for (const node of Array.from(ruby.childNodes).filter(isReading)) node.remove();
+  const rest = doc.createElement("span");
+  rest.append(...Array.from(ruby.childNodes));
+  rest.normalize();
+  readings.forEach(({ text, value }, i) => {
+    if (i < readings.length - 1) ruby.append(takeText(rest, text.length));
+    else ruby.append(...Array.from(rest.childNodes));
+    appendReading(ruby, value, (before.length === readings.length ? before[i] : before[0])?.brackets);
+  });
+  ruby.contentEditable = "false";
+}
+
+/** Ends a part of the text of `ruby` with its reading. */
+export function appendReading(ruby: Element, value: string, brackets?: [string, string]): void {
+  const element = (tag: string, text: string): HTMLElement => {
+    const el = ruby.ownerDocument.createElement(tag);
+    el.textContent = text;
+    return el;
+  };
+  const reading = element("rt", value);
+  ruby.append(...(brackets ? [element("rp", brackets[0]), reading, element("rp", brackets[1])] : [reading]));
+}
+
+/** Takes the first `length` characters out of `el`, with the formats around them. */
+function takeText(el: HTMLElement, length: number): DocumentFragment {
+  const range = el.ownerDocument.createRange();
+  range.setStart(el, 0);
+  const walker = el.ownerDocument.createTreeWalker(el, 4 /* NodeFilter.SHOW_TEXT */);
+  let left = length;
+  for (let text = walker.nextNode() as Text | null; text; text = walker.nextNode() as Text | null) {
+    if (left < text.length) {
+      range.setEnd(text, left);
+      break;
+    }
+    left -= text.length;
+    // Not at the end inside the format: that would leave an empty one.
+    let end: Node = text;
+    while (end.parentNode !== el && end === end.parentNode!.lastChild) end = end.parentNode!;
+    range.setEndAfter(end);
+    if (left === 0) break;
+  }
+  return range.extractContents();
+}
+
+/** The characters of `text` as the reader counts them, for a reading over each. A space goes with the
+ *  character before it. */
+export function charactersOf(text: string): string[] {
+  const characters: string[] = [];
+  for (const { segment } of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)) {
+    if (characters.length > 0 && (segment.trim() === "" || characters[0]!.trim() === "")) characters[characters.length - 1] += segment;
+    else characters.push(segment);
+  }
+  return characters;
+}
+
+/** Moves the ends of `range` out of a `<ruby>`, whose text and readings belong together. */
+function growOverRuby(range: Range, root: Element): void {
+  const rubyAround = (node: Node): Element | null => {
+    const ruby = (node.nodeType === 1 /* Node.ELEMENT_NODE */ ? (node as Element) : node.parentElement)?.closest("ruby");
+    return ruby && ruby !== root && root.contains(ruby) ? ruby : null;
+  };
+  const start = rubyAround(range.startContainer);
+  const end = range.collapsed ? start : rubyAround(range.endContainer);
+  if (start) range.setStartBefore(start);
+  if (end) range.setEndAfter(end);
+}
+
+/** Leaves the text of a `<time>` or a `<ruby>`, without its value. */
+function takeValueOff(el: HTMLElement): void {
+  for (const node of Array.from(el.childNodes).filter(isReading)) node.remove();
+  unwrapElement(el);
+}
+
+/** The `<time>` or the `<ruby>` that `range` is in, or that it has in it. */
+export function valueElement(range: Range, kind: ValueKind, root: Element): HTMLElement | null {
+  const inside = range.collapsed ? undefined
+    : Array.from(root.querySelectorAll<HTMLElement>(kind)).find((el) => range.intersectsNode(el) && range.toString() !== "");
+  return findAncestorTag(range.commonAncestorContainer, kind, root) ?? inside ?? null;
+}
 
 /**
  * Serializes a contenteditable element's live DOM into the honest-runs vocabulary (spec §4): only
@@ -35,7 +183,22 @@ const INLINE_TAG_TO_RUN_KIND: Partial<Record<string, RichTextRun["kind"]>> = {
  * end is dropped, because browsers add one there. `keepLastBreak` keeps it: the page had its own.
  */
 export function runsFromElement(el: Element, { keepLastBreak = false } = {}): RichTextRun[] {
-  return readRuns(withPlainBreaks(el, keepLastBreak));
+  return separateRubies(readRuns(withPlainBreaks(el, keepLastBreak)));
+}
+
+/** Says of each `<ruby>` right after one with the same reading that it is another one. */
+function separateRubies(runs: RichTextRun[], before: { reading?: string } = {}): RichTextRun[] {
+  for (const run of runs) {
+    if (run.kind === "ruby") {
+      if (!run.start && run.value === before.reading) run.start = "ruby";
+      before.reading = run.value ?? "";
+    } else if (run.children) {
+      separateRubies(run.children, before);
+    } else {
+      delete before.reading;
+    }
+  }
+  return runs;
 }
 
 /** Whether the last thing in `runs` is a line break, inside a format or not. */
@@ -51,6 +214,8 @@ export function sameRuns(a: RichTextRun[], b: RichTextRun[]): boolean {
   return a.length === b.length && a.every((run, i) => {
     const other = b[i]!;
     return run.kind === other.kind && run.text === other.text && (run.href ?? "") === (other.href ?? "") &&
+      (run.value ?? "") === (other.value ?? "") && run.start === other.start &&
+      JSON.stringify(run.brackets) === JSON.stringify(other.brackets) &&
       sameRuns(run.children ?? [], other.children ?? []);
   });
 }
@@ -61,7 +226,7 @@ export function sameRuns(a: RichTextRun[], b: RichTextRun[]): boolean {
  */
 export function plainText(runs: RichTextRun[]): string {
   const raw = (run: RichTextRun): string =>
-    run.kind === "break" ? "\n" : run.children ? run.children.map(raw).join("") : run.text.replace(/[ \t\n\r\f]+/g, " ");
+    run.kind === "break" ? "\n" : run.kind === "wbr" ? "" : run.children ? run.children.map(raw).join("") : run.text.replace(/[ \t\n\r\f]+/g, " ");
   const lines = runs.map(raw).join("").replace(/ {2,}/g, " ").split("\n");
   // The page doesn't show a space next to a line break.
   const last = lines.length - 1;
@@ -174,7 +339,7 @@ function closeText(el: HTMLElement): void {
 function trimEnd(runs: RichTextRun[], end: "start" | "end"): RichTextRun[] {
   const at = end === "start" ? 0 : runs.length - 1;
   const run = runs[at];
-  if (!run || run.kind === "break") return runs;
+  if (!run || run.kind === "break" || run.kind === "wbr") return runs;
   let trimmed: RichTextRun;
   if (run.children) {
     const children = trimEnd(run.children, end);
@@ -254,7 +419,11 @@ function runsFromNode(node: ChildNode): RichTextRun[] {
   const el = node as Element;
   const tag = el.tagName.toLowerCase();
   if (tag === "br") return [{ kind: "break", text: "\n" }];
-  const kind = INLINE_TAG_TO_RUN_KIND[tag];
+  if (tag === "wbr") return [{ kind: "wbr", text: "\u200b" }];
+  const parts = tag === "ruby" ? rubyParts(el) : [];
+  if (parts.length > 0) return runsOfRuby(parts);
+  const value = tag === "time" ? valueOf(el) : undefined;
+  const kind = tag === "a" ? "link" : tag === "time" ? tag : formatOf(el);
   const children = readRuns(el);
   if (children.length === 0) return [];
   // Unrecognized markup has no run of its own, but the formats and breaks inside it stay.
@@ -268,8 +437,24 @@ function runsFromNode(node: ChildNode): RichTextRun[] {
   const text = children.map((child) => child.text).join("");
   const run: RichTextRun = { kind, text };
   if (kind === "link") run.href = el.getAttribute("href") ?? "";
+  if (value !== undefined) run.value = value;
   if (children.some((child) => child.kind !== "text")) run.children = children;
   return [run];
+}
+
+/** One run for each part of a `<ruby>`. */
+function runsOfRuby(parts: RubyPart[]): RichTextRun[] {
+  const runs: RichTextRun[] = [];
+  for (const { nodes, value, brackets } of parts) {
+    const children = mergeAdjacentTextRuns(nodes.flatMap(runsFromNode));
+    if (children.length === 0) continue;
+    const run: RichTextRun = { kind: "ruby", text: children.map((child) => child.text).join(""), value };
+    if (runs.length > 0) run.start = "pair";
+    if (brackets) run.brackets = brackets;
+    if (children.some((child) => child.kind !== "text")) run.children = children;
+    runs.push(run);
+  }
+  return runs;
 }
 
 function mergeAdjacentTextRuns(runs: RichTextRun[]): RichTextRun[] {
@@ -350,10 +535,10 @@ export function findAncestorTag(node: Node, tagName: string, root: Element): HTM
   return null;
 }
 
-/** Wraps `range`'s contents in a new `tagName` element, replacing the range with it, and leaves
- *  the element's contents selected (so a follow-up format command composes naturally). */
-export function wrapRange(range: Range, tagName: string, doc: Document = document): HTMLElement {
-  const wrapper = doc.createElement(tagName);
+/** Wraps `range`'s contents in a new `tagName` element, or in `tagName` itself, replacing the range with
+ *  it, and leaves the element's contents selected (so a follow-up format command composes naturally). */
+export function wrapRange(range: Range, tagName: string | HTMLElement, doc: Document = document): HTMLElement {
+  const wrapper = typeof tagName === "string" ? doc.createElement(tagName) : tagName;
   wrapper.appendChild(range.extractContents());
   range.insertNode(wrapper);
   range.selectNodeContents(wrapper);
@@ -371,30 +556,29 @@ export function unwrapElement(el: HTMLElement): void {
   parent.removeChild(el);
 }
 
-/** The tags that give a text `kind`. This editor writes the first. */
-function tagsOf(kind: FormatKind): string[] {
-  return kind === "strong" ? ["strong", "b"] : kind === "em" ? ["em", "i"] : [kind];
-}
-
-/** Two formats that no text has at the same time: one takes the place of the other. */
-const INSTEAD_OF: Partial<Record<FormatKind, FormatKind>> = { sup: "sub", sub: "sup", ins: "del", del: "ins" };
+/** Two formats that no text has at the same time: one takes the place of the other. `b` and `strong` look
+ *  the same, so with both of them a second ⌘B would seem to do nothing. */
+const INSTEAD_OF: Partial<Record<FormatKind, FormatKind>> = {
+  sup: "sub", sub: "sup", ins: "del", del: "ins", "bdo-ltr": "bdo-rtl", "bdo-rtl": "bdo-ltr",
+  strong: "b", b: "strong", em: "i", i: "em",
+};
 
 /** The nearest element around `node` that gives it `kind`, inside `root`. */
 function formatAround(node: Node, kind: FormatKind, root: Element): HTMLElement | null {
   for (let el = node.parentElement; el && el !== root; el = el.parentElement) {
-    if (tagsOf(kind).includes(el.tagName.toLowerCase())) return el;
+    if (formatOf(el) === kind) return el;
   }
   return null;
 }
 
-/** The text nodes that `range` has at least one character of. */
+/** The text nodes that `range` has at least one character of. The reading of a `<ruby>` goes with its text. */
 function textIn(range: Range, root: Element): Text[] {
   const walker = root.ownerDocument.createTreeWalker(root, 4 /* NodeFilter.SHOW_TEXT */);
   const texts: Text[] = [];
   for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
     const from = node === range.startContainer ? range.startOffset : 0;
     const to = node === range.endContainer ? range.endOffset : node.length;
-    if (to > from && range.intersectsNode(node)) texts.push(node);
+    if (to > from && range.intersectsNode(node) && !node.parentElement?.closest("rt, rp")) texts.push(node);
   }
   return texts;
 }
@@ -406,7 +590,7 @@ export function hasFormat(range: Range, kind: FormatKind, root: Element): boolea
 }
 
 function showsSomething(node: Node): boolean {
-  return node.textContent !== "" || (node as Element).querySelector?.("br, img") != null;
+  return node.textContent !== "" || (node as Element).querySelector?.("br, img, wbr") != null;
 }
 
 /** Takes `format` off `node`, and leaves it on what is before and after that. */
@@ -432,11 +616,11 @@ function takeOutOf(format: HTMLElement, node: Node): void {
 function joinWithNeighbors(wrapper: HTMLElement): void {
   for (const side of ["previousSibling", "nextSibling"] as const) {
     let next = wrapper[side];
-    while (next && !showsSomething(next) && next.nodeName !== "BR" && next.nodeName !== "IMG") {
+    while (next && !showsSomething(next) && !["BR", "IMG", "WBR"].includes(next.nodeName)) {
       next.remove();
       next = wrapper[side];
     }
-    if (next?.nodeName !== wrapper.nodeName || (next as Element).attributes.length > 0) continue;
+    if (!next?.cloneNode(false).isEqualNode(wrapper.cloneNode(false))) continue;
     if (side === "nextSibling") wrapper.append(...Array.from(next.childNodes));
     else wrapper.prepend(...Array.from(next.childNodes));
     next.remove();
@@ -456,8 +640,8 @@ export function toggleInlineFormat(root: HTMLElement, kind: FormatKind, doc: Doc
   if (!root.contains(range.commonAncestorContainer)) return;
 
   if (!hasFormat(range, kind, root)) {
-    const wrapper = wrapRange(range, kind, doc);
-    for (const nested of Array.from(wrapper.querySelectorAll<HTMLElement>(tagsOf(kind).join()))) unwrapElement(nested);
+    const wrapper = wrapRange(range, createFormat(kind, doc), doc);
+    for (const nested of Array.from(wrapper.querySelectorAll<HTMLElement>("*"))) if (formatOf(nested) === kind) unwrapElement(nested);
     joinWithNeighbors(wrapper);
     return;
   }
@@ -470,7 +654,10 @@ function takeOff(range: Range, kind: FormatKind, root: HTMLElement): void {
   for (let text of textIn(range, root)) {
     if (text === endContainer && endOffset < text.length) text.splitText(endOffset);
     if (text === startContainer && startOffset > 0) text = text.splitText(startOffset);
-    for (let format = formatAround(text, kind, root); format; format = formatAround(text, kind, root)) takeOutOf(format, text);
+    const ruby = text.parentElement?.closest("ruby");
+    for (let format = formatAround(text, kind, root); format; format = formatAround(text, kind, root)) {
+      takeOutOf(format, ruby && format.contains(ruby) ? ruby : text); // a `<ruby>` cut in two would lose its reading
+    }
   }
 }
 
@@ -575,7 +762,8 @@ function textOffset(root: Node, container: Node, offset: number): number {
 /**
  * Rebuilds a Range over characters [`start`, `end`) of `root`'s text. A boundary that falls
  * between two text nodes goes inside the one the selected text is in — the start into the later
- * node, the end into the earlier — so a selection of a link's text resolves inside the `<a>`.
+ * node, the end into the earlier — so a selection of a link's text resolves inside the `<a>`. A `<ruby>`
+ * is all in it or all out of it.
  */
 function rangeFromTextOffsets(root: HTMLElement, start: number, end: number): Range | null {
   const doc = root.ownerDocument;
@@ -591,6 +779,7 @@ function rangeFromTextOffsets(root: HTMLElement, start: number, end: number): Ra
     }
     if (startSet && end <= seen + length) {
       range.setEnd(node, end - seen);
+      growOverRuby(range, root);
       return range;
     }
     seen += length;
@@ -614,6 +803,18 @@ export interface LinkEditContext {
   text: string;
   /** Where to anchor the popover. */
   rect: ViewportRect;
+}
+
+/** What `beginValueEdit` hands the native host for its field. */
+export interface ValueEditContext {
+  /** The value that the text has now, or `null` when it isn't such an element yet. */
+  value: string | null;
+  text: string;
+  rect: ViewportRect;
+  /** Only for a `<ruby>` with more than one reading: each, with its part of the text. */
+  readings?: RubyReading[];
+  /** Only for a `<ruby>`: the parts of the text for a reading over each character. */
+  characters?: string[];
 }
 
 /** Why `commitLinkEdit` didn't change the page. `invalid`: the address can't be a link (keep the
@@ -688,6 +889,9 @@ export function plainSpaceBefore(el: HTMLElement, next: Node | undefined): void 
   text?.replaceData(text.length - 1, 1, " ");
 }
 
+/** The formats that a browser, or a service of the system, can ask for by itself. */
+const FORMAT_COMMANDS: Partial<Record<string, FormatKind>> = { formatBold: "strong", formatItalic: "em", formatUnderline: "u" };
+
 export class RichTextEditor {
   #engine: WysiwygEngine;
   #committer: DebouncedCommitter;
@@ -757,6 +961,15 @@ export class RichTextEditor {
       event.stopPropagation();
       return;
     }
+    // A space opens a `<details>` or presses a button, unless it goes in as text.
+    if (event.key === " " && !event.isComposing && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      const el = this.#activeElement;
+      if (el?.closest("summary, button")) {
+        event.preventDefault();
+        el.ownerDocument.execCommand("insertText", false, " ");
+      }
+      return;
+    }
     // Return ends the edit and leaves the block selected (#2831), in a block where it can't start a
     // new paragraph; `BlockTyping` takes the key first in the others. While an input method
     // is composing, Return accepts its text; WebKit reports that key with code 229.
@@ -775,6 +988,16 @@ export class RichTextEditor {
    *  browser would put a second block inside this one. */
   #onBeforeInput = (event: InputEvent) => {
     if (event.inputType === "insertParagraph") event.preventDefault();
+    // The browser's own commands write `<b>` and `<i>`, which don't say that the words are important.
+    const format = FORMAT_COMMANDS[event.inputType];
+    if (!format) return;
+    event.preventDefault();
+    this.toggleFormat(format);
+  };
+  /** The reading of a `<ruby>` belongs to its text, so a click selects both, and no caret goes in. */
+  #onClick = (event: MouseEvent) => {
+    const ruby = (event.target as Element | null)?.closest("ruby");
+    if (ruby && this.#activeElement?.contains(ruby)) this.#activeElement.ownerDocument.getSelection()?.selectAllChildren(ruby);
   };
 
   constructor(engine: WysiwygEngine, options: RichTextEditorOptions = {}) {
@@ -904,6 +1127,7 @@ export class RichTextEditor {
       range.insertNode(node);
       range.collapse(false);
     }
+    this.#lockRubies(el);
     // The `<br>` that kept an empty line open isn't a break in the text.
     const last = nodes.at(-1)!;
     if (last.nextSibling?.nodeName === "BR" && last.nextSibling === holder.lastChild) last.nextSibling.remove();
@@ -1009,6 +1233,8 @@ export class RichTextEditor {
       this.#activeElement.removeEventListener("blur", this.#onBlur);
       this.#activeElement.removeEventListener("keydown", this.#onKeydown);
       this.#activeElement.removeEventListener("beforeinput", this.#onBeforeInput);
+      this.#activeElement.removeEventListener("click", this.#onClick);
+      for (const ruby of this.#activeElement.querySelectorAll("ruby")) ruby.removeAttribute("contenteditable");
       this.#activeElement.contentEditable = "false";
       closeText(this.#activeElement);
     }
@@ -1027,6 +1253,7 @@ export class RichTextEditor {
     const el = this.#activeElement;
     if (!el || (kind === "code" && el.localName === "pre")) return; // all of it is code
     this.endUndoStep();
+    this.#growSelectionOverRuby();
     const selection = el.ownerDocument.getSelection();
     const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
     const isInText = range !== null && el.contains(range.commonAncestorContainer);
@@ -1046,6 +1273,24 @@ export class RichTextEditor {
     this.endUndoStep();
   }
 
+  /** A click on a `<ruby>` selects what is in it. A format or a link goes around all of it. */
+  #growSelectionOverRuby(): void {
+    const el = this.#activeElement!;
+    const selection = el.ownerDocument.getSelection();
+    if (!selection || selection.rangeCount === 0 || selection.isCollapsed) return;
+    const range = selection.getRangeAt(0).cloneRange();
+    if (!el.contains(range.commonAncestorContainer)) return;
+    growOverRuby(range, el);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+
+  /** Insert ▸ Line Break: what Shift-Return does, as an Undo step of its own. */
+  insertLineBreak(): void {
+    const el = this.#activeElement;
+    if (el) this.change(() => el.ownerDocument.execCommand("insertLineBreak"));
+  }
+
   /** Runs `change`, which changes the text being edited, as an Undo step of its own. */
   change(change: () => void): void {
     this.endUndoStep();
@@ -1057,6 +1302,7 @@ export class RichTextEditor {
   setLink(href: string): void {
     if (!this.#activeElement) return;
     this.endUndoStep();
+    this.#growSelectionOverRuby();
     setLinkFormat(this.#activeElement, href, this.#activeElement.ownerDocument);
     this.#committer.notifyChange();
     this.endUndoStep();
@@ -1093,17 +1339,98 @@ export class RichTextEditor {
       selection.addRange(range);
     } else if (range.collapsed) {
       return null;
+    } else {
+      growOverRuby(range, el);
     }
     const text = range.toString();
     if (text.length === 0) return null;
+    this.#hold(el, range);
+    return { href: link?.getAttribute("href") ?? null, text, rect: toTopLevelViewport(range.getBoundingClientRect(), doc) };
+  }
 
+  #hold(el: HTMLElement, range: Range): void {
     this.#cancelBlurTimer();
     this.#held = {
       start: textOffset(el, range.startContainer, range.startOffset),
       end: textOffset(el, range.endContainer, range.endOffset),
-      text,
+      text: range.toString(),
     };
-    return { href: link?.getAttribute("href") ?? null, text, rect: toTopLevelViewport(range.getBoundingClientRect(), doc) };
+  }
+
+  /**
+   * Format ▸ Phrase ▸ Date or Time… and Ruby Annotation…, step 1: `beginLinkEdit` for an element with
+   * another value. Then `commitValueEdit` or `cancelLinkEdit`. Returns `null` in code and over a line
+   * break, which can't have these.
+   */
+  beginValueEdit(kind: ValueKind): ValueEditContext | null {
+    const el = this.#activeElement;
+    const selection = el?.ownerDocument.getSelection();
+    if (!el || el.localName === "pre" || !selection || selection.rangeCount === 0) return null;
+    const range = selection.getRangeAt(0).cloneRange();
+    if (!el.contains(range.commonAncestorContainer)) return null;
+    const existing = valueElement(range, kind, el);
+    if (existing) {
+      range.selectNodeContents(existing);
+      this.#restoreSelection(el, range);
+    } else if (!range.collapsed) {
+      growOverRuby(range, el);
+    }
+    const selected = el.ownerDocument.createElement("p");
+    selected.append(range.cloneContents());
+    for (const reading of selected.querySelectorAll("rt, rp")) reading.remove();
+    const text = selected.textContent ?? "";
+    if (text.trim() === "" || selected.querySelector("br")) return null;
+    this.#hold(el, range);
+    const context: ValueEditContext = {
+      value: existing && valueOf(existing), text: text.trim(), rect: toTopLevelViewport(range.getBoundingClientRect(), el.ownerDocument),
+    };
+    if (kind === "ruby") {
+      const readings = existing ? rubyParts(existing).map(({ nodes, value }) => ({ text: textOf(nodes), value })) : [];
+      if (readings.length > 1) context.readings = readings;
+      context.characters = charactersOf(text);
+    }
+    return context;
+  }
+
+  /** Step 2: gives the held text `value`, or takes the element off with `null`. One undo step. A `<ruby>`
+   *  can have a list of readings, each with its part of the text. With no reading in it, it goes too. */
+  commitValueEdit(kind: ValueKind, value: string | RubyReading[] | null): Exclude<LinkCommitResult, "invalid"> {
+    if (Array.isArray(value) && value.every((reading) => reading.value === "")) value = null;
+    const el = this.#activeElement;
+    if (!this.#held || !el) return "stale";
+    const range = this.#releaseHold(el);
+    if (!range) {
+      el.focus();
+      return "stale";
+    }
+    const existing = valueElement(range, kind, el);
+    const held = existing ? textOf(Array.from(existing.childNodes).filter((node) => !isReading(node))) : range.toString();
+    const isOther = Array.isArray(value) && value.map(({ text }) => text).join("") !== held;
+    if (isOther || (!existing && value === null)) {
+      this.#restoreSelection(el, range);
+      return isOther ? "stale" : "removed";
+    }
+    this.change(() => {
+      if (existing && value === null) return takeValueOff(existing);
+      const changed = existing ?? wrapRange(range, kind, el.ownerDocument);
+      for (const nested of Array.from(changed.querySelectorAll<HTMLElement>(kind))) takeValueOff(nested);
+      if (Array.isArray(value)) setReadings(changed, value);
+      else setValue(changed, value!);
+      const after = el.ownerDocument.createRange();
+      after.selectNodeContents(changed);
+      if (kind === "ruby") {
+        after.setStartAfter(changed); // no caret goes in it, so typing goes on after it
+        after.collapse(true);
+      }
+      this.#restoreSelection(el, after);
+    });
+    return value === null ? "removed" : "applied";
+  }
+
+  /** Insert ▸ Line Break Opportunity: a place where a long word can go on in the next line. */
+  insertWordBreak(): void {
+    const el = this.#activeElement;
+    if (el && el.localName !== "pre") this.insert([el.ownerDocument.createElement("wbr")]);
   }
 
   /**
@@ -1192,13 +1519,20 @@ export class RichTextEditor {
     selection?.addRange(range);
   }
 
-  /** Wires the four listeners `enter()`'s initial attach and the reattach path below both need —
+  /** Wires the five listeners `enter()`'s initial attach and the reattach path below both need —
    *  factored out so the same `addEventListener` calls aren't duplicated in both places. */
   #attach(element: HTMLElement): void {
     element.addEventListener("input", this.#onInput);
     element.addEventListener("blur", this.#onBlur);
     element.addEventListener("keydown", this.#onKeydown);
     element.addEventListener("beforeinput", this.#onBeforeInput);
+    element.addEventListener("click", this.#onClick);
+    this.#lockRubies(element);
+  }
+
+  /** No caret goes in a `<ruby>`, or typing could go in its reading. */
+  #lockRubies(element: HTMLElement): void {
+    for (const ruby of element.querySelectorAll("ruby")) ruby.setAttribute("contenteditable", "false");
   }
 
   /** Any event carrying a model (`model-updated`, `applied`, or a `rejected` that adopted a fresh
@@ -1217,6 +1551,7 @@ export class RichTextEditor {
       this.#activeElement?.removeEventListener("blur", this.#onBlur);
       this.#activeElement?.removeEventListener("keydown", this.#onKeydown);
       this.#activeElement?.removeEventListener("beforeinput", this.#onBeforeInput);
+      this.#activeElement?.removeEventListener("click", this.#onClick);
       this.#activeElement = current;
       this.#attach(current);
       // The replacement node arrives from a fresh render — plain, non-editable DOM, same as any

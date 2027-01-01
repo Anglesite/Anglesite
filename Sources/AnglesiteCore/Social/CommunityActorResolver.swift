@@ -99,8 +99,7 @@ public struct CommunityActorResolver: Sendable {
     ///   or a failed/oversized/undecodable response.
     public func resolve(_ input: String) async throws -> ResolvedCommunityActor {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let url = URL(string: trimmed), let scheme = url.scheme, url.host != nil,
-           ["http", "https"].contains(scheme.lowercased()) {
+        if let url = URL(webAddress: trimmed), url.scheme == "https" || url.scheme == "http" {
             try Self.requireHTTPS(url)
             return try await fetchActor(at: url, handle: nil).actor
         }
@@ -126,7 +125,7 @@ public struct CommunityActorResolver: Sendable {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.contains("/") {
             let address = trimmed.contains("://") ? trimmed : "https://\(trimmed)"
-            guard let url = URL(string: address), url.host != nil else {
+            guard let url = URL(webAddress: address), url.host != nil else {
                 throw CommunityActorResolverError.invalidHandle
             }
             try Self.requireHTTPS(url)

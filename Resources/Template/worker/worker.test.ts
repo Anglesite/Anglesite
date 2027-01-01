@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
+import { createExecutionContext, runDurableObjectAlarm, waitOnExecutionContext } from "cloudflare:test";
 import { createIndieAuthStore, type AuthorizationRequest } from "@dwk/indieauth";
 import { signRequest, signRequestRfc9421 } from "@dwk/activitypub";
 import { generateSigningJwk, type SolidOidcAuthorizationRequest } from "@dwk/solid-oidc";
@@ -525,7 +525,11 @@ let mintAccessTokenIPCounter = 150;
  * An app's sign-in up to the owner's approval: the code it receives, and the form that trades it for
  * a token at `/token`.
  */
-async function approvedTokenRequest(scope: string, appEnv: WorkerEnv = testEnv): Promise<{ page: string; form: URLSearchParams }> {
+async function approvedTokenRequest(
+  scope: string,
+  appEnv: WorkerEnv = testEnv,
+  resource?: string,
+): Promise<{ page: string; form: URLSearchParams }> {
   const send = (request: Request) => worker.fetch(request, appEnv, createExecutionContext());
   const verifier = `anglesite-mint-verifier-${crypto.randomUUID()}-with-more-than-forty-three-characters`;
   const challenge = await pkceChallenge(verifier);
@@ -538,6 +542,7 @@ async function approvedTokenRequest(scope: string, appEnv: WorkerEnv = testEnv):
     code_challenge: challenge,
     code_challenge_method: "S256",
     scope,
+    ...(resource === undefined ? {} : { resource }),
   }).toString();
 
   const page = await (await send(new Request(authorize))).text();
@@ -574,13 +579,13 @@ async function approvedTokenRequest(scope: string, appEnv: WorkerEnv = testEnv):
  * to make an authorized resource request (Task 9's Micropub tests) must reuse this same key pair
  * to prove possession, not generate a fresh one.
  */
-async function mintAccessToken(scope: string): Promise<{ token: string; keyPair: CryptoKeyPair }> {
+async function mintAccessToken(scope: string, resource?: string): Promise<{ token: string; keyPair: CryptoKeyPair }> {
   const keyPair = await crypto.subtle.generateKey(
     { name: "ECDSA", namedCurve: "P-256" },
     true,
     ["sign", "verify"],
   ) as CryptoKeyPair;
-  const { form } = await approvedTokenRequest(scope);
+  const { form } = await approvedTokenRequest(scope, testEnv, resource);
 
   const tokenURL = "https://owner.example/token";
   const tokenResponse = await fetchWorker(new Request(tokenURL, {
@@ -1274,7 +1279,7 @@ test("Solid-OIDC consent round trip: normalizes redirect_uri and defaults scope 
 
   const authorizeUrl = new URL("https://owner.example/oidc/authorize");
   authorizeUrl.search = new URLSearchParams({
-    client_id: "https://client.example/app",
+    client_id: "http://localhost:3000/app",
     redirect_uri: "http://localhost:3000",
     response_type: "code",
     state: "round-trip-state",
@@ -1314,6 +1319,24 @@ test("Solid-OIDC consent round trip: normalizes redirect_uri and defaults scope 
   expect(finalLocation.origin + finalLocation.pathname).toBe("http://localhost:3000/");
   expect(finalLocation.searchParams.get("code")).toBeTruthy();
   expect(finalLocation.searchParams.get("state")).toBe("round-trip-state");
+});
+
+test("handleSolidOidc: an app can't send the owner to an address that isn't its own", async () => {
+  const authorizeUrl = new URL("https://owner.example/oidc/authorize");
+  authorizeUrl.search = new URLSearchParams({
+    client_id: "http://localhost:3000/app",
+    redirect_uri: "https://elsewhere.example/callback",
+    response_type: "code",
+    code_challenge: await pkceChallenge("anglesite-oidc-redirect-verifier-with-more-than-forty-three-characters"),
+    code_challenge_method: "S256",
+  }).toString();
+  const response = await handleSolidOidc(
+    new Request(authorizeUrl),
+    { ...testEnv, OIDC_SIGNING_KEY: JSON.stringify(await generateSigningJwk()) },
+    createExecutionContext(),
+  );
+  expect(response.status).toBe(400);
+  await expect(response.json()).resolves.toMatchObject({ error: "invalid_request" });
 });
 
 test("handleSolidOidc: 503s when OIDC_SIGNING_KEY is a parseable object missing required JWK members", async () => {
@@ -3151,7 +3174,7 @@ test("microsub: a valid token creates a channel and follows a feed (200)", async
 });
 
 test("microsub: the timeline for a freshly created channel is empty with no paging cursor", async () => {
-  const { token, keyPair } = await mintAccessToken("channels");
+  const { token, keyPair } = await mintAccessToken("read channels");
   const uid = await createMicrosubChannel("Timeline", token, keyPair);
 
   const timelineURL = `https://owner.example/microsub?action=timeline&channel=${uid}`;
@@ -3166,7 +3189,7 @@ test("microsub: the timeline for a freshly created channel is empty with no pagi
 });
 
 test("microsub: an unknown channel is rejected (404)", async () => {
-  const { token, keyPair } = await mintAccessToken("channels");
+  const { token, keyPair } = await mintAccessToken("read");
   const timelineURL = "https://owner.example/microsub?action=timeline&channel=does-not-exist";
   const response = await fetchWorker(new Request(timelineURL, {
     headers: {
@@ -3175,6 +3198,49 @@ test("microsub: an unknown channel is rejected (404)", async () => {
     },
   }));
   expect(response.status).toBe(404);
+});
+
+test("microsub: reading needs the `read` scope", async () => {
+  const { token, keyPair } = await mintAccessToken("channels");
+  const timelineURL = "https://owner.example/microsub?action=timeline&channel=notifications";
+  const response = await fetchWorker(new Request(timelineURL, {
+    headers: {
+      authorization: `DPoP ${token}`,
+      DPoP: await dpopProof(timelineURL, "GET", keyPair, token),
+    },
+  }));
+  expect(response.status).toBe(403);
+  await expect(response.json()).resolves.toMatchObject({ error: "insufficient_scope" });
+});
+
+// RFC 8707: an app can ask for a token that works at one address only.
+test.each([
+  { resource: undefined, micropub: 200, mcp: 200 },
+  { resource: "https://owner.example/", micropub: 200, mcp: 200 },
+  { resource: "https://owner.example/micropub", micropub: 200, mcp: 401 },
+  { resource: "https://owner.example/mcp", micropub: 401, mcp: 200 },
+])("a token for resource $resource: Micropub answers $micropub, and /mcp $mcp", async ({ resource, micropub, mcp }) => {
+  const { token, keyPair } = await mintAccessToken("create", resource);
+  const signed = async (url: string, method: string, init: RequestInit = {}) =>
+    new Request(url, {
+      ...init,
+      method,
+      headers: {
+        ...(init.body ? { "content-type": "application/json" } : {}),
+        authorization: `DPoP ${token}`,
+        DPoP: await dpopProof(url, method, keyPair, token),
+      },
+    });
+  const posts = await fetchWorker(await signed("https://owner.example/micropub?q=source", "GET"));
+  expect(posts.status).toBe(micropub);
+  const tools = await createHandleMcp({ enabled: true, feedPaths: [] })(
+    await signed("https://owner.example/mcp", "POST", {
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    }),
+    testEnv,
+    createExecutionContext(),
+  );
+  expect(tools.status).toBe(mcp);
 });
 
 // --- Apps without DPoP (#2686) --------------------------------------------------------------
@@ -4671,13 +4737,12 @@ test("handleMcp: a replayed DPoP proof is rejected on a second /mcp call", async
   expect(second.status).toBe(401);
 });
 
-test("handleMcp: micropub_media_upload with a valid media-scoped token stores the file", async () => {
-  const config: McpConfigArtifact = { enabled: true, feedPaths: [] };
-  const handleMcp = createHandleMcp(config);
+/** Calls `micropub_media_upload` as a tool that has the `media` scope. */
+async function uploadMedia(content: string, contentType: string) {
+  const handleMcp = createHandleMcp({ enabled: true, feedPaths: [] });
   const env = { ...testEnv, SOCIAL_KV: makeFakeKV(), ASSETS: makeFakeAssets({}) };
   const { token, keyPair } = await mintAccessToken("media");
   const url = "https://owner.example/mcp";
-  const contentBase64 = btoa("not really a jpeg, just test bytes");
   const request = new Request(url, {
     method: "POST",
     headers: {
@@ -4689,13 +4754,43 @@ test("handleMcp: micropub_media_upload with a valid media-scoped token stores th
       jsonrpc: "2.0",
       id: 1,
       method: "tools/call",
-      params: { name: "micropub_media_upload", arguments: { contentBase64, contentType: "image/jpeg" } },
+      params: { name: "micropub_media_upload", arguments: { contentBase64: btoa(content), contentType } },
     }),
   });
   const response = await handleMcp(request, env, createExecutionContext());
   expect(response.status).toBe(200);
   const body = parseJsonRpcResult(await response.text());
   expect(body.error).toBeUndefined();
+  return body.result as {
+    isError?: boolean;
+    content: { type: string; text?: string; name?: string; mimeType?: string }[];
+  };
+}
+
+test("handleMcp: micropub_media_upload with a valid media-scoped token stores the file", async () => {
+  const result = await uploadMedia("\xff\xd8\xff\xe0 picture", "image/jpeg");
+  expect(result.isError).toBeFalsy();
+  const { name, mimeType } = result.content[0];
+  expect(name).toMatch(/\.jpg$/);
+  expect(mimeType).toBe("image/jpeg");
+  expect((await testEnv.MEDIA!.head(name!))?.httpMetadata?.contentType).toBe("image/jpeg");
+});
+
+test("micropub_media_upload: saves a picture as what it is, not as what the tool says", async () => {
+  const result = await uploadMedia("\x89PNG\r\n\x1a\n picture", "image/jpeg");
+  const { name, mimeType } = result.content[0];
+  expect(name).toMatch(/\.png$/);
+  expect(mimeType).toBe("image/png");
+  expect((await testEnv.MEDIA!.head(name!))?.httpMetadata?.contentType).toBe("image/png");
+});
+
+test("micropub_media_upload: refuses a file that is no media, and saves nothing", async () => {
+  const before = (await testEnv.MEDIA!.list()).objects.length;
+  const result = await uploadMedia("<!doctype html><script>alert(1)</script>", "image/png");
+  expect(result.isError).toBe(true);
+  expect(result.content[0].text).toContain("This file isn't image/png");
+  expect(result.content[0].text).toContain("Nothing was saved");
+  expect((await testEnv.MEDIA!.list()).objects.length).toBe(before);
 });
 
 test("tools/call fetch_page_content: serves the .md mirror when one exists", async () => {
@@ -4914,6 +5009,77 @@ test("syndication: an edit reaches followers as an Update of the same object, an
 
   const { AP_PUBLISH_TOKEN: _token, ...withoutActivityPub } = testEnv;
   expect(await retractFromFollowers(objectId, withoutActivityPub as WorkerEnv, createExecutionContext(), "https://owner.example")).toBe("unavailable");
+});
+
+test("syndication: followers on one server share one delivery of a post, an edit and a delete (#2969)", async () => {
+  // Its own actor, so that the followers here get nothing from the other tests.
+  const siteEnv = { ...testEnv, AP_ACTOR_SLUG: "shared-delivery" } as WorkerEnv;
+  const origin = "https://owner.example";
+  const actorIRI = `${origin}/users/shared-delivery`;
+  const actor = siteEnv.ACTOR as unknown as DurableObjectNamespace;
+  const stub = actor.get(actor.idFromName(actorIRI));
+  const bigServer = "https://big.example/inbox";
+  const smallServer = "https://small.example/inbox";
+
+  const received: Array<{ inbox: string; type: string }> = [];
+  const receivedOf = (type: string) => received.filter((one) => one.type === type).map((one) => one.inbox).sort();
+  const runAlarmUntil = (check: () => void) => vi.waitFor(async () => {
+    await runDurableObjectAlarm(stub);
+    check();
+  }, { timeout: 10_000, interval: 50 });
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    if (request.method === "POST") {
+      received.push({ inbox: request.url, type: (await request.json() as { type: string }).type });
+      return new Response(null, { status: 202 });
+    }
+    const id = request.url.split("#")[0];
+    return Response.json({
+      id,
+      type: "Person",
+      inbox: `${id}/inbox`,
+      endpoints: { sharedInbox: `${new URL(id).origin}/inbox` },
+      publicKey: { id: `${id}#main-key`, owner: id, publicKeyPem: testEnv.AP_PUBLIC_KEY },
+    }, { headers: { "content-type": "application/activity+json" } });
+  }) as typeof fetch;
+  try {
+    for (const follower of ["https://big.example/users/ana", "https://big.example/users/bo", "https://small.example/users/cy"]) {
+      const body = new TextEncoder().encode(JSON.stringify({
+        "@context": "https://www.w3.org/ns/activitystreams",
+        id: `${follower}/follows/1`,
+        type: "Follow",
+        actor: follower,
+        object: actorIRI,
+      }));
+      const signed = await signRequest(`${actorIRI}/inbox`, body, {
+        keyId: `${follower}#main-key`,
+        privateKeyPem: testEnv.AP_PRIVATE_KEY!,
+      });
+      const followed = await worker.fetch(
+        new Request(`${actorIRI}/inbox`, { method: "POST", headers: signed.headers, body }), siteEnv, createExecutionContext());
+      expect(followed.status, follower).toBe(202);
+    }
+    // Each follower gets an answer of its own, and the site then knows each inbox.
+    await runAlarmUntil(() => expect(receivedOf("Accept")).toHaveLength(3));
+
+    const objectId = newPostObjectIri(origin, siteEnv);
+    await syndicatePublishedPost(emdashArticle, siteEnv, createExecutionContext(), { origin, federation: { kind: "create", objectId } });
+    await runAlarmUntil(() => expect(receivedOf("Create")).toContain(smallServer));
+    await syndicatePublishedPost({ ...emdashArticle, name: "Retitled" }, siteEnv, createExecutionContext(), { origin, federation: { kind: "update", objectId } });
+    await runAlarmUntil(() => expect(receivedOf("Update")).toContain(smallServer));
+    expect(await retractFromFollowers(objectId, siteEnv, createExecutionContext(), origin)).toBe("retracted");
+    await runAlarmUntil(() => expect(receivedOf("Delete")).toContain(smallServer));
+    // One more pass, for a copy that waits behind the others.
+    await runDurableObjectAlarm(stub);
+
+    for (const type of ["Create", "Update", "Delete"]) {
+      expect(receivedOf(type), type).toEqual([bigServer, smallServer]);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("syndication: an Update always says when, so servers refresh the post (#2174)", async () => {

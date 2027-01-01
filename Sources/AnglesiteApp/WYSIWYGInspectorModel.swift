@@ -36,6 +36,8 @@ final class WYSIWYGInspectorModel {
     let blockId: BlockId
     /// The Microdata section.
     let microdata: MicrodataModel
+    /// What the Style tab shows for the block.
+    let style: ElementStyleModel
     private let sourceDirectory: URL?
     private let collection: LicensableCollection?
     private let licensingPolicy: LicensingPolicy
@@ -53,11 +55,14 @@ final class WYSIWYGInspectorModel {
     /// tests that don't need the license section); `routePath` is the active preview route,
     /// resolved to a `LicensableCollection` the same way `InsertCommands.insertImage` does.
     /// Both default so every existing 2-arg call site keeps compiling unchanged.
-    /// `embedCheck` is for tests.
+    /// `registerStyleChange` makes a change in the Style tab one ⌘Z step. `embedCheck` is for tests.
     init(
         controller: WYSIWYGCanvasController, blockId: BlockId, sourceDirectory: URL? = nil, routePath: String = "/",
+        registerStyleChange: @escaping @MainActor ([AssistantEditSnapshot.FileChange]) -> Void = { _ in },
         embedCheck: EmbedFrameCheck = EmbedFrameCheck()
     ) {
+        style = ElementStyleModel(
+            controller: controller, blockId: blockId, sourceDirectory: sourceDirectory, register: registerStyleChange)
         self.controller = controller
         self.blockId = blockId
         self.microdata = MicrodataModel(controller: controller, blockId: blockId)
@@ -167,12 +172,19 @@ final class WYSIWYGInspectorModel {
     /// The value of a stepper: what the page's source says, or what the component uses while the source
     /// says nothing.
     func number(for descriptor: WYSIWYGPropDescriptor) -> Double {
-        if case .number(let value)? = node?.props[descriptor.name] { return value }
+        switch node?.props[descriptor.name] {
+        case .number(let value)?: return value
+        case .string(let text)?: if let value = Double(text) { return value }
+        default: break
+        }
         return descriptor.defaultValue.flatMap(Double.init) ?? 0
     }
 
     func setNumber(_ value: Double, for name: String) {
-        Task { await commit(name: name, value: .number(value)) }
+        // The attribute of an HTML element is text.
+        let isAttribute = node?.kind == .element
+        let text = value.formatted(.number.grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
+        Task { await commit(name: name, value: isAttribute ? .string(text) : .number(value)) }
     }
 
     func boolValue(for name: String) -> Bool {
@@ -474,7 +486,7 @@ final class WYSIWYGInspectorModel {
 
     private func log(_ text: String) {
         Task {
-            await LogCenter.shared.append(source: Self.logSource, stream: .stderr, text: text)
+            await LogCenter.shared.append(source: Self.logSource, level: .warn, text: text)
         }
     }
 

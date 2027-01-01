@@ -12,6 +12,10 @@ import Foundation
 /// uniform means we have a single, easy-to-reason-about path for every byte coming off a child
 /// process — which is how the app stays diagnosable when something inevitably goes sideways
 /// in a user's environment.
+///
+/// Every line has a ``ConsoleLevel``, as the [console standard](https://console.spec.whatwg.org)
+/// has it. The app's own code states it (``append(source:level:text:timestamp:)``). A program's line
+/// carries it in a mark or in its text, or has none and is a plain `log`.
 public actor LogCenter {
     /// Shared instance used by `ProcessSupervisor` by default. Tests build their own.
     public static let shared = LogCenter()
@@ -36,18 +40,36 @@ public actor LogCenter {
         /// Which process/component emitted the line (e.g. `mcp`, `container:<siteID>`) — the
         /// Debug pane's Source-picker key.
         public let source: String
-        /// The pipe the line came from.
+        /// The pipe the line came from. It says nothing about how severe the line is: see ``level``.
         public let stream: Stream
+        /// What kind of line this is, in the console standard's terms.
+        public let level: ConsoleLevel
+        /// The ids of the ``ConsoleLevel/group`` lines that this line is under, outermost first.
+        public let groups: [UInt64]
         /// The line's text.
         public let text: String
 
         /// Memberwise init — public so tests and previews can fabricate lines without going
         /// through a live `LogCenter`.
-        public init(id: UInt64, timestamp: Date, source: String, stream: Stream, text: String) {
+        ///
+        /// - Parameters:
+        ///   - id: The line's number in its log.
+        ///   - timestamp: When the line was written.
+        ///   - source: What wrote it.
+        ///   - stream: The pipe it came from.
+        ///   - level: Its level. Leave it out for a program's line that states none, or only in its text.
+        ///   - groups: The ids of the groups that it is in, outermost first.
+        ///   - text: The line.
+        public init(
+            id: UInt64, timestamp: Date, source: String, stream: Stream, level: ConsoleLevel? = nil,
+            groups: [UInt64] = [], text: String
+        ) {
             self.id = id
             self.timestamp = timestamp
             self.source = source
             self.stream = stream
+            self.level = level ?? .stated(in: text)
+            self.groups = groups
             self.text = text
         }
     }
@@ -80,6 +102,8 @@ public actor LogCenter {
 
     private var nextID: UInt64 = 0
     private var buffer: [LogLine] = []
+    /// The ids of the open groups of each source.
+    private var openGroups: [String: [UInt64]] = [:]
     private var subscribers: [UUID: AsyncStream<LogLine>.Continuation] = [:]
 
     /// `bufferCapacity` bounds the retained history (preconditioned positive); the default
@@ -90,11 +114,99 @@ public actor LogCenter {
         self.buffer.reserveCapacity(bufferCapacity)
     }
 
-    /// Records a line and pushes it to every active subscriber.
+    /// Records a line that a program wrote, and pushes it to every active subscriber. For a line of
+    /// the app's own, use ``append(source:level:text:timestamp:)``.
+    ///
+    /// - Parameters:
+    ///   - source: Which process wrote it.
+    ///   - stream: The pipe it came from.
+    ///   - text: The line. A mark of ``ConsoleLevel/marking(_:)`` in it gives the level.
+    ///   - timestamp: When it was written.
     public func append(source: String, stream: Stream, text: String, timestamp: Date = Date()) {
+        let (level, text) = ConsoleLevel.removingMark(from: text)
+        record(source: source, stream: stream, level: level, text: text, timestamp: timestamp)
+    }
+
+    /// Records a line of the app's own, and pushes it to every active subscriber.
+    ///
+    /// - Parameters:
+    ///   - source: Which component wrote it.
+    ///   - level: ``ConsoleLevel/error`` when what was asked for didn't happen, ``ConsoleLevel/warn``
+    ///     when the work goes on without a part of it, ``ConsoleLevel/info`` for a step or a result.
+    ///   - text: The line.
+    ///   - timestamp: When it was written.
+    public func append(source: String, level: ConsoleLevel, text: String, timestamp: Date = Date()) {
+        record(source: source, stream: level.stream, level: level, text: text, timestamp: timestamp)
+    }
+
+    /// Runs `work` as one step: everything that `source` logs meanwhile is in a group named `label`,
+    /// and a line after the group says how long it took. These are the console standard's `group`,
+    /// `groupEnd`, `time` and `timeEnd`, as one call so that a group always ends.
+    ///
+    /// A source is a console of its own. A source whose name starts with this one and a colon, such as
+    /// `deploy:<site>:build` under `deploy:<site>`, is part of it, so its lines are in the group too.
+    ///
+    /// - Parameters:
+    ///   - label: The name of the step.
+    ///   - source: Which component does it.
+    ///   - others: Sources with other names that also write their part of this step.
+    ///   - isolation: The caller's actor, which `work` runs on.
+    ///   - work: The step.
+    /// - Returns: What `work` returns.
+    /// - Throws: What `work` throws.
+    public func step<Result>(
+        _ label: String, source: String, including others: [String] = [],
+        isolation: isolated (any Actor)? = #isolation,
+        _ work: () async throws -> Result
+    ) async rethrows -> Result {
+        let group = await openGroup(label, source: source, others: others)
+        let start = ContinuousClock.now
+        do {
+            let result = try await work()
+            await close(group, label, source: source, after: .now - start)
+            return result
+        } catch {
+            await close(group, label, source: source, after: .now - start)
+            throw error
+        }
+    }
+
+    private func openGroup(_ label: String, source: String, others: [String]) -> UInt64 {
+        let id = record(
+            source: source, stream: ConsoleLevel.group.stream, level: .group, text: label, timestamp: Date())
+        for source in [source] + others { openGroups[source, default: []].append(id) }
+        return id
+    }
+
+    /// Ends `group` by its id, and not simply the newest one, because two steps of a source can overlap.
+    private func close(_ group: UInt64, _ label: String, source: String, after duration: Duration) {
+        openGroups = openGroups.mapValues { $0.filter { $0 != group } }.filter { !$0.value.isEmpty }
+        append(source: source, level: .timeEnd, text: "\(label): \(Self.text(for: duration))")
+    }
+
+    static func text(for duration: Duration) -> String {
+        let seconds = duration / .seconds(1)
+        return seconds < 1 ? "\(Int((seconds * 1000).rounded())) ms" : String(format: "%.1f s", seconds)
+    }
+
+    /// The open groups of `source` and of the sources that it is part of, oldest first.
+    private func groups(around source: String) -> [UInt64] {
+        guard !openGroups.isEmpty else { return [] }
+        return openGroups
+            .filter { source == $0.key || source.hasPrefix($0.key + ":") }
+            .flatMap(\.value)
+            .sorted()
+    }
+
+    @discardableResult
+    private func record(
+        source: String, stream: Stream, level: ConsoleLevel?, text: String, timestamp: Date
+    ) -> UInt64 {
         let id = nextID
         nextID &+= 1
-        let line = LogLine(id: id, timestamp: timestamp, source: source, stream: stream, text: text)
+        let line = LogLine(
+            id: id, timestamp: timestamp, source: source, stream: stream, level: level,
+            groups: groups(around: source), text: text)
         buffer.append(line)
         if buffer.count > bufferCapacity {
             buffer.removeFirst(buffer.count - bufferCapacity)
@@ -102,6 +214,7 @@ public actor LogCenter {
         for continuation in subscribers.values {
             continuation.yield(line)
         }
+        return id
     }
 
     /// Snapshot of currently retained lines, oldest first.
@@ -150,14 +263,12 @@ extension String {
 public extension Sequence where Element == LogCenter.LogLine {
     /// Filters log lines for the Debug pane:
     /// - `source`: `nil` keeps every source; otherwise an exact match.
-    /// - `stream`: `nil` keeps both streams; otherwise an exact match.
     /// - `query`: trimmed; when non-empty, a case-insensitive substring match against the
     ///   line's source *or* text. Whitespace-only queries are treated as empty.
-    func filtered(source: String?, stream: LogCenter.Stream?, query: String) -> [LogCenter.LogLine] {
+    func filtered(source: String?, query: String) -> [LogCenter.LogLine] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return filter { line in
             if let source, line.source != source { return false }
-            if let stream, line.stream != stream { return false }
             if !needle.isEmpty {
                 guard line.source.lowercased().contains(needle) || line.text.lowercased().contains(needle) else {
                     return false
@@ -167,13 +278,14 @@ public extension Sequence where Element == LogCenter.LogLine {
         }
     }
 
-    /// Renders the lines as plain text — one `HH:mm:ss.SSS  [source/stream]  text` row each —
-    /// for the Debug pane's copy-to-clipboard and save-to-file actions.
+    /// Renders the lines as plain text — one `HH:mm:ss.SSS  [source/level]  text` row each —
+    /// for the Debug pane's copy-to-clipboard and save-to-file actions. The text of a line in a group
+    /// starts two spaces further in, as Node prints it.
     func exportText(timestampFormat: String = "HH:mm:ss.SSS") -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = timestampFormat
         return map { line in
-            "\(formatter.string(from: line.timestamp))  [\(line.source)/\(line.stream.rawValue)]  \(line.text)"
+            "\(formatter.string(from: line.timestamp))  [\(line.source)/\(line.level.rawValue)]  \(String(repeating: "  ", count: line.groups.count))\(line.text)"
         }.joined(separator: "\n")
     }
 }

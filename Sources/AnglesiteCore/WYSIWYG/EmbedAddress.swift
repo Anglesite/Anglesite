@@ -45,13 +45,13 @@ public struct EmbedAddress: Equatable, Sendable {
         if !address.contains("://"), let first = address.split(separator: "/").first, isHost(first.lowercased()) {
             address = "https://" + address
         }
-        guard !address.contains(where: { $0.isWhitespace || $0 == "\\" }), let url = URL(string: address),
-              let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased(), isHost(host) else {
+        guard !address.contains(where: { $0.isWhitespace || $0 == "\\" }), let read = WebAddress(address),
+              let url = read.url, let host = read.host, isHost(host) else {
             return .failure(.notAnAddress)
         }
-        guard scheme == "https" else { return .failure(scheme == "http" ? .notSecure : .notAnAddress) }
-        guard url.port == nil || url.port == 443, url.user == nil, url.password == nil else { return .failure(.notAnAddress) }
-        guard host != siteHost?.lowercased() else { return .failure(.ownSite) }
+        guard read.scheme == "https" else { return .failure(read.scheme == "http" ? .notSecure : .notAnAddress) }
+        guard read.port == nil, read.username.isEmpty, read.password.isEmpty else { return .failure(.notAnAddress) }
+        guard host != siteHost.map(WebAddress.asciiHost) else { return .failure(.ownSite) }
         return .success(EmbedAddress(url: url, host: host, title: title.flatMap { $0.isEmpty ? nil : $0 }))
     }
 

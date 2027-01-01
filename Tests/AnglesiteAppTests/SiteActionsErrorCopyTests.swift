@@ -73,13 +73,13 @@ struct SiteActionsErrorCopyTests {
         #expect(error.failure.detail == nil)
     }
 
-    @Test("a WXR parse failure asks for a WordPress export")
+    @Test("a WXR parse failure asks for the website's export file")
     func wxrParseCopy() {
         let error = SiteActions.WXRImportError(
             fileName: "notes.xml", underlying: WXRParseError(message: "No <channel> element"))
-        #expect(error.title == "Couldn't Import the WordPress Export")
+        #expect(error.title == "Couldn't Import the Website")
         #expect(error.failure.summary
-            == "Anglesite couldn't import “notes.xml”. The export file is unchanged. Check that the file is a WordPress export (WXR), then try again.")
+            == "Anglesite couldn't import “notes.xml”. The export file is unchanged. Check that it's the export file of your website, then try again.")
         #expect(error.failure.detail?.contains("<channel>") == true)
     }
 

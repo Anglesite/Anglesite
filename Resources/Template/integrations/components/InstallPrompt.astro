@@ -14,6 +14,20 @@ const { appName = "this site" } = Astro.props;
 </div>
 
 <style>
+  /* The `display` below is stronger than what a browser does for `hidden`. */
+  .install-prompt[hidden] {
+    display: none;
+  }
+  /* While the prompt shows, the page keeps this much free for it, so that it never covers the link
+     or field that a visitor reaches with the keyboard (WCAG 2.2, 2.4.11). The consent banner is
+     higher, so its own rule counts while both show. `!important`, because a theme can have its own
+     space here and is in a stronger layer. */
+  :global(html:has(.install-prompt:not([hidden])):not(:has(.consent-banner:not([hidden])))) {
+    scroll-padding-block-end: min(9rem, 50vh);
+  }
+  :global(html:has(.install-prompt:not([hidden])):not(:has(.consent-banner:not([hidden]))) body) {
+    padding-block-end: min(9rem, 50vh) !important;
+  }
   .install-prompt {
     position: fixed;
     bottom: var(--spacing-unit, 1rem);

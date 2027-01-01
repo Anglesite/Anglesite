@@ -29,7 +29,7 @@ public enum EditIntentDialogs {
     /// Sends a failure's technical text to the Debug pane, under one source tag for every edit
     /// intent. The dialogs never quote it (#2292).
     public static func logFailure(_ text: String, siteID: String) async {
-        await LogCenter.shared.append(source: "shortcuts:\(siteID)", stream: .stderr, text: text)
+        await LogCenter.shared.append(source: "shortcuts:\(siteID)", level: .error, text: text)
     }
 
     /// The router didn't apply the edit. `wrote` is `false` for a dry-run reply: nothing was sent

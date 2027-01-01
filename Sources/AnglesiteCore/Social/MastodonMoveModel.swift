@@ -461,7 +461,7 @@ public final class MastodonMoveModel {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.contains("/") else { return text }
         let address = text.contains("://") ? text : "https://\(text)"
-        guard let url = URL(string: address), let host = url.host, url.lastPathComponent.hasPrefix("@"),
+        guard let url = URL(webAddress: address), let host = url.host, url.lastPathComponent.hasPrefix("@"),
               url.pathComponents.count == 2
         else { return text }
         return "\(url.lastPathComponent)@\(host)"

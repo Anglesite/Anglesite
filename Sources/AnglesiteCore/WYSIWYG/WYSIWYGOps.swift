@@ -42,27 +42,57 @@ public indirect enum PropValue: Codable, Equatable, Sendable {
 public struct RichTextRun: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable {
         case text, link
-        /// The inline elements that a text can have, by their tags (`FormatKind` in `types.ts`).
-        case ins, del, strong, em, u, s, mark, small, q, cite, dfn, abbr, code, kbd, samp, `var`, sup, sub
+        /// The inline elements that a text can have, by their tags (`FormatKind` in `types.ts`). `<bdo>` has
+        /// one for each direction.
+        case bdi, ins, del, strong, b, em, i, u, s, mark, small, q, cite, dfn, abbr, code, kbd, samp, `var`, sup, sub
         /// A line break inside the block (`<br>`). Its `text` is a newline, so that joined text
         /// keeps the words on each side apart (#2831). Matches TS `"break"`.
         case lineBreak = "break"
+        case bdoLeftToRight = "bdo-ltr", bdoRightToLeft = "bdo-rtl"
+        /// The elements with a `value`: a date, or the reading of a `<ruby>`.
+        case time, ruby
+        /// A place where a long word can break (`<wbr>`). Its `text` is a zero-width space.
+        case wordBreak = "wbr"
 
         /// Every inline element, in the order that the page's file has them in when a text has more than
         /// one, outermost first (`MARKS` in the sidecar's `text-run-edit.mjs`).
         public static let marks: [Kind] = [
-            .ins, .del, .strong, .em, .u, .s, .mark, .small, .q, .cite, .dfn, .abbr, .code, .kbd, .samp, .var, .sup, .sub,
+            .bdi, .bdoLeftToRight, .bdoRightToLeft,
+            .ins, .del, .strong, .b, .em, .i, .u, .s, .mark, .small, .q, .cite, .dfn, .abbr, .code, .kbd, .samp, .var, .sup, .sub,
         ]
+
+        /// All that this app can show and write back, for the sidecar. It locks a text with any other
+        /// element, which an edit here would lose.
+        static let known: [String] = (marks + [.time, .ruby, .wordBreak]).map(\.rawValue) + ["ruby-pairs"]
+    }
+    /// Where the text of a `.ruby` starts, when its run alone doesn't say. Matches TS `RichTextRun.start`.
+    public enum RubyStart: String, Codable, Sendable {
+        /// In the same `<ruby>` as the run before it: the next part of the text, with its own reading.
+        case pair
+        /// In a new `<ruby>`, right after one with the same reading.
+        case ruby
     }
     public var kind: Kind
     public var text: String
     public var href: String?
+    /// The date of a `.time` in the form that computers read, empty where it has none, or the reading of
+    /// a `.ruby`. The reading isn't part of `text`.
+    public var value: String?
+    public var start: RubyStart?
+    /// The two `<rp>` around the reading of a `.ruby`, for a reader that can't show it over the text.
+    public var brackets: [String]?
     public var children: [RichTextRun]?
 
-    public init(kind: Kind, text: String, href: String? = nil, children: [RichTextRun]? = nil) {
+    public init(
+        kind: Kind, text: String, href: String? = nil, value: String? = nil, start: RubyStart? = nil, brackets: [String]? = nil,
+        children: [RichTextRun]? = nil
+    ) {
         self.kind = kind
         self.text = text
         self.href = href
+        self.value = value
+        self.start = start
+        self.brackets = brackets
         self.children = children
     }
 
@@ -79,7 +109,7 @@ public struct RichTextRun: Codable, Equatable, Sendable {
                 text.unicodeScalars.append("\n")
             } else if let children = run.children, !children.isEmpty {
                 children.forEach(read)
-            } else {
+            } else if run.kind != .wordBreak {
                 for scalar in run.text.unicodeScalars {
                     if !" \t\n\r\u{c}".unicodeScalars.contains(scalar) {
                         text.unicodeScalars.append(scalar)

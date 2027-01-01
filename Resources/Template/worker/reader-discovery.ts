@@ -15,6 +15,7 @@
 
 import { decodeEntities } from "@dwk/mf2";
 import { readBodyCapped, safeFetch, type FetchLike } from "@dwk/safe-fetch";
+import { mimeEssence } from "./mime.ts";
 
 const AUTHORIZATION_ENDPOINT_REL = "authorization_endpoint";
 const METADATA_REL = "indieauth-metadata";
@@ -101,7 +102,7 @@ function parseLinkHeader(value: string | null): LinkHeaderEntry[] {
 
 /** Whether a `Content-Type` value names an HTML document. */
 function isHtmlContentType(contentType: string): boolean {
-  const essence = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
+  const essence = mimeEssence(contentType);
   return essence === "text/html" || essence === "application/xhtml+xml";
 }
 

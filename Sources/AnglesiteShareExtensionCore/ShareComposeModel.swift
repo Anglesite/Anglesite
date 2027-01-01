@@ -86,7 +86,7 @@ public final class ShareComposeModel {
     public func onAppear() async {
         sites = listSites()
         selectedSiteID = sites.first?.id
-        guard let url = URL(string: urlString) else { return }
+        guard let url = URL(webAddress: urlString) else { return }
         isFetchingMetadata = true
         defer { isFetchingMetadata = false }
         if let metadata = try? await fetchMetadata(url) {

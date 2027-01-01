@@ -45,13 +45,29 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 -->
 <script is:inline type="module" src="/pagefind/pagefind-component-ui.js"></script>
 
+<script>
+  // A search form on another page sends its words here as `?q=`.
+  const words = new URLSearchParams(location.search).get("q")?.trim();
+  if (words) {
+    void customElements.whenDefined("pagefind-searchbox").then(() => {
+      const input = document.querySelector<HTMLInputElement>("pagefind-searchbox input");
+      if (!input) return;
+      input.value = words;
+      input.focus();
+      input.dispatchEvent(new Event("input"));
+    });
+  }
+</script>
+
 <style>
-  /* `:defined` is the standard way to ask "did the custom element upgrade?" — so the fallback
+  /* Pagefind's own stylesheet is in no cascade layer, so only `!important` wins over it.
+
+     `:defined` is the standard way to ask "did the custom element upgrade?" — so the fallback
      shows exactly when the Pagefind bundle is missing (a dev server, or a build whose index
      step didn't run) and hides itself the moment the real search box is live. Pure CSS, so it
      works before and without any script running. */
   pagefind-searchbox:not(:defined) {
-    display: none;
+    display: none !important;
   }
 
   pagefind-searchbox:defined ~ .search-unavailable {

@@ -78,18 +78,25 @@ public enum PageModelBlockAdapter {
     }
 
     /// Nests one flat sidecar run the way the engine reads formatting back from the page
-    /// (`runsFromElement` in `rich-text.ts`): the link outermost, then the marks in their order, each
-    /// formatted run wrapping the next. `ComponentStructureEditBuilder.wireRuns` flattens it back to
-    /// the same marks and link.
+    /// (`runsFromElement` in `rich-text.ts`): the link outermost, then a ruby and a date, then the marks in
+    /// their order, each formatted run wrapping the next. `ComponentStructureEditBuilder.wireRuns`
+    /// flattens it back to the same marks, values and link.
     static func richTextRun(_ run: PageModel.TextRun) -> RichTextRun {
         var kinds = RichTextRun.Kind.marks.filter { run.marks.contains($0.rawValue) }
+        if run.time != nil { kinds.insert(.time, at: 0) }
+        if run.ruby != nil { kinds.insert(.ruby, at: 0) }
         if run.href != nil { kinds.insert(.link, at: 0) }
         if run.br { kinds.append(.lineBreak) }
-        guard let innermost = kinds.popLast() else { return RichTextRun(kind: .text, text: run.text) }
-        var nested = RichTextRun(kind: innermost, text: run.text, href: innermost == .link ? run.href : nil)
-        while let outer = kinds.popLast() {
-            nested = RichTextRun(kind: outer, text: run.text, href: outer == .link ? run.href : nil, children: [nested])
+        if run.wbr { kinds.append(.wordBreak) }
+        func nest(_ kind: RichTextRun.Kind, around children: [RichTextRun]?) -> RichTextRun {
+            RichTextRun(
+                kind: kind, text: run.text, href: kind == .link ? run.href : nil,
+                value: kind == .time ? run.time : kind == .ruby ? run.ruby : nil,
+                start: kind == .ruby ? run.rubyStart : nil, brackets: kind == .ruby ? run.rp : nil, children: children)
         }
+        guard let innermost = kinds.popLast() else { return RichTextRun(kind: .text, text: run.text) }
+        var nested = nest(innermost, around: nil)
+        while let outer = kinds.popLast() { nested = nest(outer, around: [nested]) }
         return nested
     }
 

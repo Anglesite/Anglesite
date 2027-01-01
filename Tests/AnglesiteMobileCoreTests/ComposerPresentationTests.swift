@@ -54,6 +54,7 @@ struct ComposerPresentationTests {
     @Test("upload failures classify by rejection, and transport failures split on re-auth")
     func uploadFailureClassification() {
         #expect(MediaUploadPresentation.classify(.rejected(.empty)) == .empty)
+        #expect(MediaUploadPresentation.classify(.rejected(.notAnImage)) == .notAnImage)
         #expect(MediaUploadPresentation.classify(.rejected(.unsupportedFormat(mimeType: "image/heic")))
                 == .unsupportedFormat(mimeType: "image/heic"))
         if case .tooLarge(let size) = MediaUploadPresentation.classify(.rejected(.tooLarge(bytes: 30_000_000))) {

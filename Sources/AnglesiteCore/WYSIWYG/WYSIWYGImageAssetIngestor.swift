@@ -5,11 +5,8 @@ import UniformTypeIdentifiers
 
 /// Writes a Finder/Photos-dragged image's raw bytes into the site's `public/images/` (design doc
 /// §4: "Finder/Photos drag-in → asset ingestion + image block in one gesture"), returning the
-/// root-relative URL path an inserted image block's `src` prop should use. Sniffs the format from
-/// magic bytes rather than trusting a claimed extension/UTI — same reasoning and byte-signature
-/// table as `LinkImageAsset.format(sniffing:)`, which this type deliberately doesn't reuse (that
-/// type's `install` is keyed to a link-post `slug` identity that doesn't fit an arbitrary canvas
-/// drop).
+/// root-relative URL path an inserted image block's `src` prop should use. The first bytes give the
+/// format (``SniffedFileType``), not a claimed extension or UTI.
 ///
 /// On Darwin, the bytes go through ``ImageOptimizer`` before they're written (#2019) — HEIC/TIFF/
 /// BMP become JPEG or PNG, anything past the size cap is downscaled, location data is removed —
@@ -99,7 +96,7 @@ public enum WYSIWYGImageAssetIngestor {
         guard let format = sniff(bytes) else {
             Task {
                 await logCenter.append(
-                    source: logSource, stream: .stderr,
+                    source: logSource, level: .warn,
                     text: "dropped \(bytes.count) bytes matched no known image signature (jpeg/png/gif/webp/avif/heic/tiff/bmp) — ignoring drop")
             }
             return nil
@@ -113,7 +110,7 @@ public enum WYSIWYGImageAssetIngestor {
         guard format.isWebFormat else {
             log(
                 "dropped \(format.rawValue.uppercased()) image can't be shown in browsers and can't be converted on this platform — ignoring drop",
-                stream: .stderr, to: logCenter)
+                level: .error, to: logCenter)
             return nil
         }
         let (output, fileExtension) = (bytes, format.fileExtension)
@@ -142,28 +139,28 @@ public enum WYSIWYGImageAssetIngestor {
             log(
                 "image optimisation is off for this site — keeping the dropped image as it is"
                     + (format.isWebFormat ? "" : " (\(kind) images don't show in most browsers)"),
-                stream: format.isWebFormat ? .stdout : .stderr, to: logCenter)
+                level: format.isWebFormat ? .info : .warn, to: logCenter)
             return original
         }
         switch ImageOptimizer.optimise(bytes) {
         case .optimised(let optimised):
             let before = ByteCountFormatter.string(fromByteCount: Int64(bytes.count), countStyle: .file)
             let after = ByteCountFormatter.string(fromByteCount: Int64(optimised.data.count), countStyle: .file)
-            log("optimised dropped image: \(before) → \(after) (\(optimised.summary))", stream: .stdout, to: logCenter)
+            log("optimised dropped image: \(before) → \(after) (\(optimised.summary))", level: .info, to: logCenter)
             return (optimised.data, optimised.fileExtension)
         case .unchanged:
             return original
         case .failed(let reason):
             guard format.isWebFormat else {
                 log("couldn't convert dropped \(kind) image (\(reason)), and browsers can't show it as it is — ignoring drop",
-                    stream: .stderr, to: logCenter)
+                    level: .error, to: logCenter)
                 return nil
             }
-            log("couldn't optimise dropped image (\(reason)) — keeping the original", stream: .stderr, to: logCenter)
+            log("couldn't optimise dropped image (\(reason)) — keeping the original", level: .warn, to: logCenter)
             return original
         case .locationNotRemoved(let reason):
             log("dropped image carries location data that couldn't be removed (\(reason)) — ignoring drop so the location isn't published",
-                stream: .stderr, to: logCenter)
+                level: .error, to: logCenter)
             return nil
         }
     }
@@ -179,8 +176,8 @@ public enum WYSIWYGImageAssetIngestor {
     #endif
 
     /// Fire-and-forget log line — `ingest` stays synchronous (see its doc comment).
-    private static func log(_ text: String, stream: LogCenter.Stream, to logCenter: LogCenter) {
-        Task { await logCenter.append(source: logSource, stream: stream, text: text) }
+    private static func log(_ text: String, level: ConsoleLevel, to logCenter: LogCenter) {
+        Task { await logCenter.append(source: logSource, level: level, text: text) }
     }
 
     /// Resolves an `ingest(bytes:siteDirectory:)`-returned root-relative asset path (e.g.
@@ -196,29 +193,16 @@ public enum WYSIWYGImageAssetIngestor {
     }
 
     private static func sniff(_ data: Data) -> Format? {
-        func matches(_ signature: [UInt8], at offset: Int) -> Bool {
-            guard data.count >= offset + signature.count else { return false }
-            let start = data.index(data.startIndex, offsetBy: offset)
-            return Array(data[start..<data.index(start, offsetBy: signature.count)]) == signature
+        switch SniffedFileType(sniffing: data) {
+        case .jpeg: .jpeg
+        case .png: .png
+        case .gif: .gif
+        case .webp: .webp
+        case .avif: .avif
+        case .heic: .heic
+        case .tiff: .tiff
+        case .bmp: .bmp
+        default: nil
         }
-        if matches([0xFF, 0xD8, 0xFF], at: 0) { return .jpeg }
-        if matches([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], at: 0) { return .png }
-        if matches(Array("GIF8".utf8), at: 0) { return .gif }
-        if matches(Array("RIFF".utf8), at: 0), matches(Array("WEBP".utf8), at: 8) { return .webp }
-        // ISO-BMFF (HEIF family): an `ftyp` box whose major or compatible brands name the format.
-        // The box is size(4) "ftyp" major(4) minor-version(4) compatible(4 each) up to its size.
-        if matches(Array("ftyp".utf8), at: 4) {
-            let declared = data.prefix(4).reduce(0) { $0 << 8 | Int($1) }
-            let boxEnd = min(max(declared, 16), data.count, 256)
-            let brandOffsets = [8] + Array(stride(from: 16, to: boxEnd - 3, by: 4))
-            func hasBrand(_ brands: [String]) -> Bool {
-                brandOffsets.contains { offset in brands.contains { matches(Array($0.utf8), at: offset) } }
-            }
-            if hasBrand(["avif", "avis"]) { return .avif }
-            if hasBrand(["heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1"]) { return .heic }
-        }
-        if matches([0x49, 0x49, 0x2A, 0x00], at: 0) || matches([0x4D, 0x4D, 0x00, 0x2A], at: 0) { return .tiff }
-        if matches(Array("BM".utf8), at: 0) { return .bmp }
-        return nil
     }
 }

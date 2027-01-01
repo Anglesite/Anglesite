@@ -1,3 +1,4 @@
+import AnglesiteTestSupport
 import Foundation
 import Testing
 @testable import AnglesiteCore
@@ -17,8 +18,12 @@ struct WYSIWYGMediaAssetImporterTests {
         }
 
         func source(_ name: String, contents: String) throws -> URL {
+            try source(name, bytes: Data(contents.utf8))
+        }
+
+        func source(_ name: String, bytes: Data) throws -> URL {
             let url = outside.appendingPathComponent(name)
-            try Data(contents.utf8).write(to: url)
+            try bytes.write(to: url)
             return url
         }
 
@@ -46,7 +51,7 @@ struct WYSIWYGMediaAssetImporterTests {
 
         // WebM is copied as it is (AVFoundation can't read it); see the re-export tests below.
         let video = try await WYSIWYGMediaAssetImporter.importFile(
-            at: try fixture.source("Tour.webm", contents: "webm"), kind: .video, siteDirectory: fixture.site)
+            at: try fixture.source("Tour.webm", bytes: MediaFixture.webm), kind: .video, siteDirectory: fixture.site)
         let captions = try await WYSIWYGMediaAssetImporter.importFile(
             at: try fixture.source("Tour.vtt", contents: "WEBVTT"), kind: .captions, siteDirectory: fixture.site)
 
@@ -58,7 +63,7 @@ struct WYSIWYGMediaAssetImporterTests {
     func sameFileIsReused() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
-        let source = try fixture.source("episode.mp3", contents: "same bytes")
+        let source = try fixture.source("episode.mp3", contents: "ID3 same bytes")
 
         let first = try await WYSIWYGMediaAssetImporter.importFile(at: source, kind: .audio, siteDirectory: fixture.site)
         let second = try await WYSIWYGMediaAssetImporter.importFile(at: source, kind: .audio, siteDirectory: fixture.site)
@@ -78,12 +83,12 @@ struct WYSIWYGMediaAssetImporterTests {
         try Data("second".utf8).write(to: existing.appendingPathComponent("talk-2.mp3"))
 
         let path = try await WYSIWYGMediaAssetImporter.importFile(
-            at: try fixture.source("Talk.mp3", contents: "third"), kind: .audio, siteDirectory: fixture.site)
+            at: try fixture.source("Talk.mp3", contents: "ID3 third"), kind: .audio, siteDirectory: fixture.site)
 
         #expect(path == "/audio/talk-3.mp3")
         #expect(try String(contentsOf: existing.appendingPathComponent("talk.mp3"), encoding: .utf8) == "original")
         #expect(try String(contentsOf: existing.appendingPathComponent("talk-2.mp3"), encoding: .utf8) == "second")
-        #expect(try String(contentsOf: existing.appendingPathComponent("talk-3.mp3"), encoding: .utf8) == "third")
+        #expect(try String(contentsOf: existing.appendingPathComponent("talk-3.mp3"), encoding: .utf8) == "ID3 third")
     }
 
     @Test("refuses a file the kind doesn't accept, without writing anything")
@@ -96,6 +101,29 @@ struct WYSIWYGMediaAssetImporterTests {
             try await WYSIWYGMediaAssetImporter.importFile(at: source, kind: .audio, siteDirectory: fixture.site)
         }
         #expect(!FileManager.default.fileExists(atPath: fixture.site.appendingPathComponent("public").path))
+    }
+
+    @Test("refuses a file with other bytes than its name says, without writing anything")
+    func refusesWrongBytes() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let source = try fixture.source("song.mp3", bytes: MediaFixture.webPage)
+
+        await #expect(throws: WYSIWYGMediaAssetImporter.ImportError.unsupportedFile(kind: .audio, fileName: "song.mp3")) {
+            try await WYSIWYGMediaAssetImporter.importFile(at: source, kind: .audio, siteDirectory: fixture.site)
+        }
+        #expect(!FileManager.default.fileExists(atPath: fixture.site.appendingPathComponent("public").path))
+    }
+
+    @Test("a sound or a video with the extension of another kind is added with its own")
+    func correctsTheExtension() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let sound = try fixture.source("Talk.mp3", contents: "RIFF\0\0\0\0WAVE")
+        let video = try fixture.source("Tour.mp4", bytes: MediaFixture.webm)
+
+        #expect(try await WYSIWYGMediaAssetImporter.importFile(at: sound, kind: .audio, siteDirectory: fixture.site) == "/audio/talk.wav")
+        #expect(try await WYSIWYGMediaAssetImporter.importFile(at: video, kind: .video, siteDirectory: fixture.site) == "/video/tour.webm")
     }
 
     @Test("a poster picture goes through the image pipeline into public/images")
@@ -125,7 +153,7 @@ struct WYSIWYGMediaAssetImporterTests {
     func refusesTooLarge() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
-        let source = try fixture.source("long.mp3", contents: "twelve bytes")
+        let source = try fixture.source("long.mp3", contents: "ID3 12 bytes")
 
         await #expect(throws: WYSIWYGMediaAssetImporter.ImportError.tooLarge(fileName: "long.mp3", byteCount: 12)) {
             try await WYSIWYGMediaAssetImporter.importFile(
@@ -160,7 +188,7 @@ struct WYSIWYGMediaAssetImporterTests {
     func followsSymlinks() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
-        let real = try fixture.source("real.mp3", contents: "audio")
+        let real = try fixture.source("real.mp3", contents: "ID3 audio")
         let alias = fixture.outside.appendingPathComponent("Alias.mp3")
         try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: real)
 
@@ -169,7 +197,7 @@ struct WYSIWYGMediaAssetImporterTests {
         let copy = fixture.site.appendingPathComponent("public").appendingPathComponent(String(path.dropFirst()))
         let attributes = try FileManager.default.attributesOfItem(atPath: copy.path)
         #expect(attributes[.type] as? FileAttributeType == .typeRegular)
-        #expect(try String(contentsOf: copy, encoding: .utf8) == "audio")
+        #expect(try String(contentsOf: copy, encoding: .utf8) == "ID3 audio")
     }
 
     @Test(

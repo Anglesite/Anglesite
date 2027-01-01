@@ -3,6 +3,7 @@
  * `ItemList.astro` and the item's own page use them. No `astro:content` import, so plain
  * `node:test` can run them (same reason as `tags.ts`).
  */
+import { rubyAsText } from "./ruby.ts";
 
 /** What these helpers read from an entry's frontmatter (`content.config.ts` has all of it). */
 export interface ItemData {
@@ -62,7 +63,7 @@ export function groupItems<T extends { data: ItemData }>(
  * owner would get a warning that they can't correct.
  */
 export function itemDescription(data: ItemData, body = "", max = 155): string {
-  const paragraph = body
+  const paragraph = rubyAsText(body)
     .replace(/<!--[\s\S]*?-->/g, " ")
     .split(/\n\s*\n/)
     .map((text) => text.trim())

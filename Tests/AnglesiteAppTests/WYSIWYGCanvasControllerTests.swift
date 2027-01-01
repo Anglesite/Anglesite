@@ -423,6 +423,44 @@ struct WYSIWYGCanvasControllerTests {
         #expect(controller.model.blocks["BaseLayout"]?.slots["default"]?.last == controller.selectedBlockId)
     }
 
+    @Test("add puts a header around the heading of the selected block's section, and selects its text (#2831)")
+    func addHeader() async throws {
+        let heading = BlockNode(id: "h", kind: .text, componentName: "h2", props: [:], slots: [:], sourceSpan: [10, 20], richText: [])
+        let text = BlockNode(id: "p", kind: .text, componentName: "p", props: [:], slots: [:], sourceSpan: [20, 30], richText: [])
+        let section = BlockNode(id: "s", kind: .element, componentName: "section", props: [:], slots: ["default": ["h", "p"]], sourceSpan: [0, 40])
+        let initial = BlockModel(
+            path: "src/pages/index.astro", version: "v0", rootIds: ["s"], blocks: ["s": section, "h": heading, "p": text])
+        let controller = WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
+        #expect(!controller.canAdd(.header))
+        controller.selectedBlockId = "p"
+        #expect(controller.canAdd(.header))
+
+        await controller.add(.header)
+
+        let inSection = try #require(controller.model.blocks["s"]?.slots["default"])
+        #expect(inSection.map { controller.model.blocks[$0]?.componentName } == ["header", "p"])
+        let inHeader = try #require(controller.model.blocks[inSection[0]]?.slots["default"])
+        #expect(inHeader.first == "h")
+        #expect(controller.selectedBlockId == inHeader.last)
+        #expect(!controller.canAdd(.header))
+    }
+
+    @Test("a search form needs the site's search page (#2831)")
+    func addSearchNeedsThePage() throws {
+        let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
+        let controller = WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
+        #expect(controller.canAdd(.details))
+        #expect(!controller.canAdd(.search))
+        let site = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: site) }
+        controller.mediaSiteDirectory = site
+        #expect(!controller.canAdd(.search))
+        let page = site.appending(path: WYSIWYGPageElement.searchPageSource)
+        try FileManager.default.createDirectory(at: page.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: page)
+        #expect(controller.canAdd(.search))
+    }
+
     @Test("insertBlockAndSelect selects the new block on success")
     func insertBlockAndSelectSelectsOnSuccess() async {
         let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
@@ -751,11 +789,13 @@ extension WYSIWYGCanvasControllerTests {
     /// A canvas whose site answers with `markup` for the heading's source, and with a page that has a
     /// rule for each of `ruleSelectors`.
     private static func canvas(
-        _ page: BlockModel, transport: any WYSIWYGHostTransport, markup: String, ruleSelectors: [String] = []
+        _ page: BlockModel, transport: any WYSIWYGHostTransport, markup: String, ruleSelectors: [String] = [],
+        declaring property: String? = nil
     ) -> WYSIWYGCanvasController {
         let controller = WYSIWYGCanvasController(initialModel: page, transport: transport)
+        let declarations = property.map { #"{"property":"\#($0)","value":"1px","span":[0,1]}"# } ?? ""
         let rules = ruleSelectors.enumerated().map { index, selector in
-            #"{"selector":"\#(selector)","media":null,"span":[\#(index * 10),\#(index * 10 + 9)],"declarations":[]}"#
+            #"{"selector":"\#(selector)","media":null,"span":[\#(index * 10),\#(index * 10 + 9)],"declarations":[\#(declarations)]}"#
         }
         let model = """
         {"version":"\(page.version)","path":"\(page.path)","template":{"id":"n0","kind":"fragment"},
@@ -804,6 +844,68 @@ extension WYSIWYGCanvasControllerTests {
             Issue.record("expected an object"); return
         }
         #expect(component["ruleSpan"] == .array([.int(10), .int(19)]))
+    }
+
+    @Test("a style for dark mode gets a rule of its own in that condition")
+    func styleInCondition() async throws {
+        let page = Self.page(class: "ang-1a2b3c")
+        let transport = FakeInvertibleTransport(model: page)
+        let controller = Self.canvas(
+            page, transport: transport, markup: #"<h1 class="ang-1a2b3c">Hello</h1>"#, ruleSelectors: [".ang-1a2b3c"])
+        #expect(await controller.submitStyle(blockId: "n1", property: "color", value: "white", when: .dark))
+        #expect(transport.replayed.map(\.op) == [EditMessage.Op.addStyleRule])
+        guard case .object(let component)? = transport.replayed.first?.component else {
+            Issue.record("expected an object"); return
+        }
+        #expect(component["selector"] == .string(".ang-1a2b3c"))
+        #expect(component["media"] == .string("(prefers-color-scheme: dark)"))
+    }
+
+    @Test("a style goes away from the element's own rule only")
+    func removeStyle() async throws {
+        let page = Self.page(class: "ang-1a2b3c")
+        let transport = FakeInvertibleTransport(model: page)
+        let controller = Self.canvas(
+            page, transport: transport, markup: "", ruleSelectors: ["h1", ".ang-1a2b3c"], declaring: "top")
+        #expect(await !controller.removeStyle(blockId: "n1", property: "color", when: .always))
+        #expect(await !controller.removeStyle(blockId: "n1", property: "top", when: .dark))
+        #expect(transport.replayed.isEmpty)
+        #expect(await controller.removeStyle(blockId: "n1", property: "top", when: .always))
+        #expect(transport.replayed.first?.op == EditMessage.Op.removeStyleProperty)
+        guard case .object(let component)? = transport.replayed.first?.component else {
+            Issue.record("expected an object"); return
+        }
+        #expect(component["ruleSpan"] == .array([.int(10), .int(19)]))
+    }
+
+    @Test("the Style tab shows the element's own style, and a late report about another block changes nothing")
+    func elementStyleModel() async throws {
+        let page = Self.page(class: "ang-1a2b3c")
+        let controller = Self.canvas(
+            page, transport: FakeInvertibleTransport(model: page), markup: #"<h1 class="ang-1a2b3c">Hello</h1>"#,
+            ruleSelectors: ["h1", ".ang-1a2b3c"], declaring: "top")
+        let model = ElementStyleModel(controller: controller, blockId: "n1", sourceDirectory: nil, register: { _ in })
+        model.catalog = try CSSPropertyCatalog(data: Data(#"""
+            {"modules": {"css-position": "Positioned Layout"}, "properties": [
+              {"name": "top", "module": "css-position", "href": "https://example.com/top", "level": "standard", "kinds": ["length"]}
+            ]}
+            """#.utf8))
+        await model.load()
+        #expect(model.canStyle == true)
+        #expect(model.sections?.sections(usual: []).flatMap(\.rows).map(\.id) == ["top"])
+
+        func report(_ block: String) throws -> MatchedStylesReport {
+            let body: [String: Any] = [
+                "type": MatchedStylesReport.messageType, "block": block, "rules": [] as [Any], "elements": [] as [Any],
+            ]
+            return try MatchedStylesReport.decode(from: body).get()
+        }
+        controller.receive(try report("n2"))
+        #expect(controller.matchedStyles == nil)
+        controller.receive(try report("n1"))
+        #expect(controller.matchedStyles != nil)
+        model.stop()
+        #expect(controller.matchedStyles == nil)
     }
 
     @Test("a class or an attribute that is the owner's code is never written over", arguments: [

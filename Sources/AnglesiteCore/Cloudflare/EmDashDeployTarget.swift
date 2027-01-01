@@ -91,6 +91,15 @@ public actor EmDashDeployTarget: DeployTarget {
     /// between creating one and recording it, or a lost settings file, adopts what's already there
     /// instead of failing on "already exists".
     public func prepare(context: DeployTargetContext) async -> DeployCommand.Result? {
+        await LogCenter.shared.step(
+            "set up Cloudflare", source: "emdash-provision:\(context.siteID)",
+            including: ["worker-provision:\(context.siteID)"]
+        ) {
+            await prepareSteps(context: context)
+        }
+    }
+
+    private func prepareSteps(context: DeployTargetContext) async -> DeployCommand.Result? {
         guard WorkerComposition.isValidSiteName(siteName) else {
             return .failed(reason: "invalid Worker name: \(siteName)", exitCode: nil)
         }
@@ -358,7 +367,7 @@ public actor EmDashDeployTarget: DeployTarget {
                 // The site is published either way; Open EmDash picks the URL up on the next
                 // publish. Logged, because the owner would otherwise see Open EmDash stay off.
                 await LogCenter.shared.append(
-                    source: "emdash-provision:\(context.siteID)", stream: .stderr,
+                    source: "emdash-provision:\(context.siteID)", level: .warn,
                     text: "couldn't record the EmDash admin address: \(error)")
             }
         }
@@ -461,7 +470,7 @@ public actor EmDashDeployTarget: DeployTarget {
             // Not fatal: the Worker config written below still carries every id, and a lost record
             // only means a later publish can't resume. Logged, never swallowed silently.
             await LogCenter.shared.append(
-                source: "emdash-provision", stream: .stderr,
+                source: "emdash-provision", level: .warn,
                 text: "couldn't record the EmDash site's Cloudflare resources: \(error)")
         }
     }
