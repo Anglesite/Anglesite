@@ -44,6 +44,7 @@ enum AssistantProposalCopy {
             case .setting: detail = String(localized: "Changes a setting on this page.")
             case .image: detail = String(localized: "Replaces an image on this page.")
             case .instruction: detail = String(localized: "Makes this change to the page.")
+            case .style: detail = String(localized: "Changes the look of the element you selected.")
             }
             return Card(
                 label: String(localized: "Suggested edit"),
@@ -51,7 +52,8 @@ enum AssistantProposalCopy {
                 // space can rejoin them.
                 detail: proposal.mayNotApply ? String(localized: "\(detail) \(mayNotApplyMessage)") : detail,
                 text: proposal.text,
-                fieldLabel: String(localized: "New text"), emptyExplanation: "")
+                fieldLabel: change == .style ? String(localized: "New style") : String(localized: "New text"),
+                emptyExplanation: "")
 
         case .blockRewrite(let original):
             return Card(
@@ -70,6 +72,12 @@ enum AssistantProposalCopy {
             return Card(
                 label: String(localized: "Suggested theme"),
                 detail: String(localized: "Changes your site’s colors and fonts to the \(name) theme."),
+                text: proposal.text, fieldLabel: "", emptyExplanation: "")
+
+        case .siteColors:
+            return Card(
+                label: String(localized: "Suggested colors"),
+                detail: String(localized: "Changes only your site’s colors. The fonts and shapes stay."),
                 text: proposal.text, fieldLabel: "", emptyExplanation: "")
 
         case .socialCalendar(let weeks, let pillars):

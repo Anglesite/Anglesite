@@ -3,6 +3,22 @@ import Observation
 import UniformTypeIdentifiers
 import AnglesiteCore
 
+/// What the owner pasted in an Embed block (#2944) and the page doesn't have yet.
+enum PendingEmbed: Equatable {
+    /// The app asks the service whether other sites can show the page. Holds the pasted text.
+    case checking(String)
+    /// The owner is asked whether the site may show the service.
+    case question(EmbedAddress)
+
+    /// What the address field shows meanwhile.
+    var text: String {
+        switch self {
+        case .checking(let text): text
+        case .question(let address): address.url.absoluteString
+        }
+    }
+}
+
 /// The native inspector's model for one selected WYSIWYG block (#1588 Task 6) — the WYSIWYG
 /// analog of `TypedEntryEditorModel`'s per-field binding methods (`TypedEntryEditorModel.swift`),
 /// but committing per-edit through `Op.setProp` rather than buffering until an explicit Save: the
@@ -35,9 +51,14 @@ final class WYSIWYGInspectorModel {
     /// tests that don't need the license section); `routePath` is the active preview route,
     /// resolved to a `LicensableCollection` the same way `InsertCommands.insertImage` does.
     /// Both default so every existing 2-arg call site keeps compiling unchanged.
-    init(controller: WYSIWYGCanvasController, blockId: BlockId, sourceDirectory: URL? = nil, routePath: String = "/") {
+    /// `embedCheck` is for tests.
+    init(
+        controller: WYSIWYGCanvasController, blockId: BlockId, sourceDirectory: URL? = nil, routePath: String = "/",
+        embedCheck: EmbedFrameCheck = EmbedFrameCheck()
+    ) {
         self.controller = controller
         self.blockId = blockId
+        self.embedCheck = embedCheck
         self.sourceDirectory = sourceDirectory
         self.collection = LicensableCollection(routePath: routePath)
         self.licensingPolicy = sourceDirectory.flatMap { try? LicensingStore(sourceDirectory: $0).load() } ?? LicensingPolicy()
@@ -45,6 +66,10 @@ final class WYSIWYGInspectorModel {
             try? String(contentsOf: $0.appendingPathComponent(DesignApplyService.globalCSSRelativePath), encoding: .utf8)
         } ?? ""
         refreshLicenseSection()
+        if node?.componentName == "Embed" {
+            embedText = controller.pendingEmbeds[blockId]?.text ?? stringValue(for: "src")
+            readEmbedPermissions()
+        }
     }
 
     private var node: BlockNode? { controller.model.blocks[blockId] }
@@ -53,6 +78,55 @@ final class WYSIWYGInspectorModel {
     var descriptors: [WYSIWYGPropDescriptor] {
         guard let node else { return [] }
         return WYSIWYGBlockPalette.props(of: node.componentName, in: controller.blockPalette)
+    }
+
+    // MARK: - The element (Metadata)
+
+    /// One attribute that the page's source gives the element.
+    struct ElementAttribute: Equatable, Identifiable {
+        let name: String
+        /// Empty for an attribute that has no value, such as `hidden`. `nil` when the element doesn't
+        /// have this attribute.
+        let value: String?
+
+        var id: String { name }
+    }
+
+    /// The HTML tag, or `nil` for a block of the site and for words with no element of their own.
+    var elementTag: String? {
+        guard let node, node.manifestName == nil, let first = node.componentName.first,
+              first.isLowercase, !node.componentName.contains("-") else { return nil }
+        return node.componentName
+    }
+
+    /// What the owner calls the element: "Heading 1", or the block's own name.
+    var elementName: String {
+        guard let node else { return "" }
+        if let name = node.manifestName { return name }
+        guard !node.componentName.isEmpty else { return String(localized: "Text") }
+        return elementTag.flatMap(HTMLElementName.name(ofTag:)) ?? node.componentName
+    }
+
+    /// The attributes that no control above them shows, by name. An HTML element always shows its ID
+    /// and its class, so that the owner sees when it has none.
+    ///
+    /// They are for reading only: the page model gives `class={name}` and `class="name"` as the same
+    /// text, and an edit of the first one would write over code.
+    var elementAttributes: [ElementAttribute] {
+        guard let node else { return [] }
+        let isEditedAbove = Set(descriptors.map(\.name))
+        let always = elementTag == nil ? [] : ["id", "class"]
+        let others = node.props.keys.filter { !always.contains($0) }.sorted()
+        return (always + others).filter { !isEditedAbove.contains($0) }.compactMap { name -> ElementAttribute? in
+            switch node.props[name] {
+            case nil: ElementAttribute(name: name, value: nil)
+            case .string(let value): ElementAttribute(name: name, value: value)
+            case .number(let value): ElementAttribute(name: name, value: value.formatted(.number.grouping(.never)))
+            case .bool(let value): ElementAttribute(name: name, value: String(value))
+            case .null: ElementAttribute(name: name, value: "")
+            case .object, .array: nil
+            }
+        }
     }
 
     func stringValue(for name: String) -> String {
@@ -85,6 +159,13 @@ final class WYSIWYGInspectorModel {
         return value
     }
 
+    /// The value of a stepper: what the page's source says, or what the component uses while the source
+    /// says nothing.
+    func number(for descriptor: WYSIWYGPropDescriptor) -> Double {
+        if case .number(let value)? = node?.props[descriptor.name] { return value }
+        return descriptor.defaultValue.flatMap(Double.init) ?? 0
+    }
+
     func setNumber(_ value: Double, for name: String) {
         Task { await commit(name: name, value: .number(value)) }
     }
@@ -101,6 +182,173 @@ final class WYSIWYGInspectorModel {
     private func commit(name: String, value: PropValue) async {
         let previous = node?.props[name] ?? .null
         await controller.submit(.setProp(blockId: blockId, propName: name, value: value, previousValue: previous))
+    }
+
+    // MARK: - Embeds (#2944)
+
+    @ObservationIgnored private let embedCheck: EmbedFrameCheck
+    /// The text in the address field: the block's address, or what the owner is typing.
+    var embedText = ""
+    /// Why the text in the field can't be used, in owner terms.
+    private(set) var embedProblem: String?
+    /// The services that the site's blocks may show, from `.site-config`.
+    private(set) var allowedEmbedHosts: [String] = []
+    @ObservationIgnored private var embedSiteHost: String?
+
+    /// Whether the app is asking the service if other sites may show the page.
+    var isCheckingEmbed: Bool {
+        if case .checking = controller.pendingEmbeds[blockId] { true } else { false }
+    }
+
+    /// The address that waits for the owner's answer: may the site show this service?
+    var embedQuestion: EmbedAddress? {
+        if case .question(let address) = controller.pendingEmbeds[blockId] { address } else { nil }
+    }
+
+    /// The service that the block shows now.
+    var embedAddress: EmbedAddress? {
+        try? EmbedAddress.parse(stringValue(for: "src"), siteHost: embedSiteHost).get()
+    }
+
+    var isEmbedAllowed: Bool { embedAddress.map { allowedEmbedHosts.contains($0.host) } ?? false }
+
+    /// Whether the service said that other sites can't show this page.
+    var isEmbedRefused: Bool { controller.refusedEmbedAddresses.contains(stringValue(for: "src")) }
+
+    /// Whether this block is a link, whatever the site may show.
+    var isEmbedLink: Bool { stringValue(for: "load") == Self.linkLoading }
+
+    /// The value of `Embed.astro`'s `load` for a link in place of a frame. It is on the block, because
+    /// the permission is for a whole service: another block can need it for an address that works.
+    private static let linkLoading = "link"
+
+    private func readEmbedPermissions() {
+        guard let sourceDirectory, let config = try? WebsiteAnalyticsAsset.loadConfig(siteDirectory: sourceDirectory) else { return }
+        allowedEmbedHosts = SiteConfigFile.frameHosts(in: config)
+        let host = WebsiteAnalyticsAsset.bestHost(from: config, fallback: "")
+        embedSiteHost = host.isEmpty ? nil : host
+    }
+
+    /// Reads the address field. A service that the site doesn't show yet becomes a question first, and
+    /// the page doesn't change until the owner answers it. The newest text wins over one that the app
+    /// still checks.
+    func useEmbedText() async {
+        guard embedQuestion == nil else { return }
+        let text = embedText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard controller.pendingEmbeds[blockId] != .checking(text) else { return }
+        controller.pendingEmbeds[blockId] = nil
+        embedProblem = nil
+        guard text != stringValue(for: "src") else { return }
+        guard !text.isEmpty else {
+            await setEmbed(address: "", title: nil)
+            return
+        }
+        readEmbedPermissions()
+        switch EmbedAddress.parse(text, siteHost: embedSiteHost) {
+        case .success(let address): await check(address, from: text)
+        case .failure(let problem): embedProblem = Self.text(for: problem)
+        }
+    }
+
+    /// Shows the service in a block that is a link now. The service can have changed its mind since.
+    func showEmbed() async {
+        guard embedQuestion == nil, !isCheckingEmbed, let address = embedAddress else { return }
+        controller.refusedEmbedAddresses.remove(address.url.absoluteString)
+        await check(address, from: address.url.absoluteString)
+    }
+
+    private func check(_ address: EmbedAddress, from text: String) async {
+        controller.pendingEmbeds[blockId] = .checking(text)
+        let answer = await embedCheck(address, siteHost: embedSiteHost)
+        // The owner pasted something else meanwhile, or the block is gone.
+        guard controller.pendingEmbeds[blockId] == .checking(text) else { return }
+        controller.pendingEmbeds[blockId] = nil
+        guard node != nil else { return }
+        switch answer {
+        case .refused:
+            // A link works, and the inspector says where the right address is.
+            controller.refusedEmbedAddresses.insert(address.url.absoluteString)
+            await setEmbed(address: address.url.absoluteString, title: address.title, isLink: true)
+        case .notRefused(let address):
+            readEmbedPermissions()
+            if allowedEmbedHosts.contains(address.host) {
+                await setEmbed(address: address.url.absoluteString, title: address.title, isLink: false)
+            } else {
+                controller.pendingEmbeds[blockId] = .question(address)
+            }
+        }
+    }
+
+    /// The owner lets the site show the service.
+    func allowEmbed(_ address: EmbedAddress) async {
+        controller.pendingEmbeds[blockId] = nil
+        guard updateEmbedPermission({ SiteConfigFile.allowFrameHost(address.host, in: $0) }) else { return }
+        await setEmbed(address: address.url.absoluteString, title: address.title, isLink: false)
+        await commitEmbedPermission()
+    }
+
+    /// The owner wants the address without the permission: visitors get a link.
+    func linkEmbed(_ address: EmbedAddress) async {
+        controller.pendingEmbeds[blockId] = nil
+        await setEmbed(address: address.url.absoluteString, title: address.title, isLink: true)
+    }
+
+    /// The owner closed the question: the block stays as it was.
+    func cancelEmbedQuestion() {
+        controller.pendingEmbeds[blockId] = nil
+        embedText = stringValue(for: "src")
+    }
+
+    /// Takes the permission of the block's service back, for the whole site.
+    func stopAllowingEmbed() async {
+        guard let host = embedAddress?.host else { return }
+        guard updateEmbedPermission({ SiteConfigFile.disallowFrameHost(host, in: $0) }) else { return }
+        await commitEmbedPermission()
+    }
+
+    private func updateEmbedPermission(_ change: (String) -> String) -> Bool {
+        guard let sourceDirectory else { return false }
+        do {
+            try SiteConfigFile.update(in: sourceDirectory) { $0 = change($0) }
+        } catch {
+            log("couldn't save which services the site shows: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
+            embedProblem = String(localized: "Anglesite couldn't save this. Try again.")
+            return false
+        }
+        readEmbedPermissions()
+        return true
+    }
+
+    /// After the page edit, so that the two don't use the site's history at once.
+    private func commitEmbedPermission() async {
+        guard let sourceDirectory else { return }
+        await SettingsCommitter.commitChanged(
+            [WebsiteAnalyticsAsset.configRelativePath], in: sourceDirectory,
+            message: "anglesite: update the services in frames", commit: controller.mediaCommit).value
+    }
+
+    /// The title from an embed code fills an empty one. The address goes last: a change of it makes the
+    /// inspector start again with a new model, and a page that refuses frames never gets one.
+    private func setEmbed(address: String, title: String?, isLink: Bool? = nil) async {
+        if let title, stringValue(for: "title").isEmpty { await commit(name: "title", value: .string(title)) }
+        if let isLink, isLink != isEmbedLink {
+            await commit(name: "load", value: .string(isLink ? Self.linkLoading : "scroll"))
+        }
+        if address != stringValue(for: "src") { await commit(name: "src", value: .string(address)) }
+        embedText = stringValue(for: "src")
+    }
+
+    static func text(for problem: EmbedAddress.Problem) -> String {
+        switch problem {
+        case .notAnAddress:
+            String(localized: "This isn't an address or an embed code. Copy it again from the service.")
+        case .notSecure:
+            String(localized: "This address starts with http. Your site can only show one that starts with https.")
+        case .scriptOnly:
+            String(localized: "This code runs the service's own program on your page, so Anglesite didn't add it. Look for an embed code that starts with “iframe”, or paste the address.")
+        case .ownSite:
+            String(localized: "This is a page of your own site. Add a link to it instead.")
+        }
     }
 
     // MARK: - File props (#2366)

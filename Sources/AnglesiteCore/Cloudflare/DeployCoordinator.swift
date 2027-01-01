@@ -266,9 +266,10 @@ public enum DeployCoordinator {
     /// here, a D1/KV/R2/Queue provisioning failure's real `cf` output never appeared in the
     /// drawer even though the executor already streams it into
     /// `LogCenter` correctly — only unrelated `"deploy:<siteID>"`-tagged lines (e.g. the
-    /// conformance advisory) were visible.
+    /// conformance advisory) were visible. `"emdash-provision:<siteID>"` is the same for an EmDash
+    /// site (`EmDashDeployTarget`).
     public static func deployLogSources(siteID: String) -> Set<String> {
-        ["deploy:\(siteID)", "deploy:\(siteID):build", "worker-provision:\(siteID)"]
+        ["deploy:\(siteID)", "deploy:\(siteID):build", "worker-provision:\(siteID)", "emdash-provision:\(siteID)"]
     }
 
     /// Worker-name resolution precedence (#740): prefer the site's already-established Worker name

@@ -73,6 +73,19 @@ struct LicenseGateSheetView: View {
         }
     }
 
+    /// What the owner reads when the choice can't be saved, here and in the setup wizard.
+    static func saveFailure(_ error: any Error) -> OwnerFacingCopy.Failure {
+        // The same words as `PlistEditorModel.saveLicensing()` for a bad address.
+        if case .unsafeLicenseURL(let url)? = error as? LicensingStore.ValidationError {
+            return OwnerFacingCopy.failure(String(localized: "\"\(url)\" isn't a usable license address. Use an https:// URL or a path on this site starting with /."))
+        }
+        return OwnerFacingCopy.failure(
+            String(localized: "Anglesite couldn't save your license choice."),
+            safe: String(localized: "Nothing was published."),
+            next: String(localized: "Try again."),
+            error: error)
+    }
+
     @State private var selection = Selection()
 
     var body: some View {
@@ -83,6 +96,43 @@ struct LicenseGateSheetView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
 
+            LicenseChoiceTable(selection: $selection)
+
+            if let error = model.licenseGateError {
+                Label(error.summary, systemImage: "exclamationmark.triangle.fill")
+                    .labelStyle(.status(.warning))
+                    .font(.callout)
+                if let detail = error.detail { FailureDetailsView(detail: detail) }
+            }
+
+            HStack {
+                Spacer()
+                // Backing out of a mis-clicked Deploy. Saves nothing, so the gate fires again on
+                // the next Deploy — this abandons the attempt, it doesn't bypass the block.
+                Button("Cancel") { model.cancelLicenseGate() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Continue") {
+                    Task { await model.confirmLicenseChoice(selection.resolvedLicense()) }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(!selection.isContinueEnabled)
+            }
+        }
+        .padding(24)
+        .frame(minWidth: 520)
+        .onAppear {
+            selection = Selection(existing: model.pendingLicensingPolicy?.defaultLicense)
+        }
+    }
+}
+
+/// The comparison table of licenses, with the address and name fields for a custom one. The license
+/// gate and the setup wizard show the same one.
+struct LicenseChoiceTable: View {
+    @Binding var selection: LicenseGateSheetView.Selection
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
                 // Header row. Deliberately an `HStack` with the same three column widths the
                 // body rows use, not a `GridRow` — see `row(...)` for why this table isn't a
@@ -129,31 +179,6 @@ struct LicenseGateSheetView: View {
                     }
                 }
             }
-
-            if let error = model.licenseGateError {
-                Label(error.summary, systemImage: "exclamationmark.triangle.fill")
-                    .labelStyle(.status(.warning))
-                    .font(.callout)
-                if let detail = error.detail { FailureDetailsView(detail: detail) }
-            }
-
-            HStack {
-                Spacer()
-                // Backing out of a mis-clicked Deploy. Saves nothing, so the gate fires again on
-                // the next Deploy — this abandons the attempt, it doesn't bypass the block.
-                Button("Cancel") { model.cancelLicenseGate() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Continue") {
-                    Task { await model.confirmLicenseChoice(selection.resolvedLicense()) }
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(!selection.isContinueEnabled)
-            }
-        }
-        .padding(24)
-        .frame(minWidth: 520)
-        .onAppear {
-            selection = Selection(existing: model.pendingLicensingPolicy?.defaultLicense)
         }
     }
 
@@ -171,7 +196,7 @@ struct LicenseGateSheetView: View {
     /// explicit frame widths, which is the alignment job `Grid` used to do.
     private func row(
         title: LocalizedStringKey, permits: LocalizedStringKey, ai: LicenseCatalog.AIInterpretation,
-        choice: Selection.Choice
+        choice: LicenseGateSheetView.Selection.Choice
     ) -> some View {
         Button {
             selection.choice = choice

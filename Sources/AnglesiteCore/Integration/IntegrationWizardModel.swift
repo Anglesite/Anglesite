@@ -69,7 +69,10 @@ public final class IntegrationWizardModel: Identifiable {
     }
 
     /// The catalog entries the picker step offers, in the service's order.
-    public var descriptorsForPicker: [IntegrationDescriptor] { service.descriptors().filter { !$0.isAdvanced } }
+    /// The menu isn't one of them: an owner makes it in Website Settings ▸ Menu (#2945).
+    public var descriptorsForPicker: [IntegrationDescriptor] {
+        service.descriptors().filter { !$0.isAdvanced && $0.id != .menu }
+    }
 
     /// The entries the picker puts in its closed "Other Services" group.
     public var advancedDescriptorsForPicker: [IntegrationDescriptor] { service.descriptors().filter(\.isAdvanced) }

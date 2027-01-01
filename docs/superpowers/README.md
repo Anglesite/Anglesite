@@ -26,6 +26,8 @@ Architecture decision records (ADRs): specs named `…-decision.md` / `…-decis
 
 | Date | Title | Issue | Status |
 |---|---|---|---|
+| 2026-12-31 | [Website Import — Capture and Move Design](specs/2026-12-31-website-import-capture-design.md) | [#1615](https://github.com/Anglesite/Anglesite/issues/1615) | draft |
+| 2026-12-30 | [Embed block for live services — design](specs/2026-12-30-embed-block-design.md) | [#2944](https://github.com/Anglesite/Anglesite/issues/2944) | current |
 | 2026-12-27 | [Theme style files: visual styles for each site — design](specs/2026-12-27-theme-style-files-design.md) | — | current |
 | 2026-12-27 | [Describe a site: a starter and a theme from the owner's own words](specs/2026-12-27-describe-a-site-design.md) | — | current |
 | 2026-12-25 | [Keep links to other sites working, with the Internet Archive — design](specs/2026-12-25-link-archive-design.md) | [#2807](https://github.com/Anglesite/Anglesite/issues/2807) | current |

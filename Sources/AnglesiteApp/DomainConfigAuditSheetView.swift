@@ -125,6 +125,7 @@ struct DomainConfigAuditSheetView: View {
                     .frame(maxWidth: 440)
                 // The raw error stays under Show Details, never in the message (#2292).
                 if let detail { FailureDetailsView(detail: detail).frame(maxWidth: 440) }
+                CloudflareSignInPrompt(message: message) { model.runAudit() }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }

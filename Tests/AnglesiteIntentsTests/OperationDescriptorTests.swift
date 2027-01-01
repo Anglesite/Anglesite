@@ -72,6 +72,7 @@ extension AppIntentsTests {
                 "review-copy": .init(sideEffect: .readOnly, requiresConfirmation: false, isCancellable: false, resultShape: .none),
                 "plan-social-media": .init(sideEffect: .createsContent, requiresConfirmation: true, isCancellable: false, resultShape: .none),
                 "repurpose-post": .init(sideEffect: .readOnly, requiresConfirmation: false, isCancellable: false, resultShape: .value("String")),
+                "new-site": .init(sideEffect: .readOnly, requiresConfirmation: false, isCancellable: false, resultShape: .none),
                 "site-help": .init(sideEffect: .readOnly, requiresConfirmation: false, isCancellable: false, resultShape: .value("String")),
                 "make-qr-code": .init(sideEffect: .readOnly, requiresConfirmation: false, isCancellable: false, resultShape: .value("IntentFile")),
                 "analyze-experiment": .init(sideEffect: .readOnly, requiresConfirmation: false, isCancellable: false, resultShape: .none),

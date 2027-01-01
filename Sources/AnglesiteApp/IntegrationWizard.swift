@@ -142,7 +142,7 @@ struct IntegrationWizard: View {
             set: { model.answers[field.key] = $0 }
         )
         switch field.kind {
-        case .text, .email, .url, .path:
+        case .text, .email, .url, .path, .pastedCode:
             LabeledContent(field.label) {
                 TextField(field.label, text: binding)
                     .labelsHidden()

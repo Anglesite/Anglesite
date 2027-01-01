@@ -120,6 +120,9 @@ private struct EditorFocusSentinel: NSViewRepresentable {
         controller.insertBlock = { [weak view] id in
             view?.slashMenu.insert(id)
         }
+        view.slashMenu.onTextType = { [weak controller] type in
+            if controller?.textType != type { controller?.textType = type }
+        }
         return view
     }
 

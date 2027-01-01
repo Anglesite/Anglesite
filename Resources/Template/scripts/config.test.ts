@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { asBookingProvider, asDonationsProvider, asContactProvider, readConfigFromString, resolveLang, resolveTimeZone } from "./config";
+import { asBookingProvider, asDonationsProvider, asContactProvider, funraiseForm, readConfigFromString, resolveLang, resolveTimeZone } from "./config";
 
 test("asBookingProvider: passes through recognized providers", () => {
   assert.equal(asBookingProvider("cal"), "cal");
@@ -17,6 +17,19 @@ test("asDonationsProvider: passes through recognized providers", () => {
   assert.equal(asDonationsProvider("stripe"), "stripe");
   assert.equal(asDonationsProvider("liberapay"), "liberapay");
   assert.equal(asDonationsProvider("github-sponsors"), "github-sponsors");
+  assert.equal(asDonationsProvider("other"), "other");
+  assert.equal(asDonationsProvider("funraise"), "funraise");
+});
+
+test("funraiseForm: needs the provider and two IDs in their exact shapes", () => {
+  const org = "00000000-1111-2222-3333-444444444444";
+  const read = (config: string) => funraiseForm((key) => readConfigFromString(config, key));
+  const site = `DONATIONS_PROVIDER=funraise\nDONATIONS_FUNRAISE_ORG=${org}\nDONATIONS_FUNRAISE_FORM=271\n`;
+  assert.deepEqual(read(site), { org, form: "271" });
+  assert.equal(read(site.replace("PROVIDER=funraise", "PROVIDER=stripe")), undefined);
+  assert.equal(read(site.replace("=271", "=271&x=1")), undefined);
+  assert.equal(read(site.replace(org, `${org}/../x`)), undefined);
+  assert.equal(read("DONATIONS_PROVIDER=funraise\n"), undefined);
 });
 
 test("asDonationsProvider: rejects unrecognized or empty values", () => {

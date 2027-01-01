@@ -113,11 +113,11 @@ enum OwnerFacingCopy {
         let detail = OwnerPhrasing.detail(reason: reason, exitCode: exitCode)
         switch OwnerPhrasing.operationKind(for: reason) {
         case .buildFailed:
-            return Failure(summary: String(localized: "Anglesite couldn't build this site. Nothing was published, and your edits are saved."), detail: detail)
+            return Failure(summary: String(localized: "Anglesite couldn't build this site. Nothing was published, and your edits are saved. Check what you changed last, then try again."), detail: detail)
         case .buildInterrupted:
-            return Failure(summary: String(localized: "Building this site was interrupted. Nothing was published, and your edits are saved."), detail: detail)
+            return Failure(summary: String(localized: "Building this site was interrupted. Nothing was published, and your edits are saved. Try again."), detail: detail)
         case .publishRejected:
-            return Failure(summary: String(localized: "Cloudflare didn't accept this publish. Your site online is unchanged, and your edits are saved."), detail: detail)
+            return Failure(summary: String(localized: "Cloudflare didn't accept this publish. Your site online is unchanged, and your edits are saved. Try again in a few minutes. If that doesn't help, sign in again in Settings ▸ Hosting."), detail: detail)
         case .publishUnconfirmed:
             return Failure(
                 summary: String(localized: "Anglesite couldn't confirm this publish went through — it may have already succeeded. Check again in a few minutes before trying once more."),
@@ -127,9 +127,25 @@ enum OwnerFacingCopy {
         case .nameCheckUnavailable:
             return Failure(summary: String(localized: "Anglesite couldn't check if another site on your Cloudflare account has this site's name. Nothing was published, and your edits are saved. Check your internet connection and your Cloudflare sign-in, then publish again."), detail: detail)
         case .safetyCheckUnavailable:
-            return Failure(summary: String(localized: "Anglesite's safety check couldn't run, so nothing was published. Your edits are saved."), detail: detail)
+            return Failure(summary: String(localized: "Anglesite's safety check couldn't run, so nothing was published. Your edits are saved. Try again. If that doesn't help, close the site and open it again."), detail: detail)
+        case .siteCopyUnavailable:
+            return Failure(summary: String(localized: "Anglesite couldn't get this site ready to build on this Mac. Nothing was published, and your edits are saved. Close the site and open it again. When its preview shows, try again."), detail: detail)
+        case .cloudflareSetupFailed:
+            return Failure(summary: String(localized: "Anglesite couldn't set up what this site needs on Cloudflare. Nothing was published, and your edits are saved. Try again in a few minutes. If that doesn't help, sign in again in Settings ▸ Hosting."), detail: detail)
+        case .keysUnavailable:
+            return Failure(summary: String(localized: "Anglesite couldn't get this site's keys from the Keychain on this Mac. Nothing was published, and your edits are saved. Publish again. If macOS asks to use your keychain, click Allow."), detail: detail)
+        case .settingsUnavailable:
+            return Failure(summary: String(localized: "Anglesite couldn't read or save this site's settings on this Mac. Nothing was published, and your edits are saved. Make sure that this Mac has free storage, then publish again."), detail: detail)
+        case .siteNameUnusable:
+            return Failure(summary: String(localized: "Cloudflare can't use the name that this site has there. Nothing was published, and your edits are saved."), detail: detail)
+        case .featuresConflict:
+            return Failure(summary: String(localized: "Anglesite can't publish this site's features together. Nothing was published, and your edits are saved. Turn off the feature that you turned on last, then publish again."), detail: detail)
         case .cloudflareSignInUnreadable:
-            return Failure(summary: String(localized: "Anglesite couldn't read your Cloudflare sign-in. Your edits are saved. Sign in again in Settings ▸ Advanced."), detail: detail)
+            return Failure(summary: String(localized: "Anglesite couldn't read your Cloudflare sign-in. Your edits are saved. Sign in again in Settings ▸ Hosting."), detail: detail)
+        case .cloudflareSignInNeeded:
+            return Failure(summary: String(localized: "Anglesite needs you to sign in to Cloudflare. Nothing was published, and your edits are saved. Publish again to sign in."), detail: detail)
+        case .cloudflareUnreachable:
+            return Failure(summary: String(localized: "Anglesite couldn't reach Cloudflare. Nothing was published, and your edits are saved. Check your internet connection, then try again."), detail: detail)
         case .canceled:
             return Failure(summary: String(localized: "Canceled."), detail: nil)
         case .unknown:
@@ -394,7 +410,7 @@ enum OwnerFacingCopy {
             summary: OwnerPhrasing.compose(
                 happened: String(localized: "Anglesite can't find \(domain) in your Cloudflare account."),
                 safe: safe,
-                next: String(localized: "Check the spelling. If the address is new, add it to Cloudflare first. If it's in another Cloudflare account, sign in to that account in Settings ▸ Advanced.")),
+                next: String(localized: "Check the spelling. If the address is new, add it to Cloudflare first. If it's in another Cloudflare account, sign in to that account in Settings ▸ Hosting.")),
             detail: "No Cloudflare zone named \"\(domain)\" is visible to the stored API token (zone lookup returned nothing). The token needs Zone:Read on that zone.")
     }
 

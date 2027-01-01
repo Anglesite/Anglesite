@@ -56,12 +56,14 @@ struct CloudflareWebAnalyticsClientTests {
         }
     }
 
-    @Test("siteTag surfaces a non-2xx response as .api with Cloudflare's message")
-    func siteTagThrowsAPIErrorOnNon2xx() async throws {
+    @Test("siteTag tells a refused sign-in from another failure, with Cloudflare's message", arguments: [400, 401, 403, 500])
+    func siteTagThrowsOnNon2xx(status: Int) async throws {
         let client = CloudflareWebAnalyticsClient(transport: { _ in
-            (Data(#"{"errors": [{"message": "bad token"}]}"#.utf8), Self.response(403))
+            (Data(#"{"errors": [{"message": "bad token"}]}"#.utf8), Self.response(status))
         })
-        await #expect(throws: CloudflareWebAnalyticsError.api("bad token")) {
+        let expected: CloudflareWebAnalyticsError = status == 500 ? .api("bad token") : .signInRefused("bad token")
+        #expect(expected.needsSignIn == (status != 500))
+        await #expect(throws: expected) {
             _ = try await client.siteTag(for: "example.com", apiToken: "tok")
         }
     }

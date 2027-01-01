@@ -4,6 +4,36 @@ import { posix } from "node:path";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { validateMarkupHtml } from "../../scripts/markup-validate";
 import { validateHtml } from "../../scripts/a11y-validate";
+import { parseForms } from "../lib/form-fields";
+
+// The site's own `forms.json` has no forms. These are for the SiteForm tests.
+vi.mock("../lib/forms", () => ({
+  readForms: () =>
+    parseForms([
+      {
+        id: "volunteer",
+        name: "Volunteer sign-up",
+        button: "Sign me up",
+        thanks: "See you soon.",
+        fields: [
+          { id: "name", type: "text", label: "Your name", required: true },
+          { id: "mail", type: "email", label: "Your email", hint: "Only for this.", required: true },
+          { id: "help", type: "choices", label: "How do you want to help?", required: true, options: ["Beds & paths", "Plant sale"] },
+          { id: "start", type: "choice", label: "When can you start?", options: ["This month", "In spring"] },
+          { id: "day", type: "choice", label: "Which day?", required: true, options: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] },
+          { id: "more", type: "longText", label: "Anything else?" },
+          { id: "ok", type: "checkbox", label: "Keep my details.", required: true },
+        ],
+      },
+      { id: "checked", turnstile: true, fields: [{ id: "name", type: "text", label: "Your name" }] },
+    ]),
+}));
+
+let siteKey: string | undefined;
+vi.mock("../../scripts/config", async (original) => {
+  const config = await original<typeof import("../../scripts/config")>();
+  return { ...config, readConfig: (key: string) => (key === "TURNSTILE_SITE_KEY" ? siteKey : config.readConfig(key)) };
+});
 
 // First-party content blocks (#2219): plain-HTML components the block editor inserts from
 // blocks.manifest.json. These tests hold each one to the manifest entry that registers it, and
@@ -20,18 +50,20 @@ interface ManifestModule {
 
 const manifest = JSON.parse(readFileSync("blocks.manifest.json", "utf8")) as { modules: ManifestModule[] };
 
-const BLOCKS = ["Callout", "Accordion", "Steps", "Tabs", "Tab", "Gallery", "GalleryImage", "MermaidDiagram", "AudioPlayer", "VideoPlayer", "Card", "CardGrid", "Badge", "FileTree"] as const;
+const BLOCKS = ["Callout", "Accordion", "Steps", "Tabs", "Tab", "Gallery", "GalleryImage", "MermaidDiagram", "AudioPlayer", "VideoPlayer", "Card", "CardGrid", "Badge", "FileTree", "SiteForm", "Embed"] as const;
 /** Blocks that enhance themselves with a script; every other block ships no JavaScript. */
-const SCRIPTED: ReadonlySet<Block> = new Set(["Tabs", "Gallery"]);
+const SCRIPTED: ReadonlySet<Block> = new Set(["Tabs", "Gallery", "SiteForm", "Embed"]);
 /** The module each scripted block's `<script>` runs (tested in content-blocks.dom.spec.ts). */
 const ENHANCERS = {
   Tabs: { fn: "enhanceTabs", file: "tabs-enhance" },
   Gallery: { fn: "enhanceGalleries", file: "gallery-enhance" },
+  SiteForm: { fn: "enhanceForms", file: "form-enhance" },
+  Embed: { fn: "enhanceEmbeds", file: "embed-frame-enhance" },
 } as const;
 /** The owner-facing manifest name, where it isn't the component name. */
-const DISPLAY_NAMES: Partial<Record<Block, string>> = { GalleryImage: "Gallery Image", MermaidDiagram: "Diagram", AudioPlayer: "Audio Player", VideoPlayer: "Video Player", CardGrid: "Card Grid", FileTree: "File Tree" };
+const DISPLAY_NAMES: Partial<Record<Block, string>> = { GalleryImage: "Gallery Image", MermaidDiagram: "Diagram", AudioPlayer: "Audio Player", VideoPlayer: "Video Player", CardGrid: "Card Grid", FileTree: "File Tree", SiteForm: "Form" };
 /** Blocks that take no child content. */
-const SLOTLESS: ReadonlySet<Block> = new Set(["GalleryImage", "MermaidDiagram", "FileTree"]);
+const SLOTLESS: ReadonlySet<Block> = new Set(["GalleryImage", "MermaidDiagram", "FileTree", "SiteForm", "Embed"]);
 type Block = (typeof BLOCKS)[number];
 
 const source = (block: Block) => readFileSync(`src/components/${block}.astro`, "utf8");
@@ -349,6 +381,50 @@ describe("every block follows the theme's colours, light and dark", () => {
     expect(darkFallbacks(source("Callout"))).toEqual(new Map([["--color-success", { system: true, chosen: true }], ["--color-danger", { system: true, chosen: true }]]));
     const lightOnly = source("Badge").replace(/@media \(prefers-color-scheme: dark\)/, "@media print");
     expect(darkFallbacks(lightOnly).get("--color-success")).toEqual({ system: false, chosen: true });
+  });
+});
+
+describe("SiteForm", () => {
+  it("has a labelled input for each field, and works without its script", async () => {
+    const html = await render("SiteForm", { form: "volunteer" }, "");
+    expect(findings(html)).toEqual([]);
+    expect(html).toMatch(/<form[^>]*action="\/inbox"[^>]*method="POST"/);
+    expect(html).toMatch(/<input[^>]*type="hidden"[^>]*name="form"[^>]*value="volunteer"/);
+    expect(html).toMatch(/<input[^>]*type="email"[^>]*name="answer-mail"[^>]*autocomplete="email"[^>]*required[^>]*aria-describedby="form-volunteer-mail-hint"/);
+    expect(html.match(/type="checkbox"[^>]*name="answer-help\[\]"/g)).toHaveLength(2);
+    expect(html).toContain('value="Beds &amp; paths"');
+    expect(html.match(/type="radio"[^>]*name="answer-start"/g)).toHaveLength(2);
+    // Seven choices are a menu, whose first line is no answer.
+    expect(html).toMatch(/<select[^>]*name="answer-day"[^>]*required[^>]*>\s*<option value=""[^>]*>Choose<\/option>/);
+    expect(html.match(/\(optional\)/g)).toHaveLength(2);
+    expect(html).toMatch(/<p id="form-volunteer-sent"[^>]*>See you soon\.<\/p>/);
+  });
+
+  it("has Turnstile on the published site, when the site has a widget", async () => {
+    expect(await render("SiteForm", { form: "checked" }, "")).toContain("On your published site");
+    vi.stubEnv("DEV", false);
+    try {
+      for (const key of ["0x4AAA", undefined]) {
+        siteKey = key;
+        const html = await render("SiteForm", { form: "checked" }, "");
+        expect(findings(html)).toEqual([]);
+        expect(html).not.toContain("On your published site");
+        expect(html.includes('data-sitekey="0x4AAA"')).toBe(key !== undefined);
+        expect(html.includes("<noscript>")).toBe(key !== undefined);
+        expect(await render("SiteForm", { form: "volunteer" }, "")).not.toContain("cf-turnstile");
+      }
+    } finally {
+      vi.unstubAllEnvs();
+      siteKey = undefined;
+    }
+  });
+
+  it("shows no form for a name that the site doesn't have", async () => {
+    for (const props of [{}, { form: "" }, { form: "newsletter" }]) {
+      const html = await render("SiteForm", props, "");
+      expect(html, JSON.stringify(props)).not.toContain("<form");
+      expect(findings(html)).toEqual([]);
+    }
   });
 });
 
@@ -760,6 +836,84 @@ describe("VideoPlayer", () => {
     for (const extra of [{}, { poster: "", captions: "  " }, { poster: "/images/a.jpg", captions: "/video/a.vtt" }]) {
       expect(await render("VideoPlayer", { src: "/video/a.mp4", ...extra }, ""), JSON.stringify(extra)).not.toContain("media-notice");
     }
+  });
+});
+
+describe("Embed", () => {
+  // The site's own settings, which the owner changes in the app: `.site-config` here has none.
+  const allow = async (hosts: string) => {
+    const config = await import("../../scripts/config");
+    vi.spyOn(config, "readConfig").mockImplementation((key) => (key === "FRAME_ALLOW" ? hosts : undefined));
+  };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  it("holds the address of an allowed service, and no frame: the visitor's browser asks for nothing", async () => {
+    await allow("calendar.example.com");
+    const html = await render("Embed", { src: "https://calendar.example.com/embed?a=1&b=2", title: "Class calendar", height: 600 }, "");
+    expect(html).toContain('data-embed-src="https://calendar.example.com/embed?a=1&amp;b=2"');
+    expect(html).toContain('data-embed-title="Class calendar"');
+    expect(html).not.toMatch(/<iframe|data-embed-load/);
+    // The only `src` is the block's own script.
+    expect([...html.matchAll(/\ssrc="([^"]*)"/g)].filter((match) => !match[1].includes("Embed.astro"))).toEqual([]);
+    expect(html).toContain("--embed-height: 600px");
+    // The button and its notice wait for the script, which knows when they are needed.
+    expect(html).toMatch(/<button type="button" class="embed-show[^"]*" hidden/);
+    expect(html).toMatch(/<a href="https:\/\/calendar\.example\.com\/embed\?a=1&amp;b=2" target="_blank" rel="noopener noreferrer"[^>]*>Open Class calendar in a new tab<\/a>/);
+    expect(html).toContain("From calendar.example.com");
+    expect(findings(html)).toEqual([]);
+  });
+
+  it("asks the visitor first when the owner chose the button", async () => {
+    await allow("calendar.example.com");
+    expect(await render("Embed", { src: "https://calendar.example.com/", title: "x", load: "button" }, "")).toContain('data-embed-load="button"');
+    // A link stays a link when the site may show the service.
+    const link = await render("Embed", { src: "https://calendar.example.com/", title: "x", load: "link" }, "");
+    expect(link).not.toMatch(/data-embed-src|embed-box/);
+    expect(link).toContain("Open x in a new tab");
+  });
+
+  it("is a link to a service that the owner hasn't allowed", async () => {
+    for (const hosts of ["", "maps.example.com", "example.com", "*"]) {
+      await allow(hosts);
+      const html = await render("Embed", { src: "https://calendar.example.com/embed", title: "Class calendar" }, "");
+      expect(html, hosts).toContain("Open Class calendar in a new tab");
+      expect(html, hosts).not.toMatch(/data-embed|embed-box|<button/);
+      expect(findings(html)).toEqual([]);
+    }
+  });
+
+  it("on the published site, renders nothing for an address that can't be in a frame", async () => {
+    publishedSite();
+    await allow("calendar.example.com");
+    for (const src of ["", undefined, "http://calendar.example.com/", "javascript:alert(1)", "/calendar", '<iframe src="https://calendar.example.com/">']) {
+      expect(await render("Embed", { src, title: "x" }, ""), String(src)).not.toMatch(/<(?!script|\/script)/);
+    }
+  });
+
+  it("in the edit preview, says what is missing", async () => {
+    await allow("calendar.example.com");
+    const empty = await render("Embed", {}, "");
+    expect(empty).toMatch(/<p class="embed-owner-notice[^"]*"[^>]*>This block shows a calendar, a map or another live service\./);
+    expect(findings(empty)).toEqual([]);
+    const unnamed = await render("Embed", { src: "https://calendar.example.com/" }, "");
+    expect(unnamed).toContain("Give this block a title.");
+    // The host stands in for the title, and isn't said twice.
+    expect(unnamed).toContain("Open calendar.example.com in a new tab");
+    expect(unnamed).not.toContain("From calendar.example.com");
+    expect(await render("Embed", { src: "https://calendar.example.com/", title: "Classes" }, "")).not.toContain("embed-owner-notice");
+  });
+
+  it("keeps the title as text", async () => {
+    await allow("calendar.example.com");
+    const html = await render("Embed", { src: "https://calendar.example.com/", title: '"><script>alert(1)</script>' }, "");
+    // A `<` in an attribute is only text. The quote is what could end the attribute.
+    expect(html).toContain('data-embed-title="&quot;>');
+    expect(html).toContain(">&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;</p>");
+    expect(html.replaceAll(/"[^"]*"/g, "")).not.toContain("<script>");
   });
 });
 

@@ -54,6 +54,8 @@ public struct AssistantProposal: Identifiable, Equatable, Sendable {
         case imageDescription
         /// A built-in theme, by display name.
         case theme(name: String)
+        /// Other colors for the look that the site has.
+        case siteColors
         /// A social media plan saved as the site's social calendar: how many weeks, and its
         /// content topics. ``AssistantProposal/text`` lists the platforms.
         case socialCalendar(weeks: Int, pillars: [String])
@@ -66,7 +68,7 @@ public struct AssistantProposal: Identifiable, Equatable, Sendable {
 
         /// What a ``pageEdit(_:)`` changes.
         public enum PageChange: Equatable, Sendable {
-            case text, setting, image, instruction
+            case text, setting, image, instruction, style
         }
 
         /// Whether the owner can rewrite ``AssistantProposal/text`` before accepting. False for
@@ -74,7 +76,7 @@ public struct AssistantProposal: Identifiable, Equatable, Sendable {
         public var isEditable: Bool {
             switch self {
             case .pageEdit, .blockRewrite, .imageDescription, .syndication: return true
-            case .theme, .socialCalendar, .integration, .brandVoice: return false
+            case .theme, .siteColors, .socialCalendar, .integration, .brandVoice: return false
             }
         }
 

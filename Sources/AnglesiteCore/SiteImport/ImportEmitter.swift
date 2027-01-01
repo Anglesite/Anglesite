@@ -54,11 +54,11 @@ public enum ImportEmitter {
 
     /// Ordered `(key, value)` pairs for a collection entry: the collection's non-`draft` required
     /// fields (in the order the task brief's table lists them), then its optional fields (table
-    /// order, only when the item has a value), then `draft: false` last. `.strict()` rejects any
-    /// key the schema doesn't declare, so only fields the target collection's schema actually
-    /// declares are ever produced — an unrecognized collection name falls back to `draft: false`
-    /// alone, which fails loudly (missing a required field) rather than emitting a key `.strict()`
-    /// would reject.
+    /// order, only when the item has a value), then `draft` last, `true` only for an item that had a
+    /// password on the old site. `.strict()` rejects any key the schema doesn't declare, so only
+    /// fields the target collection's schema actually declares are ever produced — an unrecognized
+    /// collection name falls back to `draft` alone, which fails loudly (missing a required field)
+    /// rather than emitting a key `.strict()` would reject.
     private static func frontmatterFields(item: ImportItem, collection: String, now: Date) -> [(String, String)] {
         var fields: [(String, String)]
 
@@ -113,7 +113,7 @@ public enum ImportEmitter {
             fields = []
         }
 
-        fields.append(("draft", "false"))
+        fields.append(("draft", item.hadPassword ? "true" : "false"))
         return fields
     }
 

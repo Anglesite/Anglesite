@@ -31,9 +31,49 @@ public struct WXREntry: Sendable, Equatable {
     /// The rendered excerpt (`<excerpt:encoded>`), unwrapped from its CDATA section — `nil` if
     /// absent or empty.
     public var excerptEncoded: String?
+    /// WordPress's own number for the item (`<wp:post_id>`), which a menu uses for its links.
+    public var id: String?
+    /// The place in a menu, for a `nav_menu_item`.
+    public var menuItem: MenuItem?
+    /// Whether WordPress asks visitors for a password (`<wp:post_password>`). Such an item has the
+    /// status `"publish"` like an open one. The password itself is never kept.
+    public var hasPassword: Bool
+
+    /// What a `nav_menu_item` says about its link (#2945), from its `nav_menu` category, its
+    /// `<wp:menu_order>` and its `_menu_item_` values.
+    public struct MenuItem: Sendable, Equatable {
+        /// The name of the menu that the link is in.
+        public var menu: String
+        /// The place in the menu, counted through all its levels.
+        public var order: Int
+        /// The ``WXREntry/id`` of the link that this one is under, or `"0"` at the top.
+        public var parent: String
+        /// What the link opens: `"post_type"`, `"taxonomy"`, `"post_type_archive"` or `"custom"`.
+        public var type: String
+        /// The kind of post or list, such as `"page"` or `"category"`.
+        public var object: String
+        /// The number of the post or list that the link opens.
+        public var objectID: String
+        /// The address of a `"custom"` link. WordPress leaves it empty for the others.
+        public var url: String
+
+        /// A link's place in a menu.
+        public init(
+            menu: String, order: Int, parent: String, type: String, object: String, objectID: String, url: String
+        ) {
+            self.menu = menu
+            self.order = order
+            self.parent = parent
+            self.type = type
+            self.object = object
+            self.objectID = objectID
+            self.url = url
+        }
+    }
 
     public init(title: String?, link: String, postType: String, status: String,
-                published: Date?, contentEncoded: String, excerptEncoded: String?) {
+                published: Date?, contentEncoded: String, excerptEncoded: String?,
+                id: String? = nil, menuItem: MenuItem? = nil, hasPassword: Bool = false) {
         self.title = title
         self.link = link
         self.postType = postType
@@ -41,6 +81,9 @@ public struct WXREntry: Sendable, Equatable {
         self.published = published
         self.contentEncoded = contentEncoded
         self.excerptEncoded = excerptEncoded
+        self.id = id
+        self.menuItem = menuItem
+        self.hasPassword = hasPassword
     }
 }
 
@@ -51,10 +94,13 @@ public struct WXRChannel: Sendable, Equatable {
     public var title: String?
     /// The exporting site's URL (`<channel><link>`).
     public var link: String?
+    /// The names of the site's categories, tags and other lists, by their numbers.
+    public var termNames: [String: String]
 
-    public init(title: String?, link: String?) {
+    public init(title: String?, link: String?, termNames: [String: String] = [:]) {
         self.title = title
         self.link = link
+        self.termNames = termNames
     }
 }
 
@@ -133,13 +179,30 @@ public enum WXRParser {
         private var buffer = ""
         private var current: (title: String?, link: String?, postType: String?, status: String?,
                               gmt: String?, pubDate: String?, content: String, excerpt: String)?
+        private var id: String?
+        private var hasPassword = false
+        private var menu: String?
+        private var menuOrder: String?
+        /// The item's `_menu_item_` values, without that start of their names.
+        private var menuValues: [String: String] = [:]
+        private var metaKey = ""
+        private var categoryDomain: String?
+        private var termID: String?
 
         func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
                    qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
             path.append(elementName)
             buffer = ""
             if elementName == "channel" { sawChannel = true }
-            if elementName == "item" { current = (nil, nil, nil, nil, nil, nil, "", "") }
+            if elementName == "item" {
+                current = (nil, nil, nil, nil, nil, nil, "", "")
+                id = nil
+                hasPassword = false
+                menu = nil
+                menuOrder = nil
+                menuValues = [:]
+            }
+            if elementName == "category" { categoryDomain = attributeDict["domain"] }
         }
 
         func parser(_ parser: XMLParser, foundCharacters string: String) {
@@ -165,15 +228,34 @@ public enum WXRParser {
             case ("wp:post_date_gmt", "item"): current?.gmt = buffer
             case ("content:encoded", "item"): current?.content = buffer
             case ("excerpt:encoded", "item"): current?.excerpt = buffer
+            case ("wp:post_id", "item"): id = buffer
+            case ("wp:post_password", "item"): hasPassword = !buffer.isEmpty
+            case ("wp:menu_order", "item"): menuOrder = buffer
+            case ("category", "item"): if categoryDomain == "nav_menu" { menu = decodeHTMLEntities(buffer) }
+            case ("wp:meta_key", "wp:postmeta"): metaKey = buffer
+            case ("wp:meta_value", "wp:postmeta"):
+                let start = "_menu_item_"
+                if metaKey.hasPrefix(start) { menuValues[String(metaKey.dropFirst(start.count))] = buffer }
+            case ("wp:term_id", "wp:category"), ("wp:term_id", "wp:tag"), ("wp:term_id", "wp:term"): termID = buffer
+            case ("wp:cat_name", "wp:category"), ("wp:tag_name", "wp:tag"), ("wp:term_name", "wp:term"):
+                if let termID { channel.termNames[termID] = decodeHTMLEntities(buffer) }
             case ("item", _):
                 if let c = current, let link = c.link, !link.isEmpty,
                    let postType = c.postType, let status = c.status {
+                    let menuItem = postType != "nav_menu_item" ? nil : menu.map { menu in
+                        WXREntry.MenuItem(
+                            menu: menu, order: menuOrder.flatMap { Int($0) } ?? 0,
+                            parent: menuValues["menu_item_parent"] ?? "0", type: menuValues["type"] ?? "",
+                            object: menuValues["object"] ?? "", objectID: menuValues["object_id"] ?? "",
+                            url: menuValues["url"] ?? "")
+                    }
                     entries.append(WXREntry(
                         title: c.title.map(decodeHTMLEntities), link: link, postType: postType,
                         status: status,
                         published: WXRParser.published(gmtText: c.gmt, pubDateText: c.pubDate),
                         contentEncoded: c.content,
-                        excerptEncoded: (c.excerpt.isEmpty ? nil : c.excerpt)))
+                        excerptEncoded: (c.excerpt.isEmpty ? nil : c.excerpt),
+                        id: id, menuItem: menuItem, hasPassword: hasPassword))
                 }
                 current = nil
             default: break

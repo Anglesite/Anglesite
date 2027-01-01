@@ -46,7 +46,14 @@ Verify the deploy pipeline end-to-end: readiness gating, first-run Cloudflare si
 
 ### 2. Sign in with Cloudflare: happy path
 
-Click Publish Site with no stored Cloudflare sign-in. If the license sheet shows first, answer it.
+Click Publish Site with no stored Cloudflare sign-in, on a site that has never been published.
+
+Expected:
+
+- The setup wizard opens at **Cloudflare Account**, with six steps on the left. After the sign-in it goes on: **Title and Language**, **License**, **Publish**. **Publish Site** there closes the wizard and starts the deploy. After the first success the wizard comes back at **Address**.
+- **Finish Later** at any step closes it, and nothing is published. **View ▸ Show Setup Tasks ▸ Continue Setup…** opens it at the step that is left.
+
+Then sign out in **Settings ▸ Hosting**, and click Publish Site again, on the published site.
 
 Expected:
 
@@ -106,6 +113,8 @@ Expected: no sign-in sheet (Keychain hit); same URL; the edit is live after comp
 
 - Stop the dev server and attempt Site ▸ Deploy: it must refuse/disable rather than attempt a host-side deploy ("Container isn't running — open/start the site's preview first." if it reaches exec). There is **no host fallback** (host Node is retired).
 - Force a `cf` failure (e.g. revoke Anglesite's access in the Cloudflare dashboard, then deploy): drawer shows "Deploy failed" + reason, red stderr lines, a **Copy log** button, and the on-device AI failure summary labeled "AI summary — verify against the log below" (summary is device-gated; its absence on non-AI hardware is not a fail).
+- Turn off the Mac's network, then publish a site that was never published: the drawer says that Anglesite couldn't check if another site on the Cloudflare account has this site's name, or that it couldn't reach Cloudflare. It shows **no** AI summary, because no tool ran.
+- Put a mistake in a page's code (e.g. an unclosed `{`), then publish: the drawer says that Anglesite couldn't build the site. The AI summary, if there is one, is about the build and names no other step.
 
 ### 11. Second-site subdomain uniqueness
 

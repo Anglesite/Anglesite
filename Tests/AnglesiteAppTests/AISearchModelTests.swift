@@ -5,10 +5,21 @@ import AnglesiteTestSupport
 @testable import AnglesiteAppCore
 
 private final class StubProvisioner: AISearchProvisioning, @unchecked Sendable {
+    private(set) var setSearchForAgentsCalls: [(zoneID: String, enabled: Bool)] = []
+    private(set) var linkSearchForAgentsCalls: [(instanceID: String, zoneID: String, zoneName: String, hostname: String)] = []
+
     func createAISearchInstance(domain: String, instanceID: String, apiToken: String) async throws -> AISearchInstance {
         AISearchInstance(id: "inst1", name: instanceID)
     }
     func aiSearchInstanceSource(instanceID: String, apiToken: String) async throws -> String { "" }
+    func setSearchForAgents(zoneID: String, enabled: Bool, apiToken: String) async throws {
+        setSearchForAgentsCalls.append((zoneID, enabled))
+    }
+    func linkSearchForAgents(
+        instanceID: String, zoneID: String, zoneName: String, hostname: String, apiToken: String
+    ) async throws {
+        linkSearchForAgentsCalls.append((instanceID, zoneID, zoneName, hostname))
+    }
 }
 
 private final class FailingProvisioner: AISearchProvisioning, @unchecked Sendable {
@@ -18,6 +29,10 @@ private final class FailingProvisioner: AISearchProvisioning, @unchecked Sendabl
         throw error
     }
     func aiSearchInstanceSource(instanceID: String, apiToken: String) async throws -> String { "" }
+    func setSearchForAgents(zoneID: String, enabled: Bool, apiToken: String) async throws {}
+    func linkSearchForAgents(
+        instanceID: String, zoneID: String, zoneName: String, hostname: String, apiToken: String
+    ) async throws {}
 }
 
 /// Every test passes one of these explicitly — the model's production default is a live
@@ -374,5 +389,70 @@ struct AISearchModelTests {
         try await waitUntil("the fresh run to finish") { !model.isRunning }
 
         #expect(model.phase == .awaitingCostConfirmation(domain: "fresh.example", zoneID: "fresh-zone"))
+    }
+
+    @MainActor
+    @Test("openSheet resets Search for Agents to off by default (#2780)")
+    func openSheetResetsSearchForAgents() {
+        let model = AISearchModel(
+            reader: StubCloudflareReader(), provisioner: StubProvisioner(),
+            preflight: StubPreflight(.reachable), keychain: keychain)
+        model.enableSearchForAgents = true
+        model.openSheet()
+        #expect(model.enableSearchForAgents == false)
+    }
+
+    @MainActor
+    @Test("confirmCost enables Search for Agents only when opted in (#2780)")
+    func confirmCostForwardsSearchForAgentsOptIn() async throws {
+        let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()
+        defer { cfToken.release() }
+        let provisioner = StubProvisioner()
+        let model = AISearchModel(
+            reader: StubCloudflareReader(zoneID: "z1"), provisioner: provisioner,
+            preflight: StubPreflight(.reachable), keychain: keychain)
+        model.domainInput = "example.com"
+        model.enableSearchForAgents = true
+        model.checkPolicyAndResolveZone(sourceDirectory: try tempSourceDirectory())
+        try await waitUntil("the policy check and zone resolve to finish") { !model.isRunning }
+
+        model.confirmCost()
+        try await waitUntil("the provisioning to finish") { !model.isRunning }
+
+        guard case .succeeded(let result) = model.phase else {
+            Issue.record("expected .succeeded, got \(model.phase)")
+            return
+        }
+        #expect(result.searchForAgentsEnabled == true)
+        #expect(provisioner.setSearchForAgentsCalls.count == 1)
+        #expect(provisioner.setSearchForAgentsCalls[0].zoneID == "z1")
+        #expect(provisioner.setSearchForAgentsCalls[0].enabled == true)
+        #expect(provisioner.linkSearchForAgentsCalls.count == 1)
+        #expect(provisioner.linkSearchForAgentsCalls[0].hostname == "example.com")
+    }
+
+    @MainActor
+    @Test("confirmCost skips Search for Agents calls when left off (#2780)")
+    func confirmCostSkipsSearchForAgentsWhenOff() async throws {
+        let cfToken = await CloudflareAPITokenTestEnvironment.shared.claimSet()
+        defer { cfToken.release() }
+        let provisioner = StubProvisioner()
+        let model = AISearchModel(
+            reader: StubCloudflareReader(zoneID: "z1"), provisioner: provisioner,
+            preflight: StubPreflight(.reachable), keychain: keychain)
+        model.domainInput = "example.com"
+        model.checkPolicyAndResolveZone(sourceDirectory: try tempSourceDirectory())
+        try await waitUntil("the policy check and zone resolve to finish") { !model.isRunning }
+
+        model.confirmCost()
+        try await waitUntil("the provisioning to finish") { !model.isRunning }
+
+        guard case .succeeded(let result) = model.phase else {
+            Issue.record("expected .succeeded, got \(model.phase)")
+            return
+        }
+        #expect(result.searchForAgentsEnabled == false)
+        #expect(provisioner.setSearchForAgentsCalls.isEmpty)
+        #expect(provisioner.linkSearchForAgentsCalls.isEmpty)
     }
 }

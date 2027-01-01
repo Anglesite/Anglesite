@@ -149,7 +149,16 @@ struct SiteOperationsTests {
     func deployUnreadableSignInDialog() {
         let dialog = SiteOperations.dialog(
             forDeploy: .failed(reason: "couldn't read Cloudflare API token: keychain locked", exitCode: nil))
-        #expect(dialog.contains("Sign in again in Settings ▸ Advanced"))
+        #expect(dialog.contains("Sign in again in Settings ▸ Hosting"))
+    }
+
+    @Test("a sign-in that Cloudflare refused asks the owner to sign in, without the technical reason")
+    func deployRefusedSignInDialog() {
+        let dialog = SiteOperations.dialog(
+            forDeploy: .failed(reason: "Cloudflare refused the saved sign-in: unauthorized", exitCode: nil))
+        #expect(dialog.contains("Nothing was published"))
+        #expect(dialog.hasSuffix("choose Publish Site to sign in."))
+        #expect(!dialog.contains("unauthorized"))
     }
 
     @Test("an upload Cloudflare refused isn't reported in cf's words (#2616)")

@@ -165,6 +165,11 @@ public struct PublishSequence: Sendable {
     public func publish(
         _ site: Site, to target: any DeployTarget, with executor: any DeployExecutor, observers: Observers = Observers()
     ) async -> Outcome {
+        // The steps below make and publish a Cloudflare Worker. Without this, a site on another host stops
+        // later for want of a Cloudflare token, which a sign-in can't put right.
+        guard target is CloudflareDeployTarget else {
+            return await refuse(Self.otherHostReason, siteID: site.id)
+        }
         let configStore = SiteConfigStore(configDirectory: site.configDirectory)
         let settings = (try? await configStore.load()) ?? SiteSettings()
         let catalog = await workerCatalog()
@@ -286,6 +291,9 @@ public struct PublishSequence: Sendable {
             await logCenter.append(source: source, stream: .stdout, text: advisory)
         }
     }
+
+    /// Owner text already, so it is shown as it stands.
+    static let otherHostReason = "Anglesite can't publish to GitHub Pages yet. Nothing was published, and your edits are saved. To publish this site, choose Cloudflare in its Settings, under Website ▸ Other Hosts."
 
     private func refuse(_ reason: String, siteID: String) async -> Outcome {
         await logCenter.append(source: "deploy:\(siteID)", stream: .stderr, text: reason)

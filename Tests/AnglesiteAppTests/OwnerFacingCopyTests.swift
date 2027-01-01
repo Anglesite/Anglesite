@@ -129,9 +129,16 @@ struct OwnerFacingCopyTests {
     @Test("publish and build failures say what is safe")
     func operationSummariesSayWhatIsSafe() {
         for reason in ["npm run build failed (exit 1)", "cf deploy exited with code 1",
-                       "couldn't check the Worker name my-site: http(status: 500)"] {
+                       "couldn't check the Worker name my-site: http(status: 500)",
+                       "Cloudflare refused the saved sign-in: unauthorized",
+                       "couldn't set up this site on Cloudflare: [10000] Authentication error",
+                       "couldn't get the site's saved history ready to publish: exit 128",
+                       "couldn't prepare ActivityPub signing key: denied",
+                       "couldn't write the Worker's configuration: disk full",
+                       "invalid Worker name: -", "worker route claims are invalid: overlap"] {
             let summary = OwnerFacingCopy.operation(reason: reason, exitCode: 1).summary
             #expect(summary.contains("your edits are saved"), "no safe statement: \(summary)")
+            #expect(!Self.usesForbiddenVocabulary(summary), "summary leaked vocabulary: \(summary)")
         }
     }
 
@@ -255,8 +262,8 @@ struct OwnerFacingCopyTests {
     func addressNotOnAccountWithSafe() {
         let plain = OwnerFacingCopy.addressNotOnAccount("example.com")
         let withSafe = OwnerFacingCopy.addressNotOnAccount("example.com", safe: "Nothing was changed.")
-        #expect(plain.summary == "Anglesite can't find example.com in your Cloudflare account. Check the spelling. If the address is new, add it to Cloudflare first. If it's in another Cloudflare account, sign in to that account in Settings ▸ Advanced.")
-        #expect(withSafe.summary == "Anglesite can't find example.com in your Cloudflare account. Nothing was changed. Check the spelling. If the address is new, add it to Cloudflare first. If it's in another Cloudflare account, sign in to that account in Settings ▸ Advanced.")
+        #expect(plain.summary == "Anglesite can't find example.com in your Cloudflare account. Check the spelling. If the address is new, add it to Cloudflare first. If it's in another Cloudflare account, sign in to that account in Settings ▸ Hosting.")
+        #expect(withSafe.summary == "Anglesite can't find example.com in your Cloudflare account. Nothing was changed. Check the spelling. If the address is new, add it to Cloudflare first. If it's in another Cloudflare account, sign in to that account in Settings ▸ Hosting.")
         #expect(withSafe.detail == plain.detail)
     }
 

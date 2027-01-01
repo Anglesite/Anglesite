@@ -13,6 +13,15 @@ public struct SiteSettings: Sendable, Codable, Equatable {
     /// Owner-facing display name override. `nil` falls back to the package marker's displayName.
     public var displayName: String?
 
+    /// ``displayName`` when it holds a name, trimmed. `nil` when it is missing or blank, and the
+    /// package marker's displayName is the site's name.
+    public var displayNameOverride: String? {
+        guard let name = displayName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else {
+            return nil
+        }
+        return name
+    }
+
     /// Mastodon server origin used for POSSE, for example `https://mastodon.social`.
     /// The access token is stored separately in the platform secret store.
     public var mastodonBaseURL: String?
@@ -216,6 +225,11 @@ public struct SiteSettings: Sendable, Codable, Equatable {
     /// mailbox. `nil` when nothing waits.
     public var pendingEmailForwarding: EmailForwardingSetup.Request?
 
+    /// The steps of the setup wizard that the owner answered with "keep it as it is" or "go on
+    /// without" (``SetupWizardStep`` raw values), so the wizard doesn't ask again. Strings, so a step
+    /// from a newer Anglesite doesn't make the file unreadable. `nil` until the first such answer.
+    public var answeredSetupSteps: Set<String>?
+
     /// Where and when the site last went live (#2212), from any successful publish, foreground or
     /// background. The site window's publish status shows it. `nil` until the first publish
     /// after this field existed.
@@ -294,6 +308,7 @@ public struct SiteSettings: Sendable, Codable, Equatable {
         workerIssuesRelay: WorkerIssuesRelayState? = nil,
         workerIssuesCloudflareCleanup: WorkerIssuesCloudflareAutomation? = nil,
         pendingEmailForwarding: EmailForwardingSetup.Request? = nil,
+        answeredSetupSteps: Set<String>? = nil,
         lastPublished: LastPublished? = nil,
         lastBlockedPublish: LastBlockedPublish? = nil
     ) {
@@ -330,6 +345,7 @@ public struct SiteSettings: Sendable, Codable, Equatable {
         self.workerIssuesRelay = workerIssuesRelay
         self.workerIssuesCloudflareCleanup = workerIssuesCloudflareCleanup
         self.pendingEmailForwarding = pendingEmailForwarding
+        self.answeredSetupSteps = answeredSetupSteps
         self.lastPublished = lastPublished
         self.lastBlockedPublish = lastBlockedPublish
     }

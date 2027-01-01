@@ -9,10 +9,11 @@ import AnglesiteCore
 @Suite("AssistantProposalCopy")
 struct AssistantProposalCopyTests {
     private static let kinds: [AssistantProposal.Kind] = [
-        .pageEdit(.text), .pageEdit(.setting), .pageEdit(.image), .pageEdit(.instruction),
+        .pageEdit(.text), .pageEdit(.setting), .pageEdit(.image), .pageEdit(.instruction), .pageEdit(.style),
         .blockRewrite(original: "Old text"),
         .imageDescription,
         .theme(name: "Warm"),
+        .siteColors,
         .socialCalendar(weeks: 4, pillars: ["Recipes", "Events"]),
         .syndication(postTitle: "Hello"),
         .integration(name: "Comments"),

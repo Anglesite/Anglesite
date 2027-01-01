@@ -212,9 +212,11 @@ struct SetupThemeToolReviewTests {
         let root = try makeSite()
         defer { try? FileManager.default.removeItem(at: root) }
         let reviewer = ScriptedReviewer(.dismiss)
-        let tool = SetupThemeTool(catalog: catalog, sourceDirectory: root, reviewer: reviewer.reviewer)
+        let tool = SetupThemeTool(
+            request: ThemeRequest(catalog: catalog, finder: nil, sourceDirectory: root), sourceDirectory: root,
+            reviewer: reviewer.reviewer)
 
-        let reply = try await tool.call(arguments: .init(themeID: "warm"))
+        let reply = try await tool.call(arguments: .init(look: "warm"))
 
         #expect(reply == AssistantProposalReply.themeDismissed)
         let css = try String(contentsOf: root.appendingPathComponent("src/styles/global.css"), encoding: .utf8)
@@ -228,9 +230,11 @@ struct SetupThemeToolReviewTests {
     func acceptApplies() async throws {
         let root = try makeSite()
         defer { try? FileManager.default.removeItem(at: root) }
-        let tool = SetupThemeTool(catalog: catalog, sourceDirectory: root, reviewer: ScriptedReviewer(.accept(nil)).reviewer)
+        let tool = SetupThemeTool(
+            request: ThemeRequest(catalog: catalog, finder: nil, sourceDirectory: root), sourceDirectory: root,
+            reviewer: ScriptedReviewer(.accept(nil)).reviewer)
 
-        let reply = try await tool.call(arguments: .init(themeID: "warm"))
+        let reply = try await tool.call(arguments: .init(look: "warm"))
 
         #expect(reply.contains("Warm"))
         let css = try String(contentsOf: root.appendingPathComponent("src/styles/global.css"), encoding: .utf8)
@@ -245,10 +249,10 @@ struct SetupThemeToolReviewTests {
         defer { try? FileManager.default.removeItem(at: root) }
         try CommittedFiles.start(in: root)
         let tool = SetupThemeTool(
-            catalog: catalog, sourceDirectory: root,
+            request: ThemeRequest(catalog: catalog, finder: nil, sourceDirectory: root), sourceDirectory: root,
             reviewer: reviewed ? ScriptedReviewer(.accept(nil)).reviewer : nil)
 
-        _ = try await tool.call(arguments: .init(themeID: "warm"))
+        _ = try await tool.call(arguments: .init(look: "warm"))
 
         #expect(try CommittedFiles.contents(of: "src/styles/global.css", in: root).contains("#aa3300"))
         #expect(try CommittedFiles.uncommitted(in: root) == "")

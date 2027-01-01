@@ -100,7 +100,7 @@ struct ShareDraftSheetView: View {
             }
             if let detail = copy.detail { FailureDetailsView(detail: detail) }
             if failure == .signInNeeded {
-                SettingsLink { Text("Open Settings…") }
+                CloudflareSignInPrompt(message: CloudflareTokenMessage.notFound) { Task { await model.reload() } }
             }
         }
         .font(.callout)

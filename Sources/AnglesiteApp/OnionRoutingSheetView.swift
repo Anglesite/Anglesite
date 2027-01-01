@@ -168,6 +168,7 @@ struct OnionRoutingSheetView: View {
                 FailureDetailsView(detail: detail)
                     .frame(maxWidth: 400)
             }
+            CloudflareSignInPrompt(message: message) { model.load() }
             Spacer()
         }
         .padding(16)

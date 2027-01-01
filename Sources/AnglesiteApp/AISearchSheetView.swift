@@ -91,25 +91,40 @@ struct AISearchSheetView: View {
                 BudgetAlertNote()
                 Text("Your site's existing search (Pagefind) keeps working for free either way — AI Search's conversational answers are an opt-in upgrade above it, not a replacement.")
                     .font(.callout).foregroundStyle(.secondary)
+                Divider()
+                    .padding(.vertical, 4)
+                Toggle("Let AI assistants search this site", isOn: $model.enableSearchForAgents)
+                Text("Adds a search address at /.well-known/search using your site's own text, not AI-written answers. All indexed pages become searchable by everyone. Uses the same Cloudflare allowance above.")
+                    .font(.callout).foregroundStyle(.secondary)
             }
             .padding()
         case .succeeded(let result):
             VStack(alignment: .leading, spacing: 8) {
                 Text("Instance \"\(result.instance.name)\" is provisioned.")
+                if result.searchForAgentsEnabled {
+                    Label("AI assistants can now search this site at /.well-known/search.", systemImage: "checkmark.circle")
+                        .font(.callout).foregroundStyle(.secondary)
+                } else if let warning = result.searchForAgentsWarning {
+                    StatusLabel(warning, tone: .warning)
+                        .font(.callout)
+                }
                 if let warning = result.crawlerWarning {
                     StatusLabel(warning, tone: .warning)
                         .font(.callout)
                 }
-                Text("NLWeb enablement is still manual — finish setup in the Cloudflare dashboard:")
-                Link("Open AI Search instance settings", destination: result.dashboardURL)
-                Text("In the dashboard: open this instance's Settings, locate \"NLWeb Worker\", and enable it.")
+                Text("Optional: for conversational answers on your site, you can also enable NLWeb Worker in the Cloudflare dashboard.")
                     .font(.callout).foregroundStyle(.secondary)
+                Link("Open AI Search instance settings", destination: result.dashboardURL)
+                    .font(.callout)
             }
             .padding()
         case .failed(let reason, let detail):
             VStack(alignment: .leading, spacing: 8) {
                 Text(reason).foregroundStyle(.secondary)
                 if let detail { FailureDetailsView(detail: detail) }
+                CloudflareSignInPrompt(message: reason) {
+                    model.checkPolicyAndResolveZone(sourceDirectory: sourceDirectory)
+                }
             }
             .padding()
         }

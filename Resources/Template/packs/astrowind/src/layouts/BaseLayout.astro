@@ -10,6 +10,8 @@ import Rights from "../components/Rights.astro";
 import SiteHeader from "../components/SiteHeader.astro";
 import SiteFooter from "../components/SiteFooter.astro";
 import { readConfig, siteLang } from "../../scripts/config";
+import LanguageLinks from "../lib/LanguageLinks.astro";
+import { pageTranslations } from "../lib/translations.ts";
 import { readAnglesiteConfig, pickRunningExperiment } from "../../scripts/anglesite-config";
 import { GOAL_BEACON_SCRIPT_PATH } from "../../scripts/experiments-paths.ts";
 import { licensingPolicy, siteLicense } from "../lib/licensing-data.ts";
@@ -96,7 +98,8 @@ const standardSiteIdentity = atprotoDID && atprotoSiteID ? { did: atprotoDID, si
 const frontmatter = (
   Astro.props as { frontmatter?: { title?: string; description?: string; lang?: string; typography?: boolean } }
 ).frontmatter;
-const effectiveLang = lang || frontmatter?.lang || siteLang();
+const translations = pageTranslations(Astro.url.pathname);
+const effectiveLang = lang || frontmatter?.lang || translations.lang || siteLang();
 // #2557: the title and description get the same typography as the page body, by the page's
 // language (scripts/typography.ts). Rendering only — the source keeps what the owner typed.
 const typography = { lang: effectiveLang, typography: Astro.props.typography ?? frontmatter?.typography };
@@ -209,6 +212,9 @@ const siteName = readConfig("SITE_NAME");
     )}
     {relMeLinks(Astro.url.pathname).map((href) => <link rel="me" href={href} />)}
     <slot name="head" />
+    {translations.alternates.map(({ hreflang, path }) => (
+      <link rel="alternate" hreflang={hreflang} href={new URL(path, Astro.site ?? Astro.url).href} />
+    ))}
     <!-- anglesite:head-end -->
   </head>
   <body>
@@ -216,6 +222,7 @@ const siteName = readConfig("SITE_NAME");
     <SiteHeader>
       <!-- anglesite:nav -->
     </SiteHeader>
+    <LanguageLinks links={translations.links} />
     <main id="main" tabindex="-1">
       <slot />
     </main>

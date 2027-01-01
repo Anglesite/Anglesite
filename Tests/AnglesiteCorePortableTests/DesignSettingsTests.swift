@@ -51,7 +51,7 @@ struct DesignSettingsModelTests {
         #expect(model.headingFont == "system-ui, -apple-system, sans-serif")
         #expect(model.corners == .rounded)
         #expect(!model.hasChanges)
-        #expect(model.contrastFindings.isEmpty)
+        #expect(model.colorWarnings.isEmpty)
     }
 
     @Test("a first save writes the colour to global.css and a whole DESIGN.md that is the owner's") @MainActor
@@ -209,9 +209,9 @@ struct DesignSettingsModelTests {
     func contrast() throws {
         let model = DesignSettingsModel(package: try Self.package(designMD: nil))
         model.colors[0].value = "#a5d8ff"
-        #expect(!model.contrastFindings.isEmpty)
+        #expect(!model.colorWarnings.isEmpty)
         model.fixAllContrast()
-        #expect(model.contrastFindings.isEmpty)
+        #expect(model.colorWarnings.isEmpty)
         #expect(model.colors[0].value != "#a5d8ff")
     }
 

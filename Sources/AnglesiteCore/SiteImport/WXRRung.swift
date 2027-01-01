@@ -30,11 +30,17 @@ public enum WXRRung {
     /// ``ImportItem/Hint/wpPage`` — the same hints ``WordPressRESTRung`` produces, so
     /// ``ContentClassifier`` needs no WXR-specific rule.
     ///
+    /// An entry with a password has the status `"publish"` too, so its item says so
+    /// (``ImportItem/hadPassword``). The text of such a page isn't read, because the page stays out of
+    /// the new site. Such a post has no ``ImportItem/images``: the site's pictures are public files, also
+    /// when only a draft shows them.
+    ///
     /// - Parameters:
     ///   - entries: The parsed WXR entries (``WXRParser/parse(_:)``).
     ///   - convert: Converts a body's rendered HTML to Markdown + referenced image URLs.
     /// - Returns: One ``ImportItem`` per published post/page whose body converted to non-empty
-    ///   Markdown, and one ``ImportProblem`` per entry that didn't (empty/failed conversion).
+    ///   Markdown or that has a password, and one ``ImportProblem`` per entry whose text was lost
+    ///   (empty/failed conversion).
     public static func items(from entries: [WXREntry], convert: any ImportHTMLConverter) async
         -> (items: [ImportItem], problems: [ImportProblem]) {
         var items: [ImportItem] = []
@@ -49,11 +55,22 @@ public enum WXRRung {
             default: continue
             }
 
-            let converted = await convert.convert(html: entry.contentEncoded)
-            guard !converted.markdown.isEmpty else {
-                problems.append(ImportProblem(sourceURL: entry.link,
-                                              message: "Could not convert this entry's content to Markdown"))
+            if entry.hasPassword, hint == .wpPage {
+                items.append(ImportItem(
+                    sourceURL: ImportSnapshot.normalizeURL(entry.link),
+                    title: entry.title, published: entry.published, markdown: "",
+                    rung: .wxr, hint: hint, hadPassword: true))
                 continue
+            }
+
+            let converted = await convert.convert(html: entry.contentEncoded)
+            if converted.markdown.isEmpty {
+                // With a password, an empty post isn't a problem. It stays an item, so that the summary names it.
+                if !entry.hasPassword || !entry.contentEncoded.isEmpty {
+                    problems.append(ImportProblem(sourceURL: entry.link,
+                                                  message: "Could not convert this entry's content to Markdown"))
+                }
+                guard entry.hasPassword else { continue }
             }
 
             var excerpt: String?
@@ -65,7 +82,8 @@ public enum WXRRung {
             items.append(ImportItem(
                 sourceURL: ImportSnapshot.normalizeURL(entry.link),
                 title: entry.title, published: entry.published, markdown: converted.markdown,
-                excerpt: excerpt, images: converted.images, rung: .wxr, hint: hint))
+                excerpt: excerpt, images: entry.hasPassword ? [] : converted.images, rung: .wxr, hint: hint,
+                hadPassword: entry.hasPassword))
         }
 
         return (items, problems)

@@ -179,6 +179,8 @@ struct ConnectDomainSheetView: View {
                     .font(.caption).foregroundStyle(.secondary)
             case .failed(let failure):
                 FailureNote(failure: failure)
+                // Turning renewal on costs money, so a sign-in only reads the state again.
+                CloudflareSignInPrompt(message: failure.summary) { model.reloadRenewal() }
             case nil:
                 EmptyView()
             }

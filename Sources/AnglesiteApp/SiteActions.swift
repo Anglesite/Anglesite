@@ -579,6 +579,7 @@ enum SiteActions {
         do {
             let (channel, entries) = try WXRParser.parse(data)
             let (items, extractionProblems) = await WXRRung.items(from: entries, convert: converter)
+            let menu = ImportedMenu(channel: channel, entries: entries)
 
             var draft = NewSiteDraft(siteType: .blog,
                                      name: Self.candidateSiteName(channel: channel, fileName: fileName,
@@ -619,12 +620,19 @@ enum SiteActions {
                 let configDirectory = site.configDirectory
                 let templateURL = context.templateURL
                 let report = try await Task.detached {
-                    let report = try ImportTransform.run(
+                    var report = try ImportTransform.run(
                         resolved: resolved, assets: assets, assetsDirectory: assetsDirectory,
                         sourceDirectory: sourceDirectory, configDirectory: configDirectory,
                         now: now, onStep: { _ in })
                     // The lists for the post types that came with the import.
                     try SitePageSets.addNeeded(sourceDirectory: sourceDirectory, templateDirectory: templateURL)
+                    // The old site's menu, which can have links to those lists.
+                    if let menu {
+                        menu.install(
+                            for: resolved, now: now, sourceDirectory: sourceDirectory, templateDirectory: templateURL,
+                            report: &report)
+                        try report.save(to: configDirectory)
+                    }
                     return report
                 }.value
 

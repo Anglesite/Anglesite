@@ -30,6 +30,15 @@ public struct ClassifiedItem: Sendable, Equatable {
         self.item = item
         self.destination = destination
     }
+
+    /// Whether the import must leave this item out of the new site, because it had a password on the
+    /// old one and can't be a draft here. The template has drafts for collection entries only, so a page
+    /// would be open to everyone. An item whose text the source didn't give has nothing to keep.
+    public var isLeftOut: Bool {
+        guard item.hadPassword else { return false }
+        if case .page = destination { return true }
+        return item.markdown.isEmpty
+    }
 }
 
 /// Classifies resolved content items into their target site structure destinations.

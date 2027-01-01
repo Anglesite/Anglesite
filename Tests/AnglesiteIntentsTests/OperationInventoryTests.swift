@@ -19,7 +19,8 @@ extension AppIntentsTests {
                 PreviewSiteIntent.self, AddPageIntent.self, AddPostIntent.self, AddLinkPostIntent.self,
                 EditContentIntent.self, AddTextBlockIntent.self, AddEffectIntent.self, ApplyThemeIntent.self,
                 StartDesignInterviewIntent.self, ReviewCopyIntent.self, PlanSocialMediaIntent.self,
-                RepurposePostIntent.self, SiteHelpIntent.self, MakeQRCodeIntent.self, AnalyzeExperimentIntent.self,
+                RepurposePostIntent.self, SiteHelpIntent.self, NewSiteIntent.self, MakeQRCodeIntent.self,
+                AnalyzeExperimentIntent.self,
                 AddBookingIntent.self, AddDonationsIntent.self, AddGiscusIntent.self, AddStoreIntent.self,
                 ListDNSRecordsIntent.self, AddDNSRecordIntent.self, DeleteDNSRecordIntent.self,
             ]

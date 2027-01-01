@@ -146,6 +146,140 @@ struct ThemeSearchTests {
         #expect(search.suggestion == nil && search.isLooking)
     }
 
+    // MARK: - With a logo
+
+    /// A copy of a logo, as a real file.
+    private nonisolated static func copy() -> LogoCopy {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("theme-logo-test-\(UUID().uuidString).png")
+        FileManager.default.createFile(atPath: url.path, contents: Data("logo".utf8))
+        return LogoCopy(url: url)
+    }
+
+    /// Reads `known.png` as a well-known logo, `empty.png` as no picture, and any other as `look`.
+    private static func reader(look: LogoLook) throws -> ThemeSearch.LogoReader {
+        let known = try finder { _, options, _ in options.contains("well-known") ? ["well-known"] : [] }
+        let plain = try finder()
+        return { url in
+            switch url.lastPathComponent {
+            case "empty.png": nil
+            case "known.png": ThemeSearch.Logo(copy: copy(), look: look, finder: known)
+            default: ThemeSearch.Logo(copy: copy(), look: look, finder: plain)
+            }
+        }
+    }
+
+    private nonisolated static let orange = LogoLook(colors: ["#d2500a", "#141414"], shape: .straight, weight: .heavy, palettes: [.mono])
+
+    @Test("a logo suggests themes that fit, gives its colors to all, and goes away again")
+    func logo() async throws {
+        let themes = try Self.catalog().offeredForExistingSite
+        let search = ThemeSearch(finder: try Self.finder(), readLogo: try Self.reader(look: Self.orange))
+        let before = ThemeChoice(id: "neon")
+        #expect(await search.useLogo(URL(fileURLWithPath: "/logo.png")))
+        let shown = search.queryDidChange(in: themes, current: before)
+        #expect(shown == ThemeChoice(id: "neon", colors: Self.orange.themeColors) && search.isLooking)
+        let pick = try #require(await search.findSuggestion(in: themes))
+        #expect(pick == ThemeChoice(id: "structured", colors: Self.orange.themeColors))
+        #expect(search.isSuggested(pick) && !search.isSuggested(ThemeChoice(id: "structured")))
+        // A name still finds its theme, in the logo's colors.
+        #expect(await Self.type("friendly", in: search, themes: themes, current: pick)?.colors == Self.orange.themeColors)
+
+        search.query = ""
+        search.removeLogo()
+        #expect(search.queryDidChange(in: themes, current: pick) == before)
+        #expect(search.suggestion == nil && !search.isLooking && search.colors.isEmpty)
+    }
+
+    @Test("a file with no picture and a well-known logo change nothing, and the chooser says why")
+    func logoProblems() async throws {
+        let search = ThemeSearch(finder: try Self.finder(), readLogo: try Self.reader(look: Self.orange))
+        #expect(await !search.useLogo(URL(fileURLWithPath: "/empty.png")))
+        #expect(search.logoProblem == .unreadable)
+        #expect(await !search.useLogo(URL(fileURLWithPath: "/known.png")))
+        #expect(search.logoProblem == .wellKnown && search.logoURL == nil && !search.isReadingLogo)
+        #expect(await search.useLogo(URL(fileURLWithPath: "/logo.png")))
+        #expect(search.logoProblem == nil)
+    }
+
+    @Test("a logo that is removed or replaced while the app reads it isn't taken")
+    func lateLogo() async throws {
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        let (asked, didAsk) = AsyncStream<Void>.makeStream()
+        let finder = try Self.finder()
+        let search = ThemeSearch(finder: finder) { _ in
+            didAsk.finish()
+            for await _ in gate {}
+            return ThemeSearch.Logo(copy: Self.copy(), look: Self.orange, finder: finder)
+        }
+        let answer = Task { await search.useLogo(URL(fileURLWithPath: "/logo.png")) }
+        for await _ in asked {}
+        search.removeLogo()
+        open.finish()
+        #expect(await !answer.value)
+        #expect(search.logoURL == nil && !search.isReadingLogo)
+    }
+
+    @Test("a theme that the owner presses while the app reads the logo stays, in the logo's colors")
+    func pressWhileReading() async throws {
+        let themes = try Self.catalog().offeredForExistingSite
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        let (asked, didAsk) = AsyncStream<Void>.makeStream()
+        let finder = try Self.finder()
+        let search = ThemeSearch(finder: finder) { _ in
+            didAsk.finish()
+            for await _ in gate {}
+            return ThemeSearch.Logo(copy: Self.copy(), look: Self.orange, finder: finder)
+        }
+        let taken = Task { await search.useLogo(URL(fileURLWithPath: "/logo.png")) }
+        for await _ in asked {}
+        let pressed = ThemeChoice(id: "glass")
+        search.didChoose(pressed)
+        open.finish()
+        #expect(await taken.value)
+        let kept = ThemeChoice(id: "glass", colors: Self.orange.themeColors)
+        #expect(search.queryDidChange(in: themes, current: pressed) == kept)
+        #expect(await search.findSuggestion(in: themes) == kept)
+        // The themes that fit the logo come next to it.
+        #expect(search.suggestion?.others.map(\.id).contains("structured") == true)
+        #expect(search.suggestion?.others.count == 2)
+    }
+
+    @Test("words that name only colors recolor a pressed theme, and choose again after a logo's pick")
+    func colorsWithLogo() async throws {
+        let themes = try Self.catalog().offeredForExistingSite
+        let search = ThemeSearch(finder: try Self.finder(), readLogo: try Self.reader(look: Self.orange))
+        #expect(await search.useLogo(URL(fileURLWithPath: "/logo.png")))
+        _ = search.queryDidChange(in: themes, current: ThemeChoice(id: "neon"))
+        let pick = try #require(await search.findSuggestion(in: themes))
+        #expect(await Self.type("make it purple", in: search, themes: themes, current: pick)?.id == "structured")
+
+        let pressed = ThemeChoice(id: "glass", colors: search.colors)
+        search.didChoose(pressed)
+        let purple = await Self.type("make it all purple", in: search, themes: themes, current: pressed)
+        #expect(purple?.id == "glass" && purple?.colors.main == "#6d28d9")
+        // A look is a new question.
+        #expect(await Self.type("an old library", in: search, themes: themes, current: purple)?.id == "formal")
+    }
+
+    @Test("the copy of a logo goes away with the logo, and with the window")
+    func logoCopy() async throws {
+        func use(_ search: ThemeSearch) async throws -> String {
+            #expect(await search.useLogo(URL(fileURLWithPath: "/logo.png")))
+            let path = try #require(search.logoURL).path
+            #expect(FileManager.default.fileExists(atPath: path))
+            return path
+        }
+        var search: ThemeSearch? = ThemeSearch(finder: try Self.finder(), readLogo: try Self.reader(look: Self.orange))
+        let first = try await use(try #require(search))
+        let second = try await use(try #require(search))
+        #expect(!FileManager.default.fileExists(atPath: first))
+        search?.reset()
+        #expect(!FileManager.default.fileExists(atPath: second))
+        let third = try await use(try #require(search))
+        search = nil
+        #expect(!FileManager.default.fileExists(atPath: third))
+    }
+
     // MARK: - In the New Site window
 
     private static func newSite() throws -> NewSiteWizardModel {

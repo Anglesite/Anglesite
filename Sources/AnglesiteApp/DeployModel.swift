@@ -32,10 +32,6 @@ final class DeployModel {
     }
 
     private(set) var phase: Phase = .idle
-    /// Whether the running publish, or the last one, came from the automatic-publish queue. It
-    /// follows an edit, so nothing should draw the owner's attention while it runs. Resume
-    /// Publishing hands its changes to the same queue, so that publish counts as automatic too.
-    @ObservationIgnored private(set) var isAutomaticPublish = false
     /// True while the running publish is one the owner started and can still stop (#2315): bound
     /// to a `PublishCancellation` gate that hasn't committed to the upload yet. Cleared the moment
     /// the gate commits (its `onCommit`), not when the upload milestone arrives, which can follow
@@ -119,10 +115,15 @@ final class DeployModel {
     /// Bound to a `.sheet` in `SiteWindow` for the `.blocked` outcome. The sheet has no
     /// override button — per CLAUDE.md, the app cannot bypass plugin security hooks.
     var blockedPresented: Bool = false
-    /// Bound to a `.sheet` in `SiteWindow` for the first-deploy "paste your Cloudflare token"
-    /// flow. Set when `deploy(...)` is invoked without a token in either the env or the
-    /// Keychain; cleared when the user saves a token (which then retries the deploy) or cancels.
+    /// Bound to a `.sheet` in `SiteWindow` for the Cloudflare sign-in. Set when `deploy(...)` finds no
+    /// credential, or when Cloudflare refuses the stored one before the site is built; cleared when
+    /// the owner signs in (which then retries the deploy) or cancels.
     var tokenPromptPresented: Bool = false
+    /// The sign-in sheet replaces a stored credential that doesn't work any more, so it says so.
+    private(set) var replacesRefusedSignIn = false
+    /// The next foreground publish follows a sign-in made for it. When Cloudflare refuses that one
+    /// too, another sheet can't help, so the drawer shows the reason instead.
+    @ObservationIgnored private var hasJustSignedIn = false
     /// Bound to a `.sheet` in `SiteWindow` for the first-publish license gate (#999). Set when
     /// `deploy(...)` is invoked and the site's `licensing.json` has never recorded an explicit
     /// license choice. Reuses `pendingDeploy` to park and retry, same as the token-prompt flow.
@@ -442,6 +443,7 @@ final class DeployModel {
         if !hasUsableToken() {
             pendingDeploy = (siteID, siteDirectory, configDirectory, currentRoutes, containerControlProvider, siteName)
             tokenVerification = .idle
+            replacesRefusedSignIn = false
             tokenPromptPresented = true
             return
         }
@@ -747,6 +749,9 @@ final class DeployModel {
         let token: String?
         do {
             token = try await target.tokenSource()
+        } catch CloudflareOAuthError.refreshUnavailable(let why) {
+            await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: renewing the Cloudflare sign-in failed: \(why)")
+            return .offline
         } catch {
             await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: reading the Cloudflare sign-in failed: \(error)")
             token = nil
@@ -920,11 +925,15 @@ final class DeployModel {
             token: signInResult.token.accessToken,
             siteDirectory: pending.siteDirectory,
             persist: { _ in
-                try keychain.writeCloudflareOAuthCredential(CloudflareOAuthCredential(
-                    accessToken: signInResult.token.accessToken,
-                    refreshToken: signInResult.token.refreshToken,
-                    expiresAt: signInResult.token.expiresIn.map { Date().addingTimeInterval(TimeInterval($0)) },
-                    tokenEndpoint: signInResult.tokenEndpoint))
+                // Through the coordinator, because it can replace a sign-in that Cloudflare refused,
+                // and a refresh of that one may be in flight.
+                try await CloudflareOAuthRefreshCoordinator.shared.signIn(
+                    CloudflareOAuthCredential(
+                        accessToken: signInResult.token.accessToken,
+                        refreshToken: signInResult.token.refreshToken,
+                        expiresAt: signInResult.token.expiresIn.map { Date().addingTimeInterval(TimeInterval($0)) },
+                        tokenEndpoint: signInResult.tokenEndpoint),
+                    in: keychain)
             },
             onConnected: { tokenVerification = .connected(accountName: $0.name) },
             delay: { try? await Task.sleep(for: .milliseconds(700)) },
@@ -936,6 +945,7 @@ final class DeployModel {
             pendingDeploy = nil
             tokenPromptPresented = false
             tokenVerification = .idle
+            hasJustSignedIn = true
             deploy(
                 siteID: pending.siteID, siteDirectory: pending.siteDirectory,
                 configDirectory: pending.configDirectory, currentRoutes: pending.currentRoutes,
@@ -980,33 +990,13 @@ final class DeployModel {
             licenseGateError = OwnerFacingCopy.failure(String(localized: "Nothing is waiting to publish — close this and click Publish Site again."))
             return
         }
-        let store = LicensingStore(sourceDirectory: pending.siteDirectory)
-        var policy = (try? store.load()) ?? LicensingPolicy()
-        policy.defaultLicense = license
-        policy.usage = LicenseCatalog.prefilled(policy.usage, for: license)
-        policy.licenseChosen = true
         do {
-            try store.save(policy)
-        } catch let error as LicensingStore.ValidationError {
-            // Mirrors `PlistEditorModel.saveLicensing()`'s treatment of the same error, so the
-            // two paths that can write this policy say the same thing about a bad address.
-            switch error {
-            case .unsafeLicenseURL(let url):
-                await logCenter.append(
-                    source: "license-gate:\(pending.siteID)", stream: .stderr,
-                    text: "Refused to save an unsafe license URL: \(error)")
-                licenseGateError = OwnerFacingCopy.failure(String(localized: "\"\(url)\" isn't a usable license address. Use an https:// URL or a path on this site starting with /."))
-            }
-            return
+            try LicensingStore(sourceDirectory: pending.siteDirectory).choose(license)
         } catch {
             await logCenter.append(
                 source: "license-gate:\(pending.siteID)", stream: .stderr,
                 text: "Saving the content license failed: \(error)")
-            licenseGateError = OwnerFacingCopy.failure(
-                String(localized: "Anglesite couldn't save your license choice."),
-                safe: String(localized: "Nothing was published."),
-                next: String(localized: "Try again."),
-                error: error)
+            licenseGateError = LicenseGateSheetView.saveFailure(error)
             return
         }
         pendingDeploy = nil
@@ -1376,7 +1366,7 @@ final class DeployModel {
     /// foreground callers (`deploy()`, `deployUnavailableReason`) — the user just clicked — and
     /// wrong for `deployAutomatically`, which uses `credentialAvailability(allowingUserInteraction:
     /// false)` instead.
-    private func hasUsableToken() -> Bool {
+    func hasUsableToken() -> Bool {
         credentialAvailability(allowingUserInteraction: true) == .available
     }
 
@@ -1468,7 +1458,8 @@ final class DeployModel {
             cancelRequested = false
             stopCameTooLate = false
         }
-        isAutomaticPublish = publishOrigin == .edit
+        let mayAskForSignIn = presentation == .foreground && !hasJustSignedIn
+        if presentation == .foreground { hasJustSignedIn = false }
         transition(siteID: siteID, to: .running(siteID: siteID, since: Date()))
         wasFirstDeploy = await !CloudflareDeployTarget.hasDeployedBefore(configDirectory: configDirectory)
         logLines = []
@@ -1664,6 +1655,19 @@ final class DeployModel {
                     }
                 }
             }
+        case .failed(let reason, _) where mayAskForSignIn && resolvedTarget is CloudflareDeployTarget
+            && OwnerPhrasing.operationKind(for: reason).needsCloudflareSignIn
+            && !CloudflareStoredAccess.hasEnvironmentToken():
+            // Nothing was built or sent. The owner gets the sign-in, not an error, and this publish
+            // goes on by itself after it. (A token in the environment outranks any sign-in.)
+            pendingDeploy = (siteID, siteDirectory, configDirectory, currentRoutes, containerControlProvider, siteName)
+            drawerPresented = false
+            workerNameConflictPresented = false
+            activityPubHandleRenameConfirmationPresented = false
+            tokenVerification = .idle
+            replacesRefusedSignIn = true
+            tokenPromptPresented = true
+            transition(siteID: siteID, to: .idle)
         case .failed(let reason, let exit):
             workerNameConflictPresented = false
             activityPubHandleRenameConfirmationPresented = false
@@ -1672,15 +1676,14 @@ final class DeployModel {
                 hasPublishedBefore = await PublishStatus.hasBeenPublished(configDirectory: configDirectory)
             }
             transition(siteID: siteID, to: .failed(reason: reason, exitCode: exit))
-            guard presentation == .foreground else { return result }
-            let capturedLog = logText   // snapshot before the suspension; a later deploy clears logLines
+            // Made before the suspension, because a later deploy clears `logLines`. No request means that
+            // the failure text already says all there is to say.
+            guard presentation == .foreground,
+                  let request = DeployFailureSummaryRequest(
+                      reason: reason, exitCode: exit, log: logLines, siteID: siteID)
+            else { return result }
             summarizing = true
-            let summary = await DeployFailureSummaryRequest.run(
-                logText: capturedLog,
-                siteID: siteID,
-                siteDirectory: siteDirectory,
-                using: summarizer
-            )
+            let summary = await summarizer.summarize(request, siteID: siteID, siteDirectory: siteDirectory)
             // Drop the result if another deploy started while we were summarizing — it has already
             // reset failureSummary/summarizing and we must not clobber its state.
             guard summarizationGeneration == myGeneration else { return result }

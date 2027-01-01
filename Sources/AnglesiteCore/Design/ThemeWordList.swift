@@ -10,6 +10,14 @@ public struct ThemeWordList: Sendable {
     public struct Look: Sendable, Decodable {
         /// The ``Theme/id``.
         public let id: String
+        /// The letter style, for example `serif`. For the model, because it can't be measured.
+        public let letters: String
+        /// The shape of its forms.
+        public let shape: LogoLook.Shape
+        /// The weight of its forms.
+        public let weight: LogoLook.Weight
+        /// The kinds of colors that suit it, best first.
+        public let palettes: [LogoLook.Palette]
         /// The words, in English.
         public let words: [String]
     }
@@ -86,6 +94,23 @@ public struct ThemeWordList: Sendable {
         return found.map(\.id)
     }
 
+    /// The ids of all the themes, the ones closest to `logo` first.
+    func looks(for logo: LogoLook) -> [String] {
+        let scored = looks.enumerated().map { offset, look in
+            var score = look.weight == logo.weight ? 1.0 : 0
+            for (rank, palette) in look.palettes.enumerated() where logo.palettes.contains(palette) {
+                score += rank == 0 ? 3 : 1.5
+            }
+            if look.shape == logo.shape {
+                score += 2
+            } else if look.shape != .mixed, logo.shape != .mixed {
+                score -= 1.5
+            }
+            return (id: look.id, score: score, offset: offset)
+        }
+        return scored.sorted { $0.score != $1.score ? $0.score > $1.score : $0.offset < $1.offset }.map(\.id)
+    }
+
     /// The colors that `text` names, in the order of the text.
     func colors(in text: String) -> [NamedColor] {
         Self.named(in: text, from: colors, phrases: \.phrases)
@@ -111,13 +136,25 @@ public struct ThemeWordList: Sendable {
         return isNamed && said.allSatisfy { $0.isEmpty || Self.wordsWithoutLook.contains($0) }
     }
 
-    /// Words that say nothing about a look when they are next to a color.
+    /// Whether `text` has only words such as "use the theme, please", or none.
+    func saysNothing(_ text: String) -> Bool {
+        PlainWords.words(in: text).allSatisfy(Self.wordsWithoutLook.contains)
+    }
+
+    /// Words that say nothing about a look when they are next to a color or to a theme's name. The letters
+    /// are what an apostrophe leaves of "I'd" and "site's".
     private static let wordsWithoutLook = Set(PlainWords.words(in: """
-        a an the and or but with in on of to for from my our me we i it is be are was this that all some any only just \
-        make turn paint use give have want need would should could can like love prefer please mostly mainly lots much \
-        more less very really bit little touch something anything everything site website page web theme design look \
-        color colour colored coloured shade tone hue accent link button background light lighter dark darker bright \
-        brighter pale deep
+        a an the and or but with in on of to for from into as at by so than my our your me us we i you it its them they \
+        he she is be are was were am this that these those there here all every whole entire some any only just also \
+        too both one other another new different same current own main primary secondary first second \
+        make turn paint use give have has had want need would should could can may might must will shall let like love \
+        prefer please thanks thank hi hey hello ok okay yes now again instead maybe perhaps kindly \
+        change changed changing switch set go put get apply pick choose select try add update replace redo keep show see \
+        do does did help mostly mainly lots lot much more most less very really quite rather bit little touch something \
+        anything everything thing kind sort type site website page web homepage blog business company shop store \
+        theme design look style feel scheme palette version color colour colored coloured shade tone hue tint accent \
+        link button heading headline title menu header footer background text light lighter dark darker bright \
+        brighter pale deep s d m t ll re ve
         """))
 
     /// Longer phrases win, so "red velvet" is wine red and not also red.

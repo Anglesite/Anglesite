@@ -69,6 +69,35 @@ extension HTTPCloudflareClient: AISearchProvisioning {
         return result.source
     }
 
+    /// `PATCH /zones/{id}/settings/search_for_agents`, mapping `enabled` to `"on"`/`"off"` — same
+    /// shape as `setMarkdownForAgents` (#2780).
+    public func setSearchForAgents(zoneID: String, enabled: Bool, apiToken: String) async throws {
+        try await core.mutate(
+            method: "PATCH", "/zones/\(zoneID)/settings/search_for_agents",
+            body: ["value": enabled ? "on" : "off"], apiToken: apiToken)
+    }
+
+    /// `PUT /accounts/{id}/ai-search/namespaces/default/instances/{id}` with a
+    /// `search_for_agents` link (`zone_id`, `zone_name`, `hostname`) (#2780).
+    public func linkSearchForAgents(
+        instanceID: String, zoneID: String, zoneName: String, hostname: String, apiToken: String
+    ) async throws {
+        let accountID = try await core.resolveAccountID(apiToken: apiToken)
+        struct LinkBody: Encodable, Sendable {
+            struct SearchForAgents: Encodable, Sendable {
+                let zone_id: String
+                let zone_name: String
+                let hostname: String
+            }
+            let search_for_agents: SearchForAgents
+        }
+        let body = LinkBody(
+            search_for_agents: .init(zone_id: zoneID, zone_name: zoneName, hostname: hostname))
+        try await core.mutate(
+            method: "PUT", Self.aiSearchInstancesPath(accountID: accountID) + "/\(instanceID)",
+            body: body, apiToken: apiToken)
+    }
+
     /// The instances of the `default` namespace. Cloudflare makes that namespace for every
     /// account (https://developers.cloudflare.com/ai-search/concepts/namespaces/), and puts each
     /// instance made without a namespace in it.

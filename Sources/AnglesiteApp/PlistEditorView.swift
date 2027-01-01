@@ -8,6 +8,7 @@ import AnglesiteCore
 /// this module — can name a tab to land on from outside this view).
 enum SettingsTab: String, CaseIterable, Identifiable {
     case website = "Website"
+    case menu = "Menu"
     case analytics = "Analytics"
     case redirects = "Redirects"
     case licensing = "Licensing"
@@ -20,6 +21,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     var symbolName: String {
         switch self {
         case .website: return "globe"
+        case .menu: return "list.bullet.indent"
         case .analytics: return "chart.bar.xaxis"
         case .redirects: return "arrow.triangle.turn.up.right.diamond.fill"
         case .licensing: return "checkmark.seal"
@@ -46,8 +48,8 @@ struct PlistEditorView: View {
     @State private var selectedTab: SettingsTab = .website
     @State private var showingCustomAnalyticsHelp = false
     @State private var showingUTMCodesSheet = false
-    /// Whether the owner opened or closed Other Hosts. `nil` until they do: the group is then open
-    /// only for a site that already publishes somewhere other than Cloudflare.
+    /// Whether the owner opened or closed Other Hosts, which only a site on another host has. `nil`
+    /// until they do: the group is then open.
     @State private var showsOtherHosts: Bool?
     /// The same for Other Analytics: open by itself only for a site that already has custom code.
     @State private var showsOtherAnalytics: Bool?
@@ -76,7 +78,9 @@ struct PlistEditorView: View {
             model.requestedTab = nil
         }
         .onChange(of: titleFocused) { wasFocused, isFocused in
-            if wasFocused && !isFocused {
+            // Only after an edit: the owner who clicks in Title and out again renames nothing. Return
+            // always does, and so repairs a page header that still shows an older name.
+            if wasFocused && !isFocused && model.titleAwaitingRename {
                 Task { await saveWebsiteTitle() }
             }
         }
@@ -98,6 +102,8 @@ struct PlistEditorView: View {
         .onChange(of: selectedTab) { oldValue, _ in
             if oldValue == .website {
                 Task { await model.saveBusinessDetails() }
+            } else if oldValue == .menu {
+                Task { await model.siteMenu.save() }
             } else if oldValue == .analytics {
                 Task {
                     await model.saveAnalytics()
@@ -223,6 +229,11 @@ struct PlistEditorView: View {
                             .labelStyle(.status(.warning))
                             .font(.callout)
                     }
+                    if selectedTab != .menu, let menuError = model.siteMenu.failure?.summary {
+                        Label(menuError, systemImage: "exclamationmark.triangle.fill")
+                            .labelStyle(.status(.warning))
+                            .font(.callout)
+                    }
                     if selectedTab != .redirects, let redirectsError = model.redirectsError {
                         Label(redirectsError, systemImage: "exclamationmark.triangle.fill")
                             .labelStyle(.status(.warning))
@@ -248,6 +259,9 @@ struct PlistEditorView: View {
                     case .website:
                         inTabError(model.langError, detail: model.langErrorDetail)
                         websiteTab
+                    case .menu:
+                        inTabError(model.siteMenu.failure?.summary, detail: model.siteMenu.failure?.detail)
+                        SiteMenuTab(model: model.siteMenu)
                     case .analytics:
                         analyticsTab
                     case .redirects:
@@ -513,26 +527,28 @@ struct PlistEditorView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(Self.deployTargetName(model.deployTargetID))
                             .padding(.top, 3)
-                        // Cloudflare is the host Anglesite offers first; any other is behind a
-                        // disclosure (#2658, "Cloudflare first").
-                        DisclosureGroup("Other Hosts", isExpanded: otherHostsExpanded) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                // `labelsHidden` hides the title visually (the grid's own leading
-                                // cell is the visible label) while keeping it as the control's
-                                // accessibility label, same as the analytics toggle below.
-                                Picker("Publishes To", selection: deployTargetBinding) {
-                                    ForEach(DeployTargetSelection.selectableIDs, id: \.self) { id in
-                                        Text(Self.deployTargetName(id)).tag(id)
+                        // A publish to any other host stops (`PublishSequence.otherHostReason`), so none is
+                        // offered. A site that has one already gets the way back to Cloudflare.
+                        if model.deployTargetID != CloudflareDeployTarget.id {
+                            DisclosureGroup("Other Hosts", isExpanded: otherHostsExpanded) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    // `labelsHidden` hides the title visually (the grid's own leading
+                                    // cell is the visible label) while keeping it as the control's
+                                    // accessibility label, same as the analytics toggle below.
+                                    Picker("Publishes To", selection: deployTargetBinding) {
+                                        ForEach(DeployTargetSelection.selectableIDs, id: \.self) { id in
+                                            Text(Self.deployTargetName(id)).tag(id)
+                                        }
                                     }
+                                    .labelsHidden()
+                                    .frame(minWidth: 220, alignment: .leading)
+                                    Text("Anglesite can't publish to GitHub Pages yet. To publish this site, choose Cloudflare.")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
                                 }
-                                .labelsHidden()
-                                .frame(minWidth: 220, alignment: .leading)
-                                Text("The host your next publish goes to. Whatever you published before stays online until you publish again. GitHub Pages publishes with the GitHub token in Settings → Advanced → Credentials.")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
+                                .padding(.top, 4)
                             }
-                            .padding(.top, 4)
                         }
                     }
                 }
@@ -542,7 +558,7 @@ struct PlistEditorView: View {
 
     private var otherHostsExpanded: Binding<Bool> {
         Binding(
-            get: { showsOtherHosts ?? (model.deployTargetID != CloudflareDeployTarget.id) },
+            get: { showsOtherHosts ?? true },
             set: { showsOtherHosts = $0 })
     }
 
@@ -659,6 +675,9 @@ struct PlistEditorView: View {
                         .labelStyle(.status(.warning))
                         .font(.callout)
                     if let detail = model.analyticsErrorDetail { FailureDetailsView(detail: detail) }
+                    CloudflareSignInPrompt(message: model.analyticsError) {
+                        Task { await model.setCloudflareAnalyticsEnabled(true) }
+                    }
                 }
             }
             rumSummarySection
@@ -693,6 +712,9 @@ struct PlistEditorView: View {
                             .labelStyle(.status(.warning))
                             .font(.callout)
                         if let detail = model.rumSummaryErrorDetail { FailureDetailsView(detail: detail) }
+                        CloudflareSignInPrompt(message: rumSummaryError, opensByItself: false) {
+                            Task { await model.loadRUMSummary() }
+                        }
                     } else if let summary = model.rumSummary {
                         if summary.dailyPageviews.isEmpty {
                             Text("No traffic recorded in the last 7 days.")
@@ -906,11 +928,13 @@ struct PlistEditorView: View {
                 Label(mtaStsError, systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
                     .font(.callout)
+                CloudflareSignInPrompt(message: mtaStsError) { Task { await model.publishMtaStsDNSRecords() } }
             } else if let outcome = model.mtaStsHostOutcome {
                 let message = PlistEditorModel.mtaStsHostMessage(outcome)
                 Label(message.text, systemImage: message.symbol)
                     .foregroundStyle(message.isProblem ? AnyShapeStyle(Color.orange) : AnyShapeStyle(HierarchicalShapeStyle.secondary))
                     .font(.callout)
+                CloudflareSignInPrompt(message: message.text) { Task { await model.publishMtaStsDNSRecords() } }
             }
         }
         .alert("Replace the existing mail settings?", isPresented: $model.mtaStsReplaceConfirmationPresented) {
@@ -1445,6 +1469,9 @@ struct PlistEditorView: View {
                     .labelStyle(.status(.warning))
                     .font(.callout)
                 if let detail = model.inboxCaptureErrorDetail { FailureDetailsView(detail: detail) }
+                CloudflareSignInPrompt(message: inboxCaptureError) {
+                    Task { await model.setFeature(.inboxCapture, isOn: true) }
+                }
             }
             if model.inboxCaptureEnabled {
                 Divider()
@@ -1465,7 +1492,7 @@ struct PlistEditorView: View {
                         StatusLabel(inboxForwardEmailError, tone: .danger)
                             .font(.caption)
                     }
-                    Text("Optional — also sends each submission to this address by email. Leave blank to keep submissions only in your site's inbox.")
+                    Text("Optional — also sends each submission to this address by email. Leave blank to keep submissions only in Form Messages.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

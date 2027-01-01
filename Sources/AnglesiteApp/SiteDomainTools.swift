@@ -86,9 +86,13 @@ final class SiteDomainTools {
     /// sheet's own dismissal transaction finishes, rather than flipping both sheets'
     /// `sheetPresented` bindings synchronously from one button action — see
     /// `ConnectDomainModel.pendingBuyDomain`'s doc comment.
-    func connectDomainSheetDidClose() {
-        guard connectDomain.pendingBuyDomain else { return }
+    ///
+    /// - Returns: Whether Buy a Domain follows.
+    @discardableResult
+    func connectDomainSheetDidClose() -> Bool {
+        guard connectDomain.pendingBuyDomain else { return false }
         connectDomain.pendingBuyDomain = false
         buyDomain.openSheet()
+        return true
     }
 }

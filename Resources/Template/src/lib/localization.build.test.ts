@@ -1,7 +1,7 @@
 // Resources/Template/src/lib/localization.build.test.ts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, cp, writeFile, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, cp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,7 +14,7 @@ function htmlLangOf(html: string): string | undefined {
   return html.match(/<html lang="([^"]*)"/)?.[1];
 }
 
-test("site language: site default and per-entry override both reach <html lang>", async () => {
+test("site language: the site default, a per-entry override and connected translations all reach the page", async () => {
   const fixtureDir = await mkdtemp(join(tmpdir(), "anglesite-lang-fixture-"));
   try {
     await cp(TEMPLATE_ROOT, fixtureDir, {
@@ -42,6 +42,23 @@ test("site language: site default and per-entry override both reach <html lang>"
     await writeFile(
       join(fixtureDir, "src/pages/plain-lang.md"),
       '---\nlayout: ../layouts/BaseLayout.astro\ntitle: "Plain Page With Override"\nlang: "de"\n---\n\nBody.\n',
+      "utf8",
+    );
+
+    // #2947: an .astro page can't state its language, so the connection to its translation does.
+    await mkdir(join(fixtureDir, "src/pages/es"), { recursive: true });
+    await writeFile(
+      join(fixtureDir, "src/pages/es/hola.astro"),
+      '---\nimport BaseLayout from "../../layouts/BaseLayout.astro";\n---\n<BaseLayout title="Hola"><h1>Hola</h1></BaseLayout>\n',
+      "utf8",
+    );
+    await writeFile(
+      join(fixtureDir, "src/data/translations.json"),
+      JSON.stringify({ groups: [[
+        { path: "/", file: "src/pages/index.astro" },
+        { path: "/plain-lang/", file: "src/pages/plain-lang.md" },
+        { path: "/es/hola/", file: "src/pages/es/hola.astro", lang: "es" },
+      ]] }),
       "utf8",
     );
 
@@ -77,6 +94,25 @@ test("site language: site default and per-entry override both reach <html lang>"
         "a plain Markdown page using the layout: frontmatter mechanism must render its lang override " +
           "(frontmatter is passed as Astro.props.frontmatter, not spread at the top level)",
       );
+    }
+    {
+      const alternates = [
+        ["fr-CA", "https://example.com/"], ["de", "https://example.com/plain-lang/"],
+        ["es", "https://example.com/es/hola/"], ["x-default", "https://example.com/"],
+      ];
+      for (const page of ["index.html", "plain-lang/index.html", "es/hola/index.html"]) {
+        const html = await readFile(join(fixtureDir, "dist", page), "utf8");
+        const links = [...html.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g)].map((link) => link.slice(1));
+        assert.deepEqual(links, alternates, `${page} must have the links of its whole group, itself included`);
+        assert.equal(html.match(/<nav class="language-links"/g)?.length, 1, `${page} must show its languages once`);
+        assert.equal(html.match(/<a [^>]*aria-current="page"[^>]*>(Français|Deutsch|Español)<\/a>/g)?.length, 1, page);
+      }
+      const spanish = await readFile(join(fixtureDir, "dist/es/hola/index.html"), "utf8");
+      assert.equal(htmlLangOf(spanish), "es", "the connection must give an .astro page its language");
+      const other = await readFile(join(fixtureDir, "dist/blog/lang-override/index.html"), "utf8");
+      assert.equal(/<link [^>]*hreflang=|<nav class="language-links"/.test(other), false, "a page with no translation must have no language links");
+      const sitemap = await readFile(join(fixtureDir, "dist/sitemap.xml"), "utf8");
+      assert.equal(sitemap.match(/<xhtml:link /g)?.length, 12, "the site map must have the four links of each of the three pages");
     }
   } finally {
     await rm(fixtureDir, { recursive: true, force: true });
