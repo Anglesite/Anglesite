@@ -210,9 +210,19 @@ final class WYSIWYGInspectorModel {
         Task { await commit(name: name, value: .bool(value)) }
     }
 
+    @ObservationIgnored private var lastCommit: Task<Void, Never>?
+
+    /// Changes one after the other: the page refuses a change made from the version before the last one,
+    /// so a second change sent too early would be lost.
     private func commit(name: String, value: PropValue) async {
-        let previous = node?.props[name] ?? .null
-        await controller.submit(.setProp(blockId: blockId, propName: name, value: value, previousValue: previous))
+        let earlier = lastCommit
+        let task = Task {
+            await earlier?.value
+            let previous = node?.props[name] ?? .null
+            await controller.submit(.setProp(blockId: blockId, propName: name, value: value, previousValue: previous))
+        }
+        lastCommit = task
+        await task.value
     }
 
     // MARK: - Embeds (#2944)
