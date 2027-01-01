@@ -1,4 +1,5 @@
-import { codeLines } from "./rich-text.js";
+import { FORMAT_KINDS, codeLines } from "./rich-text.js";
+import type { FormatKind } from "./types.js";
 
 /** What a paste can bring that a page's text can't hold. The note after the paste names it. */
 export type Lost = "pictures" | "media" | "tables";
@@ -17,9 +18,7 @@ const BLOCKS =
   "h1, h2, h3, h4, h5, h6, header, hr, li, main, nav, ol, p, pre, section, summary, table, tbody, td, tfoot, th, thead, tr, ul";
 
 interface Marks {
-  strong: boolean;
-  em: boolean;
-  code: boolean;
+  formats: ReadonlySet<FormatKind>;
   href: string | null;
 }
 
@@ -54,7 +53,7 @@ class PasteCleaner {
     const source = this.#doc.implementation.createHTMLDocument("");
     source.body.innerHTML = html;
     const place: Place = { holder: this.root, text: null };
-    this.#children(source.body, { strong: false, em: false, code: false, href: null }, place);
+    this.#children(source.body, { formats: new Set(), href: null }, place);
     this.#end(place);
   }
 
@@ -107,7 +106,7 @@ class PasteCleaner {
       holder.append(heading);
       const inside: Place = { holder: null, text: heading };
       // A heading is bold already.
-      this.#children(el, { ...marks, strong: false }, inside);
+      this.#children(el, { ...marks, formats: without(marks.formats, "strong") }, inside);
       for (const bold of Array.from(heading.querySelectorAll("strong"))) bold.replaceWith(...Array.from(bold.childNodes));
       this.#end(inside);
     } else {
@@ -146,9 +145,9 @@ class PasteCleaner {
       place.text = this.#doc.createElement("p");
       place.holder?.append(place.text);
     }
-    const tags = [marks.href !== null && "a", marks.strong && "strong", marks.em && "em", marks.code && "code"];
+    const tags = [...(marks.href !== null ? ["a"] : []), ...FORMAT_KINDS.filter((kind) => marks.formats.has(kind))];
     let node: Node = this.#doc.createTextNode(text);
-    for (const tag of tags.filter((name) => name !== false).reverse()) {
+    for (const tag of tags.reverse()) {
       const format = this.#doc.createElement(tag);
       if (tag === "a") format.setAttribute("href", marks.href!);
       format.append(node);
@@ -258,12 +257,15 @@ class PasteCleaner {
    *  that it copies in a `<b>` that isn't bold. */
   #marksOf(el: HTMLElement, marks: Marks): Marks {
     const { fontWeight = "", fontStyle = "" } = el.style ?? {};
-    const isBold = /^(bold|bolder|[6-9]\d\d)$/.test(fontWeight) || (!/^(normal|lighter|[1-5]\d\d)$/.test(fontWeight) && (marks.strong || el.matches("b, strong")));
-    const isItalic = /^(italic|oblique)/.test(fontStyle) || (fontStyle !== "normal" && (marks.em || el.matches("i, em")));
+    const isBold = /^(bold|bolder|[6-9]\d\d)$/.test(fontWeight) || (!/^(normal|lighter|[1-5]\d\d)$/.test(fontWeight) && (marks.formats.has("strong") || el.matches("b, strong")));
+    const isItalic = /^(italic|oblique)/.test(fontStyle) || (fontStyle !== "normal" && (marks.formats.has("em") || el.matches("i, em")));
+    const formats = without(marks.formats, "strong", "em");
+    if (isBold) formats.add("strong");
+    if (isItalic) formats.add("em");
+    const own = { tt: "code", strike: "s" }[el.localName] ?? el.localName;
+    if (own !== "strong" && own !== "em" && (FORMAT_KINDS as readonly string[]).includes(own)) formats.add(own as FormatKind);
     return {
-      strong: isBold,
-      em: isItalic,
-      code: marks.code || el.matches("code, kbd, samp, tt"),
+      formats,
       href: (el.localName === "a" && this.#address(el.getAttribute("href") ?? "")) || marks.href,
     };
   }
@@ -281,6 +283,10 @@ class PasteCleaner {
       return null;
     }
   }
+}
+
+function without(formats: ReadonlySet<FormatKind>, ...kinds: FormatKind[]): Set<FormatKind> {
+  return new Set([...formats].filter((format) => !kinds.includes(format)));
 }
 
 interface LooseItem {

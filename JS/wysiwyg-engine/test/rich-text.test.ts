@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from "vitest";
-import {
+import { FORMAT_KINDS,
   blockRuns,
   runsFromElement,
   plainText,
@@ -88,6 +88,11 @@ describe("runsFromElement", () => {
       { kind: "code", text: "x" },
       { kind: "text", text: "." },
     ]);
+  });
+
+  it("recognizes every inline element of the Format menu (#2831)", () => {
+    const root = setBody(FORMAT_KINDS.map((kind) => `<${kind}>${kind}</${kind}>`).join(""));
+    expect(runsFromElement(root)).toEqual(FORMAT_KINDS.map((kind) => ({ kind, text: kind })));
   });
 
   it("treats <b> and <i> as strong/em aliases", () => {

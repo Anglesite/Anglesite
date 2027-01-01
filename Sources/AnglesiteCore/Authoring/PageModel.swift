@@ -93,7 +93,7 @@ public struct PageModel: Sendable, Equatable, Codable {
     }
 
     /// One run of a node's text, in the sidecar's flat `editText` shape: the text, the inline
-    /// marks on it (`"strong"`, `"em"`, `"code"`), and the link it sits in, if any. `br` marks a
+    /// marks on it (`RichTextRun.Kind.marks`), and the link it sits in, if any. `br` marks a
     /// line break, whose text is a newline.
     public struct TextRun: Sendable, Equatable, Codable {
         public let text: String

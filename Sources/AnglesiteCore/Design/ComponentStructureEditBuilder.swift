@@ -310,7 +310,7 @@ public enum ComponentStructureEditBuilder {
     }
 
     /// Builds the `editText` message: replace `textNodeId`'s rich-text runs. `runs` encodes to
-    /// the sidecar's ACTUAL wire shape — `{text, marks: ("strong"|"em"|"code")[], href?}`
+    /// the sidecar's ACTUAL wire shape — `{text, marks: ("strong"|"em"|"sub"|…)[], href?}`
     /// (`apply-edit-schema.mjs`'s `runs` field, consumed by `text-run-edit.mjs`'s
     /// `serializeRuns`) — NOT `RichTextRun`'s own Codable shape (`{kind, text, href, children}`).
     /// That own-Codable encoding doesn't exist on the wire at all: Zod silently strips the
@@ -348,7 +348,7 @@ public enum ComponentStructureEditBuilder {
         var href = href
         switch run.kind {
         case .text, .lineBreak: break
-        case .strong, .em, .code:
+        case .ins, .del, .strong, .em, .u, .s, .mark, .small, .q, .cite, .dfn, .abbr, .code, .kbd, .samp, .var, .sup, .sub:
             if !marks.contains(run.kind.rawValue) { marks.append(run.kind.rawValue) }
         case .link:
             href = run.href ?? href
@@ -356,7 +356,7 @@ public enum ComponentStructureEditBuilder {
         if let children = run.children, !children.isEmpty {
             return children.flatMap { wireRuns($0, marks: marks, href: href) }
         }
-        let canonical = ["strong", "em", "code"].filter(marks.contains)
+        let canonical = RichTextRun.Kind.marks.map(\.rawValue).filter(marks.contains)
         var obj: [String: JSONValue] = ["text": .string(run.text), "marks": .array(canonical.map(JSONValue.string))]
         if let href { obj["href"] = .string(href) }
         // A sidecar that doesn't know `br` writes the run's newline, which shows as a space.
