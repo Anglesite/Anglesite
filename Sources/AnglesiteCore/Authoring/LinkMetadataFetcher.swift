@@ -49,7 +49,7 @@ public struct LinkMetadataFetcher: Sendable {
         if let mime = http.mimeType, !mime.localizedCaseInsensitiveContains("html") {
             throw LinkMetadataFetchError(reason: "That link isn't a web page (\(mime))")
         }
-        let html = Self.decode(data.prefix(Self.maximumBodyBytes), textEncodingName: http.textEncodingName)
+        let html = WebText.html(data.prefix(Self.maximumBodyBytes), response: http)
         var metadata = LinkMetadataParser.parse(html: html)
         // Resolve `og:image` here rather than in the parser: relative and protocol-relative values
         // are common and only mean something next to the URL the bytes actually came from — which
@@ -72,23 +72,5 @@ public struct LinkMetadataFetcher: Sendable {
               resolved.host?.isEmpty == false
         else { return nil }
         return resolved.absoluteString
-    }
-
-    /// Decode using the response's declared charset when it names one, else UTF-8, else lossy
-    /// UTF-8 — a wrong-charset decode still yields scannable ASCII `<meta>` markup.
-    static func decode(_ data: Data, textEncodingName: String?) -> String {
-        // The IANA charset-name lookup is CoreFoundation, Darwin-only (this repo treats CF as
-        // non-portable throughout). Off-Darwin the UTF-8 fallback below still yields scannable
-        // ASCII `<meta>` markup for any ASCII-compatible page encoding.
-        #if canImport(Darwin)
-        if let name = textEncodingName {
-            let cfEncoding = CFStringConvertIANACharSetNameToEncoding(name as CFString)
-            if cfEncoding != kCFStringEncodingInvalidId {
-                let encoding = String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(cfEncoding))
-                if let decoded = String(data: data, encoding: encoding) { return decoded }
-            }
-        }
-        #endif
-        return String(data: data, encoding: .utf8) ?? String(decoding: data, as: UTF8.self)
     }
 }

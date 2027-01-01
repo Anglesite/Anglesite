@@ -29,6 +29,9 @@ public struct GateContext: Sendable {
     /// uses this set to *skip* (neither flag nor confirm) any href whose first segment falls inside
     /// that generated space, instead of reporting a false 404.
     public var dynamicRouteDirectories: Set<String>
+    /// The blocks of this site, such as `Card`, that have an `imageAlt` field for the picture on them. A site
+    /// keeps its own version of a block, and an older one can lack the field.
+    public var cardsWithImageDescription: Set<String>
 
     public init(
         resolvedTokens: [String: String],
@@ -37,7 +40,8 @@ public struct GateContext: Sendable {
         accentIsText: Bool = true,
         internalRoutes: Set<String>,
         assetRoot: URL,
-        dynamicRouteDirectories: Set<String> = []
+        dynamicRouteDirectories: Set<String> = [],
+        cardsWithImageDescription: Set<String> = ["Card", "TiltCard"]
     ) {
         self.resolvedTokens = resolvedTokens
         self.darkTokens = darkTokens
@@ -46,6 +50,7 @@ public struct GateContext: Sendable {
         self.internalRoutes = internalRoutes
         self.assetRoot = assetRoot
         self.dynamicRouteDirectories = dynamicRouteDirectories
+        self.cardsWithImageDescription = cardsWithImageDescription
     }
 }
 
@@ -64,6 +69,9 @@ extension GateContext {
         let pagesURL = sourceDirectory.appendingPathComponent("src/pages")
         let derived = Self.routes(underPagesDirectory: pagesURL)
 
+        let blocks = (try? BlockManifest.load(siteDirectory: sourceDirectory))?.blocks ?? []
+        let cards = blocks.filter { $0.props.contains { $0.name == "imageAlt" } }.map(\.componentName)
+
         let assetRoot = sourceDirectory.appendingPathComponent("public")
         return GateContext(
             resolvedTokens: tokens,
@@ -72,7 +80,8 @@ extension GateContext {
             accentIsText: ContrastGate.drawsText(in: "color-accent", css: css),
             internalRoutes: derived.routes,
             assetRoot: assetRoot,
-            dynamicRouteDirectories: derived.dynamicDirectories)
+            dynamicRouteDirectories: derived.dynamicDirectories,
+            cardsWithImageDescription: Set(cards))
     }
 
     /// Canonical form for a site-relative path, applied to **both** sides of `LinkIntegrityGate`'s

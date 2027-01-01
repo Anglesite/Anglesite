@@ -128,7 +128,7 @@ public enum WYSIWYGBlockPalette {
 
     private static let imageProps: [WYSIWYGPropDescriptor] = [
         .init(name: "src", label: "Source", kind: .text),
-        .init(name: "alt", label: "Alt Text", kind: .text),
+        .init(name: "alt", label: "Alt Text", kind: .imageDescription),
     ]
 
     /// The manifest's fields, or better ones for the template's own blocks: the manifest has no default

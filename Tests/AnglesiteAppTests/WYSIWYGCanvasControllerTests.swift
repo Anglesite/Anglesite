@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import AnglesiteAppCore
 @testable import AnglesiteCore
+import AnglesiteBridgeCore
 
 @Suite("WYSIWYGCanvasController")
 @MainActor
@@ -35,6 +36,34 @@ struct WYSIWYGCanvasControllerTests {
         #expect(controller.isEditingText)
         controller.updateTextEditing(false, revision: 4)
         #expect(!controller.isEditingText)
+    }
+
+    @Test("Find Next opens the find bar when there are no words to look for yet")
+    func findWithoutWords() {
+        let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
+        let controller = WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
+        controller.find()
+        #expect(controller.isFindBarPresented)
+    }
+
+    @Test("Find says when the page doesn't have the words, until they change")
+    func findFoundNothing() {
+        let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
+        let controller = WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
+        controller.findQuery = "barn"
+        controller.didFind("barn", found: false)
+        #expect(controller.findFoundNothing)
+        controller.findQuery = "barns"
+        #expect(!controller.findFoundNothing)
+        // The answer for the old words comes late.
+        controller.didFind("barn", found: false)
+        #expect(!controller.findFoundNothing)
+    }
+
+    @Test("Edit ▸ Rewrite can ask for another text after one that failed, but not while one is on its way")
+    func rewriteStage() {
+        let stages: [WYSIWYGTextBar.Phase] = [.buttons, .failed(message: nil), .rewriting, .preview(text: "a", notice: nil)]
+        #expect(stages.map(WYSIWYGCanvasController.RewriteStage.init) == [.ready, .ready, .writing, .suggested])
     }
 
     @Test("submit adopts the fresh model on a version-mismatch rejection without calling onOpApplied")

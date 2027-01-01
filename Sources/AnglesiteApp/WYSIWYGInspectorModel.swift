@@ -156,6 +156,23 @@ final class WYSIWYGInspectorModel {
         Task { await commit(name: name, value: .string(value)) }
     }
 
+    /// The descriptions that the page doesn't have yet, by prop.
+    private var sentDescriptions: [String: ImageDescription] = [:]
+
+    func imageDescription(for name: String) -> ImageDescription {
+        sentDescriptions[name] ?? ImageDescription(alt: node?.props[name])
+    }
+
+    func setImageDescription(_ description: ImageDescription, for name: String) {
+        // Not only what the page has: the owner can take back a change that is still on its way.
+        guard description != imageDescription(for: name) else { return }
+        sentDescriptions[name] = description
+        Task {
+            await commit(name: name, value: description.alt)
+            if sentDescriptions[name] == description { sentDescriptions[name] = nil }
+        }
+    }
+
     func numberValue(for name: String) -> Double {
         guard case .number(let value)? = node?.props[name] else { return 0 }
         return value
