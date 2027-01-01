@@ -324,10 +324,10 @@ excluded.
 ## `linux-flatpak-build` — Flatpak manifest + AnglesiteLinux (non-required)
 
 **What it runs:** builds `packaging/flatpak/io.dwk.anglesite.linux.yml` for
-real inside a GNOME-SDK Flatpak sandbox and runs `AnglesiteLinuxTests`
+real inside a GNOME-SDK Flatpak sandbox and runs `AnglesiteShellCoreTests`
 inside the build shell via `flatpak-builder --build-shell`. Since #1968 that
 suite (the `ShellModel` lifecycle + engine-candidate tests) lives on the
-GTK-free `AnglesiteLinuxCore` library and *also* runs in `linux-build-test`
+GTK-free `AnglesiteShellCore` library and *also* runs in `linux-build-test`
 on every Swift PR; what only this lane covers is that the GTK/WebKitGTK
 executable still builds. `AnglesiteCoreTests` is out of scope, tracked in
 [#1284](https://github.com/Anglesite/Anglesite/issues/1284).
@@ -681,9 +681,9 @@ template's `cf` and `@cloudflare/vite-plugin` versions first.
 container) is the Linux counterpart to `build-test`, but only compiles and
 tests the subset of targets that are Darwin-independent so far
 (`AnglesiteSiteModel`, `AnglesiteQuickLookSupport`, `AnglesiteCore`,
-`AnglesiteBridgeCore`, and the Linux shell's GTK-free `AnglesiteLinuxCore`
+`AnglesiteBridgeCore`, and the Linux and Windows shells' `AnglesiteShellCore`
 as of this writing — the portable set expands as more of the cross-platform
-port lands). Its `swift test` is what runs `AnglesiteLinuxTests`
+port lands). Its `swift test` is what runs `AnglesiteShellCoreTests`
 (`ShellModel`'s site-lifecycle suite, #1968) on every Swift PR; the
 GTK/WebKitGTK adapter code in the `AnglesiteLinux` executable itself is still
 only built by the non-required Flatpak lane. A red here is either a
@@ -748,6 +748,27 @@ What a red usually means:
 
 The test window (`ANGLESITE_WINDOWS_SHELL=1`) is not built here. To run the
 tests on your own Windows PC, see "Developing on Windows" in the README.
+
+## `windows-container` — a large site in our container on Windows (non-required, own workflow)
+
+`.github/workflows/windows-container.yml` opens a large made-up site on Windows
+in the same way as the app will (#569), two times, and measures it:
+`scripts/windows-container-probe/README.md`. It needs the `windows-2025` runner,
+because that is the only standard one that can run WSL containers. It runs for a
+change to the container's own code, and not for a change to the rest of the
+shared code, so start it by hand for a change to `LocalContainerSiteRuntime` or
+`HostSourceSync`.
+
+What a red usually means:
+
+- **"has a different checksum" or "Could not download".** Microsoft's package on
+  NuGet. The version and the checksum are in
+  `packaging/windows/get-wslc-sdk.ps1`.
+- **"FAILED: …" in "Open a large site two times".** The line says which step
+  failed. The lines above it, with the time in front, are the app's own log:
+  `[clone]`, `[astro]` and `[mcp]` are from the container.
+- **A result with "BAD".** The job stays green: a slow machine is not a fault.
+  Start it again, and look for a cause only when it stays slow.
 
 ## Release build (`main` and manual runs only)
 
