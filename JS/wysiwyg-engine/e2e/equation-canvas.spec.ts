@@ -15,13 +15,16 @@ const constant = (name: string): string => {
 /** `a+b/c` with an empty power on the c, as `MathFormula.editorMarkup` writes it. */
 const MARKUP = `<math display="block"><mrow data-path=""><mi data-path="0">a</mi><mo data-path="1">+</mo><mfrac data-path="2"><mrow data-path="2.0"><mi data-path="2.0.0">b</mi></mrow><mrow data-path="2.1"><msup data-path="2.1.0"><mrow data-path="2.1.0.0"><mi data-path="2.1.0.0.0">c</mi></mrow><mrow data-path="2.1.0.1"><mi class="empty">\u25a1</mi></mrow></msup></mrow></mfrac></mrow></math>`;
 
-async function draw(page: Page, path: string, offset: number): Promise<void> {
-  // As `callAsyncJavaScript` runs it. The page's own policy lets no script run.
-  await page.evaluate(`(async (markup, path, offset, isFocused) => { ${constant("drawScript")} })(${JSON.stringify(MARKUP)}, ${JSON.stringify(path)}, ${offset}, true)`);
+/** Runs a script of the app with its arguments, as `callAsyncJavaScript` does. The page's own policy lets no
+ *  script run. */
+async function run<Result>(page: Page, script: string, names: string, ...values: unknown[]): Promise<Result> {
+  const body = await page.evaluateHandle<(...values: unknown[]) => Promise<Result>>(`(async (${names}) => { ${constant(script)} })`);
+  return body.evaluate((run, values) => run(...values), values);
 }
+const draw = (page: Page, path: string, offset: number) =>
+  run<void>(page, "drawScript", "markup, path, offset, isFocused", MARKUP, path, offset, true);
 const box = (page: Page, selector: string) => page.locator(selector).evaluate((el) => el.getBoundingClientRect().toJSON() as DOMRect);
-const hit = (page: Page, x: number, y: number) =>
-  page.evaluate(`((x, y) => { ${constant("hitScript")} })(${x}, ${y})`) as Promise<{ path: string; isAfter: boolean }>;
+const hit = (page: Page, x: number, y: number) => run<{ path: string; isAfter: boolean }>(page, "hitScript", "x, y", x, y);
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 130 });
