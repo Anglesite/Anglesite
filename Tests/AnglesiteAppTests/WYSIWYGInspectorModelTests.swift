@@ -237,7 +237,7 @@ struct WYSIWYGInspectorModelTests {
         }
         #expect(metadata("Hero") == ("Hero", nil))
         #expect(metadata("open-sign") == ("open-sign", nil))
-        #expect(metadata("dialog") == ("dialog", "dialog"))
+        #expect(metadata("object") == ("object", "object"))
         #expect(metadata("") == ("Text", nil))
         #expect(metadata("ul") == ("Unordered List", "ul"))
         // The Format menu and Metadata say the same.
