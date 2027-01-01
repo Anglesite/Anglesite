@@ -67,3 +67,7 @@ test("a long description ends at a word", () => {
   assert.match(text, /word…$/);
   assert.equal(itemDescription({ name: "Soup" }, "a".repeat(200)).length, 156);
 });
+
+test("a description has a reading in brackets", () => {
+  assert.equal(itemDescription({ name: "Tea" }, "<ruby>抹茶<rt>まっちゃ</rt></ruby> from Uji."), "抹茶(まっちゃ) from Uji.");
+});
