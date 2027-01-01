@@ -162,12 +162,19 @@ final class WYSIWYGInspectorModel {
     /// The value of a stepper: what the page's source says, or what the component uses while the source
     /// says nothing.
     func number(for descriptor: WYSIWYGPropDescriptor) -> Double {
-        if case .number(let value)? = node?.props[descriptor.name] { return value }
+        switch node?.props[descriptor.name] {
+        case .number(let value)?: return value
+        case .string(let text)?: if let value = Double(text) { return value }
+        default: break
+        }
         return descriptor.defaultValue.flatMap(Double.init) ?? 0
     }
 
     func setNumber(_ value: Double, for name: String) {
-        Task { await commit(name: name, value: .number(value)) }
+        // The attribute of an HTML element is text.
+        let isAttribute = node?.kind == .element
+        let text = value.formatted(.number.grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
+        Task { await commit(name: name, value: isAttribute ? .string(text) : .number(value)) }
     }
 
     func boolValue(for name: String) -> Bool {

@@ -6,6 +6,7 @@
 // bottom of the viewport, so the `anglesite:nav` anchor is slotted into SiteDock and
 // integration-injected nav items land in the dock rather than floating above the page.
 import "../styles/global.css";
+import "../lib/text-direction.css";
 import Hcard from "../components/Hcard.astro";
 import Rights from "../components/Rights.astro";
 import SiteDock from "../components/SiteDock.astro";
@@ -13,6 +14,7 @@ import SiteFooter from "../components/SiteFooter.astro";
 import { readConfig, siteLang } from "../../scripts/config";
 import LanguageLinks from "../lib/LanguageLinks.astro";
 import { pageTranslations } from "../lib/translations.ts";
+import { pageDirection } from "../lib/text-direction.ts";
 import { readAnglesiteConfig, pickRunningExperiment } from "../../scripts/anglesite-config";
 import { GOAL_BEACON_SCRIPT_PATH } from "../../scripts/experiments-paths.ts";
 import { licensingPolicy, siteLicense } from "../lib/licensing-data.ts";
@@ -155,7 +157,7 @@ const siteName = readConfig("SITE_NAME");
 ---
 
 <!doctype html>
-<html lang={effectiveLang}>
+<html lang={effectiveLang} dir={pageDirection(effectiveLang)}>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />

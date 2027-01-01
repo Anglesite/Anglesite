@@ -133,11 +133,11 @@ jobs:
           # macOS lanes, which share five runner slots with every other PR, so they list only
           # what those lanes read (audited 2026-12-08; scripts/check-ci-path-filters.py fails CI
           # when a macOS job runs a script its group does not list):
-          #   swiftMac     — ios-build: anything that changes what compiles, plus the scripts it
-          #                  and the AnglesiteMobile build phases run.
-          #   swiftMacApp  — xcode27-compile: what compiles, plus its own scripts and the template,
-          #                  which AnglesiteAppTests loads and scaffolds from. Only when
-          #                  build-test does not run: see the end of this list.
+          #   swiftMac     — ios-build: anything that changes what compiles, plus the icon of the iOS
+          #                  app and the scripts that it and the AnglesiteMobile build phases run.
+          #   swiftMacApp  — xcode27-compile: what compiles, plus its own scripts, the two asset
+          #                  catalogs and the template, which AnglesiteAppTests reads and scaffolds
+          #                  from. Only when build-test does not run: see the end of this list.
           #   swiftMacTsan — concurrency-tsan: what compiles, plus its own scripts.
           #   swiftMacTest — build-test: what compiles, plus the template
           #                  and attribution manifests its tests and manifest checks load, and
@@ -182,11 +182,11 @@ jobs:
           # Swift pin, so a commit that changes only the digest must start the lane (#1291).
           matches 'container/CANONICAL_IMAGE_DIGEST' && swift=true
           matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Template/**' 'Resources/Attributions/**' 'scripts/**' 'container/install-sidecar-deps*' 'packaging/flatpak/**' '.github/workflows/ci.yml' && swift=true
-          matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/check-xcodeproj-sync.sh' 'scripts/refresh-xcodeproj.sh' 'scripts/build-wysiwyg-engine.sh' 'scripts/build-import-engine.sh' '.github/workflows/ci.yml' && swiftMac=true
-          matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Template/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/ci-swift-packages.sh' 'scripts/annotate-swift-log.sh' 'scripts/swift-test.sh' 'scripts/lib/live-model-tests.sh' 'scripts/check-test-userdefaults-leak.sh' '.github/workflows/ci.yml' && swiftMacApp=true
+          matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Assets-iOS.xcassets/**' 'scripts/check-xcodeproj-sync.sh' 'scripts/refresh-xcodeproj.sh' 'scripts/build-wysiwyg-engine.sh' 'scripts/build-import-engine.sh' '.github/workflows/ci.yml' && swiftMac=true
+          matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Assets.xcassets/**' 'Resources/Assets-iOS.xcassets/**' 'Resources/Template/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/ci-swift-packages.sh' 'scripts/annotate-swift-log.sh' 'scripts/swift-test.sh' 'scripts/lib/live-model-tests.sh' 'scripts/check-test-userdefaults-leak.sh' '.github/workflows/ci.yml' && swiftMacApp=true
           matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/ci-swift-packages.sh' 'scripts/annotate-swift-log.sh' 'scripts/test-concurrency-tsan.sh' 'scripts/check-test-userdefaults-leak.sh' '.github/workflows/ci.yml' && swiftMacTsan=true
           # SiteHelpTopicsBookTests builds the help's topics and asks them questions.
-          matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/ci-swift-packages.sh' 'scripts/annotate-swift-log.sh' 'scripts/check-test-userdefaults-leak.sh' 'Resources/Template/**' 'Resources/Attributions/**' 'Resources/Fonts/**' 'scripts/node-version.txt' 'scripts/lib/timing-sensitive-tests.sh' 'scripts/lib/live-model-tests.sh' 'scripts/generate-npm-attributions.mjs' 'scripts/generate-container-attributions.sh' 'scripts/attributions-overrides.json' 'scripts/generate-swift-attributions.sh' 'scripts/generate-swift-attributions.test.sh' 'scripts/test-timing-sensitive.sh' 'scripts/swift-test.sh' 'scripts/build-industry-help.py' 'Resources/Anglesite.help/Contents/Resources/en.lproj/data/**' 'scripts/worker-catalog.lock.json' 'scripts/check-emdash-overlay.sh' 'container/install-sidecar-deps.sh' 'container/install-sidecar-deps.test.sh' '.github/workflows/ci.yml' && swiftMacTest=true
+          matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Assets.xcassets/**' 'Resources/Assets-iOS.xcassets/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/ci-swift-packages.sh' 'scripts/annotate-swift-log.sh' 'scripts/check-test-userdefaults-leak.sh' 'Resources/Template/**' 'Resources/Attributions/**' 'Resources/Fonts/**' 'scripts/node-version.txt' 'scripts/lib/timing-sensitive-tests.sh' 'scripts/lib/live-model-tests.sh' 'scripts/generate-npm-attributions.mjs' 'scripts/generate-container-attributions.sh' 'scripts/attributions-overrides.json' 'scripts/generate-swift-attributions.sh' 'scripts/generate-swift-attributions.test.sh' 'scripts/test-timing-sensitive.sh' 'scripts/swift-test.sh' 'scripts/build-industry-help.py' 'Resources/Anglesite.help/Contents/Resources/en.lproj/data/**' 'scripts/worker-catalog.lock.json' 'scripts/check-emdash-overlay.sh' 'container/install-sidecar-deps.sh' 'container/install-sidecar-deps.test.sh' '.github/workflows/ci.yml' && swiftMacTest=true
           if [ "$swiftMacTest" = true ] && ! matches '.github/workflows/ci.yml'; then swiftMacApp=false; fi
           # Two steps of build-test read these: what decides the app-binary attributions manifest, and
           # the code whose crash the ten rounds of "abandoning a generate stream" are there to find.
@@ -945,9 +945,10 @@ jobs:
           # `get_node_source` read tool that block and outline Copy use (#2316). v1.16.2 refuses
           # an insert that would put a component inside itself (`nests-itself`, #2625). v1.17.0
           # adds the `replaceBlocks` op and the text runs that the block editor needs (#2831).
-          # v1.18.0 adds the inline elements of the Format menu (#2831), and is MIN_SIDECAR_VERSION. Bump this pin again the next time a newer sidecar feature
+          # v1.18.0 and v1.19.0 add the inline elements of the Format menu (#2831), and v1.19.0 is
+          # MIN_SIDECAR_VERSION. Bump this pin again the next time a newer sidecar feature
           # becomes load-bearing for CI.
-          ref: v1.18.0
+          ref: v1.19.0
           path: anglesite-plugin
 
       - name: Set up Node (for plugin MCP server tests)
@@ -1665,6 +1666,10 @@ jobs:
       # local hook — absent in any clone that skipped setup-dev-env.sh, and already bypassed
       # more than once (#970). Enforce it here so the last byte stops flip-flopping.
       - run: scripts/check-xcstrings-newline.sh
+      # Another generated file of the app. It is here because this lane has python3 and runs for every
+      # change in Sources/ and scripts/.
+      - name: Check the tables of the Encoding standard
+        run: scripts/generate-web-encoding-tables.py --check
 
   test-userdefaults-suite-lint:
     name: Tests lint (no direct UserDefaults(suiteName:) literals)

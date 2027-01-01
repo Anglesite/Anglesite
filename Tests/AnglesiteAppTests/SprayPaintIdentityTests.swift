@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import CoreGraphics
 import ImageIO
 import AnglesiteCore
 @testable import AnglesiteAppCore
@@ -12,7 +13,11 @@ struct SprayPaintIdentityTests {
         .appendingPathComponent("Resources/Assets.xcassets", isDirectory: true)
 
     private struct ImageSet: Decodable {
-        struct Entry: Decodable { var filename: String? }
+        struct Entry: Decodable {
+            struct Appearance: Decodable { var value: String }
+            var filename: String?
+            var appearances: [Appearance]?
+        }
         var images: [Entry]
     }
 
@@ -46,6 +51,30 @@ struct SprayPaintIdentityTests {
         let source = try #require(CGImageSourceCreateWithURL(file as CFURL, nil))
         let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
         #expect(image.width == NeonSheet.frameCount * image.height)
+    }
+
+    @Test("The iPhone and iPad icon is a full square in three looks, and only the dark one is transparent",
+          arguments: [("icon-light", nil), ("icon-dark", "dark"), ("icon-tinted", "tinted")] as [(String, String?)])
+    func mobileIcon(name: String, look: String?) throws {
+        let folder = Self.assets.deletingLastPathComponent()
+            .appendingPathComponent("Assets-iOS.xcassets/AppIcon.appiconset", isDirectory: true)
+        let set = try JSONDecoder().decode(
+            ImageSet.self, from: Data(contentsOf: folder.appendingPathComponent("Contents.json")))
+        let entry = try #require(set.images.first(where: { $0.filename == "\(name).png" }))
+        #expect(entry.appearances?.map(\.value) == look.map { [$0] })
+        let source = try #require(
+            CGImageSourceCreateWithURL(folder.appendingPathComponent("\(name).png") as CFURL, nil))
+        let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        #expect(image.width == 1024 && image.height == 1024)
+        // The corner shows only the background. The wall fills it in the light picture, and black in the
+        // tinted one. In the dark picture it is almost clear, with a trace of the glow.
+        let corner = try #require(image.cropping(to: CGRect(x: 0, y: 0, width: 1, height: 1)))
+        let context = try #require(CGContext(
+            data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(corner, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        let alpha = try #require(context.data).load(fromByteOffset: 3, as: UInt8.self)
+        #expect(look == "dark" ? alpha < 64 : alpha == 255)
     }
 
     @Test("The newest lit panel plays its scene, and the panels before it keep only their gas")

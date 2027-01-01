@@ -194,7 +194,7 @@ public enum WYSIWYGOpTranslator {
 
     /// The HTML elements that have no content and no end tag. `<img></img>` isn't valid HTML, so
     /// these go in as written markup rather than as an `.element`, which always gets an end tag.
-    private static let voidTags: Set<String> = [
+    static let voidTags: Set<String> = [
         "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr",
     ]
 
