@@ -1,9 +1,9 @@
 // Unit tests for ShellModel.engineCandidates — the pure, no-I/O half of engineSource's
 // resolution logic (Flatpak packaging investigation, #567). `ShellModel` lives in
-// AnglesiteLinuxCore (not the ANGLESITE_LINUX_SHELL=1-gated GTK executable) precisely so this
+// AnglesiteShellCore (not the ANGLESITE_LINUX_SHELL=1-gated GTK executable) precisely so this
 // target runs on the plain Linux CI leg — see Package.swift's comment on that target (#1968).
 import Testing
-@testable import AnglesiteLinuxCore
+@testable import AnglesiteShellCore
 
 @Suite("ShellModel.engineCandidates")
 struct ShellModelEngineSourceTests {

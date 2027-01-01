@@ -467,12 +467,12 @@ jobs:
     # Cross-platform port, phase 1 "purity" (2026-07-08 design §9/§10): the compiler is the
     # purity lint. Off-Darwin, Package.swift exposes only the targets that compile there —
     # AnglesiteSiteModel, AnglesiteQuickLookSupport, AnglesiteCore, AnglesiteBridgeCore, and
-    # the Linux shell's GTK-free core AnglesiteLinuxCore (#1968) with their test targets; each
+    # the Linux and Windows shells' core AnglesiteShellCore (#1968) with their test targets; each
     # seam PR that purifies more of the portable set expands that list until `swift build &&
     # swift test` covers the whole portable core. The official Swift image pins the toolchain
     # (and ships the right libxml2), so this lane is immune to runner-image drift.
     #
-    # The `Test` step below is what runs AnglesiteLinuxTests — `ShellModel`'s open/switch/stop
+    # The `Test` step below is what runs AnglesiteShellCoreTests — `ShellModel`'s open/switch/stop
     # lifecycle against a fake SiteRuntime, plus its engine-candidate logic — on every Swift
     # PR (#1968, D2). Before the ShellModel split, that suite hung off the
     # ANGLESITE_LINUX_SHELL=1-gated GTK executable and only the non-required Flatpak lane
@@ -769,7 +769,7 @@ jobs:
     # in .build/checkouts (upstream drift — file an issue like #1385) before suspecting your
     # own change.
     continue-on-error: true
-    # Builds packaging/flatpak/io.dwk.anglesite.linux.yml for real and runs AnglesiteLinuxTests
+    # Builds packaging/flatpak/io.dwk.anglesite.linux.yml for real and runs AnglesiteShellCoreTests
     # inside the same GNOME-SDK sandbox — the CI lane
     # docs/superpowers/specs/2026-08-06-flatpak-packaging-investigation.md §8/§9 and Package.swift's
     # own comment on the ANGLESITE_LINUX_SHELL=1 gate both named as the blocker for un-gating
@@ -780,13 +780,13 @@ jobs:
     # container through `flatpak-spawn --host` (no conmon hang), the document-portal bind-mount
     # resolves correctly, the engine JS loads, and a long-lived `podman exec -i` interactive
     # session's stdio survives the same `flatpak-spawn --host` proxy — this job exercises the
-    # first two of those (build + AnglesiteLinuxTests); the rest need a live GTK/podman
+    # first two of those (build + AnglesiteShellCoreTests); the rest need a live GTK/podman
     # environment this headless runner doesn't have and stay manually verified.
     #
     # Does NOT run AnglesiteCoreTests (so PodmanContainerControlTests and
     # DocumentPortalResolutionTests don't execute here either) — that target isn't in
     # Package.swift's off-Darwin `portableTargets` set yet, tracked separately in #1284. Only
-    # AnglesiteLinuxTests (ShellModel's pure engine-candidate logic) is Linux-portable today.
+    # AnglesiteShellCoreTests (ShellModel's pure engine-candidate logic) is Linux-portable today.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -833,12 +833,12 @@ jobs:
       # `--build-shell` accepts piped stdin non-interactively (verified live) — the only way to
       # run `swift test` with the SDK extension's toolchain on PATH, since `flatpak run` against
       # the *installed* app only mounts the GNOME runtime, not the build-time SDK extension.
-      - name: Run AnglesiteLinuxTests inside the build sandbox
+      - name: Run AnglesiteShellCoreTests inside the build sandbox
         run: |
           dbus-run-session -- flatpak-builder --build-shell=anglesite-linux \
             packaging/flatpak/build-dir packaging/flatpak/io.dwk.anglesite.linux.yml <<'SHELL_EOF'
           set -e
-          ANGLESITE_LINUX_SHELL=1 swift test --filter AnglesiteLinuxTests
+          ANGLESITE_LINUX_SHELL=1 swift test --filter AnglesiteShellCoreTests
           exit
           SHELL_EOF
 

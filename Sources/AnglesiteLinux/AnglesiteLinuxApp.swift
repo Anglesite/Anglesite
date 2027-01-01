@@ -2,7 +2,7 @@ import Foundation
 import Glibc
 import Adwaita
 import AnglesiteCore
-import AnglesiteLinuxCore
+import AnglesiteShellCore
 import CWebKitGTK
 
 /// The Linux shell (cross-platform port phase 2, #567): a GTK4/libadwaita window that opens a
@@ -19,23 +19,12 @@ import CWebKitGTK
 /// (`LinuxDevImagePin`), or runs a developer's own `scripts/build-podman-image.sh` build.
 @main
 struct AnglesiteLinuxApp: App {
-    /// What the window shows. `.ready`'s payload feeds `PreviewWebView` directly.
-    enum PreviewStatus: Equatable {
-        case noSite
-        case starting(name: String)
-        case ready(name: String, url: String)
-        case failed(name: String, message: String)
-    }
-
     var app = AdwaitaApp(id: "io.dwk.anglesite.linux")
 
     let model = ShellModel()
     let engineSource = ShellModel.engineSource()
+    /// What the window shows. `.ready`'s payload feeds `PreviewWebView` directly.
     @State private var status: PreviewStatus = .noSite
-    /// Whether the current open is waiting for the container image to download. Separate from
-    /// `status` because the two arrive on different tasks, in no fixed order.
-    @State private var downloadingImage = false
-    @State private var router: MCPApplyEditRouter?
     @State private var openDialog: Signal = .init()
     @State private var quitting = false
     /// Monotonic count of `open(packageURL:)` calls. Every UI update an open's observation
@@ -58,7 +47,7 @@ struct AnglesiteLinuxApp: App {
                         Button("Open Site…") { openDialog.signal() }
                     }
                     .headerBarTitle {
-                        Text(windowTitle)
+                        Text(status.windowTitle)
                     }
                 }
                 .folderImporter(open: $openDialog) { url in
@@ -95,43 +84,34 @@ struct AnglesiteLinuxApp: App {
         }
     }
 
-    var windowTitle: String {
-        switch status {
-        case .noSite: return "Anglesite"
-        case .starting(let name), .ready(let name, _), .failed(let name, _): return name
-        }
-    }
-
     @ViewBuilder var content: Body {
         switch status {
-        case .noSite:
-            StatusPage()
-                .title("No Site Open")
-                .description("Open a .anglesite package to start its preview.")
-                .iconName("folder-open-symbolic")
-        case .starting(let name):
-            StatusPage()
-                .title("Starting \(name)…")
-                .description(downloadingImage
-                    ? "Downloading the tools Anglesite needs to show your site. This happens once, and again after some updates. It can take several minutes."
-                    : "Booting the site container and dev server. First boot clones the site and installs dependencies.")
-                .child { Spinner() }
         case .ready(_, let url):
             PreviewWebView(
-                url: url,
+                url: url.absoluteString,
                 engineSource: engineSource
             )
             .vexpand()
             .hexpand()
-        case .failed(_, let message):
+        case .noSite:
             StatusPage()
-                .title("Preview Failed")
-                .description(message)
+                .title(status.heading ?? "")
+                .description(status.explanation ?? "")
+                .iconName("folder-open-symbolic")
+        case .starting:
+            StatusPage()
+                .title(status.heading ?? "")
+                .description(status.explanation ?? "")
+                .child { Spinner() }
+        case .failed:
+            StatusPage()
+                .title(status.heading ?? "")
+                .description(status.explanation ?? "")
                 .iconName("dialog-error-symbolic")
         }
     }
 
-    /// Opens the package and forwards every runtime state transition onto the GTK main loop.
+    /// Opens the package and forwards every status of its preview onto the GTK main loop.
     /// Errors surface as `.failed` on the status page rather than crashing the shell — the
     /// launching terminal (LogCenter → stderr) has the full container output. Always called
     /// on the GTK main loop (folder importer, `onAppear`), so the cancel-then-replace of
@@ -142,69 +122,15 @@ struct AnglesiteLinuxApp: App {
         let generation = openGeneration
         observation?.cancel()
 
-        let placeholderName = packageURL.deletingPathExtension().lastPathComponent
-        status = .starting(name: placeholderName)
-        downloadingImage = false
-
         observation = Task {
-            let site: ShellModel.OpenedSite
-            do {
-                site = try await model.open(packageURL: packageURL) { downloading in
-                    // Called from the runtime's own task, and `Idle` belongs to the main actor.
-                    Task { @MainActor in
-                        Idle {
-                            guard openGeneration == generation else { return }
-                            downloadingImage = downloading
-                        }
-                    }
-                }
-            } catch {
-                let failure = ShellFailureCopy.openFailed(error)
-                await Self.logDetail(failure)
-                Idle {
-                    guard openGeneration == generation else { return }
-                    status = .failed(name: placeholderName, message: failure.summary)
-                }
-                return
-            }
-            Idle {
-                guard openGeneration == generation else { return }
-                router = site.router
-                status = .starting(name: site.displayName)
-            }
-            for await state in await site.runtime.observe() {
+            for await newStatus in model.preview(of: packageURL) {
                 if Task.isCancelled { break }
-                // The runtime's message is technical: the status page shows owner copy, and the
-                // message itself goes to the log (the launching terminal) (#2292).
-                let previewFailure: ShellFailureCopy.Failure? = {
-                    guard case .failed(_, let message) = state else { return nil }
-                    return ShellFailureCopy.preview(message: message)
-                }()
-                if let previewFailure { await Self.logDetail(previewFailure) }
                 Idle {
                     guard openGeneration == generation else { return }
-                    switch state {
-                    case .idle:
-                        break
-                    case .starting:
-                        status = .starting(name: site.displayName)
-                    case .ready(_, let url, _):
-                        status = .ready(name: site.displayName, url: url.absoluteString)
-                    case .failed:
-                        status = .failed(
-                            name: site.displayName,
-                            message: previewFailure?.summary ?? "Anglesite couldn't start the preview.")
-                    }
+                    status = newStatus
                 }
             }
         }
-    }
-
-    /// Writes a failure's technical detail to the log, which streams to the launching terminal
-    /// until the shell grows a debug pane. The status page shows only the summary.
-    static func logDetail(_ failure: ShellFailureCopy.Failure) async {
-        guard let detail = failure.detail else { return }
-        await LogCenter.shared.append(source: "shell", level: .error, text: detail)
     }
 
     /// Shared teardown for the window close-box and SIGINT/SIGTERM: stop the site container
