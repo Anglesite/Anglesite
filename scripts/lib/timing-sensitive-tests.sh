@@ -105,4 +105,11 @@
 # github.com gets no answer in 30 s. In the full-parallel run a starved request takes that long
 # with a working network (see SafariMCPBridgeDetectorTests above), so the test would skip without
 # a reason and hide a libgit2 build that has no HTTPS. Listed for that risk, not after a failure.
-export TIMING_SENSITIVE_TEST_FILTER='VsockTCPProxyTests|E2EServerReadinessTests|AuditCommandTests|MCPClientTests|LoopbackMCPBridgeTests|LocalContainerSiteRuntimeReindexTests|ProcessSupervisorShutdownTests|HMRRelayTests|ProcessSupervisorRunLoggingTests|ProcessSupervisorRunLoggingPortableTests|DeployCommandTests|\.HTTPTransportTests/|SafariMCPBridgeDetectorTests|SafariMCPBridgeClientTests|MCPClientHTTPEndToEndTests|AppliesEditEndToEndTests|GitHTTPSTransportTests'
+#
+# ExternalLinkProbeTests (PR #3026): `budgetBoundsAHungRun` gives a whole run a real 200 ms budget
+# and expects the seventh request inside it. On the 4-core Windows runner it failed in two of four
+# full-parallel runs of that PR (runs 53103910369 and 53110984803), with 6 requests; the tests
+# beside it in the log took 180-250 s. That PR adds `SharedCopyTests`, which starts many real `git`
+# processes and so makes the shared thread pool busier. The suite passed in every other Windows run
+# of that evening. No other suite's name contains this one.
+export TIMING_SENSITIVE_TEST_FILTER='VsockTCPProxyTests|E2EServerReadinessTests|AuditCommandTests|MCPClientTests|LoopbackMCPBridgeTests|LocalContainerSiteRuntimeReindexTests|ProcessSupervisorShutdownTests|HMRRelayTests|ProcessSupervisorRunLoggingTests|ProcessSupervisorRunLoggingPortableTests|DeployCommandTests|\.HTTPTransportTests/|SafariMCPBridgeDetectorTests|SafariMCPBridgeClientTests|MCPClientHTTPEndToEndTests|AppliesEditEndToEndTests|GitHTTPSTransportTests|ExternalLinkProbeTests'
