@@ -53,6 +53,21 @@ struct MarkdownTextStyleTests {
         #expect(result == expected)
     }
 
+    @Test("a mark is around all of an HTML element or in it, as Ruby Annotation… has it", arguments: [
+        ("昨日、<ruby>«東京»<rt>とう</rt></ruby>に", ["strong"], "昨日、<ruby>**«東京»**<rt>とう</rt></ruby>に"),
+        ("昨日、«<ruby>東京<rt>とう</rt></ruby>»に", ["strong"], "昨日、<ruby>**«東京»**<rt>とう</rt></ruby>に"),
+        ("昨日、<ruby>東«京<rt>と»う</rt></ruby>に", ["em"], "昨日、<ruby>*«東京»*<rt>とう</rt></ruby>に"),
+        ("昨日、«<ruby>**東京**<rt>とう</rt></ruby>»に", [], "昨日、«<ruby>東京<rt>とう</rt></ruby>»に"),
+        ("In <ruby>東«京<rt>x</rt></ruby> no»w", ["strong"], "In **«<ruby>東京<rt>x</rt></ruby> no»**w"),
+        ("「<ruby>«東»<rp>(</rp><rt>x</rt><rp>)</rp></ruby>に", ["em"], "「<ruby>*«東»*<rp>(</rp><rt>x</rt><rp>)</rp></ruby>に"),
+        ("A <kbd>k«ey</kbd> and» more", ["strong"], "A **«<kbd>key</kbd> and»** more"),
+        ("The <math><mi>«x»</mi></math> here", ["strong"], "The **«<math><mi>x</mi></math>»** here"),
+        ("A «line<br>and» more", ["strong"], "A **«line<br>and»** more"),
+    ] as [(String, [String], String)])
+    func elementsStayWhole(marked: String, style: [String], expected: String) {
+        #expect(paste(Set(style), in: marked) == expected)
+    }
+
     @Test("a caret means all of the block, without the marks before it", arguments: [
         ("# Ti|tle", "# **Ti|tle**"),
         ("- [ ] on|e\n- two", "- [ ] **on|e**\n- two"),
@@ -89,6 +104,7 @@ struct MarkdownTextStyleTests {
         ("One **«two»**", ["strong"]), ("One «**two**»", ["strong"]), ("One *two|* three", ["em"]),
         ("One ***two*** ~~th|ree~~", ["s"]), ("***«two»***", ["strong", "em"]), ("snake_ca|se_name", []),
         ("2 * 3| * 4", []), ("`**a|**`", []), ("**a|", []), ("__o|ne__", ["strong"]), ("|**one**", ["strong"]),
+        ("「<ruby>**東京**<rt>とう</rt></ruby>|に", ["strong"]), ("«<ruby>*東*<rt>とう</rt></ruby>»に", ["em"]),
     ])
     func copies(marked: String, expected: [String]) {
         let (text, selection) = marked.contains("**a|**`") ? ("`**a**`", NSRange(location: 4, length: 0)) : read(marked)

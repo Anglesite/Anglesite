@@ -28,12 +28,12 @@ public enum MarkdownTextStyle {
         let place = selection.location - range.location
         let shown = block.units.indices.filter { !block.units[$0].isMark }
         let found = selection.length > 0 ? shown.first { $0 >= place } : shown.last { $0 < place } ?? shown.first
-        return Set((found.map { block.units[$0].formats } ?? []).map(\.rawValue))
+        return Set((found.map(block.formats) ?? []).map(\.rawValue))
     }
 
     /// Gives `selection`, or all of the block around a caret, the formats in `style` that Markdown has, and
-    /// none of the other two. Links and code in it stay, and one that is only partly selected gets the style
-    /// as a whole. `nil` where that can't be written, and where it changes nothing.
+    /// none of the other two. Links, code and HTML elements in it stay, and one that is only partly selected
+    /// gets the style as a whole. `nil` where that can't be written, and where it changes nothing.
     public static func apply(
         _ style: Set<String>, to selection: NSRange, in text: NSString, isWholeFile: Bool
     ) -> Edit? {
@@ -148,8 +148,11 @@ public enum MarkdownTextStyle {
     fileprivate struct Block {
         let text: String
         private(set) var units: [Unit]
-        /// Where each link or picture starts, where its text starts and ends, and where its address ends.
+        /// Where each link, picture or HTML element starts, where its text starts and ends, and where it ends
+        /// with its address or its end tag.
         private var links: [(start: Int, textStart: Int, textEnd: Int, end: Int)] = []
+        /// Each `<ruby>`, whose text ends at its first reading, so a mark is around all of it or in that text.
+        private var rubies: [(whole: Range<Int>, text: Range<Int>, readings: Int)] = []
         private(set) var usesUnderscoreForEm = false
         private(set) var usesUnderscoreForStrong = false
 
@@ -178,6 +181,42 @@ public enum MarkdownTextStyle {
                 let isImage = start > 0 && units[start - 1].value == 0x21 && units[start - 1].fixed == nil
                 links.append((isImage ? start - 1 : start, start + 1, index, units[index...].lastIndex { $0.fixed == address }! + 1))
             }
+            findElements()
+        }
+
+        /// The HTML elements that end in this block. A mark that starts in one and ends out of it would make
+        /// HTML that isn't correct.
+        private mutating func findElements() {
+            guard text.contains("</"), let tags = try? NSRegularExpression(pattern: #"<(/?)([A-Za-z][A-Za-z0-9-]*)[^<>]*>"#) else { return }
+            var open: [(name: String, start: Int, textStart: Int, textEnd: Int?, readings: Int)] = []
+            for match in tags.matches(in: text, range: NSRange(location: 0, length: units.count)) {
+                let start = match.range.location, end = NSMaxRange(match.range)
+                // Not one in code, or with an escape before it.
+                guard let fixed = units[start].fixed, units[end - 1].fixed == fixed, start == 0 || units[start - 1].fixed != fixed,
+                      end == units.count || units[end].fixed != fixed else { continue }
+                let name = (text as NSString).substring(with: match.range(at: 2)).lowercased()
+                if match.range(at: 1).length == 0 {
+                    if name == "rt" || name == "rp", let ruby = open.lastIndex(where: { $0.name == "ruby" }) {
+                        open[ruby].textEnd = open[ruby].textEnd ?? start
+                        open[ruby].readings += name == "rt" ? 1 : 0
+                    }
+                    open.append((name, start, end, nil, 0))
+                } else if let opener = open.lastIndex(where: { $0.name == name }) {
+                    let element = open[opener]
+                    open.removeSubrange(opener...)
+                    let textEnd = element.textEnd ?? start
+                    // Nothing in a formula can have a mark.
+                    links.append(name == "math" ? (element.start, end, end, end) : (element.start, element.textStart, textEnd, end))
+                    if name == "ruby" { rubies.append((element.start ..< end, element.textStart ..< textEnd, element.readings)) }
+                }
+            }
+        }
+
+        /// What the reader sees at `index`: a `<ruby>` has the formats of its text.
+        func formats(at index: Int) -> Set<Format> {
+            guard let ruby = rubies.first(where: { $0.whole.contains(index) && !$0.text.contains(index) }),
+                  let shown = units[ruby.text].first(where: { !$0.isMark }) else { return units[index].formats }
+            return units[index].formats.union(shown.formats)
         }
 
         private struct Delimiter {
@@ -252,11 +291,14 @@ public enum MarkdownTextStyle {
         /// would read the result another way.
         func applying(_ style: Set<Format>, to range: Range<Int>) -> (text: String, selection: Range<Int>)? {
             var shown = units.indices.filter { !units[$0].isMark }.map { (index: $0, unit: units[$0]) }
-            // A mark can't be in the middle of a link: more than a part of its text means all of it.
-            var range = range
-            for link in links.reversed() where range.overlaps(link.start ..< link.textStart) || range.overlaps(link.textEnd ..< link.end) {
-                range = min(range.lowerBound, link.start) ..< max(range.upperBound, link.end)
-            }
+            // A mark can't be in the middle of a link or an element: more than a part of its text means all of it.
+            var range = range, before: Range<Int>
+            repeat {
+                before = range
+                for link in links where range.overlaps(link.start ..< link.textStart) || range.overlaps(link.textEnd ..< link.end) {
+                    range = min(range.lowerBound, link.start) ..< max(range.upperBound, link.end)
+                }
+            } while range != before
             let touched = Set(shown.compactMap { range.contains($0.index) ? $0.unit.fixed : nil })
             func isSelected(_ place: (index: Int, unit: Unit)) -> Bool {
                 range.contains(place.index) || place.unit.fixed.map(touched.contains) == true
@@ -282,7 +324,10 @@ public enum MarkdownTextStyle {
                 }) else { continue }
                 return (result, start + places[first - from] ..< start + places[last - from] + 1)
             }
-            return nil
+            // Markdown reads no mark between a tag and a letter, and Japanese has no space there. Then the marks
+            // go in the `<ruby>`, as `MarkdownRuby` has them.
+            guard let ruby = rubies.first(where: { $0.whole == range }), ruby.readings == 1, !ruby.text.isEmpty else { return nil }
+            return applying(style, to: ruby.text)
         }
 
         private var candidates: [(em: String, strong: String)] {

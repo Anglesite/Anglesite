@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { WysiwygEngine } from "../src/engine.js";
 import { BLOCK_ID_ATTR } from "../src/hit-test.js";
 import { showsInPlace } from "../src/model-ops.js";
+import { markFormulas } from "../src/formula.js";
 import { RichTextEditor, runsFromElement } from "../src/rich-text.js";
 import { TextLayout } from "../src/text-layout.js";
 import type { TextLayoutState } from "../src/text-layout.js";
@@ -247,5 +248,18 @@ describe("Copy Style and Paste Style", () => {
 
     expect(await layout.pasteStyle({ formats: [] })).toBe(true);
     expect(el.innerHTML.replace(/ contenteditable="false"/g, "")).toBe(`昨日${ruby}に`);
+  });
+
+  it("copies the style of a formula that is before the caret, and gives one a style", async () => {
+    const { engine, richText, layout, el } = setUp("<p><strong>a<math><mi>x</mi></math></strong></p>");
+    markFormulas(engine.modelSync.current, document);
+    engine.selection.select("n1");
+    richText.enter("n1");
+    getSelection()!.selectAllChildren(el);
+    getSelection()!.collapseToEnd();
+    expect(layout.copyStyle()?.formats).toEqual(["strong"]);
+    expect(await layout.pasteStyle({ formats: ["u"], align: "center" })).toBe(true);
+    expect(runsFromElement(el)).toMatchObject([{ kind: "u", children: [{ kind: "text", text: "a" }, { kind: "math" }] }]);
+    expect(el.className).toBe("text-center");
   });
 });
