@@ -201,7 +201,7 @@ jobs:
           matches 'Resources/Template/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' 'scripts/check-emdash-overlay.sh' 'scripts/check-static-worker.sh' 'Tests/AnglesiteCorePortableTests/Fixtures/StaticSite/**' 'scripts/check-emdash-gate-runtime.mjs' 'scripts/generate-npm-attributions.mjs' 'scripts/carry-forward-attribution-overrides.mjs' 'scripts/carry-forward-attribution-overrides.test.mjs' 'scripts/carry-forward-swift-attribution-overrides.py' 'scripts/test-carry-forward-swift-attribution-overrides.py' 'scripts/check-upstream-versions.py' 'scripts/test-check-upstream-versions.py' 'scripts/merge-dependabot-prs.py' 'scripts/test-merge-dependabot-prs.py' 'scripts/attributions-overrides.json' '.github/workflows/ci.yml' && template=true
           # The help's tests compare the names of commands with the app's code, and the pages come from
           # the list of kinds, so these start the lane too. It is a short job on an ubuntu runner.
-          matches 'Resources/Anglesite.help/**' 'Resources/Template/integrations/site-kinds/kinds.json' 'Sources/AnglesiteApp/**' 'Sources/AnglesiteCore/**' 'scripts/check-help-links.sh' 'scripts/build-help-index.sh' 'scripts/build-industry-help.py' 'scripts/test-build-industry-help.py' '.github/workflows/ci.yml' && helpBook=true
+          matches 'Resources/Anglesite.help/**' 'Resources/Template/integrations/site-kinds/kinds.json' 'Sources/AnglesiteApp/**' 'Sources/AnglesiteCore/**' 'scripts/check-help-links.sh' 'scripts/build-help-index.sh' 'scripts/build-industry-help.py' 'scripts/test-build-industry-help.py' 'Resources/Anglesite.sdef' 'scripts/publish-check.py' 'scripts/test-publish-check.py' '.github/workflows/ci.yml' && helpBook=true
           matches 'Workers/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && workers=true
           matches 'docs/specs/**' 'docs/superpowers/**' 'scripts/generate-docs-index.py' 'scripts/test-generate-docs-index.py' '.github/workflows/ci.yml' && docsIndex=true
 
@@ -437,6 +437,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check Help Book links
         run: scripts/check-help-links.sh
+      # Here because it compares sentences with the app's source, which starts this lane already.
+      - name: Test the publish check
+        run: python3 scripts/test-publish-check.py
 
   docs-index:
     name: Docs index (specs/plans README + Status header)

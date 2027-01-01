@@ -624,7 +624,10 @@ re-run only the boot with
 the Help Book's industry pages from their data, tests them, and checks each link
 (`scripts/check-help-links.sh`, bash and `python3` only). It is kept as its own
 lane so a Help Book-only change doesn't pay for a full npm
-install/lint/typecheck/test cycle just to reach it.
+install/lint/typecheck/test cycle just to reach it. It also runs the
+tests of the publish check (`scripts/test-publish-check.py`), because the same
+changes start it: a red there can mean that a sentence of the app changed, see
+[`qa/publish-check.md`](qa/publish-check.md).
 
 These lanes also report test coverage (#2523), the same way `linux-build-test`
 reports Swift coverage (#2282): each vitest run passes `--coverage`, and the
