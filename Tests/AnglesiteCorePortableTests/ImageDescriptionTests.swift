@@ -23,10 +23,12 @@ struct ImageDescriptionTests {
         #expect(ImageDescription.decoration.alt == .string(""))
     }
 
-    private func findings(_ componentName: String, _ props: [String: PropValue]) throws -> Int {
+    private func findings(
+        _ componentName: String, _ props: [String: PropValue], cards: Set<String> = ["Card", "TiltCard"]
+    ) throws -> Int {
         let block = BlockNode(id: "b", kind: .astro, componentName: componentName, props: props, slots: [:], sourceSpan: [0, 0])
         let model = BlockModel(path: "src/pages/index.astro", version: "v1", rootIds: ["b"], blocks: ["b": block])
-        let context = GateContext(resolvedTokens: [:], internalRoutes: [], assetRoot: URL(fileURLWithPath: "/tmp"))
+        let context = GateContext(resolvedTokens: [:], internalRoutes: [], assetRoot: URL(fileURLWithPath: "/tmp"), cardsWithImageDescription: cards)
         return try AltTextGate.analyze(model: model, context: context).count
     }
 
@@ -41,12 +43,27 @@ struct ImageDescriptionTests {
             #expect(try findings(card.0, [card.1: file, "imageAlt": .string("A barn")]) == 0, "\(card.0)")
             #expect(try findings(card.0, ["title": .string("No image")]) == 0, "\(card.0)")
         }
+        // An older site's card has no such field, so the owner couldn't answer.
+        #expect(try findings("TiltCard", ["imageSrc": file], cards: ["Card"]) == 0)
         // The gallery leaves an empty description out of the page, so it isn't an answer.
         #expect(try findings("GalleryImage", ["src": file, "alt": .string("")]) == 1)
         #expect(try findings("GalleryImage", [:]) == 0)
         for other in ["VideoPlayer", "AudioPlayer", "Embed", "iframe", "script"] {
             #expect(try findings(other, ["src": .string("/media/a")]) == 0, "\(other)")
         }
+    }
+
+    @Test("the site's own list of blocks says which cards have a description")
+    func cardsOfTheSite() throws {
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent("cards-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: source) }
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        #expect(GateContext.build(fromSourceDirectory: source).cardsWithImageDescription.isEmpty)
+        let template = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Resources/Template")
+        let manifest = try String(contentsOf: template.appendingPathComponent(BlockManifest.fileName), encoding: .utf8)
+        let file = source.appendingPathComponent(BlockManifest.fileName)
+        try manifest.write(to: file, atomically: true, encoding: .utf8)
+        #expect(GateContext.build(fromSourceDirectory: source).cardsWithImageDescription.isSuperset(of: ["Card", "TiltCard"]))
     }
 
     @Test("Insert ▸ Image… sends the words, an empty text for decoration, and null for no answer", arguments: [
@@ -156,13 +173,38 @@ struct ImageDescriptionTests {
         #expect(read["imageAlts"] == .list(["", "C", ""]))
     }
 
-    @Test("a post with no alt leaves the description in the file alone")
-    func syncKeepsTheMacsWords() throws {
-        let properties: [String: [JSONValue]] = ["photo": [.string("/a.jpg")], "published": [.string("2026-07-24T12:00:00Z")]]
-        let values = try #require(MicropubContentSync.values(for: photo, properties: properties, updatedAt: 0, slug: "a"))
-        #expect(values["imageAlt"] == nil)
-        let file = "---\nimage: /a.jpg\nimageAlt: A barn\npublishDate: 2026-07-24T12:00:00Z\n---\n"
-        #expect(TypedContentEditor.write(values, into: file, descriptor: photo).contains("imageAlt: A barn"))
+    @Test("a description that the owner took away is gone from the site's file after the next sync")
+    func clearedDescription() throws {
+        /// The file after the owner saves `values` on the phone and the Mac gets the post.
+        func synced(_ values: TypedContentEditor.Values, _ type: ContentTypeDescriptor, over file: String) throws -> String {
+            let sent = MicropubComposerProjection.properties(for: type, values: values, status: .published)
+            let read = try #require(MicropubContentSync.values(for: type, properties: sent, updatedAt: 0, slug: "a"))
+            return TypedContentEditor.write(read, into: file, descriptor: type)
+        }
+        var one = TypedContentEditor.Values()
+        one["image"] = .text("https://e.com/a.jpg")
+        one["publishDate"] = .date(Date(timeIntervalSince1970: 0))
+        one["imageAlt"] = .text("A barn")
+        let described = try synced(one, photo, over: "---\nimage: /a.jpg\n---\n")
+        #expect(described.contains("imageAlt: A barn"))
+        one["imageAlt"] = .text("")
+        #expect(try !synced(one, photo, over: described).contains("imageAlt"))
+
+        var many = TypedContentEditor.Values()
+        many["title"] = .text("Trip")
+        many["images"] = .list(["https://e.com/a.jpg", "https://e.com/b.jpg"])
+        many["imageAlts"] = .list(["", "B"])
+        let trip = try synced(many, album, over: "---\ntitle: Trip\n---\n")
+        #expect(trip.contains("imageAlts"))
+        many["imageAlts"] = .list([])
+        #expect(try !synced(many, album, over: trip).contains("imageAlts"))
+    }
+
+    @Test("a post with no picture leaves the description in the file alone")
+    func postWithoutPicture() throws {
+        let properties: [String: [JSONValue]] = ["name": [.string("Trip")], "published": [.string("2026-07-24T12:00:00Z")]]
+        let values = MicropubContentSync.values(for: photo, properties: properties, updatedAt: 0, slug: "a")
+        #expect(values?["imageAlt"] == nil)
     }
 
     @Test("followers get the description of each image")

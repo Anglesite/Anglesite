@@ -42,7 +42,8 @@ const human = item.date.toLocaleDateString("en-US", {
       </>
     ) : (
       <>
-        {item.image && <img class="u-photo" src={item.image} alt={pictureAlt(item)} />}
+        {/* The picture on a bookmark is the other site's, and the link is beside it. */}
+        {item.image && <img class="u-photo" src={item.image} alt={pictureAlt(item) ?? (item.collection === "bookmarks" ? "" : undefined)} />}
         {(item.summary ?? item.caption) && <p class="p-summary">{item.summary ?? item.caption}</p>}
         <div class="e-content">
           {!item.hasBody && item.targetUrl && item.targetClass ? (

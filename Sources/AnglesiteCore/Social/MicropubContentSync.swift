@@ -195,8 +195,8 @@ public enum MicropubContentSync {
                 continue
             }
 
-            // A picture's description is in the picture's own property. Without one, the key is left
-            // out, so a description that the owner wrote on the Mac stays.
+            // A picture's description is in the picture's own property, so a post that has the picture
+            // also says whether it has a description. Without the picture, the key is left out.
             if let imageField = field.kind.describedImageField {
                 let pictures = descriptor.projections.rawMf2Property(forField: imageField).flatMap { properties[$0] } ?? []
                 out[field.name] = descriptions(of: pictures, kind: field.kind)
@@ -241,15 +241,17 @@ public enum MicropubContentSync {
         return out
     }
 
-    /// The `alt` of each picture, in the order of the pictures, or `nil` when none has one.
+    /// The `alt` of each picture, in the order of the pictures, or `nil` with no pictures. A picture with
+    /// no `alt` has an empty description: the Mac's own changes go through the stored post too, so this is
+    /// how the owner takes a description away.
     private static func descriptions(of pictures: [JSONValue], kind: ContentTypeField.Kind) -> TypedContentEditor.FieldValue? {
         let texts = pictures.filter { plainText(from: $0) != nil }.map { picture -> String in
             guard case .object(let object) = picture, case .string(let alt)? = object["alt"] else { return "" }
             return alt.trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        guard texts.contains(where: { !$0.isEmpty }) else { return nil }
-        if case .imageDescription = kind { return texts.first.flatMap { $0.isEmpty ? nil : .text($0) } }
-        return .list(texts)
+        guard let first = texts.first else { return nil }
+        if case .imageDescription = kind { return .text(first) }
+        return .list(texts.contains { !$0.isEmpty } ? texts : [])
     }
 
     private static func isDraft(_ properties: [String: [JSONValue]]) -> Bool {

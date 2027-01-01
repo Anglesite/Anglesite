@@ -6032,6 +6032,9 @@
     "Make the page in the other language first, with Page ▸ New Page." : {
 
     },
+    "Mark as Decoration" : {
+
+    },
     "Match a Logo…" : {
       "comment" : "Theme chooser: button that lets the owner choose a picture of their logo, to find themes that fit it."
     },
@@ -9323,6 +9326,12 @@
     "This image is decoration" : {
 
     },
+    "This image looks decorative. If it says nothing to your visitors, mark it as decoration, so that screen readers skip it." : {
+
+    },
+    "This image looks decorative. It is marked as decoration, so screen readers skip it." : {
+
+    },
     "This looks like the logo of a well-known brand, so Anglesite doesn't match a theme to it. Choose any theme below." : {
       "comment" : "Theme chooser: shown instead of suggestions for a famous company's logo."
     },
@@ -9873,9 +9882,6 @@
 
     },
     "This image isn't stored in the site, so its license can't be read or changed here." : {
-
-    },
-    "This image looks decorative. Leave its description empty so screen readers skip it." : {
 
     },
     "This image looks decorative. Use Suggestion clears its description so screen readers skip it." : {

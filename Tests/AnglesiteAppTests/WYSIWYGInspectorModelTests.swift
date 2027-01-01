@@ -115,8 +115,18 @@ struct WYSIWYGInspectorModelTests {
 
         for description in [ImageDescription.words("A barn"), .notWritten, .decoration, .notWritten] {
             model.setImageDescription(description, for: "alt")
-            try await waitUntil("the description is on the page") { model.imageDescription(for: "alt") == description }
+            try await waitUntil("the description is on the page") {
+                ImageDescription(alt: controller.model.blocks[blockId]?.props["alt"]) == description
+            }
         }
+
+        // The owner types a letter and takes it away before the page has it.
+        model.setImageDescription(.words("A"), for: "alt")
+        model.setImageDescription(.notWritten, for: "alt")
+        #expect(model.imageDescription(for: "alt") == .notWritten)
+        model.setString("/images/b.png", for: "src")
+        try await waitUntil("the later change is on the page") { model.stringValue(for: "src") == "/images/b.png" }
+        #expect(ImageDescription(alt: controller.model.blocks[blockId]?.props["alt"]) == .notWritten)
     }
 
     @Test("boolValue defaults to false for a prop not yet set on the block")

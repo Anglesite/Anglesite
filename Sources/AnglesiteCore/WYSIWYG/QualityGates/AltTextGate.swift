@@ -24,13 +24,14 @@ public enum AltTextGate {
     /// The picture in `node`, if it has one. Blocks with a `src` prop count whatever their name is: an
     /// Astro `<Image>` component, an `<img>`, or a custom element. A card has its picture in
     /// `image` or `imageSrc`, beside the card's words.
-    private static func picture(in node: BlockNode) -> Picture? {
+    private static func picture(in node: BlockNode, context: GateContext) -> Picture? {
         func text(_ name: String) -> String? {
             guard case .string(let value)? = node.props[name] else { return nil }
             return value
         }
         if ["Card", "TiltCard"].contains(node.componentName) {
-            guard let source = text("image") ?? text("imageSrc"), !source.isEmpty else { return nil }
+            guard let source = text("image") ?? text("imageSrc"), !source.isEmpty,
+                  context.cardsWithImageDescription.contains(node.componentName) else { return nil }
             return Picture(words: text("imageAlt"), canBeDecoration: false)
         }
         guard let source = text("src"), !otherSources.contains(node.componentName) else { return nil }
@@ -46,7 +47,7 @@ public enum AltTextGate {
     public static func analyze(model: BlockModel, context: GateContext) throws -> [Finding] {
         var findings: [Finding] = []
         for node in model.orderedBlocks {
-            guard let picture = picture(in: node) else { continue }
+            guard let picture = picture(in: node, context: context) else { continue }
             let trimmed = picture.words?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard let alt = picture.words, picture.canBeDecoration || !trimmed.isEmpty else {
                 findings.append(Finding(

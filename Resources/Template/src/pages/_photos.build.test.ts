@@ -34,6 +34,7 @@ test("photos and albums say what their images show, and the audit finds those th
     await write("photos/bare.md", 'image: "/images/c.jpg"\nimageAlt: ""');
     await write("albums/trip.md", 'title: "Trip"\nimages: ["/images/1.jpg", "/images/2.jpg", "/images/3.jpg"]\nimageAlts: ["", "A lake"]');
     await write("bookmarks/card.md", 'bookmarkOf: "https://example.net/"\ntitle: "Card"\nimage: "/images/card.jpg"');
+    await write("bookmarks/untitled.md", 'bookmarkOf: "https://example.org/"\nimage: "/images/untitled.jpg"');
     execFileSync(process.execPath, ["node_modules/astro/bin/astro.mjs", "build"], { cwd: site, stdio: "pipe" });
 
     const images = async (path: string) => {
@@ -48,6 +49,8 @@ test("photos and albums say what their images show, and the audit finds those th
     assert.deepEqual(await alts("albums/trip"), ["none", "A lake", "none"]);
     // The picture on a link is the other site's, and the link has a title.
     assert.deepEqual(await alts("bookmarks/card"), [""]);
+    assert.deepEqual(await alts("bookmarks/untitled"), [""]);
+    assert.deepEqual(await alts("bookmarks"), ["", ""]);
     const inList = await alts("photos");
     for (const words of ["A red barn in snow", "Dusk", "none"]) assert.ok(inList.includes(words), words);
 
