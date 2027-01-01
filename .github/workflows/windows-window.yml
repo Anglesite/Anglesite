@@ -103,7 +103,7 @@ jobs:
         if: matrix.arch == 'x64'
         run: |
           packaging/windows/window-test.ps1 -LanHost 127.0.0.1 -Picture "$env:RUNNER_TEMP\site.png" `
-            -Expect 'message bar: Preview from another computer'
+            -Expect 'message bar: Preview from another computer' -Open '/blog/hello-post/'
 
       - name: Keep the pictures
         if: always()

@@ -7,6 +7,8 @@
 param(
   [string]$LanHost = '',
   [string]$Picture = "$env:RUNNER_TEMP\window.png",
+  # A page in the tree to open with the keyboard. The name is the one that a screen reader says.
+  [string]$Open = '',
   [string]$Expect = 'page shows answer 1: Swift on Windows got',
   [int]$Seconds = 60
 )
@@ -17,11 +19,27 @@ $env:WEBVIEW2_USER_DATA_FOLDER = "$env:TEMP\anglesite-webview2"
 $log = "$env:TEMP\window.err"
 $process = Start-Process $exe -PassThru -RedirectStandardOutput "$env:TEMP\window.out" -RedirectStandardError $log
 $null = $process.Handle
-$end = (Get-Date).AddSeconds($Seconds)
-do {
-  Start-Sleep 1
-  $found = Select-String -Path $log -Pattern $Expect -Quiet
-} until ($found -or $process.HasExited -or (Get-Date) -gt $end)
+function Wait-Line([string]$pattern) {
+  $end = (Get-Date).AddSeconds($Seconds)
+  do {
+    Start-Sleep 1
+    $found = Select-String -Path $log -Pattern $pattern -Quiet
+  } until ($found -or $process.HasExited -or (Get-Date) -gt $end)
+  $found
+}
+$found = Wait-Line $Expect
+if ($found -and $Open) {
+  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
+  $handle = (Get-Process -Id $process.Id).MainWindowHandle
+  $item = [Windows.Automation.AutomationElement]::FromHandle($handle).FindFirst('Descendants',
+    [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $Open))
+  if ($item) {
+    $item.SetFocus()
+    [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+  }
+  $Expect = "$([regex]::Escape($Open)) opened"
+  $found = Wait-Line $Expect
+}
 Start-Sleep 3 # The page is drawn a moment after it says so.
 
 # The window draws itself into the picture, because Windows' own setup screen can cover it on a new

@@ -17,6 +17,9 @@ final class MainWindow {
     private let preview: PreviewWebView
     private let host: LANTestHost?
     private var runtime: RemoteSandboxSiteRuntime?
+    /// The page of each node. A node's own `content` comes back from Windows as an object, not as the
+    /// text that went in.
+    private var pages: [(node: TreeViewNode, path: String)] = []
 
     init(host: LANTestHost?) {
         self.host = host
@@ -55,8 +58,10 @@ final class MainWindow {
         tree.canDragItems = false
         try? AutomationProperties.setName(tree, "Pages")
         tree.itemInvoked.addHandler { [weak self] _, args in
-            guard let path = (args?.invokedItem as? TreeViewNode)?.content as? String else { return }
-            self?.preview.open(path: path)
+            guard let self, let node = args?.invokedItem as? TreeViewNode,
+                let page = pages.first(where: { $0.node == node })
+            else { return }
+            preview.open(path: page.path)
         }
 
         let columns = Grid()
@@ -110,23 +115,26 @@ final class MainWindow {
         try? FileHandle.standardError.write(contentsOf: Data("window: \(text)\n".utf8))
     }
 
-    /// Fills the tree: one branch for each first part of a path, with its pages under it.
+    /// Fills the tree: one branch for each first part of a path, with its pages in it.
     private func show(paths: [String]) {
         tree.rootNodes.clear()
-        let branches = Dictionary(grouping: paths) { $0.split(separator: "/").first.map(String.init) ?? "" }
-        for name in branches.keys.sorted() {
-            let pages = branches[name]!.sorted()
-            let branch = TreeViewNode()
-            branch.content = name.isEmpty ? "/" : "/\(name)/"
-            for page in pages where page != branch.content as? String {
-                let node = TreeViewNode()
-                node.content = page
-                branch.children.append(node)
+        pages = []
+        func node(_ text: String, opens path: String?) -> TreeViewNode {
+            let node = TreeViewNode()
+            node.content = text
+            if let path { pages.append((node, path)) }
+            return node
+        }
+        let branches = Dictionary(grouping: paths) { $0.split(separator: "/").first.map { "/\($0)/" } ?? "/" }
+        for (name, paths) in branches.sorted(by: { $0.key < $1.key }) {
+            let branch = node(name, opens: paths.contains(name) ? name : nil)
+            for path in paths.sorted() where path != name {
+                branch.children.append(node(path, opens: path))
             }
-            branch.isExpanded = pages.count < 20
+            branch.isExpanded = paths.count < 20
             tree.rootNodes.append(branch)
         }
-        log("the tree has \(paths.count) pages")
+        log("the tree has \(pages.count) pages")
     }
 
     // MARK: - Preview
