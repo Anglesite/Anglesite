@@ -110,17 +110,14 @@ public enum QRCodeLogoLocator {
             .first { fileManager.fileExists(atPath: $0.path) }
     }
 
-    /// The MIME type for a logo file, for embedding it in an SVG as a data URL.
+    /// The MIME type for a logo file, for embedding it in an SVG as a data URL. The bytes decide, and
+    /// the name only tells an SVG.
     ///
-    /// - Parameter url: The logo file.
-    /// - Returns: The MIME type, or `nil` for an extension the QR code cannot embed.
-    public static func mimeType(for url: URL) -> String? {
-        switch url.pathExtension.lowercased() {
-        case "svg": return "image/svg+xml"
-        case "png": return "image/png"
-        case "jpg", "jpeg": return "image/jpeg"
-        case "webp": return "image/webp"
-        default: return nil
-        }
+    /// - Parameters:
+    ///   - url: The logo file.
+    ///   - data: What is in it.
+    /// - Returns: The MIME type, or `nil` for a file that isn't a picture.
+    public static func mimeType(for url: URL, data: Data) -> String? {
+        SniffedFileType.imageType(of: data, claimed: url.pathExtension.lowercased() == "svg" ? "image/svg+xml" : nil)
     }
 }

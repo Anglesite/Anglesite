@@ -399,6 +399,8 @@ private struct ImageFieldControl: View {
             return String(localized: "That image is \(size) — the limit is 25 MB.")
         case .unsupportedFormat(let mimeType):
             return String(localized: "\(mimeType) images can't be shown on the web.")
+        case .notAnImage:
+            return String(localized: "That file can't be used as an image. Try a different one.")
         case .empty:
             return String(localized: "That file is empty.")
         case .reauthorizationRequired:
