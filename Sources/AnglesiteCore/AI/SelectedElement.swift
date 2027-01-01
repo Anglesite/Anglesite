@@ -100,7 +100,7 @@ extension BlockModel {
     }
 
     /// A block's own words, or those of the blocks in it, one block on each line.
-    func words(in block: BlockNode) -> String {
+    private func words(in block: BlockNode) -> String {
         var lines: [String] = []
         var length = 0
         var seen: Set<BlockId> = []

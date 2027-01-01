@@ -1,7 +1,5 @@
 import { FORMAT_KINDS, findAncestorTag, hasFormat, toTopLevelViewport, valueElement } from "../rich-text.js";
 import type { FormatKind, RichTextEditor, ValueKind, ViewportRect } from "../rich-text.js";
-import { FORMULA_TEXT } from "../formula.js";
-import { t } from "../strings.js";
 import type { HostTransport, WritingHelpReply } from "../types.js";
 
 /** Extends `HostTransport` with the writing-help round trip (#1227 PR 2, Task 3) —
@@ -69,7 +67,6 @@ export class SelectionToolbar {
     this.#show = show;
     this.#doc = doc;
     doc.addEventListener("selectionchange", this.refresh);
-    doc.addEventListener("keydown", this.#onKeydown, true);
     doc.addEventListener("pointerdown", this.#onPress, true);
     doc.addEventListener("pointerup", this.#onRelease, true);
     doc.addEventListener("pointercancel", this.#onRelease, true);
@@ -81,7 +78,6 @@ export class SelectionToolbar {
   dispose(): void {
     this.#close();
     this.#doc.removeEventListener("selectionchange", this.refresh);
-    this.#doc.removeEventListener("keydown", this.#onKeydown, true);
     this.#doc.removeEventListener("pointerdown", this.#onPress, true);
     this.#doc.removeEventListener("pointerup", this.#onRelease, true);
     this.#doc.removeEventListener("pointercancel", this.#onRelease, true);
@@ -89,20 +85,6 @@ export class SelectionToolbar {
     this.#doc.defaultView?.removeEventListener("scroll", this.refresh, true);
     this.#doc.defaultView?.removeEventListener("resize", this.refresh);
   }
-
-  /** Escape takes the suggestion away first. Only the next one ends the edit in the text.
-   *
-   *  Command-Return is Accept Suggestion. WebKit gives the key to the page before the menu bar, and the
-   *  text editor would end the edit with it. */
-  #onKeydown = (event: KeyboardEvent): void => {
-    if (event.isComposing || !this.#open || this.#open.phase.kind === "buttons") return;
-    const isAccept = event.key === "Enter" && event.metaKey;
-    if (event.key !== "Escape" && !isAccept) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (!isAccept) this.perform("discard");
-    else if (this.#open.phase.kind === "preview") this.perform("accept");
-  };
 
   #onPress = (event: PointerEvent): void => {
     // A native menu that opens on a press takes the end of it, so the page would never see that.
@@ -151,7 +133,6 @@ export class SelectionToolbar {
     const phase: TextBarPhase = { kind: "rewriting" };
     const text = this.#richText.currentSelectionContext(this.#doc)?.text;
     if (text === undefined) return;
-    if (text.includes(FORMULA_TEXT)) return this.#update({ kind: "failed", message: t("rewrite.formula") }, range);
     this.#update(phase, range);
     let next: TextBarPhase;
     try {

@@ -4,7 +4,6 @@ import { siteHostsFromDomain } from "./broken-links.ts";
 import { calmEffects } from "./calm-effects.ts";
 import { readConfig } from "./config.ts";
 import { editorWriteReloadGuard } from "./editor-write-reload.ts";
-import { prepareSearchOfFormulas } from "./formula-search.ts";
 import { PRIVACY_SIGNAL_SCRIPT_PATH } from "./privacy-signal.ts";
 import { prepareSearchOfRuby } from "./ruby-search.ts";
 import { applySavedLinks } from "./saved-links.ts";
@@ -43,8 +42,8 @@ export const SOURCE_ANNOTATION_CAPTURE = `(() => {
  * (`privacy-signal.ts`).
  *
  * After a build: saved copies for links that died (`saved-links.ts`, #2807), then
- * WebP copies of the site's pictures (`webp-copies.ts`, #1997), and the readings of `<ruby>` and the
- * formulas for the site's search (`ruby-search.ts`, `formula-search.ts`).
+ * WebP copies of the site's pictures (`webp-copies.ts`, #1997), and the readings of `<ruby>` for the
+ * site's search (`ruby-search.ts`).
  * This integration comes before `co2Badge()` in astro.config.ts, so the badge
  * weighs the pages with their copies.
  *
@@ -88,7 +87,6 @@ export default function anglesiteHarness(): AstroIntegration {
           });
         }
         prepareSearchOfRuby(fileURLToPath(dir), logger);
-        prepareSearchOfFormulas(fileURLToPath(dir), logger);
         if (readConfig("WEBP_COPIES")?.toLowerCase() === "off" || !cacheDir) return;
         await writeWebpCopies({
           distDir: fileURLToPath(dir),

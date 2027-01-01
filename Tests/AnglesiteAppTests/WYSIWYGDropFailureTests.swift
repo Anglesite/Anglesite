@@ -1,7 +1,6 @@
 import Foundation
 import Testing
 @testable import AnglesiteAppCore
-@testable import AnglesiteBridgeCore
 @testable import AnglesiteCore
 
 /// #2334: a drop onto the edit preview that doesn't work tells the owner so, and a failed picture
@@ -249,51 +248,10 @@ struct WYSIWYGDropFailureTests {
 
         #expect(controller.model.rootIds == [dropped.blockId])
         #expect(dropped.model.blocks[dropped.blockId]?.props["src"] == .string(dropped.assetPath))
-        // No `alt` yet, so the image has a note until the owner says what it shows.
-        #expect(dropped.model.blocks[dropped.blockId]?.props["alt"] == nil)
         #expect(Self.images(in: site) == [String(dropped.assetPath.dropFirst("/images/".count))])
         // The page is published with it, so the picture has to be too (#2679).
         #expect(await spy.commits == [["public" + dropped.assetPath]])
         #expect(controller.dropFailure == nil)
-    }
-
-    @Test("a dropped SVG goes in as a drawing with its description, and the owner hears what didn't", arguments: [false, true])
-    func drawingDrop(isUnsafe: Bool) async throws {
-        let site = try Self.makeSite()
-        defer { try? FileManager.default.removeItem(at: site) }
-        let controller = Self.makeController()
-        controller.reportDropFailure(WYSIWYGDropFailure.unsupportedFile)
-        let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><desc>A hill</desc>\(isUnsafe ? "<script>a()</script>" : "")<path/></svg>"
-
-        let dropped = try #require(await insertDroppedImage(
-            canvas: controller, siteDirectory: site, license: nil, logCenter: LogCenter(),
-            resolveTarget: { .success(Self.rootTarget) }, loadBytes: { Data(svg.utf8) }))
-
-        let props = try #require(dropped.model.blocks[dropped.blockId]?.props)
-        #expect(props["src"] == .string(dropped.assetPath))
-        #expect(props["alt"] == .string("A hill"))
-        #expect(Self.images(in: site) == [String(dropped.assetPath.dropFirst("/images/".count))])
-        #expect(controller.dropFailure == (isUnsafe ? WYSIWYGDropFailure.drawingMadeSafe : nil))
-    }
-
-    @Test("an SVG from Insert ▸ Image… goes in too, and another file is left alone")
-    func chosenDrawing() async throws {
-        let site = try Self.makeSite()
-        defer { try? FileManager.default.removeItem(at: site) }
-        let controller = Self.makeController()
-
-        #expect(await !insertChosenDrawing(Data("<html></html>".utf8), canvas: controller, siteDirectory: site, logCenter: LogCenter()))
-        #expect(controller.model.rootIds.isEmpty)
-        #expect(Self.images(in: site).isEmpty)
-
-        #expect(await insertChosenDrawing(Data("<svg><path/></svg>".utf8), canvas: controller, siteDirectory: site, logCenter: LogCenter()))
-        #expect(controller.model.rootIds.count == 1)
-        #expect(Self.images(in: site).count == 1)
-
-        controller.forceTargetVersion = "stale"
-        #expect(await insertChosenDrawing(Data("<svg/>".utf8), canvas: controller, siteDirectory: site, logCenter: LogCenter()))
-        #expect(controller.dropFailure != nil)
-        #expect(Self.images(in: site).count == 1)
     }
 
     // MARK: Owner copy
@@ -306,7 +264,6 @@ struct WYSIWYGDropFailureTests {
             WYSIWYGDropFailure.noPlace(.unreadableAnswer("x"), subject: .sound),
             WYSIWYGDropFailure.unreadableImage,
             WYSIWYGDropFailure.notUsableImage,
-            WYSIWYGDropFailure.drawingMadeSafe,
             WYSIWYGDropFailure.unsupportedFile,
             WYSIWYGDropFailure.notSaved(CocoaError(.fileWriteNoPermission), subject: .video),
             WYSIWYGDropFailure.refused(reason: .versionMismatch, message: "stale model version", subject: .image),

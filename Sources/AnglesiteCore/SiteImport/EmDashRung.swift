@@ -203,9 +203,7 @@ public enum EmDashRung {
         }.flatMap { $0.isEmpty ? nil : $0 }
 
         var heroImage: String?
-        var heroDescription: String?
         if let field = shape.imageField {
-            heroDescription = entry.data[field].flatMap(site.description(ofImageField:))
             consumed.insert(field)
             // Escaped the way the converter spells body images, so the inventory and the
             // Markdown agree on one string for `AssetLocalizer` to rewrite.
@@ -250,7 +248,7 @@ public enum EmDashRung {
             case "image":
                 guard let url = site.imageURL(fromFieldValue: value).map(PortableTextMarkdownConverter.escapeURL) else { continue }
                 noteImage(url)
-                let alt = site.description(ofImageField: value) ?? ""
+                let alt = value.objectValue?["alt"]?.stringValue ?? field.label
                 sections.append("![\(PortableTextMarkdownConverter.escapeInline(alt))](\(url))")
             case "file":
                 guard let url = site.imageURL(fromFieldValue: value) else { continue }
@@ -272,7 +270,8 @@ public enum EmDashRung {
         // but photos (whose `image:` the emitter writes from the hint) the hero leads the body —
         // otherwise it would be localized into `public/images/` and referenced by nothing.
         if shape.kind != .photo, let heroImage {
-            sections.insert("![\(PortableTextMarkdownConverter.escapeInline(heroDescription ?? ""))](\(heroImage))", at: 0)
+            let alt = shape.imageField.flatMap { entry.data[$0]?.objectValue?["alt"]?.stringValue } ?? ""
+            sections.insert("![\(PortableTextMarkdownConverter.escapeInline(alt))](\(heroImage))", at: 0)
         }
 
         let markdown = sections.joined(separator: "\n\n")
@@ -283,7 +282,7 @@ public enum EmDashRung {
         case .article: hint = .article
         case .note: hint = .note
         case .page: hint = .page
-        case .photo: hint = heroImage.map { .photo(image: $0, alt: heroDescription) } ?? images.first.map { .photo(image: $0) } ?? .note
+        case .photo: hint = heroImage.map { .photo(image: $0) } ?? images.first.map { .photo(image: $0) } ?? .note
         case .bookmark: hint = shape.targetURL(in: entry).map { .bookmark(of: $0) } ?? .article
         case .like: hint = shape.targetURL(in: entry).map { .like(of: $0) } ?? .note
         case .reply: hint = shape.targetURL(in: entry).map { .reply(to: $0) } ?? .note
@@ -523,15 +522,6 @@ public enum EmDashRung {
             if let url = asset.url { return resolve(url) }
             if let ref = asset.ref { return imageURL(forMediaRef: ref) }
             return nil
-        }
-
-        /// What EmDash says the picture of an image field shows: the field's own words, else the ones
-        /// of the file in its media library. `nil` when nobody has written any.
-        func description(ofImageField value: JSONValue) -> String? {
-            let object = value.objectValue
-            let media = (object?["id"]?.stringValue ?? value.stringValue).flatMap { mediaByID[$0] }
-            return [object?["alt"]?.stringValue, media?.alt].lazy
-                .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.first { !$0.isEmpty }
         }
 
         /// A URL for a Portable Text image's `asset._ref`: a known media id resolves through its

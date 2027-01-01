@@ -65,8 +65,8 @@ public struct ImportItem: Sendable, Equatable {
         case note
         /// An article.
         case article
-        /// A photo with caption, and what the old site said it shows.
-        case photo(image: String, alt: String? = nil)
+        /// A photo with caption.
+        case photo(image: String)
         /// A bookmark or link.
         case bookmark(of: String)
         /// A like or favorite.

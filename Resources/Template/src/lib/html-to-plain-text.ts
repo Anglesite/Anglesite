@@ -1,5 +1,3 @@
-import { decodeEntities } from "./entities.ts";
-import { withoutFormulas } from "./math.ts";
 import { rubyAsText } from "./ruby.ts";
 
 /**
@@ -10,17 +8,34 @@ import { rubyAsText } from "./ruby.ts";
  * named/numeric HTML entities, and collapses whitespace.
  */
 export function htmlToPlainText(html: string): string {
-  const source = withoutFormulas(rubyAsText(html));
-  let text = source.text;
+  let text = rubyAsText(html);
   for (const tag of ["script", "style", "nav", "header", "footer"]) {
     text = text.replace(new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?<\\/${tag}>`, "gi"), " ");
   }
   text = text.replace(/<!--[\s\S]*?-->/g, " ");
   text = text.replace(/<[^>]+>/g, " ");
   text = decodeEntities(text);
-  const plain = text
+  return text
     .replace(/[ \t\f\v]+/g, " ")
     .replace(/\n\s*\n+/g, "\n\n")
     .trim();
-  return source.withWords(plain);
+}
+
+const NAMED_ENTITIES: Record<string, string> = {
+  "&amp;": "&",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&quot;": '"',
+  "&#39;": "'",
+  "&apos;": "'",
+  "&nbsp;": " ",
+  "&mdash;": "—",
+  "&ndash;": "–",
+};
+
+export function decodeEntities(text: string): string {
+  return text
+    .replace(/&(amp|lt|gt|quot|#39|apos|nbsp|mdash|ndash);/g, (m) => NAMED_ENTITIES[m] ?? m)
+    .replace(/&#(\d+);/g, (_m, code: string) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_m, code: string) => String.fromCodePoint(Number.parseInt(code, 16)));
 }

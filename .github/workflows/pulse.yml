@@ -1,0 +1,89 @@
+name: Container probe with a pulse (TEMPORARY)
+on:
+  push:
+    branches: [claude/windows-proof-spike]
+permissions:
+  contents: read
+  checks: write
+env:
+  SWIFT_VERSION: '6.4.4'
+jobs:
+  probe:
+    name: Container probe
+    # The only standard Windows runner that has the WSL app and can run a virtual machine.
+    runs-on: windows-2025
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        m: [1, 2, 3, 4, 5]
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Set git for long paths and unchanged line ends
+        run: |
+          git config --system core.longpaths true
+          git config --system core.autocrlf false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The same as in windows.yml, which has the reasons.
+      - name: Install Swift
+        run: |
+          $release = "swift-$env:SWIFT_VERSION-RELEASE"
+          $url = "https://download.swift.org/$($release.ToLower())/windows10/$release/$release-windows10.exe"
+          $installer = "$env:RUNNER_TEMP\swift-installer.exe"
+          curl.exe -fsSL --retry 3 -o $installer $url
+          if ($LASTEXITCODE) { throw "Could not download $url" }
+          $signature = Get-AuthenticodeSignature $installer
+          "$($signature.Status): $($signature.SignerCertificate.Subject)"
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '^CN=Apple Inc\.,') {
+            throw 'The Swift installer is not signed by Apple.'
+          }
+          $process = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList '/quiet'
+          if ($process.ExitCode) { throw "The Swift installer failed with exit code $($process.ExitCode)." }
+          foreach ($scope in 'Machine', 'User') {
+            foreach ($entry in [Environment]::GetEnvironmentVariables($scope).GetEnumerator()) {
+              if ($entry.Key -eq 'Path') {
+                $entry.Value -split ';' | Where-Object { $_ -match 'Swift' } | Out-File -Append $env:GITHUB_PATH
+              } elseif ($entry.Key -match '^(SDKROOT|SWIFT)') {
+                "$($entry.Key)=$($entry.Value)" | Out-File -Append $env:GITHUB_ENV
+              }
+            }
+          }
+
+      - name: Start the pulse
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          @'
+          param($Token, $Repo, $Sha, $Name)
+          $h = @{ Authorization = "Bearer $Token"; Accept = 'application/vnd.github+json' }
+          $id = (Invoke-RestMethod -Method Post -Headers $h "https://api.github.com/repos/$Repo/check-runs" -Body (@{ name = $Name; head_sha = $Sha; status = 'in_progress' } | ConvertTo-Json)).id
+          $all = @(); $n = 0
+          while ($true) {
+            $n++
+            $os = Get-CimInstance Win32_OperatingSystem
+            $cpu = (Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average
+            $last = @(Get-Content D:\probe\result.txt -ErrorAction SilentlyContinue)
+            $top = (Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 3 | ForEach-Object { "$($_.ProcessName):$([int]($_.WorkingSet64/1MB))" }) -join ' '
+            $net = (Get-NetAdapter | ForEach-Object { "$($_.Name)=$($_.Status)" }) -join ' '
+            $all += "$(Get-Date -Format T) free=$([int]($os.FreePhysicalMemory/1KB))MB commit=$([int](($os.TotalVirtualMemorySize-$os.FreeVirtualMemory)/1KB))/$([int]($os.TotalVirtualMemorySize/1KB)) cpu=$cpu C=$([int]((Get-PSDrive C).Free/1GB)) D=$([int]((Get-PSDrive D).Free/1GB)) lines=$($last.Count) | $($last | Select-Object -Last 1) | $top | $net"
+            try { $null = Invoke-RestMethod -TimeoutSec 20 -Method Patch -Headers $h "https://api.github.com/repos/$Repo/check-runs/$id" -Body (@{ output = @{ title = "pulse $n"; summary = (($all | Select-Object -Last 120) -join "`n") } } | ConvertTo-Json) } catch { $all += "no answer from GitHub: $_" }
+            Start-Sleep 15
+          }
+          '@ | Out-File $env:RUNNER_TEMP\pulse.ps1
+          Start-Process pwsh -WindowStyle Hidden -ArgumentList '-File', "$env:RUNNER_TEMP\pulse.ps1", '-Token', $env:TOKEN, '-Repo', $env:GITHUB_REPOSITORY, '-Sha', $env:GITHUB_SHA, '-Name', '"Pulse ${{ matrix.m }}"'
+
+      # Drive D has 220 GB free, and drive C only 25.
+      - name: Open a large site two times
+        run: scripts/windows-container-probe/run.ps1 -Work D:\probe
+
+      - name: Show the results
+        if: always()
+        run: |
+          if (-not (Test-Path D:\probe\result.txt)) { exit 0 }
+          '| Step | Result |', '| --- | --- |' | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          Select-String -Path D:\probe\result.txt -Pattern '^RESULT (.*)$' |
+            ForEach-Object { $_.Matches[0].Groups[1].Value } | Out-File -Append $env:GITHUB_STEP_SUMMARY

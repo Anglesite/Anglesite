@@ -281,9 +281,6 @@ struct AnglesiteApp: App {
                     }
                 }
                 Button("Import Website…") { openWindow(id: ImportWebsiteView.windowID) }
-                if SharedSiteModel.isEnabled {
-                    Button("Join a Site…") { openWindow(id: JoinSiteView.windowID) }
-                }
             }
             // Export is its own Commands type so @FocusedValue tracks scene focus (see ExportSiteCommands).
             ExportSiteCommands()
@@ -364,13 +361,6 @@ struct AnglesiteApp: App {
 
         Window("Import Website", id: ImportWebsiteView.windowID) {
             ImportWebsiteView { openWindow(value: $0.id) }
-        }
-        .windowResizability(.contentSize)
-        .defaultPosition(.center)
-        .restorationBehavior(.disabled)
-
-        Window("Join a Site", id: JoinSiteView.windowID) {
-            JoinSiteView { openWindow(value: $0.id) }
         }
         .windowResizability(.contentSize)
         .defaultPosition(.center)

@@ -25,12 +25,9 @@ struct WYSIWYGInspectorView: View {
         Form {
             suggestionSection()
             elementSection()
-            // Words that are typed for one element must not stay in the field for the next one.
-            MicrodataSection(model: model.microdata).id(model.blockId)
             licenseSection()
         }
         .formStyle(.grouped)
-        .task(id: "\(model.blockId) \(model.microdata.pageVersion)") { await model.microdata.readSource() }
         .fileImporter(
             isPresented: $isChoosingFile,
             allowedContentTypes: pendingFileDescriptor?.fileKind?.contentTypes ?? []
@@ -39,9 +36,6 @@ struct WYSIWYGInspectorView: View {
             pendingFileDescriptor = nil
             guard case .success(let url) = result else { return }
             Task { await model.chooseFile(at: url, for: descriptor) }
-        }
-        .sheet(item: Bindable(model.captions).subject) { subject in
-            VideoCaptionsSheet(model: model.captions, subject: subject)
         }
         // Tab/Shift-Tab from the canvas (#1616): `KeyboardNavigation` posts the request across
         // the bridge into `model.controller.inspectorFocusRequest`; landing on the first/last
@@ -156,19 +150,8 @@ struct WYSIWYGInspectorView: View {
             themeColorControl(for: descriptor)
         case .file:
             fileControl(for: descriptor)
-        case .language:
-            LabeledContent(descriptor.label) {
-                LanguagePicker(
-                    tag: Binding(get: { model.stringValue(for: descriptor.name) }, set: { model.setLanguage($0, for: descriptor.name) }),
-                    siteDefaultTag: model.siteLanguage)
-                    .id(model.blockId)
-                    .accessibilityLabel(descriptor.label)
-            }
-            .focused($focusedField, equals: descriptor.name)
         case .embedAddress:
             embedAddressControl(for: descriptor)
-        case .imageDescription:
-            imageDescriptionControl(for: descriptor)
         case .embedLoading:
             Picker(descriptor.label, selection: Binding(
                 get: { model.choice(for: descriptor) },
@@ -308,23 +291,6 @@ struct WYSIWYGInspectorView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
-            if descriptor.fileKind == .captions { captionsControl() }
-        }
-    }
-
-    /// The button that makes captions from the speech in the video, or opens the ones it has.
-    @ViewBuilder
-    private func captionsControl() -> some View {
-        let captions = model.captions
-        if captions.captionsFile != nil {
-            Button("Edit Captions…") { Task { await captions.edit() } }
-                .frame(maxWidth: .infinity, alignment: .trailing)
-        } else if captions.videoFile != nil {
-            Text("If people speak in this video, add captions for visitors who can't hear it.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            Button("Draft Captions…") { Task { await captions.draft() } }
-                .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 
@@ -365,27 +331,6 @@ struct WYSIWYGInspectorView: View {
                     set: { stringBinding.wrappedValue = CSSColor.format($0) }))
                 .labelsHidden()
             }
-        }
-    }
-
-    /// What the image shows, or that it is decoration. With neither, the image has a note on the page.
-    @ViewBuilder
-    private func imageDescriptionControl(for descriptor: WYSIWYGPropDescriptor) -> some View {
-        let description = model.imageDescription(for: descriptor.name)
-        TextField(descriptor.label, text: Binding(
-            get: { model.stringValue(for: descriptor.name) },
-            set: { model.setImageDescription(ImageDescription(typed: $0), for: descriptor.name) }),
-            prompt: Text("What the image shows"))
-            .focused($focusedField, equals: descriptor.name)
-            .disabled(description == .decoration)
-        Toggle("This image is decoration", isOn: Binding(
-            get: { description == .decoration },
-            set: { model.setImageDescription($0 ? .decoration : .notWritten, for: descriptor.name) }))
-            .help("Screen readers skip a decoration. Use this only for an image that says nothing.")
-        if description == .notWritten {
-            Text("People who can’t see this image don’t know what it shows yet.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
     }
 

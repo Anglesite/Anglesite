@@ -27,7 +27,7 @@ public enum WYSIWYGMediaFileKind: String, Codable, Equatable, Sendable, CaseIter
         case .audio: ["mp3", "m4a", "aac", "wav", "ogg", "oga", "opus", "flac"]
         case .video: ["mp4", "m4v", "mov", "webm", "ogv"]
         case .captions: ["vtt"]
-        case .image: ["jpg", "jpeg", "png", "gif", "webp", "avif", "heic", "tif", "tiff", "bmp", "svg"]
+        case .image: ["jpg", "jpeg", "png", "gif", "webp", "avif", "heic", "tif", "tiff", "bmp"]
         }
     }
 

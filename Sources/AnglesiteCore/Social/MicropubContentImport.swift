@@ -166,8 +166,7 @@ public enum MicropubContentImport {
                 // `.objectArray` has no wire form at all, mapped or not.
                 return field.name
             }
-            // A description goes out with its picture.
-            guard descriptor.projections.rawMf2Property(forField: field.kind.describedImageField ?? field.name) == nil else { return nil }
+            guard descriptor.projections.rawMf2Property(forField: field.name) == nil else { return nil }
             guard MicropubComposerProjection.mf2Values(for: value, kind: field.kind) != nil else { return nil }
             return field.name
         }

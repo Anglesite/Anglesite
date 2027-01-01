@@ -219,42 +219,4 @@ struct MathFormulaTests {
             #expect(formula.row == [symbol.count == 1 && MathSymbols.isLetter(symbol) ? .letter(symbol) : .op(Character(symbol))])
         }
     }
-
-    @Test func typedMathMLIsOnlyMathML() {
-        #expect(MathFormula(typedMathML: "<math xmlns=\"http://www.w3.org/1998/Math/MathML\"><menclose notation=box><mi>x</mi></menclose></math>") != nil)
-        for source in [
-            "<math><mtext><img src=x></mtext></math>", "<math><mi onclick=\"x()\">x</mi></math>", "<math><mi href=\"/\">x</mi></math>",
-            "<math><mi set:html=\"x\"></mi></math>", "<math><mi>x</mi>", "<math><!-- x --><mi>x</mi></math>", "x", "",
-        ] { #expect(MathFormula(typedMathML: source) == nil, "\(source)") }
-    }
-
-    @Test func aPasteIsMathMLOrLaTeX() throws {
-        let html = "<p>So <math><msup><mi>x</mi><mn>2</mn></msup></math> and</p>"
-        #expect(try MathFormula.pasted(html: html, text: "x2").latex == "x^2")
-        #expect(try MathFormula.pasted(html: "<b>$a_1$</b>", text: "$a_1$").latex == "a_1")
-        #expect(try MathFormula.pasted(html: nil, text: " <math display=block><mi>x</mi></math>\n").isBlock)
-        #expect(throws: MathLaTeXProblem.unknownCommand("\\foo")) { try MathFormula.pasted(html: nil, text: "\\foo") }
-    }
-
-    @Test("a formula of another website is made again from its LaTeX, when it has a part that the sheet can't change")
-    func foreignFormulas() throws {
-        func math(_ content: String, _ latex: String, _ attributes: String = "") -> String {
-            "<math\(attributes)><semantics><mrow>\(content)</mrow><annotation encoding=\"application/x-tex\">\(latex)</annotation></semantics></math>"
-        }
-        let bracket = #"<mi>f</mi><mo stretchy="false">(</mo><mi>x</mi><mo stretchy="false">)</mo>"#
-        let katex = try #require(MathFormula(editing: math(bracket, "f(x)", #" display="block" aria-label="f of x""#)))
-        #expect(!katex.hasSealedPart && katex.isBlock && katex.label == "f of x" && katex.latex == "f(x)")
-        let wikipedia = math(#"<mstyle displaystyle="true"><mi>x</mi></mstyle>"#, #"&#123;\displaystyle x^{2}&#125;"#)
-        #expect(MathFormula(editing: wikipedia)?.latex == "x^2")
-        #expect(try MathFormula.pasted(html: "<p>\(wikipedia) \(katex.mathML)</p>", text: "x2").latex == "x^2")
-        // The formula itself counts when the sheet can change all of it, or doesn't know the LaTeX.
-        #expect(MathFormula(editing: math("<mi>y</mi>", "x"))?.latex == "y")
-        #expect(MathFormula(editing: math(bracket, #"\foo"#))?.hasSealedPart == true)
-        #expect(MathFormula(editing: "<math>\(bracket)</math>")?.hasSealedPart == true)
-    }
-
-    @Test func wordsKeepTheirMarksInLaTeX() throws {
-        let formula = MathFormula(row: [.words("~5^a \\ {b}")], isBlock: false)
-        #expect(try MathFormula(latex: #require(formula.latex), isBlock: false) == formula)
-    }
 }

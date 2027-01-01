@@ -45,9 +45,6 @@ public struct ContentTypeField: Sendable, Equatable {
         case url
         /// A site-relative media path.
         case image
-        /// What the picture in the entry's `of` field shows, for people who can't see it. Stored as a
-        /// string, and never scaffolded: a missing key means that nobody has described the picture yet.
-        case imageDescription(of: String)
         /// A numeric value (e.g. a review rating).
         case number
         /// A closed set of allowed string values (e.g. RSVP status: yes/no/maybe/interested).
@@ -60,9 +57,6 @@ public struct ContentTypeField: Sendable, Equatable {
         case stringArray
         /// An ordered list of site-relative media paths (e.g. album photos).
         case imageArray
-        /// The descriptions of the pictures in the entry's `of` field, in the same order. An empty one
-        /// is a picture that nobody has described yet. Never scaffolded, as ``imageDescription(of:)``.
-        case imageDescriptionArray(of: String)
         /// A repeating group of small structured records (e.g. h-resume `experience`/`education`
         /// entries) — an ordered list of member fields, each an existing scalar `Kind`. By
         /// convention `fields` excludes `.markdown`, `.stringArray`, `.imageArray`, and nested
@@ -81,14 +75,6 @@ public struct ContentTypeField: Sendable, Equatable {
         /// (records would have to carry their unparsed extras through the editor), so weigh it
         /// before a second adopter ships.
         case objectArray(fields: [ContentTypeField])
-
-        /// The image field whose pictures a description field describes; `nil` for every other kind.
-        public var describedImageField: String? {
-            switch self {
-            case .imageDescription(let field), .imageDescriptionArray(let field): field
-            default: nil
-            }
-        }
     }
 
     /// The frontmatter key, exactly as it appears in an entry's YAML. Field-name keys in
@@ -210,16 +196,11 @@ public struct ContentTypeDescriptor: Sendable, Equatable, Identifiable {
         self.declaration = declaration
     }
 
-    /// The same type without the fields that `isRefused` picks, for a site whose own schema refuses them.
-    func without(fieldsWhere isRefused: (ContentTypeField) -> Bool) -> ContentTypeDescriptor {
+    /// The same type without the `draft` field, for a site whose own schema refuses it.
+    var withoutDraftField: ContentTypeDescriptor {
         ContentTypeDescriptor(
-            id: id, displayName: displayName, storage: storage, fields: fields.filter { !isRefused($0) },
+            id: id, displayName: displayName, storage: storage, fields: fields.filter { $0.name != "draft" },
             projections: projections, declaration: declaration)
-    }
-
-    /// The field that describes the picture, or the pictures, in the field `imageField`.
-    public func descriptionField(forImageField imageField: String) -> ContentTypeField? {
-        fields.first { $0.kind.describedImageField == imageField }
     }
 
     /// The folder this type's entries are in, relative to `Source/`; `nil` for pages and singletons.
@@ -428,7 +409,6 @@ extension ContentTypeRegistry {
         fields: [
             ContentTypeField("lang", .language),
             ContentTypeField("image", .image, required: true),
-            ContentTypeField("imageAlt", .imageDescription(of: "image")),
             ContentTypeField("caption", .text),
             ContentTypeField("publishDate", .datetime, required: true),
             ContentTypeField("tags", .stringArray),
@@ -455,7 +435,6 @@ extension ContentTypeRegistry {
             ContentTypeField("lang", .language),
             ContentTypeField("title", .string, required: true),
             ContentTypeField("images", .imageArray, required: true),
-            ContentTypeField("imageAlts", .imageDescriptionArray(of: "images")),
             ContentTypeField("body", .markdown),
             ContentTypeField("publishDate", .datetime, required: true),
             ContentTypeField("tags", .stringArray),
@@ -853,7 +832,7 @@ extension ContentTypeRegistry {
             // The place in the whole list. Items with none come after the numbered ones, by name.
             ContentTypeField("order", .number),
             ContentTypeField("image", .image),
-            ContentTypeField("imageAlt", .imageDescription(of: "image")),
+            ContentTypeField("imageAlt", .string),
             ContentTypeField("body", .markdown),
             ContentTypeField("typography", .optionalBool),
             ContentTypeField("draft", .bool),

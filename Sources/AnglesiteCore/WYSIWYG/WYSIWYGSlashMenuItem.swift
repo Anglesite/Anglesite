@@ -17,12 +17,10 @@ public struct WYSIWYGSlashMenuItem: Encodable, Equatable, Identifiable, Sendable
         /// The words that a new text starts with. The first one with nothing inside it has them selected,
         /// so that typing takes their place.
         public var text: String?
-        /// A formula that a new text has in place of words: the whole `<math>` element.
-        public var math: String?
 
         public init(
             kind: BlockKind, componentName: String, manifestName: String? = nil, props: [String: PropValue] = [:],
-            children: [Block] = [], text: String? = nil, math: String? = nil
+            children: [Block] = [], text: String? = nil
         ) {
             self.kind = kind
             self.componentName = componentName
@@ -30,13 +28,9 @@ public struct WYSIWYGSlashMenuItem: Encodable, Equatable, Identifiable, Sendable
             self.props = props
             self.children = children
             self.text = text
-            self.math = math
         }
 
-        var runs: [RichTextRun] {
-            if let math { return [RichTextRun(kind: .math, text: RichTextRun.formulaText, value: math)] }
-            return text.map { [RichTextRun(kind: .text, text: $0)] } ?? []
-        }
+        var runs: [RichTextRun] { text.map { [RichTextRun(kind: .text, text: $0)] } ?? [] }
 
         private enum CodingKeys: String, CodingKey {
             case kind, componentName, manifestName, children, props, slots, sourceSpan, richText
@@ -51,7 +45,7 @@ public struct WYSIWYGSlashMenuItem: Encodable, Equatable, Identifiable, Sendable
             try container.encode(props, forKey: .props)
             try container.encode([String: String](), forKey: .slots)
             try container.encode([0, 0], forKey: .sourceSpan)
-            if text != nil || math != nil { try container.encode(runs, forKey: .richText) }
+            if text != nil { try container.encode(runs, forKey: .richText) }
         }
     }
 

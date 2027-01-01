@@ -37,12 +37,6 @@ public struct SharedTextMerge: Sendable {
 
     /// The parts that need a person, in the order of the file. Empty when the merge is complete.
     public let questions: [Question]
-    /// What to merge from the next time, while some of ``questions`` have no answer.
-    ///
-    /// It is the shared copy's text, with the text that both people started from in each place that is a
-    /// question. A merge from it asks those questions again. It leaves alone what is settled: a
-    /// paragraph of a teammate's that this person deletes after the merge stays deleted.
-    public let openBase: String
     private let root: MergedGroup
     private let finish: @Sendable (String) -> String
 
@@ -78,7 +72,6 @@ public struct SharedTextMerge: Sendable {
         var builder = MergeBuilder(combine: combine)
         root = builder.group(base: base, ours: ours, theirs: theirs, place: [])
         questions = builder.questions
-        openBase = root.openBase(of: theirs, bases: builder.questions.map(\.base))
         self.finish = finish
     }
 }
@@ -96,14 +89,11 @@ struct MergedGroup: Sendable {
         var kind: MergeNode.Kind
         /// The part's index among its siblings in each version, in the order of ``MergedGroup/gaps``.
         var places: [Int?]
-        /// Their parts that a question about some lines stands for, which have no single place.
-        var theirRun: Range<Int>?
     }
 
     enum Ends: Sendable {
         case known(open: String, close: String)
-        case question(
-            base: (open: String, close: String), ours: (open: String, close: String), theirs: (open: String, close: String), id: Int)
+        case question(ours: (open: String, close: String), theirs: (open: String, close: String), id: Int)
     }
 
     var ends: Ends
@@ -126,7 +116,7 @@ struct MergedGroup: Sendable {
         }
         let (open, close): (String, String) = switch ends {
         case .known(let open, let close): (open, close)
-        case .question(_, let ours, let theirs, let id): answers[id] == .ours ? ours : theirs
+        case .question(let ours, let theirs, let id): answers[id] == .ours ? ours : theirs
         }
         var result = open
         for (index, part) in written.enumerated() {
@@ -137,51 +127,6 @@ struct MergedGroup: Sendable {
             }
         }
         // The line end before the closing `---` is a part of it only in a version with lines in it.
-        if close == "---", !written.isEmpty, !result.hasSuffix("\n") { result += "\n" }
-        return result + close
-    }
-
-    /// The text of `theirs`, the node that this group was merged from, with the base's text in the places
-    /// that are a question.
-    func openBase(of theirs: MergeNode, bases: [String?]) -> String {
-        guard case .group(var open, let children, var close, let rule) = theirs.content else { return theirs.text }
-        if case .question(let base, _, _, _) = ends { (open, close) = base }
-
-        // A question about a part that they deleted comes after the part before it.
-        var byPart: [Int: Item] = [:], deleted: [Int: [String]] = [:], next = 0
-        for item in items {
-            if let run = item.theirRun, !run.isEmpty {
-                byPart[run.lowerBound] = item
-                next = run.upperBound
-            } else if let place = item.places[2] {
-                byPart[place] = item
-                next = place + 1
-            } else if case .question(_, _, let id) = item.content, let base = bases[id] {
-                deleted[next, default: []].append(base)
-            }
-        }
-        // The last part has no gap of its own, and can get a neighbor here.
-        let gap = { (index: Int) in
-            index + 1 < children.count ? children[index].gap : children.dropLast().last?.gap ?? rule.standardGap(between: .plain, and: .plain)
-        }
-        var written: [(text: String, gap: String)] = []
-        var index = 0
-        while index <= children.count {
-            written += deleted[index, default: []].map { ($0, gap(max(index - 1, 0))) }
-            guard index < children.count else { break }
-            let child = children[index]
-            switch byPart[index]?.content {
-            case .question(_, _, let id):
-                let last = (byPart[index]?.theirRun?.upperBound ?? index + 1) - 1
-                if let base = bases[id] { written.append((base, gap(last))) }
-                index = last
-            case .group(let group): written.append((group.openBase(of: child, bases: bases), gap(index)))
-            case .text, nil: written.append((child.text, gap(index)))
-            }
-            index += 1
-        }
-        var result = open
-        for (index, part) in written.enumerated() { result += part.text + (index + 1 < written.count ? part.gap : "") }
         if close == "---", !written.isEmpty, !result.hasSuffix("\n") { result += "\n" }
         return result + close
     }
@@ -234,7 +179,7 @@ private struct MergeBuilder {
             .known(open: open, close: close)
         } else {
             .question(
-                base: (baseOpen, baseClose), ours: (ourOpen, ourClose), theirs: (theirOpen, theirClose),
+                ours: (ourOpen, ourClose), theirs: (theirOpen, theirClose),
                 id: ask(place, base: baseOpen, ours: ourOpen, theirs: theirOpen, canKeepBoth: false))
         }
         let items = rule == .lines
@@ -426,8 +371,7 @@ private struct MergeBuilder {
                 }
                 let id = ask(place, base: joined(old), ours: joined(mine), theirs: joined(other), canKeepBoth: false)
                 items.append(.init(
-                    content: .question(ours: joined(mine), theirs: joined(other), id: id), kind: .plain,
-                    places: [nil, nil, nil], theirRun: start.t..<end.t))
+                    content: .question(ours: joined(mine), theirs: joined(other), id: id), kind: .plain, places: [nil, nil, nil]))
             }
             if !isEnd {
                 items.append(.init(content: .text(base[b].text), kind: base[b].kind, places: [end.b, end.o, end.t]))

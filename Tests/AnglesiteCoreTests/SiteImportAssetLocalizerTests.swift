@@ -142,11 +142,11 @@ import UniformTypeIdentifiers
         #expect(result.problems.count == 1)
     }
 
-    @Test func svgComesOverWithoutItsScript() throws {
+    @Test func svgIsRefusedAsUnsupportedFormat() throws {
         let (snapshotDirectory, siteDirectory) = try makeFixture()
         defer { cleanup(snapshotDirectory) }
 
-        let svgBytes = Data("<svg xmlns='http://www.w3.org/2000/svg'><script>a()</script><path/></svg>".utf8)
+        let svgBytes = Data("<svg xmlns='http://www.w3.org/2000/svg'></svg>".utf8)
         let imageURL = "https://example.com/icon.svg"
         try svgBytes.write(to: snapshotDirectory.appendingPathComponent("assets/icon.svg"))
         let snapshot = ImportSnapshot(
@@ -159,28 +159,7 @@ import UniformTypeIdentifiers
             imageURLs: [imageURL], itemSlug: "hello",
             snapshot: snapshot, snapshotDirectory: snapshotDirectory, siteDirectory: siteDirectory)
 
-        #expect(result.markdown == "![alt](/images/link-hello-1.svg)")
-        #expect(result.problems.isEmpty)
-        let file = siteDirectory.appendingPathComponent("public/images/link-hello-1.svg")
-        #expect(try String(contentsOf: file, encoding: .utf8) == "<svg xmlns='http://www.w3.org/2000/svg'><path/></svg>")
-    }
-
-    @Test func webPageWithTheNameOfAnSVGIsRefused() throws {
-        let (snapshotDirectory, siteDirectory) = try makeFixture()
-        defer { cleanup(snapshotDirectory) }
-
-        let imageURL = "https://example.com/gone.svg"
-        try Data("<!DOCTYPE html><html><svg/></html>".utf8).write(to: snapshotDirectory.appendingPathComponent("assets/gone.svg"))
-        let snapshot = ImportSnapshot(
-            siteURL: "https://example.com", probes: SiteProbes(), pages: [],
-            assets: [CapturedAsset(sourceURL: imageURL, relativePath: "assets/gone.svg")],
-            conversions: [:])
-
-        let result = AssetLocalizer.localize(
-            markdown: "![alt](\(imageURL))",
-            imageURLs: [imageURL], itemSlug: "hello",
-            snapshot: snapshot, snapshotDirectory: snapshotDirectory, siteDirectory: siteDirectory)
-
+        #expect(result.markdown == "![alt](\(imageURL))")
         #expect(result.installedPaths.isEmpty)
         #expect(result.problems.count == 1)
     }

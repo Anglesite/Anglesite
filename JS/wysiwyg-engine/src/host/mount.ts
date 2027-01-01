@@ -6,8 +6,6 @@ import { TextNavigation } from "../text-navigation.js";
 import { BlockTyping } from "../block-typing.js";
 import { SlashMenu } from "../slash-menu.js";
 import { CodeTyping } from "../code-typing.js";
-import { TextLayout } from "../text-layout.js";
-import type { TextLayoutState } from "../text-layout.js";
 import { MarkdownTyping } from "../markdown-typing.js";
 import { PasteHandler } from "../paste.js";
 import type { SlashMenuItem, SlashMenuState } from "../slash-menu.js";
@@ -16,7 +14,6 @@ import { SelectionToolbar } from "./selection-toolbar.js";
 import type { TextBarState } from "./selection-toolbar.js";
 import { NativeHostTransport } from "./native-host-transport.js";
 import { SelfWriteAnnouncingTransport, postToDevServer } from "./self-write-transport.js";
-import { markFormulas, unmarkFormulas } from "../formula.js";
 import { clearBlockIds, countMarkable, refreshSourceLocs, renameBlockIds, snapshotSourceAnnotations, stampBlockIds } from "./block-stamping.js";
 import { DragReorderController, computeDropTarget } from "../drag-drop.js";
 import * as pageStyles from "./page-styles.js";
@@ -56,8 +53,6 @@ declare global {
     /** The host calls its `turnInto` for the text types in the Format menu, and its `indent` for
      *  Format ▸ Increase and Decrease List Level. */
     __anglesiteWysiwygBlockTyping?: BlockTyping;
-    /** The host calls it for Format ▸ Text, Copy Style and Paste Style. */
-    __anglesiteWysiwygTextLayout?: TextLayout;
     /** The host calls its `pasteText` for Paste and Match Style. */
     __anglesiteWysiwygPaste?: PasteHandler;
     __anglesiteWysiwygAccessibility?: AccessibilityAnnotator;
@@ -397,8 +392,6 @@ function disposeMounted(): void {
   codeTyping = null;
   markdownTyping?.dispose();
   markdownTyping = null;
-  window.__anglesiteWysiwygTextLayout?.dispose();
-  window.__anglesiteWysiwygTextLayout = undefined;
   window.__anglesiteWysiwygPaste?.dispose();
   window.__anglesiteWysiwygPaste = undefined;
   disposeTypingFailure?.();
@@ -456,12 +449,6 @@ function postContextMenu(blockId: BlockId, point: { x: number; y: number }): voi
   window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "context-menu", blockId, ...point });
 }
 
-/** Has the host open its Equation sheet: for a formula that is a block, or with `null` for the place in the
- *  text being edited. */
-function postEditFormula(blockId: BlockId | null): void {
-  window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "edit-formula", blockId });
-}
-
 let lastRevision = 0;
 /** The host handles messages in no fixed order, so each one says how new it is. The clock keeps the
  *  numbers rising when the page loads again. */
@@ -469,8 +456,8 @@ function nextRevision(): number {
   return (lastRevision = Math.max(lastRevision + 1, Date.now()));
 }
 
-/** Says what a native control over the page, or the Format menu, shows. */
-function postNative(type: "slash-menu" | "text-bar" | "text-layout", state: SlashMenuState | TextBarState | TextLayoutState | null): void {
+/** Says what a native control over the page shows. */
+function postNative(type: "slash-menu" | "text-bar", state: SlashMenuState | TextBarState | null): void {
   window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type, revision: nextRevision(), state });
 }
 
@@ -558,7 +545,6 @@ function readStoredNotice(): string | undefined {
 function wireBlockStamping(engine: WysiwygEngine): () => void {
   const stamp = (model: BlockModel) => {
     const marked = stampBlockIds(model, document).length;
-    markFormulas(model, document);
     const markable = countMarkable(model);
     const message = `marked ${marked} of ${markable} blocks on ${model.path}`;
     postLog(markable > 0 && marked === 0 ? `${message} — the page has no Astro source annotations to match` : message,
@@ -575,7 +561,6 @@ function wireBlockStamping(engine: WysiwygEngine): () => void {
   return () => {
     unsubscribe();
     clearBlockIds(document);
-    unmarkFormulas(document);
   };
 }
 
@@ -640,7 +625,6 @@ window.__anglesiteWysiwygMount = {
         window.__anglesiteWysiwygSlashMenu?.refresh();
         window.__anglesiteWysiwygSelectionToolbar?.refresh();
       },
-      onEditFormula: () => postEditFormula(null),
     });
     // Same `transport` instance passed to both — `NativeHostTransport` implements both
     // `HostTransport` and `QualityGateTransport` (#1226 Task 12), so one object owns the whole
@@ -663,11 +647,10 @@ window.__anglesiteWysiwygMount = {
       // request against native's still-stale prior selection.
       (direction, blockId) => window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type: "focus-inspector", direction, blockId }),
       () => showToast(t("keyboard.lockedText")),
-      postEditFormula,
     );
     // One click in a text block edits it, and the arrow keys go from block to block (#2831).
     textNavigation = new TextNavigation(
-      engine, window.__anglesiteWysiwygRichTextEditor, document, () => showToast(t("keyboard.lockedText")), postEditFormula);
+      engine, window.__anglesiteWysiwygRichTextEditor, document, () => showToast(t("keyboard.lockedText")));
     // Return starts a new paragraph, Backspace joins two (#2831).
     const typing = new BlockTyping(engine, window.__anglesiteWysiwygRichTextEditor);
     // Return and Tab have another meaning in code, so its keys come first (#2831).
@@ -682,8 +665,6 @@ window.__anglesiteWysiwygMount = {
     window.__anglesiteWysiwygBlockTyping = typing;
     // `##` and a space make a heading (#2831).
     markdownTyping = new MarkdownTyping(window.__anglesiteWysiwygRichTextEditor, typing);
-    window.__anglesiteWysiwygTextLayout = new TextLayout(
-      engine, window.__anglesiteWysiwygRichTextEditor, (state) => postNative("text-layout", state));
     window.__anglesiteWysiwygPaste = new PasteHandler(window.__anglesiteWysiwygRichTextEditor, typing, (lost) =>
       showToast(Array.from(lost, (kind) => t(`paste.${kind}`)).join(" "), PASTE_NOTICE_MS));
     disposeTypingFailure = wireTypingFailure(
@@ -727,7 +708,6 @@ window.__anglesiteWysiwygMount = {
     // (`WYSIWYGCanvasController.mountScript(for:displayNames:selectedBlockId:)`'s doc comment), so a
     // non-null `selectedBlockId` is guaranteed to name a block this model actually has.
     engine.selection.select(selectedBlockId);
-    window.__anglesiteWysiwygTextLayout.refresh(); // also with nothing selected: the page before this one had a text
     return engine;
   },
   // The counterpart to `mount` — called by `WYSIWYGCanvasController.unmountEngine()` (#1225

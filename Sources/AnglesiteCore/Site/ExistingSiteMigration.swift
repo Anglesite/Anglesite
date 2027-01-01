@@ -118,16 +118,6 @@ public enum ExistingSiteMigration {
 
         var report = Report()
 
-        // On a site that several people edit, a teammate can have a newer app. Its files and packages
-        // are right, and this app's older ones would go back to everybody with the next publish.
-        if SharedSiteUpdater.isKeptByNewerApp(
-            sourceDirectory: sourceDirectory, configDirectory: configDirectory, appVersion: runningAppVersion) {
-            await logCenter.append(
-                source: source, level: .info,
-                text: "Existing-site migration left the site as it is, because a teammate's newer version of Anglesite maintains it.")
-            return report
-        }
-
         // #1960: app-owned deploy state (the `CF_WORKER_*`/`CF_SOURCE_BUCKET` markers)
         // leaves `Source/` for `Config/`. Never a decision — the app knows where its own
         // state belongs — so it runs identically here and in the windowed path.
@@ -226,15 +216,6 @@ public enum ExistingSiteMigration {
                 sourceDirectory: sourceDirectory, configDirectory: configDirectory, templateDirectory: templateDirectory)
             let alreadyTouched = report.otherTouchedPaths
             report.otherTouchedPaths += schemaPaths.filter { !alreadyTouched.contains($0) }
-
-            // The rule above needs to know whose files these are, also when no package changed.
-            if let runningAppVersion, SharedSiteUpdater.isShared(configDirectory: configDirectory),
-               !(report.refreshedPaths + report.restoredPaths + report.removedPaths).isEmpty,
-               (try? SiteConfigFile.update(in: sourceDirectory, {
-                   $0 = SiteConfigFile.upsert([("ANGLESITE_VERSION", runningAppVersion)], into: $0)
-               })) == true, !report.touchedPaths.contains(".site-config") {
-                report.otherTouchedPaths.append(".site-config")
-            }
         }
 
         // #2081: an EmDash site's build scripts and `.gitignore` move to the files Cloudflare's

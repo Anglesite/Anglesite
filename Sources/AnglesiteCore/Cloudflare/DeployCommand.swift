@@ -245,11 +245,6 @@ public actor DeployCommand {
             return .failed(reason: reason, exitCode: nil)
         }
 
-        // Below every screen, so that no way around it is left.
-        if let reason = SharedSiteUpdater.refusalOfOwnPublish(configDirectory: configDirectory) {
-            return .failed(reason: reason, exitCode: nil)
-        }
-
         // The build is of committed work, so a change saved a moment ago has to be in it (#2679).
         await SettingsCommitter.settled(in: siteDirectory)
 

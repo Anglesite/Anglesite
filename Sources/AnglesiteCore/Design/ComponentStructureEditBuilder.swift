@@ -337,7 +337,7 @@ public enum ComponentStructureEditBuilder {
         )
     }
 
-    /// Flattens one `RichTextRun` into the sidecar's flat `{text, marks, href?, time?, ruby?, rubyStart?, rp?, br?, wbr?, math?}` wire runs.
+    /// Flattens one `RichTextRun` into the sidecar's flat `{text, marks, href?, time?, ruby?, rubyStart?, rp?, br?, wbr?}` wire runs.
     /// `.link` carries no mark of its own on the wire — the sidecar's `serializeRuns` wraps in
     /// `<a href="...">` from `href` alone. A run with `children` (formatting inside formatting,
     /// e.g. italic inside bold) becomes one wire run per innermost child, each with every mark
@@ -347,7 +347,7 @@ public enum ComponentStructureEditBuilder {
         var marks = marks
         var values = values
         switch run.kind {
-        case .text, .lineBreak, .wordBreak, .math: break
+        case .text, .lineBreak, .wordBreak: break
         case .link:
             if let href = run.href { values["href"] = .string(href) }
         case .time, .ruby:
@@ -368,11 +368,6 @@ public enum ComponentStructureEditBuilder {
         // A sidecar that doesn't know `br` writes the run's newline, which shows as a space.
         if run.kind == .lineBreak { obj["br"] = .bool(true) }
         if run.kind == .wordBreak { obj["wbr"] = .bool(true) }
-        if run.kind == .math, let formula = run.value {
-            obj["math"] = .string(formula)
-            // For a sidecar that doesn't know `math`, which writes only the text.
-            obj["text"] = .string(run.formulaInText ?? run.text)
-        }
         return [.object(obj)]
     }
 
@@ -391,15 +386,11 @@ public enum ComponentStructureEditBuilder {
         indirect case new(
             Kind, attrs: [String: String] = [:], attrsFrom: String? = nil, runs: [RichTextRun]? = nil,
             children: [ReplacementNode] = [])
-        /// Source text of one whole block, such as a formula.
-        case raw(markup: String)
 
         var jsonValue: JSONValue {
             switch self {
             case .existing(let nodeId):
                 return .object(["kind": .string("existing"), "nodeId": .string(nodeId)])
-            case .raw(let markup):
-                return .object(["kind": .string("raw"), "markup": .string(markup)])
             case .new(let kind, let attrs, let attrsFrom, let runs, let children):
                 var obj: [String: JSONValue] = switch kind {
                 case .element(let tag): ["kind": .string("element"), "tag": .string(tag)]

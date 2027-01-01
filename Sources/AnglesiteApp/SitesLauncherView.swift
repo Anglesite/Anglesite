@@ -446,9 +446,6 @@ struct SitesLauncherView: View {
                 Button("Import Existing Site…") { addSite(from: SiteActions.importPackage) }
                 Button("Import Website…") { openWindow(id: ImportWebsiteView.windowID) }
                 Button("Open Site…") { addSite(from: SiteActions.pickAndRegisterSite) }
-                if SharedSiteModel.isEnabled {
-                    Button("Join a Site…") { openWindow(id: JoinSiteView.windowID) }
-                }
             } label: {
                 Label("Add Site", systemImage: "plus")
             }

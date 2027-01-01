@@ -6,7 +6,6 @@
  * as plain `SearchableEntry` objects.
  */
 
-import { formulasAsText } from "./math.ts";
 import { rubyAsText } from "./ruby.ts";
 import { ENTRY_COLLECTIONS, type EntryCollectionName } from "./collections.ts";
 
@@ -66,7 +65,7 @@ function asString(value: unknown): string | undefined {
 }
 
 function excerptOf(body: string | undefined, max = 160): string {
-  const text = formulasAsText(rubyAsText(body ?? "")).replace(/\s+/g, " ").trim();
+  const text = rubyAsText(body ?? "").replace(/\s+/g, " ").trim();
   return text.length <= max ? text : text.slice(0, max).trimEnd() + "…";
 }
 

@@ -1,4 +1,3 @@
-import AnglesiteBridgeCore
 import SwiftUI
 
 /// Edit-menu skeleton items (menu-bar spec §2.3): selection walkers and annotations after
@@ -8,39 +7,21 @@ import SwiftUI
 /// follow-up) — and Search Site… against the focused window's toolbar search field (#520); the
 /// rest are editor/subsystem-gated PlannedItems. NavigatorEditCommands owns the live
 /// Delete/Duplicate next to them. The WYSIWYG canvas (`.wysiwygCanvas`) now has its own native
-/// find UI too (#1588 Task 19: `WYSIWYGFindBar` over `WKWebView.find`), without a replace.
+/// find UI too (#1588 Task 19: `WYSIWYGFindBar` over `WKWebView.find`) — `performFind()` presents
+/// it, but it owns repeat-find itself, so it's still grouped with `.plainText` below wherever
+/// Find Next/Previous/Replace branch on the registry's active case (`supportsNextPrevious`,
+/// `performFindNext`/`performFindPrevious`/`performFindReplace`).
 struct EditMenuSkeletonCommands: Commands {
     private let registry = EditorFocusRegistry.shared
     @FocusedValue(\.siteSearchActions) private var searchActions
 
-    private var wysiwygCanvas: WYSIWYGCanvasController? {
-        if case .wysiwygCanvas(let box) = registry.active { return box.value }
-        return nil
-    }
-
     var body: some Commands {
         CommandGroup(after: .pasteboard) {
             PlannedItem("Deselect All", shortcut: "a", modifiers: [.command, .shift])
-            // ⌥⌘↑ is Edit ▸ Move Up (#2293).
-            Button("Select Parent") { wysiwygCanvas?.selectParent() }
-                .keyboardShortcut(.upArrow, modifiers: [.command, .control])
-                .disabled(wysiwygCanvas?.selectedBlockId == nil)
-
-            // Where Apple's own apps have Writing Tools.
-            Menu("Rewrite") {
-                ForEach(WYSIWYGTextBarView.rewrites, id: \.action) { rewrite in
-                    Button(rewrite.title) { wysiwygCanvas?.rewrite(rewrite.action) }
-                        .disabled(wysiwygCanvas?.rewriteStage != .ready)
-                }
-
-                Divider()
-
-                Button("Accept Suggestion") { wysiwygCanvas?.rewrite(.accept) }
-                    .keyboardShortcut(.return)
-                    .disabled(wysiwygCanvas?.rewriteStage != .suggested)
-                Button("Discard Suggestion") { wysiwygCanvas?.rewrite(.discard) }
-                    .disabled(wysiwygCanvas?.rewriteStage != .suggested)
-            }
+            // No shortcut while planned: ⌥⌘↑ is Edit ▸ Move Up (`BlockMoveMenuItems` in
+            // `NavigatorEditCommands`, #2293), and two items can't share one key equivalent.
+            // Pick a free key when this ships.
+            PlannedItem("Select Parent")
 
             Divider()
 
@@ -61,7 +42,7 @@ struct EditMenuSkeletonCommands: Commands {
                     .disabled(!supportsNextPrevious)
                 Button("Find & Replace…") { performFindReplace() }
                     .keyboardShortcut("f", modifiers: [.command, .option])
-                    .disabled(!supportsReplace)
+                    .disabled(!supportsNextPrevious)
                 PlannedItem("Use Selection for Find", shortcut: "e")
 
                 Divider()
@@ -76,20 +57,16 @@ struct EditMenuSkeletonCommands: Commands {
         }
     }
 
-    /// `Find Next`/`Find Previous` need imperative navigation, which `.plainText` doesn't have:
-    /// its `.findNavigator` (covering both the plain-text file
+    /// `Find Next`/`Find Previous`/`Find & Replace…` need imperative navigation, which only
+    /// `.markdown` supports — `.plainText`'s `.findNavigator` (covering both the plain-text file
     /// editor and the Component Editor's Source-mode `TextEditor`, #517) exposes no such hook;
     /// once shown, its own UI (arrow buttons, ⌘G inside its field) drives navigation outside this
     /// menu's control.
     private var supportsNextPrevious: Bool {
         switch registry.active {
-        case .markdown, .wysiwygCanvas: true
-        case .plainText, nil: false
+        case .markdown: true
+        case .plainText, .wysiwygCanvas, nil: false
         }
-    }
-
-    private var supportsReplace: Bool {
-        if case .markdown = registry.active { true } else { false }
     }
 
     /// Whether the currently-focused editor has any Find UI at all — `.wysiwygCanvas` now does too
@@ -113,16 +90,14 @@ struct EditMenuSkeletonCommands: Commands {
     private func performFindNext() {
         switch registry.active {
         case .markdown(let box): box.value?.findNext()
-        case .wysiwygCanvas(let box): box.value?.find()
-        case .plainText, nil: break
+        case .plainText, .wysiwygCanvas, nil: break
         }
     }
 
     private func performFindPrevious() {
         switch registry.active {
         case .markdown(let box): box.value?.findPrevious()
-        case .wysiwygCanvas(let box): box.value?.find(backwards: true)
-        case .plainText, nil: break
+        case .plainText, .wysiwygCanvas, nil: break
         }
     }
 

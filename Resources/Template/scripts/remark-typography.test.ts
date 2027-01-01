@@ -95,12 +95,3 @@ test("a site or page with typography off doesn't load the packages", async () =>
   assert.equal(loads, 0);
   assert.doesNotMatch(html + optedOut, /[\u201C\u2014]/);
 });
-
-test("a formula in a post is left as it was written, with no Markdown in it", async () => {
-  const formula = `<math><mn>1</mn><mo>/</mo><mn>2</mn><mo>-</mo><mo>-</mo><mo>&#42;</mo><mi>a</mi><mo>'</mo><mo>&#42;</mo><mtext> "if"... 3x4 </mtext></math>`;
-  const html = await render(`"So" ${formula} -- and\n\n${formula}\n\n| A |\n| --- |\n| ${formula} |\n`, { siteLang: "en", config: undefined });
-  const shown = formula.replaceAll("&#42;", "*");
-  assert.ok(html.includes(`<p>\u201CSo\u201D ${shown}\u2014and</p>`), html);
-  assert.ok(html.includes(`<p>${shown}</p>`), html);
-  assert.ok(html.includes(`<td>${shown}</td>`), html);
-});

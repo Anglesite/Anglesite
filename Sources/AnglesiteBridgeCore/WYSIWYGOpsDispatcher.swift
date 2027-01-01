@@ -31,8 +31,7 @@ public struct WYSIWYGPoint: Sendable, Equatable {
 /// `selection-changed`, the engine's own selection state changing (no reply);
 /// `text-editing-changed`, a text session in a block starting or ending (#2316, no reply);
 /// `slash-menu` and `text-bar`, what the native `/` list and the bar over selected text show (#2831,
-/// no reply); `text-layout`, the alignment and the direction of the selected text (no reply);
-/// `edit-formula`, a request to open the Equation sheet (no reply);
+/// no reply);
 /// `focus-inspector`, `KeyboardNavigation`'s Tab/Shift-Tab request to move real AppKit focus
 /// into the native inspector (#1616, no reply); `writing-help-request`, text + an instruction for
 /// the on-device rewrite assistant (#1227 PR 2 — the reply is the outcome keyed by `requestId`); and
@@ -142,13 +141,6 @@ public enum WYSIWYGOpsDispatcher {
         /// `text-bar` says what the bar over selected text shows, or that it closes (#2831). No reply is
         /// sent back to the page; a click in the bar goes back as `WYSIWYGTextBar.performScript`.
         case textBar(WYSIWYGTextBar.Update)
-        /// `text-layout` says how the selected text looks, for the check marks in Format ▸ Text. No reply
-        /// is sent back to the page; the menu calls the page with the scripts of `WYSIWYGTextLayout`.
-        case textLayout(WYSIWYGTextLayout.Update)
-        /// `edit-formula` asks for the Equation sheet: for the formula that is the block `blockId`, or with
-        /// `nil` for the place in the text being edited. No reply is sent back to the page; the sheet calls
-        /// the page with the scripts of `WYSIWYGFormulaEdit`.
-        case editFormula(blockId: BlockId?)
         /// `focus-inspector` requested the native inspector take real AppKit keyboard focus
         /// (#1616) — the adapter should move focus to its first (`.forward`) or last
         /// (`.backward`) prop field. `blockId` is the block that was selected in JS at the
@@ -282,13 +274,6 @@ public enum WYSIWYGOpsDispatcher {
                 return .rejected(.envelopeDecode("could not decode text-bar fields"))
             }
             return .textBar(update)
-        case "text-layout":
-            guard let update = WYSIWYGTextLayout.Update(body: dict) else {
-                return .rejected(.envelopeDecode("could not decode text-layout fields"))
-            }
-            return .textLayout(update)
-        case "edit-formula":
-            return .editFormula(blockId: dict["blockId"] as? String)
         case "focus-inspector":
             guard let rawDirection = dict["direction"] as? String, let direction = FocusDirection(rawValue: rawDirection),
                   let blockId = dict["blockId"] as? String

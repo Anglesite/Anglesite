@@ -49,11 +49,6 @@ private struct GeneralSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
                 .disabled(!assistantEnabled)
-                // Nothing else says that a new image now waits for the owner.
-                if !assistantEnabled || !autoGenerateAltText {
-                    StatusLabel("Anglesite suggests no image descriptions now. Write one for each image, so that people who can't see it know what it shows.", tone: .warning)
-                        .font(.callout)
-                }
             }
 
             Section("Notifications") {

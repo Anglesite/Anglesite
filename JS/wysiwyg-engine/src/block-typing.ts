@@ -91,7 +91,6 @@ export class BlockTyping {
   #onKeydown = (event: KeyboardEvent): void => {
     if (event.isComposing || event.keyCode === 229) return;
     if (event.metaKey || event.ctrlKey || event.altKey || (event.shiftKey && event.key !== "Tab")) return;
-    if (event.key === "Enter" && this.#richText.hasSelectedFormula) return; // it opens the formula
     let handled = false;
     // A held Return doesn't fill the page with empty paragraphs.
     if (event.key === "Enter") handled = event.repeat ? this.#canSplit() : this.split();

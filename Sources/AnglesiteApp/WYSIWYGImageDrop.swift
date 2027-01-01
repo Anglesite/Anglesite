@@ -1,5 +1,4 @@
 import Foundation
-import AnglesiteBridgeCore
 import AnglesiteCore
 
 /// A picture drop that landed: the new image block, its `src`, and the page model right after the
@@ -65,36 +64,20 @@ func insertDroppedImage(
         }
     }
 
-    let content: BlockNodeContent
     let assetPath: String
-    var drawing: SiteDrawing?
     do {
         // #2019: `ingest` reads settings and may decode/re-encode a large photo synchronously —
         // keep that off the main actor.
         let dropped = bytes
-        let added = try await Task.detached(priority: .userInitiated) {
-            try DroppedPicture(dropped, siteDirectory: siteDirectory, logCenter: logCenter)
+        let ingested = try await Task.detached(priority: .userInitiated) {
+            try WYSIWYGImageAssetIngestor.ingest(bytes: dropped, siteDirectory: siteDirectory, logCenter: logCenter)
         }.value
-        guard let added else {
+        guard let ingested else {
             // `ingest` already logged why it refused the bytes.
             canvas.reportDropFailure(WYSIWYGDropFailure.notUsableImage)
             return nil
         }
-        switch added {
-        case .photo(let path):
-            assetPath = path
-            // The image goes in with no `alt`, so that it has a note until the owner describes it or says
-            // that it is decoration. The on-device model's description arrives later as a suggestion in
-            // the inspector (#2287).
-            content = BlockNodeContent(
-                kind: .astro, componentName: "img",
-                props: ["src": .string(path)],
-                slots: [:], sourceSpan: [0, 0])
-        case .drawing(let added):
-            assetPath = added.assetPath
-            content = added.block(in: canvas.blockPalette).content()
-            drawing = added
-        }
+        assetPath = ingested
     } catch {
         await logCenter.append(
             source: WYSIWYGImageAssetIngestor.logSource, level: .error,
@@ -103,12 +86,18 @@ func insertDroppedImage(
         return nil
     }
 
+    // #2287: the image goes in first, with an empty description; the on-device model's
+    // description arrives later as a suggestion in the inspector.
     let newId = UUID().uuidString
+    let content = BlockNodeContent(
+        kind: .astro, componentName: "img",
+        props: ["src": .string(assetPath), "alt": .string("")],
+        slots: [:], sourceSpan: [0, 0])
     switch await canvas.insertBlockAndSelect(
         parentId: target.parentId, slot: target.slot, index: target.index, newId: newId, block: content
     ) {
     case .applied(let model):
-        canvas.drawingWasAdded(drawing)
+        canvas.dismissDropFailure()
         await canvas.commitMedia([assetPath])
         return WYSIWYGDroppedImage(blockId: newId, assetPath: assetPath, model: model)
     case .rejected(let reason, let message, _):
@@ -121,64 +110,6 @@ func insertDroppedImage(
         }
         canvas.reportDropFailure(WYSIWYGDropFailure.refused(reason: reason, message: message, subject: .image))
         return nil
-    }
-}
-
-/// A picture that is in the site now.
-private enum DroppedPicture {
-    case photo(String)
-    case drawing(SiteDrawing)
-
-    /// - Returns: `nil` for a file that the site can't show. The reason is logged.
-    init?(_ bytes: Data, siteDirectory: URL, logCenter: LogCenter) throws {
-        if SniffedFileType(sniffing: bytes) == nil, let drawing = try SiteDrawing.add(bytes, siteDirectory: siteDirectory) {
-            self = .drawing(drawing)
-        } else if let path = try WYSIWYGImageAssetIngestor.ingest(bytes: bytes, siteDirectory: siteDirectory, logCenter: logCenter) {
-            self = .photo(path)
-        } else {
-            return nil
-        }
-    }
-}
-
-/// Adds an SVG file that the owner chose with Insert ▸ Image… to the page, after the selected block.
-///
-/// - Returns: `false` when the bytes aren't an SVG file that can be read. Nothing was added then.
-@MainActor
-func insertChosenDrawing(
-    _ bytes: Data, canvas: WYSIWYGCanvasController, siteDirectory: URL, logCenter: LogCenter = .shared
-) async -> Bool {
-    let drawing: SiteDrawing
-    do {
-        guard let added = try SiteDrawing.add(bytes, siteDirectory: siteDirectory) else { return false }
-        drawing = added
-    } catch {
-        canvas.reportDropFailure(WYSIWYGDropFailure.notSaved(error, subject: .image))
-        return true
-    }
-    let place = canvas.model.placeForNewBlock(after: canvas.selectedBlockId)
-    switch await canvas.insertBlock(drawing.block(in: canvas.blockPalette), at: place) {
-    case .applied:
-        canvas.drawingWasAdded(drawing)
-        await canvas.commitMedia([drawing.assetPath])
-    case .rejected(let reason, let message, _):
-        if reason != .hostError {
-            await removeAbandonedImage(drawing.assetPath, siteDirectory: siteDirectory, logCenter: logCenter)
-        }
-        canvas.reportDropFailure(WYSIWYGDropFailure.refused(reason: reason, message: message, subject: .image))
-    }
-    return true
-}
-
-extension WYSIWYGCanvasController {
-    /// Clears the message of an earlier drop. When something was taken out of `drawing`, the owner hears
-    /// so, because the drawing can look different than in the program that made it.
-    fileprivate func drawingWasAdded(_ drawing: SiteDrawing?) {
-        if drawing?.removed.isEmpty == false {
-            reportDropFailure(WYSIWYGDropFailure.drawingMadeSafe)
-        } else {
-            dismissDropFailure()
-        }
     }
 }
 

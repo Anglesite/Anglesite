@@ -1,7 +1,6 @@
 import Foundation
 import Testing
 @testable import AnglesiteCore
-import AnglesiteTestSupport
 
 @Suite("IgnoreFileRepair (#2306)")
 struct IgnoreFileRepairTests {
@@ -187,11 +186,20 @@ struct IgnoreFileRepairTests {
 
     @discardableResult
     private static func git(_ dir: URL, _ args: String...) throws -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: HostTool.git)
+        process.arguments = args
+        process.currentDirectoryURL = dir
         // The fixture must not depend on this machine's git setup: a global excludes file that
         // lists `.env` (common) would make `add -A` skip it.
-        let result = try TestProgram.run(
-            [HostTool.git] + args, in: dir, environment: ["GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"])
-        try #require(result.exitCode == 0, "git \(args.joined(separator: " ")) failed: \(result.stderr)")
-        return result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        process.environment = ProcessInfo.processInfo.environment
+            .merging(["GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"]) { $1 }
+        let out = Pipe()
+        process.standardOutput = out
+        try process.run()
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        try #require(process.terminationStatus == 0, "git \(args.joined(separator: " ")) failed")
+        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

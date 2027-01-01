@@ -35,18 +35,14 @@ final class GitHubSignInModel {
     private let store: any SecretStore
     private let copyToClipboard: (String) -> Void
     private let openURL: (URL) -> Void
-    private let needsOwnRepositories: Bool
     private let logCenter: LogCenter
     private var task: Task<Void, Never>?
     /// Bumped by every start and cancel, so a run that ends after the owner moved on can't
     /// overwrite the newer state.
     private var generation = 0
 
-    /// - needsOwnRepositories: whether the App must reach the person's own account, where a publish makes
-    ///   the repository. A person who joins a team's site only needs the one of the team.
     init(
         registration: GitHubAppRegistration,
-        needsOwnRepositories: Bool = true,
         signIn: GitHubDeviceSignIn? = nil,
         store: (any SecretStore)? = nil,
         copyToClipboard: @escaping (String) -> Void,
@@ -54,7 +50,6 @@ final class GitHubSignInModel {
         logCenter: LogCenter = .shared
     ) {
         self.registration = registration
-        self.needsOwnRepositories = needsOwnRepositories
         self.signIn = signIn ?? GitHubDeviceSignIn(
             registration: registration, client: GitHubDeviceFlowClient(), verifier: GitHubAPITokenVerifier())
         self.store = store ?? KeychainStore()
@@ -155,7 +150,7 @@ final class GitHubSignInModel {
     private func finish(_ account: GitHubAccount, access: GitHubDeviceSignIn.Access, for run: Int) {
         guard run == generation else { return }
         task = nil
-        switch needsOwnRepositories ? access : .ready {
+        switch access {
         case .ready:
             state = .connected(account)
             onConnected?(account)

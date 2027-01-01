@@ -559,8 +559,7 @@
       "keyProps": {
         "title": "card title (default \"Card title\")",
         "body": "supporting copy (default a short placeholder line)",
-        "imageSrc": "optional image URL",
-        "imageAlt": "what the image shows, for people who can't see it"
+        "imageSrc": "optional image URL"
       },
       "props": {
         "title": "Card title",

@@ -68,9 +68,17 @@ import AnglesiteSiteModel
 
         @discardableResult
         func git(_ arguments: [String]) throws -> String {
-            let result = try TestProgram.run(["git"] + arguments, in: source)
-            try #require(result.exitCode == 0, "git \(arguments.joined(separator: " ")) failed: \(result.stderr)")
-            return result.stdout
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+            process.arguments = ["git"] + arguments
+            process.currentDirectoryURL = source
+            let output = Pipe()
+            process.standardOutput = output
+            try process.run()
+            let data = output.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            try #require(process.terminationStatus == 0)
+            return String(decoding: data, as: UTF8.self)
         }
 
         func read(_ path: String) -> String? {

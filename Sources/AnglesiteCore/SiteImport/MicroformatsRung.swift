@@ -75,7 +75,7 @@ public enum MicroformatsRung {
         } else if let replyTo = firstStringValue(properties["in-reply-to"]) {
             hint = .reply(to: replyTo)
         } else if let photo = firstStringValue(properties["photo"]), isShortOrAbsentContent(properties["content"]) {
-            hint = .photo(image: photo, alt: alt(of: firstElement(of: properties["photo"])))
+            hint = .photo(image: photo)
         } else if title == nil {
             hint = .note
         } else {
@@ -120,12 +120,6 @@ public enum MicroformatsRung {
         guard let first = firstElement(of: content) else { return true }
         let text = stringValue(first) ?? htmlValue(first) ?? ""
         return text.count < 50
-    }
-
-    /// What a `photo` value says the picture shows: the `alt` beside its `value`. `nil` for a plain address.
-    private static func alt(of photo: Any?) -> String? {
-        let text = ((photo as? [String: Any])?["alt"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return text?.isEmpty == false ? text : nil
     }
 
     /// The first element of an mf2 property's array value, if any.

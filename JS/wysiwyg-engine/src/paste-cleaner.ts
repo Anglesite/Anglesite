@@ -1,4 +1,3 @@
-import { copiedFormula } from "./formula.js";
 import { FORMAT_KINDS, appendReading, codeLines, rubyParts } from "./rich-text.js";
 import type { FormatKind } from "./types.js";
 
@@ -66,8 +65,6 @@ class PasteCleaner {
   }
 
   #element(el: HTMLElement, marks: Marks, place: Place): void {
-    const formula = copiedFormula(el, this.#doc);
-    if (formula) return this.#inline(formula, marks, this.#textOf(place));
     if (el.matches(SKIPPED) || el.style?.display === "none") return;
     if (el.matches(PICTURES)) {
       // A picture of one point is there to count readers.
@@ -348,7 +345,7 @@ function append(parent: Node, node: Node): void {
   const last = parent.lastChild;
   if (last?.nodeType === 3 && node.nodeType === 3) {
     last.textContent += node.textContent ?? "";
-  } else if (last instanceof Element && node instanceof Element && !["math", "ruby"].includes(node.localName) && last.localName === node.localName && last.getAttribute("href") === node.getAttribute("href")) {
+  } else if (last instanceof Element && node instanceof Element && node.localName !== "ruby" && last.localName === node.localName && last.getAttribute("href") === node.getAttribute("href")) {
     for (const child of Array.from(node.childNodes)) append(last, child);
   } else {
     parent.appendChild(node);
@@ -366,7 +363,7 @@ function finish(el: HTMLElement): void {
       if (text !== "") last.textContent = text;
       else last.remove();
       if (text !== "") return;
-    } else if (!(last as Element).matches("ul, ol, math")) {
+    } else if (!(last as Element).matches("ul, ol")) {
       trim(last);
       if (last.hasChildNodes()) return;
       last.remove();

@@ -53,9 +53,6 @@ public struct RichTextRun: Codable, Equatable, Sendable {
         case time, ruby
         /// A place where a long word can break (`<wbr>`). Its `text` is a zero-width space.
         case wordBreak = "wbr"
-        /// A MathML formula. Its `text` is only a sign for it, and its `value` is the `<math>` element, as the
-        /// page's file has it.
-        case math
 
         /// Every inline element, in the order that the page's file has them in when a text has more than
         /// one, outermost first (`MARKS` in the sidecar's `text-run-edit.mjs`).
@@ -66,7 +63,7 @@ public struct RichTextRun: Codable, Equatable, Sendable {
 
         /// All that this app can show and write back, for the sidecar. It locks a text with any other
         /// element, which an edit here would lose.
-        static let known: [String] = (marks + [.time, .ruby, .wordBreak, .math]).map(\.rawValue) + ["ruby-pairs"]
+        static let known: [String] = (marks + [.time, .ruby, .wordBreak]).map(\.rawValue) + ["ruby-pairs"]
     }
     /// Where the text of a `.ruby` starts, when its run alone doesn't say. Matches TS `RichTextRun.start`.
     public enum RubyStart: String, Codable, Sendable {
@@ -79,7 +76,7 @@ public struct RichTextRun: Codable, Equatable, Sendable {
     public var text: String
     public var href: String?
     /// The date of a `.time` in the form that computers read, empty where it has none, or the reading of
-    /// a `.ruby`. The reading isn't part of `text`. Of a `.math`, all of the formula.
+    /// a `.ruby`. The reading isn't part of `text`.
     public var value: String?
     public var start: RubyStart?
     /// The two `<rp>` around the reading of a `.ruby`, for a reader that can't show it over the text.
@@ -102,8 +99,7 @@ public struct RichTextRun: Codable, Equatable, Sendable {
     public static let lineBreak = RichTextRun(kind: .lineBreak, text: "\n")
 
     /// The runs' text as the reader sees it: a newline for each line break and nowhere else. A line
-    /// wrap in the page's source is only a space there, so `plain(_:)` must not get it as a newline. A
-    /// formula is its LaTeX (`formulaInText`).
+    /// wrap in the page's source is only a space there, so `plain(_:)` must not get it as a newline.
     public static func plainText(_ runs: [RichTextRun]) -> String {
         var text = ""
         func dropSpace() { if text.last == " " { text.removeLast() } }
@@ -113,8 +109,6 @@ public struct RichTextRun: Codable, Equatable, Sendable {
                 text.unicodeScalars.append("\n")
             } else if let children = run.children, !children.isEmpty {
                 children.forEach(read)
-            } else if let formula = run.formulaInText {
-                text += formula
             } else if run.kind != .wordBreak {
                 for scalar in run.text.unicodeScalars {
                     if !" \t\n\r\u{c}".unicodeScalars.contains(scalar) {
@@ -188,11 +182,8 @@ public struct BlockNode: Codable, Equatable, Sendable {
     /// `true` when the source has an HTML comment beside this block's children
     /// (`PageModel.Node.commentInside`, #2831), so the engine doesn't take the last item out of the list.
     public var commentInside: Bool?
-    /// The source of a `<math>` element that isn't in a text (`PageModel.Node.math`), which the Equation
-    /// sheet changes. `nil` everywhere else.
-    public var math: String?
 
-    public init(id: BlockId, kind: BlockKind, componentName: String, props: [String: PropValue], slots: [String: [BlockId]], sourceSpan: [Int], richText: [RichTextRun]? = nil, manifestName: String? = nil, sourceLoc: PageModel.Loc? = nil, componentPath: String? = nil, textLocked: Bool? = nil, commentBefore: Bool? = nil, commentInside: Bool? = nil, math: String? = nil) {
+    public init(id: BlockId, kind: BlockKind, componentName: String, props: [String: PropValue], slots: [String: [BlockId]], sourceSpan: [Int], richText: [RichTextRun]? = nil, manifestName: String? = nil, sourceLoc: PageModel.Loc? = nil, componentPath: String? = nil, textLocked: Bool? = nil, commentBefore: Bool? = nil, commentInside: Bool? = nil) {
         self.id = id
         self.kind = kind
         self.componentName = componentName
@@ -206,7 +197,6 @@ public struct BlockNode: Codable, Equatable, Sendable {
         self.textLocked = textLocked
         self.commentBefore = commentBefore
         self.commentInside = commentInside
-        self.math = math
     }
 }
 

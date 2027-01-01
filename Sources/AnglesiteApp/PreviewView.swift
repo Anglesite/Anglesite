@@ -268,16 +268,6 @@ struct PreviewView: NSViewRepresentable {
                     controller?.updateTextBar(update)
                 }
             },
-            onTextLayout: { [weak controller] update in
-                Task { @MainActor in
-                    controller?.updateTextLayout(update)
-                }
-            },
-            onEditFormula: { [weak controller] blockId in
-                Task { @MainActor in
-                    await controller?.editEquation(blockId)
-                }
-            },
             // `blockId` rides along with the request rather than trusting `controller
             // .selectedBlockId` to already have caught up: that's set by the separate
             // `selection-changed` message above, posted and dispatched independently (same
@@ -540,9 +530,6 @@ func performWYSIWYGPaletteDrop(
             text: "palette drop of \(payload.id) was refused: this site has no such block")
         controller.reportDropFailure(WYSIWYGDropFailure.refused(reason: .invalidTarget, message: nil, subject: .block))
         return
-    }
-    if entry.id == WYSIWYGTextType.equation {
-        return await controller.editEquation(at: .init(parentId: target.parentId, slot: target.slot, index: target.index), logCenter: logCenter)
     }
     let result = await controller.insertBlock(
         entry.item.block, at: .init(parentId: target.parentId, slot: target.slot, index: target.index))

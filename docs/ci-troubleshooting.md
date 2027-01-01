@@ -113,7 +113,7 @@ code uses something newer than Swift 6.3 or the macOS 26 SDK outside a
 ## `build-test` — main macOS build/test
 
 **What it runs:** checks out the sibling `anglesite-skills` plugin (pinned to
-a specific tag — see `ref: v1.22.0` in the job), installs its deps, verifies
+a specific tag — see `ref: v1.21.0` in the job), installs its deps, verifies
 the `container-image.json`, `website-template.json` and `emdash-site.json`
 attributions manifests, builds the package in debug, runs the full `swift test --parallel`
 (skipping the timing-sensitive filter), then runs the timing-sensitive
@@ -728,11 +728,36 @@ What a red usually means:
   has a time limit, and it tries a build again when there is no compiler error.
   A yellow warning on a green run says that a second try was necessary. If all
   tries fail, run the job again.
+- **"Get the app's own git" fails.** `packaging/windows/get-git.ps1` downloads
+  the small git that the app brings from the Git for Windows releases on GitHub,
+  and the tests use it too. A wrong checksum means that the file changed: look
+  at the release's own page before you change the checksum in the script.
 - **"Install Swift" fails.** The installer comes from swift.org, and the step
   stops if Apple did not sign it. If swift.org is down, run the job again.
 
 The test window (`ANGLESITE_WINDOWS_SHELL=1`) is not built here. To run the
 tests on your own Windows PC, see "Developing on Windows" in the README.
+
+## `windows-container` — a large site in our container on Windows (non-required, own workflow)
+
+`.github/workflows/windows-container.yml` opens a large made-up site on Windows
+in the same way as the app will (#569), two times, and measures it:
+`scripts/windows-container-probe/README.md`. It needs the `windows-2025` runner,
+because that is the only standard one that can run WSL containers. It runs for a
+change to the container's own code, and not for a change to the rest of the
+shared code, so start it by hand for a change to `LocalContainerSiteRuntime` or
+`HostSourceSync`.
+
+What a red usually means:
+
+- **"has a different checksum" or "Could not download".** Microsoft's package on
+  NuGet. The version and the checksum are in
+  `packaging/windows/get-wslc-sdk.ps1`.
+- **"FAILED: …" in "Open a large site two times".** The line says which step
+  failed. The lines above it, with the time in front, are the app's own log:
+  `[clone]`, `[astro]` and `[mcp]` are from the container.
+- **A result with "BAD".** The job stays green: a slow machine is not a fault.
+  Start it again, and look for a cause only when it stays slow.
 
 ## Release build (`main` and manual runs only)
 

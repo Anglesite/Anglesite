@@ -11,8 +11,6 @@ public enum CommittedFiles {
     public struct GitFailure: Error {
         /// The arguments of the command that failed.
         public let arguments: [String]
-        /// What the command wrote about the failure.
-        public let detail: String
     }
 
     /// Makes `directory` a repository and commits everything in it.
@@ -44,20 +42,21 @@ public enum CommittedFiles {
         try git(["show", "HEAD:\(path)"], in: directory)
     }
 
-    /// Runs `git`, without the settings of this computer.
-    ///
-    /// - Parameters:
-    ///   - arguments: What `git` gets.
-    ///   - directory: The folder to run it in.
-    /// - Returns: What it wrote.
-    /// - Throws: ``GitFailure`` when it fails.
     @discardableResult
-    public static func git(_ arguments: [String], in directory: URL) throws -> String {
+    private static func git(_ arguments: [String], in directory: URL) throws -> String {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: HostTool.git)
+        process.arguments = arguments
+        process.currentDirectoryURL = directory
         // The fixture doesn't depend on this machine's git setup.
-        let result = try TestProgram.run(
-            [HostTool.git] + arguments, in: directory,
-            environment: ["GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"])
-        guard result.exitCode == 0 else { throw GitFailure(arguments: arguments, detail: result.stderr) }
-        return result.stdout
+        process.environment = ProcessInfo.processInfo.environment
+            .merging(["GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"]) { $1 }
+        let out = Pipe()
+        process.standardOutput = out
+        try process.run()
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { throw GitFailure(arguments: arguments) }
+        return String(decoding: data, as: UTF8.self)
     }
 }

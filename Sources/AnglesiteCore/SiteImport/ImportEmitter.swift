@@ -113,7 +113,6 @@ public enum ImportEmitter {
                 ("image", yamlString(photoImage(item))),
                 ("publishDate", dateString(item.published, now: now)),
             ]
-            if case .photo(_, let alt?) = item.hint { fields.append(("imageAlt", yamlString(alt))) }
             if let excerpt = item.excerpt { fields.append(("caption", yamlString(excerpt))) }
             if let lang = item.lang { fields.append(("lang", yamlString(lang))) }
             if !item.tags.isEmpty { fields.append(("tags", yamlList(item.tags))) }
@@ -171,7 +170,7 @@ public enum ImportEmitter {
     /// The photo's image URL from the item's `.photo` hint, falling back to the first collected
     /// image, or `""` if neither is present.
     private static func photoImage(_ item: ImportItem) -> String {
-        if case .photo(let image, _) = item.hint { return image }
+        if case .photo(let image) = item.hint { return image }
         return item.images.first ?? ""
     }
 

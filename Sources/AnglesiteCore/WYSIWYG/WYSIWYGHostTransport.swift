@@ -61,11 +61,9 @@ public struct WireInverse: Sendable, Equatable {
 /// entirely). `WYSIWYGUndoCoordinator` stores this instead of a bare `Op` so a transport
 /// conforming to ``WYSIWYGServerInvertibleTransport`` can supply an always-correct reversal
 /// instead of a client-guessed one.
-public indirect enum WYSIWYGReversal: Sendable, Equatable {
+public enum WYSIWYGReversal: Sendable, Equatable {
     case op(Op)
     case wire(WireInverse)
-    /// More than one edit that the owner made with one command, in the order to replay them.
-    case steps([WYSIWYGReversal])
 }
 
 /// Optional transport capability: alongside the usual ``WYSIWYGHostTransport/sendOp(_:)``, also

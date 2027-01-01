@@ -169,7 +169,7 @@ export class OpQueue {
   /** What was typed shows before the host answers, because the page already shows it: the caret can
    *  be in a block that the host doesn't know yet, and the next edit starts from this text. */
   #preview(op: Op): void {
-    if (op.kind !== "replaceBlocks" && op.kind !== "editText" && !(op.kind === "setProp" && showsInPlace(op))) return;
+    if (op.kind !== "replaceBlocks" && op.kind !== "editText") return;
     const tree = applyOp(this.#modelSync.current, op);
     if (tree) this.#modelSync.preview(tree);
   }

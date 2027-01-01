@@ -249,23 +249,10 @@ struct MicropubEntryForm: View {
             Picker(label, selection: model.textBinding(field.name)) {
                 ForEach(cases, id: \.self) { Text($0) }
             }
-        case .imageDescription:
-            VStack(alignment: .leading) {
-                Text(label).font(.caption).foregroundStyle(.secondary)
-                TextField("", text: model.textBinding(field.name), prompt: Text("What the image shows"), axis: .vertical)
-                    .lineLimit(1...4)
-                    .accessibilityLabel(Text(verbatim: label))
-            }
         case .stringArray:
             StringListEditor(title: label, items: model.listBinding(field.name), model: nil)
         case .imageArray:
-            StringListEditor(
-                title: label, items: model.listBinding(field.name),
-                descriptions: model.descriptor.descriptionField(forImageField: field.name).map { model.listBinding($0.name) },
-                model: model)
-        // `ComposerFieldLayout.scalarFields` leaves it out: the list of images has the descriptions.
-        case .imageDescriptionArray:
-            EmptyView()
+            StringListEditor(title: label, items: model.listBinding(field.name), model: model)
         case .objectArray(let memberFields):
             ObjectArrayEditor(
                 title: label, memberFields: memberFields,
@@ -417,15 +404,12 @@ private struct ImageFieldControl: View {
 private struct StringListEditor: View {
     let title: String
     @Binding var items: [String]
-    /// What each image shows, in the order of `items`, for a list of images that has descriptions.
-    var descriptions: Binding<[String]>?
     /// Non-nil enables per-row image picking (imageArray fields).
     let model: PostComposerModel?
 
     private struct Row: Identifiable, Equatable {
         let id = UUID()
         var value: String
-        var description = ""
     }
     @State private var rows: [Row] = []
     @State private var pickerItem: PhotosPickerItem?
@@ -443,11 +427,6 @@ private struct StringListEditor: View {
                         Image(systemName: "minus.circle").inputTarget()
                     }
                     .accessibilityLabel(Text("Remove"))
-                }
-                if descriptions != nil {
-                    TextField("", text: $row.description, prompt: Text("What the image shows"), axis: .vertical)
-                        .lineLimit(1...4)
-                        .accessibilityLabel(Text("What the image shows"))
                 }
             }
             HStack {
@@ -474,12 +453,11 @@ private struct StringListEditor: View {
         }
         .buttonStyle(.borderless)
         .onAppear { syncRowsFromItems() }
-        .onChange(of: items) { syncRowsFromItems() }
-        .onChange(of: descriptions?.wrappedValue) { syncRowsFromItems() }
+        .onChange(of: items) { _, new in
+            if new != rows.map(\.value) { rows = new.map(Row.init(value:)) }
+        }
         .onChange(of: rows) { _, new in
             let mapped = new.map(\.value)
-            let words = ImageDescriptionList.stored(new.map(\.description))
-            if let descriptions, words != ImageDescriptionList.stored(descriptions.wrappedValue) { descriptions.wrappedValue = words }
             if mapped != items { items = mapped }
         }
         .onChange(of: pickerItem) { _, item in
@@ -492,10 +470,7 @@ private struct StringListEditor: View {
     }
 
     private func syncRowsFromItems() {
-        let words = ImageDescriptionList.shown(descriptions?.wrappedValue ?? [], count: items.count)
-        guard items != rows.map(\.value)
-                || ImageDescriptionList.stored(words) != ImageDescriptionList.stored(rows.map(\.description)) else { return }
-        rows = zip(items, words).map { Row(value: $0, description: $1) }
+        if items != rows.map(\.value) { rows = items.map(Row.init(value:)) }
     }
 
     private func uploadPicked(_ item: PhotosPickerItem, model: PostComposerModel) async {
@@ -612,7 +587,7 @@ private struct ObjectArrayEditor: View {
         // `.optionalBool` joins them on the phone: Micropub carries no object-array records
         // (`MicropubComposerProjection` omits `.records`), so a three-state control would do
         // nothing here (#2566), and no shipped descriptor declares such a member.
-        case .markdown, .stringArray, .imageArray, .imageDescription, .imageDescriptionArray, .objectArray, .enum, .optionalBool:
+        case .markdown, .stringArray, .imageArray, .objectArray, .enum, .optionalBool:
             Text(verbatim: "\(field.name) — unsupported member field kind")
                 .font(.caption)
                 .foregroundStyle(.secondary)

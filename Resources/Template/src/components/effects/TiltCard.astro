@@ -2,21 +2,16 @@
 /**
  * Effects gallery — Cursor-Reactive (#768). A self-contained card with 3D tilt on pointer move
  * within its bounds. Inline placement: drop it anywhere a card would normally go.
- *
- * As in `Card`, a picture without `imageAlt` gets no `alt` at all, and the site's accessibility
- * checks flag it until it is written.
  */
 interface Props {
   title?: string;
   body?: string;
   imageSrc?: string;
-  /** What the picture shows, for people who can't see it. */
-  imageAlt?: string;
 }
-const { title = "Card title", body = "A short line of supporting copy.", imageSrc, imageAlt } = Astro.props;
+const { title = "Card title", body = "A short line of supporting copy.", imageSrc } = Astro.props;
 ---
 <div class="tilt-card">
-  {imageSrc && <img src={imageSrc} alt={imageAlt?.trim() || undefined} />}
+  {imageSrc && <img src={imageSrc} alt="" />}
   <h3>{title}</h3>
   <p>{body}</p>
 </div>

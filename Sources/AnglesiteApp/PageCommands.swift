@@ -41,8 +41,6 @@ struct PageCommands: Commands {
             // #2947: the page in the inspector and the same page in another language.
             Button("Add Translation…") { model?.addTranslation() }
                 .disabled(model?.translatablePage == nil)
-            Button("Draft a Translation…") { model?.draftTranslation() }
-                .disabled(model?.canDraftTranslation != true)
 
             Divider()
 

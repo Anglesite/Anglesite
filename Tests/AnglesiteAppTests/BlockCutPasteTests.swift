@@ -2,7 +2,6 @@ import Testing
 import AppKit
 import Foundation
 @testable import AnglesiteAppCore
-@testable import AnglesiteBridgeCore
 @testable import AnglesiteCore
 
 /// Block Cut / Paste on the page canvas (#2316): the keyboard way to move a block far, or into

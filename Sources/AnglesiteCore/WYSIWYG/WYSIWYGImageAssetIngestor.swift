@@ -14,8 +14,6 @@ import UniformTypeIdentifiers
 /// writes the original bytes when browsers can show them and they carry no location data;
 /// otherwise the drop is refused and the reason logged, rather than publishing a broken image or
 /// the owner's location.
-///
-/// An SVG goes in as it is, without what isn't safe in a website (``SiteDrawing``).
 public enum WYSIWYGImageAssetIngestor {
     enum Format: String {
         case jpeg, png, gif, webp, avif, heic, tiff, bmp
@@ -96,16 +94,11 @@ public enum WYSIWYGImageAssetIngestor {
         bytes: Data, siteDirectory: URL, fileManager: FileManager = .default, logCenter: LogCenter = .shared
     ) throws -> String? {
         guard let format = sniff(bytes) else {
-            // An SVG is text, so it has no first bytes of its own.
-            if let drawing = try SiteDrawing.add(bytes, siteDirectory: siteDirectory, fileManager: fileManager) {
-                if !drawing.removed.isEmpty {
-                    log("took out of the SVG what isn't safe in a website: \(drawing.removed.map { "\($0)" }.joined(separator: ", "))",
-                        level: .info, to: logCenter)
-                }
-                return drawing.assetPath
+            Task {
+                await logCenter.append(
+                    source: logSource, level: .warn,
+                    text: "dropped \(bytes.count) bytes matched no known image signature (jpeg/png/gif/webp/avif/heic/tiff/bmp) — ignoring drop")
             }
-            log("dropped \(bytes.count) bytes matched no known image signature (jpeg/png/gif/webp/avif/heic/tiff/bmp) and aren't an SVG — ignoring drop",
-                level: .warn, to: logCenter)
             return nil
         }
         #if canImport(Darwin)

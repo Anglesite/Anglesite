@@ -1,5 +1,4 @@
 import TurndownService from "turndown";
-import { takeFormulas } from "./formulas.ts";
 
 /** The attribute that the app puts on `<body>` when the document holds the text of one entry of an
  * export file, and not a page of a website. */
@@ -18,7 +17,6 @@ export interface FragmentRecord {
  */
 export function extractFragment(doc: Document): FragmentRecord {
   const body = doc.body;
-  const formulas = takeFormulas(body);
   // What a browser without scripts shows: often the same picture a second time.
   for (const other of body.querySelectorAll("noscript")) other.remove();
   captions(body);
@@ -41,7 +39,7 @@ export function extractFragment(doc: Document): FragmentRecord {
   const turndown = new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced" });
   turndown.remove(["script", "style", "button", "input", "select", "textarea"]);
   return {
-    markdown: formulas.inMarkdown(turndown.turndown(body.innerHTML)),
+    markdown: turndown.turndown(body.innerHTML),
     images: [...body.querySelectorAll<HTMLImageElement>("img[src]")].map((image) => image.src),
   };
 }

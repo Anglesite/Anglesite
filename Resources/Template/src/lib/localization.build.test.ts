@@ -1,7 +1,7 @@
 // Resources/Template/src/lib/localization.build.test.ts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, cp, writeFile, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, cp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -58,21 +58,12 @@ test("site language: the site default, a per-entry override and connected transl
       '---\nimport BaseLayout from "../../layouts/BaseLayout.astro";\n---\n<BaseLayout title="Hola"><h1>Hola</h1></BaseLayout>\n',
       "utf8",
     );
-    // A translation that was added as a draft post: nothing of the site can show it before its Publish.
-    await writeFile(
-      join(fixtureDir, "src/content/blog/lang-override-es.md"),
-      '---\ntitle: "Borrador"\npubDate: 2026-01-01\ntags: [borrador]\nlang: es\ndraft: true\n---\n\nBorrador.\n',
-      "utf8",
-    );
     await writeFile(
       join(fixtureDir, "src/data/translations.json"),
       JSON.stringify({ groups: [[
         { path: "/", file: "src/pages/index.astro" },
         { path: "/plain-lang/", file: "src/pages/plain-lang.md" },
         { path: "/es/hola/", file: "src/pages/es/hola.astro", lang: "es" },
-      ], [
-        { path: "/blog/lang-override/", file: "src/content/blog/lang-override.md" },
-        { path: "/blog/lang-override-es/", file: "src/content/blog/lang-override-es.md" },
       ]] }),
       "utf8",
     );
@@ -136,14 +127,9 @@ test("site language: the site default, a per-entry override and connected transl
       const spanish = await readFile(join(fixtureDir, "dist/es/hola/index.html"), "utf8");
       assert.equal(htmlLangOf(spanish), "es", "the connection must give an .astro page its language");
       const other = await readFile(join(fixtureDir, "dist/blog/lang-override/index.html"), "utf8");
-      assert.equal(/<link [^>]*hreflang=|<nav class="language-links"/.test(other), false, "a page whose only translation is a draft must have no language links");
+      assert.equal(/<link [^>]*hreflang=|<nav class="language-links"/.test(other), false, "a page with no translation must have no language links");
       const sitemap = await readFile(join(fixtureDir, "dist/sitemap.xml"), "utf8");
       assert.equal(sitemap.match(/<xhtml:link /g)?.length, 12, "the site map must have the four links of each of the three pages");
-    }
-    for (const file of await readdir(join(fixtureDir, "dist"), { recursive: true, withFileTypes: true })) {
-      const path = join(file.parentPath, file.name);
-      assert.doesNotMatch(path, /lang-override-es|borrador/i, "a draft must have no page, feed or tag");
-      if (file.isFile()) assert.doesNotMatch(await readFile(path, "latin1"), /lang-override-es|borrador/i, `${path} must not name a draft`);
     }
   } finally {
     await rm(fixtureDir, { recursive: true, force: true });

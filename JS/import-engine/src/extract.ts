@@ -1,7 +1,6 @@
 import { Readability } from "@mozilla/readability";
 import { mf2 } from "microformats-parser";
 import TurndownService from "turndown";
-import { takeFormulas } from "./formulas.ts";
 import { extractFragment, FRAGMENT_ATTRIBUTE } from "./fragment.ts";
 
 export interface ExtractionRecord {
@@ -39,13 +38,10 @@ export function extractPage(doc: Document, url: string): ExtractionRecord {
     doc.querySelector<HTMLMetaElement>('meta[property="article:published_time"]')?.content ?? null;
 
   // Readability mutates its input — parse a clone.
-  const clone = doc.cloneNode(true) as Document;
-  const formulas = takeFormulas(clone.body);
-  const whole = clone.body.innerHTML;
-  const article = new Readability(clone).parse();
+  const article = new Readability(doc.cloneNode(true) as Document).parse();
   const turndown = new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced" });
-  const bodyHTML = article?.content ?? whole;
-  const markdown = formulas.inMarkdown(turndown.turndown(bodyHTML));
+  const bodyHTML = article?.content ?? doc.body.innerHTML;
+  const markdown = turndown.turndown(bodyHTML);
 
   const container = doc.createElement("div");
   container.innerHTML = bodyHTML;
@@ -59,13 +55,13 @@ export function extractPage(doc: Document, url: string): ExtractionRecord {
   }
 
   return {
-    title: (article?.title && formulas.inText(article.title)) || doc.title.split(/\s+[—|–-]\s+/)[0] || null,
+    title: article?.title || doc.title.split(/\s+[—|–-]\s+/)[0] || null,
     byline: article?.byline ?? null,
     publishedISO,
     lang: doc.documentElement.lang || null,
     canonical,
     markdown,
-    excerpt: article?.excerpt ? formulas.inText(article.excerpt) : null,
+    excerpt: article?.excerpt ?? null,
     images,
     mf2JSON,
     feedLinks,

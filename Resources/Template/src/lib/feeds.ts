@@ -1,10 +1,8 @@
 import rss from "@astrojs/rss";
-import { formulasAsText } from "./math.ts";
 import { bracketReadings, rubyAsText } from "./ruby.ts";
 import { feedRslContent, RSL_NAMESPACE } from "./rsl.ts";
 import type { AIUsage, LicenseRef } from "./licensing.ts";
 import { tagUrl, type UTMCampaign } from "./utm-codes.ts";
-import { pictureAlt } from "./picture-alt.ts";
 
 export interface FeedItem {
   /** Absent for collections whose items have no natural title (notes, replies, likes, photos,
@@ -56,7 +54,7 @@ export interface FeedCollectionConfig {
 /** Exported for reuse by `/tags/[tag]/` (`tags.ts`), which needs the same title-less-entry
  * fallback text as the feeds do. */
 export function excerpt(body: string | undefined, max = 80): string {
-  const text = formulasAsText(rubyAsText(body ?? "")).replace(/\s+/g, " ").trim();
+  const text = rubyAsText(body ?? "").replace(/\s+/g, " ").trim();
   if (text.length <= max) return text;
   return text.slice(0, max).trimEnd() + "…";
 }
@@ -189,7 +187,8 @@ export function absolutizeHtmlUrls(html: string, site: string): string {
 export function photoImageHtml(data: Record<string, any>, site: string): string {
   const image = typeof data.image === "string" && data.image.length > 0 ? data.image : undefined;
   if (!image) return "";
-  return `<img src="${escapeXml(absolutizeUrl(image, site))}" alt="${escapeXml(pictureAlt(data) ?? "")}">`;
+  const alt = typeof data.caption === "string" ? data.caption : "";
+  return `<img src="${escapeXml(absolutizeUrl(image, site))}" alt="${escapeXml(alt)}">`;
 }
 
 /**

@@ -3,9 +3,6 @@ import Testing
 @testable import AnglesiteCore
 
 /// #2308: the shared bound and stall advice for a Cloudflare sign-in that never reports back.
-///
-/// An hour stands for "never" here. On the Windows runner a test can wait some minutes for a thread, and a
-/// limit of one minute is over before the test gets its turn.
 @Suite struct SignInDeadlineTests {
     private actor Counter {
         private(set) var value = 0
@@ -15,7 +12,7 @@ import Testing
     @Test func returnsTheResultWithoutStallAdvice() async throws {
         let stalls = Counter()
         let value = try await SignInDeadline.run(
-            timeout: .seconds(3600), stallAfter: .seconds(3600),
+            timeout: .seconds(60), stallAfter: .seconds(60),
             onStall: { await stalls.bump() },
             operation: { 42 })
         #expect(value == 42)
@@ -26,7 +23,7 @@ import Testing
         struct Refused: Error, Equatable {}
         await #expect(throws: Refused.self) {
             try await SignInDeadline.run(
-                timeout: .seconds(3600), stallAfter: .seconds(3600), onStall: {},
+                timeout: .seconds(60), stallAfter: .seconds(60), onStall: {},
                 operation: { () async throws -> Int in throw Refused() })
         }
     }
@@ -36,10 +33,10 @@ import Testing
         let cancelled = Counter()
         await #expect(throws: SignInDeadline.TimedOut.self) {
             try await SignInDeadline.run(
-                timeout: .milliseconds(20), stallAfter: .seconds(3600), onStall: {},
+                timeout: .milliseconds(20), stallAfter: .seconds(60), onStall: {},
                 operation: { () async throws -> Int in
                     do {
-                        try await Task.sleep(for: .seconds(3600)) // sleep-is-subject: a session that never reports back
+                        try await Task.sleep(for: .seconds(60)) // sleep-is-subject: a session that never reports back
                     } catch {
                         await cancelled.bump()
                         throw error
@@ -54,7 +51,7 @@ import Testing
     @Test func stallAdviceRunsOnceWhilePending() async throws {
         let stalls = Counter()
         let value = try await SignInDeadline.run(
-            timeout: .seconds(3600), stallAfter: .milliseconds(5),
+            timeout: .seconds(60), stallAfter: .milliseconds(5),
             onStall: { await stalls.bump() },
             operation: { () async throws -> Int in
                 while await stalls.value == 0 { await Task.yield() }
@@ -72,7 +69,7 @@ import Testing
                 timeout: .milliseconds(200), stallAfter: .milliseconds(5),
                 onStall: { await stalls.bump() },
                 operation: { () async throws -> Int in
-                    try await Task.sleep(for: .seconds(3600)) // sleep-is-subject: a session that never reports back
+                    try await Task.sleep(for: .seconds(60)) // sleep-is-subject: a session that never reports back
                     return 0
                 })
         }
@@ -85,11 +82,11 @@ import Testing
         let started = Counter()
         let task = Task {
             try await SignInDeadline.run(
-                timeout: .seconds(3600), stallAfter: .seconds(3600),
+                timeout: .seconds(60), stallAfter: .seconds(60),
                 onStall: { await stalls.bump() },
                 operation: { () async throws -> Int in
                     await started.bump()
-                    try await Task.sleep(for: .seconds(3600)) // sleep-is-subject: a session that never reports back
+                    try await Task.sleep(for: .seconds(60)) // sleep-is-subject: a session that never reports back
                     return 0
                 })
         }

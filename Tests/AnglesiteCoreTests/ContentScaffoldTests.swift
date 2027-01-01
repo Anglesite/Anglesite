@@ -266,6 +266,7 @@ struct ContentScaffoldTests {
             section: "Starters"
             # order: 0
             image: ""
+            imageAlt: ""
             draft: true
             ---
 

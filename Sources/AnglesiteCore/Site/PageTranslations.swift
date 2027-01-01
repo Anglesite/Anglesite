@@ -126,19 +126,10 @@ public struct PageTranslationsEditor: Sendable {
     }
 
     private let sourceDirectory: URL
-    /// The text of a page that isn't in the site yet, by its file.
-    private var newFiles: [String: String] = [:]
 
     /// An editor for the site whose `Source/` this is.
     public init(sourceDirectory: URL) {
         self.sourceDirectory = sourceDirectory
-    }
-
-    /// The same editor with one page more, which the caller saves together with the changes.
-    func withNewFile(_ file: String, contents: String) -> PageTranslationsEditor {
-        var editor = self
-        editor.newFiles[file] = contents
-        return editor
     }
 
     // MARK: - Reading
@@ -209,14 +200,6 @@ public struct PageTranslationsEditor: Sendable {
         return tag.isEmpty ? nil : tag
     }
 
-    /// `contents` of a new `.astro` page with `language` where its code states one. The code of a page
-    /// that is in the site already isn't changed.
-    static func changingStatedLanguage(in contents: String, file: String, to language: String) -> String {
-        guard !isFrontmatterFile(file) else { return contents }
-        let stated = #/(<(?:BaseLayout|html)\b(?:[^>"']|"[^"]*"|'[^']*')*?\slang=)(?:"[^"]*"|'[^']*'|\{\s*["'][^"']*["']\s*\})/#
-        return contents.replacing(stated, maxReplacements: 1) { "\($0.1)\"\(language)\"" }
-    }
-
     private static func sameTag(_ one: String, _ other: String) -> Bool { one.lowercased() == other.lowercased() }
 
     private static func isFrontmatterFile(_ file: String) -> Bool {
@@ -224,7 +207,7 @@ public struct PageTranslationsEditor: Sendable {
     }
 
     private func isMissing(_ entry: PageTranslations.Entry) -> Bool {
-        guard let file = entry.file, newFiles[file] == nil else { return false }
+        guard let file = entry.file else { return false }
         return !FileManager.default.fileExists(atPath: sourceDirectory.appendingPathComponent(file).path)
     }
 
@@ -234,7 +217,7 @@ public struct PageTranslationsEditor: Sendable {
     }
 
     private func text(of file: String) -> String? {
-        newFiles[file] ?? (try? String(contentsOf: sourceDirectory.appendingPathComponent(file), encoding: .utf8))
+        try? String(contentsOf: sourceDirectory.appendingPathComponent(file), encoding: .utf8)
     }
 
     // MARK: - Changing

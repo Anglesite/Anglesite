@@ -101,9 +101,6 @@ public final class AppSettings: @unchecked Sendable {
         /// `NavigationSplitView` chrome; enabled per-machine via defaults or per-launch via
         /// `ANGLESITE_APPKIT_SHELL=1`. Deleted in slice 3 when the shell becomes the only chrome.
         public static let appKitShellEnabled = "experimental.appKitShell"
-        /// Several people edit one site: off until two people have tested it on two Macs. Enabled for
-        /// one Mac here, or for one launch with `ANGLESITE_SHARED_EDITING=1`.
-        public static let sharedEditingEnabled = "experimental.sharedEditing"
     }
 
     private enum LegacyKey {

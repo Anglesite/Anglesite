@@ -94,10 +94,6 @@ public actor PreDeployCheck {
             /// Swift-side by `SourcePublishGate` (`EnvFileHistory`), never emitted by the scan
             /// script, which only sees the current files.
             case envFileInHistory = "env-file-in-history"
-            /// A file that the other people of a shared site can't get: its name doesn't work on
-            /// every computer, it is a link, or it is too big. Computed by `SharedSitePublisher`,
-            /// never emitted by the scan script.
-            case sharedFile = "shared-file"
             /// Any category code this build doesn't recognize yet — decoding falls back here
             /// instead of throwing, so a future/typo'd category can't crash the whole scan (#742).
             case other = "other"

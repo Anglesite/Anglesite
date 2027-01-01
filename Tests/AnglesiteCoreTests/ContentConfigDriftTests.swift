@@ -45,7 +45,7 @@ struct ContentConfigDriftTests {
     static func zod(for kind: ContentTypeField.Kind) -> String? {
         switch kind {
         case .markdown: return nil
-        case .string, .language, .text, .image, .imageDescription: return "z.string()"
+        case .string, .language, .text, .image: return "z.string()"
         case .url: return "z.string().url()"
         case .date, .datetime: return "z.coerce.date()"
         case .number: return "z.number()"
@@ -55,7 +55,7 @@ struct ContentConfigDriftTests {
         // `.optionalBool` falls through to `.optional()` below (never `.default(false)`): a missing
         // key must stay distinct from `false` (#2566).
         case .bool, .optionalBool: return "z.boolean()"
-        case .stringArray, .imageArray, .imageDescriptionArray: return "z.array(z.string())"
+        case .stringArray, .imageArray: return "z.array(z.string())"
         case .objectArray(let fields):
             let memberExprs = fields.compactMap { field -> String? in
                 guard let expr = zod(for: field.kind) else { return nil }

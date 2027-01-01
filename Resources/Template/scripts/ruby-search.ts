@@ -9,7 +9,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { decodeEntities } from "../src/lib/entities.ts";
+import { decodeEntities } from "../src/lib/html-to-plain-text.ts";
 import { rubiesIn, rubyParts } from "../src/lib/ruby.ts";
 import { walkFiles } from "./broken-links.ts";
 
