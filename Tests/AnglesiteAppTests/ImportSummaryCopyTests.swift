@@ -61,6 +61,20 @@ struct ImportSummaryCopyTests {
         #expect(!alert.text.contains("by hand"))
     }
 
+    @Test("files that came over are counted, and the ones that didn't say where their links go")
+    func files() {
+        var report = Self.report(writeProblems: [
+            ImportProblem(sourceURL: "https://old.example/s/menu.pdf", message: "Download failed (status 404)", kind: .fileNotCopied),
+        ])
+        report.installedFilePaths = ["public/s/prices.pdf", "public/s/plan.pdf"]
+        report.picturesMadeSmaller = 1
+        let alert = ImportSummaryCopy.alert(for: report)
+        #expect(alert.title == String(localized: "Import finished with problems"))
+        #expect(alert.text.hasPrefix("3 blog posts, 1 image, 2 files\nMade smaller for the web: 1 image.\n"))
+        #expect(alert.text.contains("1 file couldn't be copied, so the links still open your old site."))
+        #expect(alert.detail?.contains("status 404") == true)
+    }
+
     @Test("with no counts the text has no empty first line")
     func noCountsNoEmptyLine() {
         let problem = ImportProblem(sourceURL: "u", message: "m", kind: .postNotSaved)

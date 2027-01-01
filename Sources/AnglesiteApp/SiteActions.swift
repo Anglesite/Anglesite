@@ -561,7 +561,7 @@ enum SiteActions {
     ///   - context: A scaffolding context (`resolveScaffoldingContext()`).
     ///   - converter: Converts each entry's HTML body to Markdown (production:
     ///     `OffscreenHTMLConverter`).
-    ///   - assetDownloader: Fetches the images referenced in imported content.
+    ///   - assetDownloader: Fetches the images and files referenced in imported content.
     ///   - commitGit: Lands a commit for the imported content, on top of the scaffold's own
     ///     initial commit, injectable for tests.
     ///   - now: The deterministic clock forwarded to `ImportTransform`.
@@ -626,20 +626,22 @@ enum SiteActions {
             // per-item file I/O for potentially hundreds of posts, so it's detached here too —
             // same reasoning as `importDirectory`'s `Task.detached` around `PackageTransfer`.
             do {
-                let imageURLs = items.flatMap(\.images)
                 let assetsDirectory = FileManager.default.temporaryDirectory
                     .appendingPathComponent("wxr-import-\(UUID().uuidString)", isDirectory: true)
                 defer { try? FileManager.default.removeItem(at: assetsDirectory) }
-                let (assets, downloadProblems) = await assetDownloader.download(imageURLs: imageURLs, into: assetsDirectory)
+                let images = await assetDownloader.download(urls: items.flatMap(\.images), into: assetsDirectory)
+                let linkedFiles = await assetDownloader.download(
+                    urls: items.flatMap(\.files).filter(ImportedFile.canComeOver), kind: .fileNotCopied, into: assetsDirectory)
+                let siteURL = exports.lazy.compactMap(\.channel.link).first ?? ""
 
-                let resolved = ResolvedContent(items: items, homepage: nil, skippedURLs: [],
-                                               problems: extractionProblems + downloadProblems)
+                let resolved = ResolvedContent(items: items, homepage: nil, skippedURLs: [], problems: extractionProblems)
                 let sourceDirectory = site.sourceDirectory
                 let configDirectory = site.configDirectory
                 let templateURL = context.templateURL
                 let report = try await Task.detached {
                     var report = try ImportTransform.run(
-                        resolved: resolved, assets: assets, assetsDirectory: assetsDirectory,
+                        resolved: resolved, assets: images.assets + linkedFiles.assets, assetsDirectory: assetsDirectory,
+                        siteURL: siteURL, downloadProblems: images.problems + linkedFiles.problems,
                         sourceDirectory: sourceDirectory, configDirectory: configDirectory,
                         now: now, onStep: { _ in })
                     // The lists for the post types that came with the import.
