@@ -1,4 +1,5 @@
 import type { BlockModel, RichTextRun } from "./types.js";
+import { MATHML_ELEMENTS, foreignFormula } from "./foreign-formula.js";
 import { BLOCK_ID_ATTR } from "./hit-test.js";
 
 /**
@@ -60,18 +61,19 @@ export function createFormula(source: string, doc: Document): Element | null {
   return doc.importNode(math as Element, true);
 }
 
-const MATHML_ELEMENTS = new Set([
-  "math", "annotation", "maction", "menclose", "merror", "mfrac", "mi", "mmultiscripts", "mn", "mo", "mover", "mpadded", "mphantom",
-  "mprescripts", "mroot", "mrow", "ms", "mspace", "msqrt", "mstyle", "msub", "msubsup", "msup", "mtable", "mtd", "mtext", "mtr",
-  "munder", "munderover", "none", "semantics",
-]);
-
 /**
- * The formula in copied HTML, when it is one that this editor put there. Any page can write the same
- * attribute, and its text goes into the owner's page, so it must be only MathML that can't run or load
- * anything.
+ * The formula in copied HTML: one that this editor put there, as it was, or one of another website. Any page
+ * can write the attribute of this editor too, and its text goes into the owner's page, so it must be only
+ * MathML that can't run or load anything. `null` when `el` is no formula.
  */
-export function copiedFormula(math: Element, doc: Document): Element | null {
+export function copiedFormula(el: Element, doc: Document): Element | null {
+  const own = el.localName === "math" ? ownFormula(el, doc) : null;
+  if (own) return own;
+  const foreign = foreignFormula(el);
+  return foreign && createFormula(foreign.source, doc);
+}
+
+function ownFormula(math: Element, doc: Document): Element | null {
   const source = math.getAttribute(SOURCE_ATTR);
   if (source === null) return null;
   const formula = createFormula(source, doc.implementation.createHTMLDocument(""));
