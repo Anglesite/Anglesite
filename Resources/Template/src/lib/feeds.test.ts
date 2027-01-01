@@ -1115,3 +1115,10 @@ test("renderAtom: rsl option adds the namespace and a per-entry <rsl:content> in
   assert.match(entry, /<rsl:prohibits type="usage">ai-input ai-train<\/rsl:prohibits>/);
   assert.match(entry, /<rsl:payment type="attribution">/);
 });
+
+test("toFeedItem puts a reading in brackets, in the body for readers with no ruby and in the summary", () => {
+  const body = "<ruby>東京<rt>とうきょう</rt></ruby>は大きい。";
+  const item = toFeedItem("notes", entry("notes", { publishDate: new Date("2027-01-01") }, body), SITE, `<p>${body}</p>`);
+  assert.equal(item.contentHtml, "<p><ruby>東京<rp>(</rp><rt>とうきょう</rt><rp>)</rp></ruby>は大きい。</p>");
+  assert.equal(item.summary, "東京(とうきょう)は大きい。");
+});

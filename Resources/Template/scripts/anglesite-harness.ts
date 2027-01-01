@@ -4,6 +4,8 @@ import { siteHostsFromDomain } from "./broken-links.ts";
 import { calmEffects } from "./calm-effects.ts";
 import { readConfig } from "./config.ts";
 import { editorWriteReloadGuard } from "./editor-write-reload.ts";
+import { PRIVACY_SIGNAL_SCRIPT_PATH } from "./privacy-signal.ts";
+import { prepareSearchOfRuby } from "./ruby-search.ts";
 import { applySavedLinks } from "./saved-links.ts";
 import { writeWebpCopies } from "./webp-copies.ts";
 
@@ -36,10 +38,12 @@ export const SOURCE_ANNOTATION_CAPTURE = `(() => {
  * capture (above).
  *
  * In dev and in a build: the motion of three `@astroanimate/core` components can
- * stop (`calm-effects.ts`, #2753).
+ * stop (`calm-effects.ts`, #2753), and analytics wait for Global Privacy Control
+ * (`privacy-signal.ts`).
  *
  * After a build: saved copies for links that died (`saved-links.ts`, #2807), then
- * WebP copies of the site's pictures (`webp-copies.ts`, #1997).
+ * WebP copies of the site's pictures (`webp-copies.ts`, #1997), and the readings of `<ruby>` for the
+ * site's search (`ruby-search.ts`).
  * This integration comes before `co2Badge()` in astro.config.ts, so the badge
  * weighs the pages with their copies.
  *
@@ -52,8 +56,14 @@ export default function anglesiteHarness(): AstroIntegration {
   return {
     name: "anglesite-harness",
     hooks: {
-      "astro:config:setup": ({ command, injectRoute, injectScript, updateConfig }) => {
+      "astro:config:setup": ({ addMiddleware, command, injectRoute, injectScript, updateConfig }) => {
         updateConfig({ vite: { plugins: [calmEffects()] } });
+        addMiddleware({ entrypoint: new URL("./privacy-signal/middleware.ts", import.meta.url), order: "post" });
+        injectRoute({
+          pattern: PRIVACY_SIGNAL_SCRIPT_PATH,
+          entrypoint: new URL("./privacy-signal/route.ts", import.meta.url),
+          prerender: true,
+        });
         if (command !== "dev") return;
         updateConfig({ vite: { plugins: [editorWriteReloadGuard()] } });
         injectScript("head-inline", SOURCE_ANNOTATION_CAPTURE);
@@ -76,6 +86,7 @@ export default function anglesiteHarness(): AstroIntegration {
             log: logger,
           });
         }
+        prepareSearchOfRuby(fileURLToPath(dir), logger);
         if (readConfig("WEBP_COPIES")?.toLowerCase() === "off" || !cacheDir) return;
         await writeWebpCopies({
           distDir: fileURLToPath(dir),
