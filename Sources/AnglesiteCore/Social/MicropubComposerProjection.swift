@@ -54,9 +54,29 @@ public enum MicropubComposerProjection {
                   let value = values[field.name],
                   let encoded = mf2Values(for: value, kind: field.kind)
             else { continue }
-            out[property] = encoded
+            out[property] = withDescriptions(encoded, of: field, in: descriptor, values: values)
         }
         return out
+    }
+
+    /// The pictures of `field` with the words that describe them. A described picture goes out as the
+    /// object of the microformats2 JSON, `{"value": "https://…", "alt": "…"}`; the rest stay plain addresses.
+    private static func withDescriptions(
+        _ pictures: [JSONValue], of field: ContentTypeField, in descriptor: ContentTypeDescriptor, values: TypedContentEditor.Values
+    ) -> [JSONValue] {
+        guard let words = descriptor.descriptionField(forImageField: field.name).flatMap({ values[$0.name] }) else { return pictures }
+        let descriptions: [String]
+        switch (values[field.name], words) {
+        case (.text, .text(let text)): descriptions = [text]
+        case (.list(let images), .list(let texts)):
+            // `mf2Values` leaves out a row with no picture, so its words go too.
+            descriptions = images.indices.filter { !images[$0].isEmpty }.map { texts.indices.contains($0) ? texts[$0] : "" }
+        default: return pictures
+        }
+        return pictures.enumerated().map { index, picture in
+            let text = descriptions.indices.contains(index) ? descriptions[index].trimmingCharacters(in: .whitespacesAndNewlines) : ""
+            return text.isEmpty ? picture : .object(["value": picture, "alt": .string(text)])
+        }
     }
 
     /// The mf2 property names `descriptor` can round-trip at all — every field with an mf2

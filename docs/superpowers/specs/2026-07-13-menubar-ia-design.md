@@ -117,7 +117,8 @@ Document verbs follow the **git-backed document model** (§4.1). Site-operations
 | Duplicate ⌘D | shipped/editor | Shipped for navigator (#516); extends to editor selection ("Duplicate Selection" folds in) |
 | Select All ⌘A / Deselect All ⇧⌘A | shipped/editor | |
 | Move Up ⌥⌘↑ / Move Down ⌥⌘↓ | shipped | Moves the selected canvas block or Component Editor outline node one place among its siblings; the non-drag alternative to reordering by drag (WCAG 2.2 SC 2.5.7, #2293). Also in the block and outline context menus; VoiceOver announces the new position |
-| Select Parent | editor | Walks up the element/zone tree (code-editor expand-selection convention). Its planned ⌥⌘↑ went to Move Up (#2293); choose a free key when it ships |
+| Select Parent ⌃⌘↑ | editor | Walks up the element/zone tree (code-editor expand-selection convention). On the page, ← does the same. ⌥⌘↑ is Move Up (#2293) |
+| Rewrite ▸ | editor | The rewrites of the bar over selected text, and Accept Suggestion ⌘↩ and Discard Suggestion, for the keyboard. In the place of Apple's Writing Tools |
 | Remove Highlights and Comments | subsystem §4.4 | |
 | Find ▸ Find… ⌘F · Find Next ⌘G · Find Previous ⇧⌘G · Find & Replace… ⌥⌘F · Use Selection for Find ⌘E · Search Site… | app/editor | The #517 work; Search Site… shares the #520 backend |
 | Spelling and Grammar ▸ / Substitutions ▸ / Transformations ▸ / Speech ▸ | app/editor | Standard system menus. Substitutions defaults: Smart Quotes, Smart Dashes, Smart Web/Email Links, Smart @ Mention Links **on**; Smart Phone Number Links, Text Replacements off. See §4.5 for @ mentions and the zone-suppression rule |

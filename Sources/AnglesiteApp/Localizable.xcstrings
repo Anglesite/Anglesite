@@ -97,6 +97,9 @@
     "%@ isn't on your Cloudflare account. Add its domain to Cloudflare, then publish again." : {
 
     },
+    "%@ not found" : {
+      "comment" : "VoiceOver: read when Find has no match on the page. The placeholder is what the owner looks for."
+    },
     "%@ Replaces “%@”." : {
 
     },
@@ -523,10 +526,31 @@
     "A place where a long word can go on in the next line, only when the line is full." : {
       "comment" : "Insert menu: the help tag of Line Break Opportunity."
     },
+    "A short description, for people who can’t see it" : {
+
+    },
+    "A short description, for people who can’t see the image." : {
+
+    },
     "A website for a newsroom" : {
 
     },
+    "Accept Suggestion" : {
+
+    },
+    "Add a caption at the time where the video is now" : {
+
+    },
     "Add a Page with This Form" : {
+
+    },
+    "Add a sound when visitors need it to understand the video, such as [applause]." : {
+
+    },
+    "Add Caption Here" : {
+
+    },
+    "Add Captions" : {
 
     },
     "Add Field" : {
@@ -575,6 +599,9 @@
       "comment" : "Style tab: a style with no condition"
     },
     "Anglesite can't read the forms of this site, so it doesn't change them." : {
+
+    },
+    "Anglesite can't read these captions. If you write new ones here, they take the place of the file." : {
 
     },
     "Anglesite couldn't save the last change." : {
@@ -1203,6 +1230,9 @@
 
     },
     "Anglesite opened the page, but couldn't find the exact place on it. The page may have changed since the audit." : {
+
+    },
+    "Anglesite suggests no image descriptions now. Write one for each image, so that people who can't see it know what it shows." : {
 
     },
     "Anglesite Website" : {
@@ -2754,6 +2784,9 @@
     "By Content Type" : {
 
     },
+    "Caption at %@" : {
+
+    },
     "Card" : {
 
     },
@@ -2803,6 +2836,9 @@
 
     },
     "Choices, one on each line" : {
+
+    },
+    "Choose a Language" : {
 
     },
     "Choose a mailbox at another address. Mail can't be forwarded to the same domain." : {
@@ -2889,6 +2925,9 @@
     "Delete this form?" : {
 
     },
+    "Description of %@" : {
+
+    },
     "Design tokens" : {
 
     },
@@ -2897,6 +2936,12 @@
     },
     "Direction" : {
       "comment" : "Style tab: the CSS property flex-direction"
+    },
+    "Discard Suggestion" : {
+
+    },
+    "Discard these captions?" : {
+
     },
     "Disconnect %@" : {
 
@@ -2916,10 +2961,22 @@
     "Draft" : {
 
     },
+    "Draft Captions" : {
+
+    },
+    "Draft Captions…" : {
+
+    },
     "Each Character" : {
       "comment" : "Ruby Annotation window: each of the selected characters has its own reading."
     },
     "Edit as CSS" : {
+
+    },
+    "Edit Captions" : {
+
+    },
+    "Edit Captions…" : {
 
     },
     "Element" : {
@@ -3007,6 +3064,12 @@
       "comment" : "Ruby Annotation window: what goes in the empty field."
     },
     "I agree." : {
+
+    },
+    "I checked the captions against the video" : {
+
+    },
+    "If people speak in this video, add captions for visitors who can't hear it." : {
 
     },
     "If you pay Cloudflare for usage, it can email you when those charges pass an amount you choose. The email comes about a day later and doesn't stop your sites." : {
@@ -5883,6 +5946,9 @@
     "Language & Region…" : {
 
     },
+    "Language of the speech" : {
+
+    },
     "Language of “%@”" : {
 
     },
@@ -6109,6 +6175,9 @@
     "List Item" : {
 
     },
+    "Listening to the video…" : {
+
+    },
     "Lists the pages whose own text still has straight quotes or plain dashes, with a button to fix each one. This is the only time Anglesite changes what you typed, and only when you press the button." : {
 
     },
@@ -6247,6 +6316,9 @@
     "Make a new password?" : {
 
     },
+    "Make Draft" : {
+
+    },
     "Make New Password…" : {
 
     },
@@ -6257,6 +6329,9 @@
       "comment" : "Block editor: suggests a shorter version of the selected text."
     },
     "Make the page in the other language first, with Page ▸ New Page." : {
+
+    },
+    "Mark as Decoration" : {
 
     },
     "Match a Logo…" : {
@@ -6705,6 +6780,9 @@
     },
     "No theme fits these words. Try a mood, a place or a color." : {
       "comment" : "Theme chooser: shown when a description gives no theme."
+    },
+    "Not found" : {
+
     },
     "Not on the site yet" : {
 
@@ -7393,6 +7471,9 @@
     "PDF (print)" : {
 
     },
+    "People who can’t see this image don’t know what it shows yet." : {
+
+    },
     "Phone number" : {
 
     },
@@ -7404,6 +7485,15 @@
     },
     "Pictures can't be pasted with text. To add one, drag its file onto the page." : {
       "comment" : "Block editor notice, also read by VoiceOver: the owner pasted something with pictures in it. Its text is on the page now."
+    },
+    "Play from %@" : {
+
+    },
+    "Play the video and correct the words. A computer can hear names, prices and places wrong." : {
+
+    },
+    "Play the video from here" : {
+
     },
     "PNG (image)" : {
 
@@ -7991,6 +8081,12 @@
     "Remove Logo" : {
       "comment" : "Theme chooser: button that forgets the owner's logo."
     },
+    "Remove the caption at %@" : {
+
+    },
+    "Remove this caption" : {
+
+    },
     "Renew %@ automatically every year?" : {
 
     },
@@ -8465,11 +8561,17 @@
     "Same as main color" : {
 
     },
+    "Save Captions" : {
+
+    },
     "Say it in your own words, such as “I tune pianos”" : {
       "comment" : "New Site: the field under “What is your website for?”. It finds a kind of website by name or by a description."
     },
     "Scale" : {
       "comment" : "Style tab: the CSS property scale"
+    },
+    "Screen readers skip a decoration. Use this only for an image that says nothing." : {
+
     },
     "Search or describe a theme, such as “an old library in green”" : {
       "comment" : "Theme chooser: the field over the pictures of the themes. It finds a theme by name or by a description."
@@ -8641,6 +8743,9 @@
     },
     "Suggested kind of website: %@" : {
       "comment" : "New Site: VoiceOver says it when a kind for the owner's words is found. The value is the kind's name."
+    },
+    "Suggested text: %@. To use it, press Command-Return. To keep yours, press Escape." : {
+      "comment" : "VoiceOver: read when a suggested rewrite of the selected text is ready."
     },
     "Suggested theme: %@" : {
       "comment" : "Theme chooser: VoiceOver says it when a theme for the owner's description is found. The value is the theme's name."
@@ -9551,9 +9656,6 @@
     "Suggested social media plan" : {
 
     },
-    "Suggested text: %@" : {
-      "comment" : "VoiceOver: read when a suggested rewrite of the selected text is ready."
-    },
     "Suggested theme" : {
 
     },
@@ -9647,6 +9749,9 @@
     "The dark color did not change." : {
 
     },
+    "The draft isn't part of your site. You check it first, and then you add it." : {
+
+    },
     "The edge, its corners and its shadow" : {
       "comment" : "Style tab: the section for the CSS module css-borders"
     },
@@ -9664,6 +9769,9 @@
     },
     "The first one is stronger." : {
       "comment" : "Style tab: why a value has no effect"
+    },
+    "The first time you use a language, your Mac downloads it from Apple." : {
+
     },
     "The height of a line" : {
       "comment" : "Style tab: the section for the CSS module css-inline"
@@ -9761,6 +9869,15 @@
     "This form has no fields, so the site doesn't show it." : {
 
     },
+    "This image is decoration" : {
+
+    },
+    "This image looks decorative. If it says nothing to your visitors, mark it as decoration, so that screen readers skip it." : {
+
+    },
+    "This image looks decorative. It is marked as decoration, so screen readers skip it." : {
+
+    },
     "This looks like the logo of a well-known brand, so Anglesite doesn't match a theme to it. Choose any theme below." : {
       "comment" : "Theme chooser: shown instead of suggestions for a famous company's logo."
     },
@@ -9768,6 +9885,9 @@
 
     },
     "This isn't an address or an embed code. Copy it again from the service." : {
+
+    },
+    "This Mac can't write captions. Choose a captions file instead." : {
 
     },
     "This one has the effect." : {
@@ -9801,6 +9921,9 @@
 
     },
     "This site's header is your own, so the menu shows beside what is in it." : {
+
+    },
+    "This video has no sound, so it needs no captions." : {
 
     },
     "Time" : {
@@ -10320,9 +10443,6 @@
 
     },
     "This image isn't stored in the site, so its license can't be read or changed here." : {
-
-    },
-    "This image looks decorative. Leave its description empty so screen readers skip it." : {
 
     },
     "This image looks decorative. Use Suggestion clears its description so screen readers skip it." : {
@@ -11121,6 +11241,9 @@
     "What counts as a win?" : {
 
     },
+    "What does the image show?" : {
+
+    },
     "What is behind the content" : {
       "comment" : "Style tab: the section for the CSS module css-backgrounds"
     },
@@ -11128,6 +11251,9 @@
 
     },
     "What should we test?" : {
+
+    },
+    "What the image shows" : {
 
     },
     "What this website is about, in a sentence" : {
@@ -11370,7 +11496,22 @@
     "Your Cloudflare sign-in doesn't allow the check for robots. Sign in again in Settings ▸ Hosting before you publish. Until then the form works without the check." : {
 
     },
+    "Your corrections go away. Your site doesn't change." : {
+
+    },
     "Your email" : {
+
+    },
+    "Your Mac can't read this kind of video. Choose a captions file for it, or use an MP4 or MOV video." : {
+
+    },
+    "Your Mac couldn't write these captions. Your site is unchanged." : {
+
+    },
+    "Your Mac heard no words in this video. If people speak in it, choose the language that they speak." : {
+
+    },
+    "Your Mac listens to the video and writes the captions. The sound isn't sent to a service, and it's free." : {
 
     },
     "Your name" : {
