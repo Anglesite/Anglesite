@@ -1228,7 +1228,7 @@ final class SiteWindowModel {
         guard let site, let base = preview.readyURL else { return nil }
         guard let checker = PageCheckWebView(base: base) else {
             await LogCenter.shared.append(
-                source: "audit:\(site.id):accessibility", stream: .stderr,
+                source: "audit:\(site.id):accessibility", level: .warn,
                 text: "This build has no Resources/PageCheck, so the audit opens no pages.")
             return nil
         }

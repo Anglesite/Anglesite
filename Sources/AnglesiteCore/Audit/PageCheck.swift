@@ -280,11 +280,11 @@ public struct RenderedAccessibilityRunner: AuditRunner {
         do {
             pages = try await checker.check(routes: routes)
         } catch {
-            await logCenter.append(source: source, stream: .stderr, text: "full page check failed: \(error)")
+            await logCenter.append(source: source, level: .error, text: "full page check failed: \(error)")
             pages = []
         }
         await logCenter.append(
-            source: source, stream: .stdout, text: "full page check: \(pages.count) of \(total) pages opened")
+            source: source, level: .info, text: "full page check: \(pages.count) of \(total) pages opened")
         return PageCheck.withoutEstimates(scripted, openedPages: pages.map(\.route))
             + PageCheck.findings(for: pages) + [coverage(opened: Set(pages.map(\.route)))].compactMap(\.self)
     }
