@@ -89,6 +89,24 @@ struct OldWebsiteTests {
                  excerptEncoded: nil, hasPassword: password)
     }
 
+    @Test("The page at /home is in the question, unless the home page shows its text", arguments: [
+        ("<h1>Pots from our kiln &amp; garden</h1><p>Open on <b>Saturdays</b></p>", false), ("<h1>Welcome to the new shop</h1>", true), ("", true),
+        ("<script>\"Pots from our kiln & garden\"</script>", true),
+    ])
+    func homePage(shown: String, isAsked: Bool) {
+        var home = Self.entry("/home", "Home")
+        home.contentEncoded = "<div><h2>Pots from our\n kiln &amp; garden</h2></div>"
+        let export = (channel: WXRChannel(title: "Pots", link: "https://old.example"), entries: [home, Self.entry("/welcome", "Welcome")])
+        let pages = SwitchedOffPage.find(in: [export], publicPaths: ["/", "/welcome"], homePage: "<html><body>\(shown)</body></html>")
+        #expect(pages == (isAsked ? [SwitchedOffPage(id: "old.example/home", title: "Home")] : []))
+    }
+
+    @Test("An address is on the website with and without www")
+    func containsAddress() {
+        #expect(Self.site.contains("http://www.Old.example/about") && Self.site.contains("https://old.example"))
+        #expect(!Self.site.contains("https://shop.old.example") && !Self.site.contains("/about"))
+    }
+
     @Test("A file with a switched-off page: it and no other page is in the question")
     func switchedOff() {
         let export = (channel: WXRChannel(title: "Pots", link: "https://old.example"), entries: [
@@ -98,6 +116,7 @@ struct OldWebsiteTests {
         ])
         let pages = SwitchedOffPage.find(in: [export, export], publicPaths: ["/", "/about", "/blog/glaze"])
         #expect(pages == [
+            SwitchedOffPage(id: "old.example/home", title: "Home"),
             SwitchedOffPage(id: "old.example/old-prices", title: "Old prices"),
             SwitchedOffPage(id: "old.example/untitled", title: "/untitled"),
         ])

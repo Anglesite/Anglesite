@@ -25,7 +25,7 @@ struct ImportWebsiteView: View {
         .frame(width: 520)
         .frame(minHeight: 300, alignment: .topLeading)
         .windowDismissBehavior(model.canClose ? .automatic : .disabled)
-        .onDisappear { model.answerPages(goOn: false) }
+        .onDisappear { model.close() }
     }
 
     // MARK: The address

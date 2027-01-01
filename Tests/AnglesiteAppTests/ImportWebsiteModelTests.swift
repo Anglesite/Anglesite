@@ -24,16 +24,17 @@ struct ImportWebsiteModelTests {
     }
 
     private func makeModel(
-        site: OldWebsite? = Self.squarespace, publicPaths: Set<String>? = ["/about"],
+        site: OldWebsite? = Self.squarespace, other: OldWebsite? = nil, publicPaths: Set<String>? = ["/about"],
         exports: [(channel: WXRChannel, entries: [WXREntry])] = Self.exports(), answer: Answer = Answer()
     ) -> ImportWebsiteModel {
         ImportWebsiteModel(
             find: { text in
                 guard text != "bad" else { throw OldWebsite.Problem.notAnAddress }
-                guard let site else { throw OldWebsite.Problem.noAnswer("offline") }
+                guard let site = text == "other.example" ? other : site else { throw OldWebsite.Problem.noAnswer("offline") }
                 return site
             },
-            publicPaths: { _ in publicPaths },
+            // The other website has no page that is switched off.
+            publicPaths: { $0 == other ? ["/about", "/old-prices"] : publicPaths },
             importFiles: { _, question in
                 answer.choice = try await question(exports)
                 return nil
@@ -108,15 +109,57 @@ struct ImportWebsiteModelTests {
         #expect(wordPress.choice?.isUnknown == false && wordPress.choice?.leavingOut.isEmpty == true)
     }
 
-    @Test("a Squarespace file gets the question also after the address of another website")
-    func anotherAddress() async throws {
-        let model = makeModel(site: OldWebsite(url: Self.squarespace.url, host: .wordPress))
+    @Test("the site map is the one of the file's own website, also after the address of another one", arguments: [WebsiteHost.wordPress, .squarespace])
+    func anotherAddress(host: WebsiteHost) async throws {
+        let other = OldWebsite(url: URL(string: "https://other.example/")!, host: host)
+        let model = makeModel(other: other)
         model.address = "other.example"
         await model.lookUp()
+        #expect(model.website == other)
         let task = Task { try await model.importSite(from: Self.files) }
         #expect(await waitForPages(model).count == 1)
         model.answerPages(goOn: false)
         _ = try await task.value
+
+        // Its own one doesn't answer, or has a new website by now.
+        for site in [nil, OldWebsite(url: Self.squarespace.url, host: .wordPress)] {
+            let unknown = Answer()
+            let second = makeModel(site: site, other: other, answer: unknown)
+            second.address = "other.example"
+            await second.lookUp()
+            _ = try await second.importSite(from: Self.files)
+            #expect(unknown.choice?.isUnknown == true)
+        }
+    }
+
+    @Test("a website that answers late doesn't change an import that runs")
+    func lateAnswer() async throws {
+        let (answers, late) = AsyncStream<OldWebsite>.makeStream()
+        let website = Self.squarespace
+        let exports = Self.exports()
+        let model = ImportWebsiteModel(
+            find: { text in
+                guard text == "slow.example" else { return website }
+                // The task is cancelled by now, so the wait needs one that isn't.
+                return await Task.detached { for await site in answers { return site }; return website }.value
+            },
+            publicPaths: { _ in ["/about"] },
+            importFiles: { _, question in
+                _ = try await question(exports)
+                return nil
+            })
+        model.address = "slow.example"
+        let search = Task { await model.lookUp() }
+        while !model.isLooking { await Task.yield() }
+        model.haveFile()
+        #expect(!model.isLooking)
+        let task = Task { try await model.importSite(from: Self.files) }
+        let pages = await waitForPages(model)
+        late.yield(website)
+        await search.value
+        #expect(pages.count == 1 && model.step == .pages(pages) && model.website == nil)
+        model.close()
+        #expect(try await task.value == nil)
     }
 
     @Test("each host that has a file has steps")

@@ -90,10 +90,22 @@ public struct OldWebsite: Sendable, Equatable {
     /// The address of the home page, after redirects.
     public var url: URL
     public var host: WebsiteHost
+    /// The HTML of the home page.
+    public var homePage: String
 
-    public init(url: URL, host: WebsiteHost) {
+    public init(url: URL, host: WebsiteHost, homePage: String = "") {
         self.url = url
         self.host = host
+        self.homePage = homePage
+    }
+
+    /// Whether the address is on this website, with or without `www.`.
+    public func contains(_ address: String) -> Bool {
+        func name(_ host: String?) -> Substring? {
+            host.map { $0.lowercased() }.map { $0.hasPrefix("www.") ? $0.dropFirst(4) : $0[...] }
+        }
+        guard let other = name(URLComponents(string: address.trimmingCharacters(in: .whitespacesAndNewlines))?.host) else { return false }
+        return other == name(url.host)
     }
 
     /// Why a website can't be found.
@@ -138,10 +150,11 @@ public struct OldWebsite: Sendable, Equatable {
         let headers = Dictionary(
             answer.allHeaderFields.map { ("\($0.key)".lowercased(), "\($0.value)") }, uniquingKeysWith: { first, _ in first })
         let url = answer.url ?? address
-        let host = WebsiteHost.detect(url: url, html: String(decoding: data, as: UTF8.self), headers: headers)
+        let html = String(decoding: data, as: UTF8.self)
+        let host = WebsiteHost.detect(url: url, html: html, headers: headers)
         // A page that says "no" can still show who answers.
         guard (200...299).contains(answer.statusCode) || host != .other else { throw Problem.noAnswer("status \(answer.statusCode)") }
-        return OldWebsite(url: url, host: host)
+        return OldWebsite(url: url, host: host, homePage: html)
     }
 
     /// The paths of the pages in the public site map, which a host makes for search engines.
@@ -208,10 +221,14 @@ public struct SwitchedOffPage: Sendable, Equatable, Identifiable {
 
     /// Compares an export with the public site map.
     ///
+    /// - Parameters:
+    ///   - exports: The files of one site.
+    ///   - publicPaths: The pages in the site map. See ``OldWebsite/publicPaths(transport:)``.
+    ///   - homePage: The HTML of the home page, which shows whether the page at `/home` is that one.
     /// - Returns: The pages that aren't public, or `nil` when the site map has no page of the export, so
     ///   that the two can't be compared.
     public static func find(
-        in exports: [(channel: WXRChannel, entries: [WXREntry])], publicPaths: Set<String>
+        in exports: [(channel: WXRChannel, entries: [WXREntry])], publicPaths: Set<String>, homePage: String = ""
     ) -> [SwitchedOffPage]? {
         var pages: [SwitchedOffPage] = []
         var seen: Set<String> = []
@@ -224,14 +241,34 @@ public struct SwitchedOffPage: Sendable, Equatable, Identifiable {
                 let path = path(of: url)
                 if publicPaths.contains(path) {
                     matches += 1
-                } else if path != "/", path != "/home" {
-                    // Squarespace has the home page at both addresses.
+                } else if path != "/", path != "/home" || !isShown(entry.contentEncoded, on: homePage) {
+                    // Squarespace has the home page at both addresses, and the site map can have only one. But
+                    // `/home` can also be an old home page that is switched off.
                     let title = entry.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                     pages.append(SwitchedOffPage(id: id, title: title.isEmpty ? path : title))
                 }
             }
         }
         return matches == 0 ? nil : pages
+    }
+
+    /// Whether the public page shows at least half of the text. With no text there is nothing that shows it.
+    private static func isShown(_ html: String, on page: String) -> Bool {
+        let parts = texts(in: html).filter { $0.count >= 20 }.prefix(40)
+        let shown = texts(in: page).joined(separator: "\n")
+        let found = parts.filter { shown.contains($0) }.count
+        return found > 0 && found * 2 >= parts.count
+    }
+
+    /// The pieces of text between the tags, without scripts and styles.
+    private static func texts(in html: String) -> [String] {
+        html.split(separator: "<").compactMap { part in
+            guard let end = part.firstIndex(of: ">") else { return nil }
+            let tag = part[..<end].lowercased()
+            guard !tag.hasPrefix("script"), !tag.hasPrefix("style") else { return nil }
+            let words = decodeHTMLEntities(String(part[part.index(after: end)...])).split(whereSeparator: \.isWhitespace)
+            return words.isEmpty ? nil : words.joined(separator: " ").lowercased()
+        }
     }
 
     /// The path in the one way that the two lists are compared.

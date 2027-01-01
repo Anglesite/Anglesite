@@ -204,7 +204,7 @@ cat <<EOF
 
   Then exercise the WRITE-HEAVY loop and watch for sandbox denials
   (log stream --predicate 'eventMessage CONTAINS "deny"' --style compact):
-    1. File ▸ Import Site… → in the open panel choose anglesite-smoke, then in the
+    1. File ▸ Import Existing Site… → in the open panel choose anglesite-smoke, then in the
        save panel keep the suggested anglesite-smoke.anglesite name (default
        location ~/Sites). The app copies the folder into the new package's
        Source/, so the later write steps land there, not in ~/Sites/anglesite-smoke.
