@@ -34,7 +34,7 @@ extension MathFormula {
     }
 
     /// What ``init(mathML:)`` can read, without the elements that are around each formula.
-    private static let maxElementDepth = 90
+    private static let maxElementDepth = 40
 
     private static func withoutDelimiters(_ latex: String) -> String {
         let trimmed = latex.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -149,8 +149,8 @@ private struct LaTeXReader {
     private var tokens: [Substring]
     private var index = 0
     private var depth = 0
-    /// Each level is a level of the call stack too.
-    private static let maxDepth = 100
+    /// Each level is a level of the call stack too, and a thread of the Mac has only 512 KB for that.
+    private static let maxDepth = 40
 
     init(_ latex: String) {
         // A comment goes to the end of its line. Swift has the two characters of a Windows line end as one.
@@ -301,7 +301,47 @@ private struct LaTeXReader {
         return bracket
     }
 
+    /// What `token` starts. Each command with parts in it has a function of its own, so that a level of parts
+    /// in parts takes little of the call stack.
     private mutating func part(_ token: Substring) throws(MathLaTeXProblem) -> [MathNode] {
+        if let symbol = try symbol(token) { return symbol }
+        switch token {
+        case "\\frac", "\\dfrac", "\\tfrac", "\\cfrac": return try fraction()
+        case "\\sqrt": return try root()
+        case "\\mathrm": return Self.upright(try argument())
+        case "\\left": return try fence()
+        case "\\begin": return try table()
+        default: return try accent(token)
+        }
+    }
+
+    private mutating func fraction() throws(MathLaTeXProblem) -> [MathNode] {
+        let top = try argument()
+        return [.fraction(top: top, bottom: try argument())]
+    }
+
+    private mutating func root() throws(MathLaTeXProblem) -> [MathNode] {
+        guard peek() == "[" else { return [.root(try argument(), degree: nil)] }
+        index += 1
+        let degree = try row { $0 == "]" }
+        try expect("]")
+        return [.root(try argument(), degree: degree)]
+    }
+
+    private mutating func fence() throws(MathLaTeXProblem) -> [MathNode] {
+        let open = try bracket()
+        let body = try row { $0 == "\\right" }
+        try expect("\\right")
+        return [.fence(open: open, body, close: try bracket())]
+    }
+
+    private mutating func accent(_ token: Substring) throws(MathLaTeXProblem) -> [MathNode] {
+        guard let mark = MathSymbols.accents[String(token.dropFirst())] else { throw .unknownCommand(String(token)) }
+        return [.accent(mark, over: try argument())]
+    }
+
+    /// The symbol, the space or the text that `token` is, or `nil` for a command with parts in it.
+    private mutating func symbol(_ token: Substring) throws(MathLaTeXProblem) -> [MathNode]? {
         guard token.first == "\\", token.count > 1 else {
             let character = token.first!
             if character.isASCII, character.isNumber || character == "." { return [.digit(character)] }
@@ -314,7 +354,6 @@ private struct LaTeXReader {
         if let letter = MathSymbols.letters[command] { return [.letter(letter)] }
         if let op = MathSymbols.operators[command] { return [.op(op)] }
         if MathSymbols.functions.contains(command) { return [.name(command)] }
-        if let mark = MathSymbols.accents[command] { return [.accent(mark, over: try argument())] }
         if let width = MathSymbols.spaces[command] { return [.space(width)] }
         if let alphabet = MathSymbols.alphabets.first(where: { $0.command == command }) {
             var letters: [MathNode] = []
@@ -325,17 +364,7 @@ private struct LaTeXReader {
             return letters
         }
         switch command {
-        case "frac", "dfrac", "tfrac", "cfrac":
-            let top = try argument()
-            return [.fraction(top: top, bottom: try argument())]
-        case "sqrt":
-            guard peek() == "[" else { return [.root(try argument(), degree: nil)] }
-            index += 1
-            let degree = try row { $0 == "]" }
-            try expect("]")
-            return [.root(try argument(), degree: degree)]
         case "text", "textrm", "mbox": return [.words(try text())]
-        case "mathrm": return Self.upright(try argument())
         case "operatorname": return [.name(try text(keepsSpaces: false))]
         case "operatorname*":
             let name = try text(keepsSpaces: false)
@@ -345,14 +374,8 @@ private struct LaTeXReader {
             let width = try text()
             guard MathSymbols.isWidth(width) else { throw .misplaced(width) }
             return [.space(width)]
-        case "left":
-            let open = try bracket()
-            let body = try row { $0 == "\\right" }
-            try expect("\\right")
-            return [.fence(open: open, body, close: try bracket())]
-        case "begin": return [try table()]
         case "right", "end": throw .misplaced(String(token))
-        default: throw .unknownCommand(String(token))
+        default: return nil
         }
     }
 
@@ -376,7 +399,7 @@ private struct LaTeXReader {
         if MathSymbols.isWidth(gap) { index = end + 1 }
     }
 
-    private mutating func table() throws(MathLaTeXProblem) -> MathNode {
+    private mutating func table() throws(MathLaTeXProblem) -> [MathNode] {
         let name = try text()
         guard let kind = MathSymbols.tables.first(where: { $0.name == name }) else { throw .unknownEnvironment(name) }
         var rows: [[[MathNode]]] = [[]]
@@ -396,6 +419,6 @@ private struct LaTeXReader {
         guard try text() == name else { throw .missing("\\end{\(name)}") }
         let columns = rows.map(\.count).max() ?? 1
         let cells = rows.flatMap { $0 + Array(repeating: [], count: columns - $0.count) }
-        return .table(open: kind.open, columns: columns, cells: cells, close: kind.close)
+        return [.table(open: kind.open, columns: columns, cells: cells, close: kind.close)]
     }
 }
