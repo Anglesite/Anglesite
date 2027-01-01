@@ -67,7 +67,7 @@ final class KevModelDownloadModel {
             // No Application Support directory: nowhere to install. Visible, not silent.
             status = .failed(.download, KevModelFailure.noInstallLocation)
             Task {
-                await LogCenter.shared.append(source: "KevModelDownload", stream: .stderr,
+                await LogCenter.shared.append(source: "KevModelDownload", level: .error,
                                               text: "Screening model download failed: no Application Support directory")
             }
             return
@@ -85,7 +85,7 @@ final class KevModelDownloadModel {
                 self?.status = .notInstalled
             } catch {
                 self?.status = .failed(.download, KevModelFailure.download(error))
-                await LogCenter.shared.append(source: "KevModelDownload", stream: .stderr,
+                await LogCenter.shared.append(source: "KevModelDownload", level: .error,
                                               text: "Screening model download failed: \(error)")
             }
         }
@@ -103,11 +103,11 @@ final class KevModelDownloadModel {
         do {
             try await Task.detached { try KevModelDownloader.remove(at: directory) }.value
             status = .notInstalled
-            await LogCenter.shared.append(source: "KevModelDownload", stream: .stdout,
+            await LogCenter.shared.append(source: "KevModelDownload", level: .info,
                                           text: "Screening model removed from \(directory.path)")
         } catch {
             status = .failed(.remove, KevModelFailure.remove(error))
-            await LogCenter.shared.append(source: "KevModelDownload", stream: .stderr,
+            await LogCenter.shared.append(source: "KevModelDownload", level: .error,
                                           text: "Screening model removal failed: \(error)")
         }
     }

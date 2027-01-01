@@ -6,7 +6,7 @@ import Foundation
 ///
 /// The single design rule that keeps VoiceOver usable is encoded in the signatures: announcements
 /// are a pure function of a *coarse state transition* (`isStreaming` flipping, a deploy reaching a
-/// terminal phase, the first stderr line appearing), never of a per-token or per-line append. There
+/// terminal phase, the first error in the log), never of a per-token or per-line append. There
 /// is no debounce timer because there is nothing to debounce — the view feeds transitions, and a
 /// non-transition returns `nil`.
 ///
@@ -72,7 +72,7 @@ public enum LiveRegionAnnouncer {
     ///
     /// Speaks the *start* (so a deploy kicked off from a keyboard menu is confirmed even if focus
     /// doesn't move to the drawer) and the *terminal* transitions (succeeded/failed). Everything in
-    /// between — the streaming log — stays silent here; see `deployStderrAnnouncement` for the one
+    /// between — the streaming log — stays silent here; see `deployErrorAnnouncement` for the one
     /// mid-flight exception.
     public static func deployAnnouncement(from old: DeployActivity, to new: DeployActivity) -> String? {
         guard old != new else { return nil }
@@ -85,11 +85,11 @@ public enum LiveRegionAnnouncer {
         }
     }
 
-    /// A one-shot warning the first time a deploy writes to stderr — keyed off the stderr line count
+    /// A one-shot warning the first time a deploy logs an error — keyed off the count of errors
     /// crossing `0 → ≥1`. Gives a VoiceOver user early notice that something is going wrong before
     /// the terminal state, without announcing every subsequent error line (which would flood).
-    public static func deployStderrAnnouncement(previousStderrCount: Int, currentStderrCount: Int) -> String? {
-        (previousStderrCount == 0 && currentStderrCount > 0) ? "Publish log has errors" : nil
+    public static func deployErrorAnnouncement(previousErrorCount: Int, currentErrorCount: Int) -> String? {
+        (previousErrorCount == 0 && currentErrorCount > 0) ? "Publish log has errors" : nil
     }
 
     // MARK: Experiment lifecycle

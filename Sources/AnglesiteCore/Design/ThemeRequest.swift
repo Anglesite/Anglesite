@@ -119,7 +119,7 @@ public struct ThemeRequest: Sendable {
     public static func onThisMac(catalog: ThemeCatalog, siteID: String, sourceDirectory: URL) -> ThemeRequest {
         let finder = ThemeFinder.onThisMac(
             catalog: catalog, siteID: siteID, siteDirectory: sourceDirectory,
-            log: { await LogCenter.shared.append(source: "themes", stream: .stderr, text: $0) })
+            log: { await LogCenter.shared.append(source: "themes", level: .warn, text: $0) })
         return ThemeRequest(catalog: catalog, finder: finder, sourceDirectory: sourceDirectory)
     }
 

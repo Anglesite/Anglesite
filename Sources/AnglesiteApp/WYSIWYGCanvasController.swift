@@ -435,7 +435,7 @@ final class WYSIWYGCanvasController {
         if case .applied(let newModel) = result, mountCount != mountsBefore { catchUpEngine(with: newModel) }
         if case .rejected(let reason, let message, _) = result {
             await LogCenter.shared.append(
-                source: "wysiwyg", stream: .stderr,
+                source: "wysiwyg", level: .error,
                 text: "undo/redo replay rejected: \(reason.rawValue) — \(message ?? "no detail")")
         }
         return (await absorb(result), serverInverse.map(WYSIWYGReversal.wire))
@@ -511,7 +511,7 @@ final class WYSIWYGCanvasController {
         // call resolves to WebKit's `async throws` one instead.
         webView?.evaluateJavaScript(Self.modelUpdateScript(for: fresh), completionHandler: nil)
         await LogCenter.shared.append(
-            source: "wysiwyg", stream: .stdout,
+            source: "wysiwyg", level: .info,
             text: "page changed outside the editor (\(previousVersion) → \(fresh.version)); canvas updated")
         await runQualityGates(model: fresh)
     }
@@ -776,7 +776,7 @@ final class WYSIWYGCanvasController {
             dismissDropFailure()
         case .rejected(let reason, let message, _):
             await logCenter.append(
-                source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
+                source: WYSIWYGImageAssetIngestor.logSource, level: .error,
                 text: "insert of \(name) was refused: \(reason.rawValue) — \(message ?? "no detail")")
             reportDropFailure(WYSIWYGDropFailure.refused(reason: reason, message: message, subject: .block))
         }
@@ -1234,7 +1234,7 @@ final class WYSIWYGCanvasController {
         lastQualityGateResult = result
         pushQualityFindings(result.findings)
         for category in result.failedCategories {
-            await LogCenter.shared.append(source: "quality-gates", stream: .stderr, text: "\(category.rawValue) checker failed for \(model.path)")
+            await LogCenter.shared.append(source: "quality-gates", level: .warn, text: "\(category.rawValue) checker failed for \(model.path)")
         }
     }
 

@@ -66,7 +66,7 @@ public enum MicropubContentImport {
                 try? MicropubContentCommitter.writeSyncState(syncState, to: configDirectory)
             } catch {
                 await LogCenter.shared.append(
-                    source: "MicropubContentImport", stream: .stderr,
+                    source: "MicropubContentImport", level: .warn,
                     text: "Skipping \(relPath): \(error.localizedDescription)")
             }
         }
@@ -145,7 +145,7 @@ public enum MicropubContentImport {
         let dropped = unmappedFieldsWithValues(descriptor: descriptor, values: values)
         guard !dropped.isEmpty else { return }
         await LogCenter.shared.append(
-            source: "MicropubContentImport", stream: .stderr,
+            source: "MicropubContentImport", level: .warn,
             text:
                 "\(relPath): field(s) \(dropped.joined(separator: ", ")) have no Micropub wire "
                 + "mapping and will be dropped from the imported post")

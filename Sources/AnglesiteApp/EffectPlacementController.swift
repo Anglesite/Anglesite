@@ -123,7 +123,7 @@ public final class EffectPlacementController {
         if let detail = failure.detail {
             Task {
                 await LogCenter.shared.append(
-                    source: "effects", stream: .stderr, text: "effect placement failed: \(detail)")
+                    source: "effects", level: .error, text: "effect placement failed: \(detail)")
             }
         }
     }

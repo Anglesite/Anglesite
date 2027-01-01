@@ -119,7 +119,7 @@ public struct EarlierVersionRebuild: Sendable {
             return failures.contains { $0.category == .appOwnedScriptRestored } ? .rebuildFailed : .rebuildRefused
         case .failed(let reason, exitCode: 0):
             // `cf deploy` finished, so the version is live and in the history. Only its URL is unknown.
-            await log(request, "the earlier version is live: \(reason)")
+            await log(request, "the earlier version is live: \(reason)", level: .info)
             return nil
         case .failed(let reason, _):
             await log(request, "couldn't build the earlier version again: \(reason)")
@@ -130,8 +130,8 @@ public struct EarlierVersionRebuild: Sendable {
         }
     }
 
-    private func log(_ request: Request, _ text: String) async {
-        await logCenter.append(source: "deploy:\(request.siteID)", stream: .stderr, text: text)
+    private func log(_ request: Request, _ text: String, level: ConsoleLevel = .error) async {
+        await logCenter.append(source: "deploy:\(request.siteID)", level: level, text: text)
     }
 
     /// The site's Cloudflare target, less what a first publish needs: ``PublishGoBack`` has just used
