@@ -1278,7 +1278,9 @@ public final class WYSIWYGCanvasController {
 
     /// Insert ▸ Drawing…: asks for a new drawing and adds it to the page.
     ///
-    /// - Parameter place: Where it goes, for a drop from the block palette. `nil` is where each new block goes.
+    /// - Parameters:
+    ///   - place: Where it goes, for a drop from the block palette. `nil` is where each new block goes.
+    ///   - logCenter: Gets the reason when the page refuses the drawing.
     public func addDrawing(at place: BlockModel.Place? = nil, logCenter: LogCenter = .shared) async {
         guard let siteDirectory = mediaSiteDirectory, let result = await askForDrawing(nil, isDecorative: false) else { return }
         guard let drawing = await save(result, siteDirectory: siteDirectory) else { return }
