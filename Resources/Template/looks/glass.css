@@ -53,8 +53,7 @@
   }
 
   .site-header {
-    position: sticky;
-    inset-block-start: 0.75rem;
+    position: relative;
     z-index: 3;
     margin-block-start: 1rem;
     border-radius: 2rem;
@@ -81,7 +80,6 @@
     margin-block: 1rem;
     padding: clamp(1.5rem, 4vw, 3.5rem);
     border-radius: 2rem;
-    scroll-margin-block-start: 6rem;
   }
 
   /* The sign on the wall becomes three glass balls. */
@@ -270,5 +268,19 @@
 
   @media (prefers-contrast: more) {
     --look-edge: var(--color-text);
+  }
+}
+
+/* In a window with room for it, the header stays at the top. So the page stops below it, also when
+   its menu has two rows, as the keyboard or a link goes to something further up. Without this the
+   header can cover it (WCAG 2.2, 2.4.11). On a phone the header takes too much of the window. */
+@media (min-width: 48rem) {
+  :root:root {
+    scroll-padding-block-start: 10.5rem;
+  }
+
+  :root:root body .site-header {
+    position: sticky;
+    inset-block-start: 0.75rem;
   }
 }

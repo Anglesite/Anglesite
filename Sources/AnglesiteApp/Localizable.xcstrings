@@ -2698,6 +2698,9 @@
     "Check the spelling. If the address is new, add it to Cloudflare first. If it's in another Cloudflare account, sign in to that account in Settings ▸ Hosting." : {
 
     },
+    "Check These Yourself" : {
+
+    },
     "Check your internet connection, then try again. If it stops again, your site may be too big: a free Cloudflare account has room for 32 MB for each site and 100 MB in total. GitHub, under Other Options, has more room." : {
 
     },
@@ -6624,6 +6627,9 @@
 
     },
     "No title" : {
+
+    },
+    "No tool can fully check these accessibility rules. Try them on your site." : {
 
     },
     "No traffic recorded in the last 7 days." : {
