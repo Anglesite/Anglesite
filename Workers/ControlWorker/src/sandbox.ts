@@ -164,7 +164,8 @@ export class Sandbox extends DurableObject {
       { cwd: "/", env: { ...GUEST_ENV, GIT_TERMINAL_PROMPT: "0" }, stderr: "combined" },
     );
     const { exitCode, stdout } = await process.output();
-    console.log(`${command[0]} exited with ${exitCode}\n${new TextDecoder().decode(stdout)}`);
+    const log = exitCode === 0 ? console.log : console.error;
+    log(`${command[0]} exited with ${exitCode}\n${new TextDecoder().decode(stdout)}`);
     return exitCode;
   }
 

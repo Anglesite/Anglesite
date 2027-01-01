@@ -102,11 +102,12 @@ public struct ContainerExecResult: Sendable, Equatable {
     public let stdout: String
     /// The complete captured stderr — the diagnostic half, surfaced in failure messages.
     public let stderr: String
-    /// Memberwise init — public so test fakes can fabricate results.
+    /// Memberwise init, public so test fakes can fabricate results. It takes the level marks out of
+    /// `stderr`, because that text goes into messages, and not only to the log.
     public init(exitCode: Int32, stdout: String, stderr: String) {
         self.exitCode = exitCode
         self.stdout = stdout
-        self.stderr = stderr
+        self.stderr = ConsoleLevel.removingMarks(from: stderr)
     }
 }
 

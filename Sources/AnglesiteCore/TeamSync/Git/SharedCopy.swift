@@ -201,7 +201,7 @@ public struct SharedCopy: Sendable {
         } catch {
             // The version is there. The next `get()` notes it.
             await LogCenter.shared.append(
-                source: SharedCopyEngines.logSource, stream: .stderr, text: "the sent version couldn't be noted on this computer: \(error)")
+                source: SharedCopyEngines.logSource, level: .warn, text: "the sent version couldn't be noted on this computer: \(error)")
         }
         return .sent(version)
     }

@@ -131,13 +131,13 @@ export async function downloadAssets(
       const response = await get(url, fetchImpl, "image/*", lookup);
       const bytes = new Uint8Array(await response.arrayBuffer());
       if (bytes.byteLength > MAX_ASSET_BYTES) {
-        console.error(`  skipped ${url} — ${bytes.byteLength} bytes exceeds the ${MAX_ASSET_BYTES}-byte cap`);
+        console.warn(`  skipped ${url} — ${bytes.byteLength} bytes exceeds the ${MAX_ASSET_BYTES}-byte cap`);
         continue;
       }
       writeFileSync(resolve(dir, filename), bytes);
       map[url] = `/${MEDIA_DIR.replace(/^public\//, "")}/${slug}/${filename}`;
     } catch (error) {
-      console.error(`  skipped ${url} — ${(error as Error).message}`);
+      console.warn(`  skipped ${url} — ${(error as Error).message}`);
     }
   }
   return map;

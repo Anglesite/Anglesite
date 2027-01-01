@@ -207,7 +207,7 @@ async function main(args: string[]): Promise<number> {
       console.error(`asset-manifest: Cloudflare will refuse these assets: ${error.message}`);
       return 1;
     }
-    console.error(`asset-manifest: not recorded: ${(error as Error).message}`);
+    console.warn(`asset-manifest: not recorded: ${(error as Error).message}`);
     return 2;
   }
 }

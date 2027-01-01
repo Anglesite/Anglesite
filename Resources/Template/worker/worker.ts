@@ -1894,7 +1894,7 @@ export function resolveIntegrityKey(env: Pick<WorkerEnv, "AP_INTEGRITY_KEY">): J
   } catch {
     // Not JSON: the same as any other unusable key.
   }
-  console.error("activitypub: AP_INTEGRITY_KEY is not an Ed25519 private JWK, so posts carry no proof");
+  console.warn("activitypub: AP_INTEGRITY_KEY is not an Ed25519 private JWK, so posts carry no proof");
   return undefined;
 }
 
@@ -1913,7 +1913,7 @@ export function resolveWebPush(env: Pick<WorkerEnv, "WEB_PUSH_KEY">, contact: st
   } catch {
     // Not JSON: the same as any other unusable key.
   }
-  console.error("activitypub: WEB_PUSH_KEY is not a P-256 private JWK, so apps get no notifications");
+  console.warn("activitypub: WEB_PUSH_KEY is not a P-256 private JWK, so apps get no notifications");
   return undefined;
 }
 

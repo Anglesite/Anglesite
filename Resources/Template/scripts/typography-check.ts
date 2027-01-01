@@ -338,7 +338,7 @@ function main(argv: string[]): number {
   const print = argv.includes("--print");
   const fixAt = argv.indexOf("--fix");
   if (fixAt === -1) {
-    const reports = checkTypography({}, (message) => console.error(message));
+    const reports = checkTypography({}, (message) => console.warn(message));
     if (json) {
       process.stdout.write(JSON.stringify({ version: 1, findings: reports.map(typographyIssue) }) + "\n");
     } else if (reports.length === 0) {

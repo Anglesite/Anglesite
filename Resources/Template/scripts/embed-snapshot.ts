@@ -124,7 +124,7 @@ async function snapshot(cwd: string, rawURL: string, capturedAt: string): Promis
     await capture(cwd, request, capturedAt);
     return true;
   } catch (error) {
-    console.error(`  ${request.provider} adapter failed — ${(error as Error).message}`);
+    console.warn(`  ${request.provider} adapter failed — ${(error as Error).message}`);
   }
 
   if (request.provider === "opengraph") {
@@ -140,7 +140,7 @@ async function snapshot(cwd: string, rawURL: string, capturedAt: string): Promis
 
   // Spec §6 step 2: a failed platform adapter degrades to a generic Open Graph link card
   // rather than to nothing. Same canonical URL, so it claims the same slug.
-  console.error("  falling back to Open Graph…");
+  console.warn("  falling back to Open Graph…");
   try {
     await capture(
       cwd,

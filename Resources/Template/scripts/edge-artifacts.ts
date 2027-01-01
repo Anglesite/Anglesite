@@ -96,7 +96,7 @@ export function readLicensingPolicy(cwd: string): { policy: LicensingPolicy; cla
     // two causes without needing to special-case every possible fs error code (#991 review finding
     // 4).
     const reason = error instanceof SyntaxError ? "is not valid JSON" : "could not be read";
-    console.log(`src/data/licensing.json ${reason} — no content licensing policy applied.`);
+    console.warn(`src/data/licensing.json ${reason} — no content licensing policy applied.`);
     return { policy: empty, clamped: false };
   }
   const policy = normalizePolicy(raw);
@@ -643,6 +643,13 @@ export function planSecurityTxt(params: {
   return { action: { kind: "write", content: body } };
 }
 
+/** Logs a plan's note: a warning when the build goes on without the file or leaves one that it can't use. */
+function logNote({ action, note }: { action: { kind: string }; note?: string }): void {
+  if (!note) return;
+  if (action.kind === "none") console.warn(note);
+  else console.log(note);
+}
+
 function applySecurityTxtPlan(publicDir: string): void {
   const wellKnownDir = resolve(publicDir, ".well-known");
   const filePath = resolve(wellKnownDir, "security.txt");
@@ -654,7 +661,7 @@ function applySecurityTxtPlan(publicDir: string): void {
     now: new Date(),
     existingContent,
   });
-  if (plan.note) console.log(plan.note);
+  logNote(plan);
   switch (plan.action.kind) {
     case "write":
       mkdirSync(wellKnownDir, { recursive: true });
@@ -678,7 +685,7 @@ function applyMcpServerCardPlan(publicDir: string): void {
     siteUrl: readConfig("SITE_URL"),
     existingContent,
   });
-  if (plan.note) console.log(plan.note);
+  logNote(plan);
   switch (plan.action.kind) {
     case "write":
       mkdirSync(mcpDir, { recursive: true });
@@ -698,7 +705,7 @@ function applyHttpMessageSignaturesDirectoryPlan(publicDir: string): void {
   const filePath = resolve(wellKnownDir, "http-message-signatures-directory");
   const existingContent = existsSync(filePath) ? readFileSync(filePath, "utf-8") : null;
   const plan = planHttpMessageSignaturesDirectory(existingContent);
-  if (plan.note) console.log(plan.note);
+  logNote(plan);
   if (plan.action.kind === "write") {
     mkdirSync(wellKnownDir, { recursive: true });
     writeFileSync(filePath, plan.action.content, "utf-8");
@@ -715,7 +722,7 @@ function applyMTAStsPlan(publicDir: string): void {
     mxRaw: readConfig("MTA_STS_MX"),
     existingContent,
   });
-  if (plan.note) console.log(plan.note);
+  logNote(plan);
   if (plan.action.kind === "write") {
     mkdirSync(wellKnownDir, { recursive: true });
     writeFileSync(filePath, plan.action.content, "utf-8");
@@ -728,7 +735,7 @@ function applyAtprotoDidPlan(publicDir: string): void {
   const filePath = resolve(wellKnownDir, "atproto-did");
   const existingContent = existsSync(filePath) ? readFileSync(filePath, "utf-8") : null;
   const plan = planAtprotoDid({ did: readConfig("ATPROTO_DID"), existingContent });
-  if (plan.note) console.log(plan.note);
+  logNote(plan);
   switch (plan.action.kind) {
     case "write":
       mkdirSync(wellKnownDir, { recursive: true });
@@ -799,7 +806,7 @@ function applyStandardSitePublicationPlan(publicDir: string): void {
     siteID: readConfig("ATPROTO_SITE_ID"),
     existingContent,
   });
-  if (plan.note) console.log(plan.note);
+  logNote(plan);
   switch (plan.action.kind) {
     case "write":
       mkdirSync(wellKnownDir, { recursive: true });
@@ -866,7 +873,7 @@ export function planRslFile(params: {
  * `buildRobotsTxt`'s `License:` directive — set only when the file was actually (re)written this
  * build, never for a stale removal or a no-op. */
 function applyRslPlan(rslPath: string, siteUrl: string | undefined, plan: RslFilePlan): string | undefined {
-  if (plan.note) console.log(plan.note);
+  logNote(plan);
   switch (plan.action.kind) {
     case "write":
       writeFileSync(rslPath, plan.action.content, "utf-8");
@@ -884,7 +891,7 @@ function main(): void {
   const publicDir = resolve(process.cwd(), "public");
   const { policy, clamped } = readLicensingPolicy(process.cwd());
   if (clamped) {
-    console.log(
+    console.warn(
       "src/data/licensing.json sets usage.blockAICrawlers but does not deny both aiInput and aiTrain — ignoring it, because blocking the AI crawler list would refuse uses the policy still permits.",
     );
   }

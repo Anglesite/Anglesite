@@ -43,7 +43,7 @@ const loadCheck = (): Promise<TypographyCheckModule> => import("./typography-che
 export async function checkTypographySource(
   root: string,
   load: () => Promise<TypographyCheckModule> = loadCheck,
-  warn: (message: string) => void = (message) => console.error(message),
+  warn: (message: string) => void = (message) => console.warn(message),
 ): Promise<Issue[]> {
   const config = readAnglesiteConfig(root).typography;
   if (!typographySourceCheckEnabled(config)) return [];

@@ -253,7 +253,7 @@ test("readLicensingUsage: logs a syntax-specific message for malformed JSON", (t
   mkdirSync(resolve(dir, "src/data"), { recursive: true });
   writeFileSync(resolve(dir, "src/data/licensing.json"), "{ not json", "utf-8");
   const logs: unknown[][] = [];
-  t.mock.method(console, "log", (...args: unknown[]) => {
+  t.mock.method(console, "warn", (...args: unknown[]) => {
     logs.push(args);
   });
 
@@ -270,7 +270,7 @@ test("readLicensingUsage: logs a read-failure message, not a syntax message, for
   const dir = mkdtempSync(resolve(tmpdir(), "edge-artifacts-"));
   mkdirSync(resolve(dir, "src/data/licensing.json"), { recursive: true });
   const logs: unknown[][] = [];
-  t.mock.method(console, "log", (...args: unknown[]) => {
+  t.mock.method(console, "warn", (...args: unknown[]) => {
     logs.push(args);
   });
 
