@@ -5,8 +5,9 @@ import Synchronization
 import Testing
 @testable import AnglesiteCore
 
+extension TeamGitTests {
 /// The first copy of a shared site on a person's computer.
-@Suite("SharedSiteJoiner", .serialized)
+@Suite("SharedSiteJoiner")
 struct SharedSiteJoinerTests {
     private static let ana = SharedCopyAuthor(name: "Ana Díaz", email: "42+ana@users.noreply.github.com")
     private static let files = [".site-config": "SITE_NAME=Our Club\n", "package.json": "{}\n", "src/pages/index.md": "# Hi\n"]
@@ -98,4 +99,5 @@ struct SharedSiteJoinerTests {
         #expect(joined(site) == [])
         #expect(steps.withLock { !$0.contains(.checking) })
     }
+}
 }
