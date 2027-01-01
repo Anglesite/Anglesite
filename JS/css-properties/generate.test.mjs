@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { buildCatalog, levelOf, moduleOf, serialize } from "./generate.mjs";
+import { fork } from "css-tree";
+import { TYPES, buildCatalog, levelOf, moduleOf, serialize } from "./generate.mjs";
 import { singleValues } from "./grammar.mjs";
 
 const none = () => undefined;
@@ -35,6 +37,15 @@ describe("singleValues", () => {
   it("gives no minimum when one of the numbers can be negative", () => {
     assert.equal(singleValues("<length> | <number [0,∞]>", none).min, undefined);
   });
+
+  it("reads a minimum with a unit only when it is zero", () => {
+    assert.equal(singleValues("<time [0s,∞]> | <number [0,∞]>", none).min, 0);
+    assert.equal(singleValues("<angle [-90deg,90deg]>", none).min, undefined);
+  });
+
+  it("leaves out the keywords that each property has", () => {
+    assert.deepEqual(singleValues("auto | <integer> | inherit", none), { keywords: ["auto"], kinds: ["integer"] });
+  });
 });
 
 describe("moduleOf", () => {
@@ -46,11 +57,11 @@ describe("moduleOf", () => {
 });
 
 describe("levelOf", () => {
-  const snapshot = new Set(["color"]);
-  const baseline = new Map([["gap", "high"], ["backdrop-filter", "low"], ["zoom-x", false]]);
-  it("reads the Snapshot first, then Baseline", () => {
+  const snapshot = new Set(["color", "clip", "voice-rate"]);
+  const baseline = new Map([["gap", "high"], ["color", "low"], ["backdrop-filter", "low"], ["clip", false]]);
+  it("needs all browsers, and then the Snapshot or 30 months", () => {
     assert.deepEqual(
-      ["color", "gap", "backdrop-filter", "zoom-x", "unknown"].map((name) => levelOf(name, snapshot, baseline)),
+      ["color", "gap", "backdrop-filter", "clip", "voice-rate"].map((name) => levelOf(name, snapshot, baseline)),
       ["standard", "standard", "new", "draft", "draft"],
     );
   });
@@ -75,9 +86,22 @@ describe("buildCatalog", () => {
   it("keeps an alias as a pointer, and leaves out what says nothing", () => {
     assert.deepEqual(buildCatalog(input).properties, [
       { name: "old-padding", module: "css-box", href, aliasOf: "padding" },
-      { name: "padding", module: "css-box", href, level: "standard", syntax: "<'padding-top'>{1,4}", longhands: ["padding-top"], kinds: ["length", "percentage"], min: 0 },
+      { name: "padding", module: "css-box", href, level: "draft", syntax: "<'padding-top'>{1,4}", longhands: ["padding-top"], kinds: ["length", "percentage"], min: 0 },
       { name: "padding-top", module: "css-box", href, level: "draft", syntax: "<length-percentage [0,∞]>", initial: "0", kinds: ["length", "percentage"], min: 0 },
     ]);
+  });
+
+  it("takes what a shorthand says about its longhands from them", () => {
+    const property = (name, inherited, longhands) => ({ name, href, inherited, longhands });
+    const properties = [
+      property("white-space", "see individual properties", ["collapse", "wrap"]),
+      property("mixed", "see individual properties", ["wrap", "size"]),
+      property("collapse", "yes"),
+      property("wrap", "see individual properties", ["collapse"]),
+      property("size", "no"),
+    ];
+    const made = buildCatalog({ ...input, css: { types: [], properties } }).properties;
+    assert.deepEqual(made.filter((entry) => entry.inherited).map((entry) => entry.name), ["collapse", "white-space", "wrap"]);
   });
 
   it("asks for a title when a module is new", () => {
@@ -88,5 +112,18 @@ describe("buildCatalog", () => {
     const text = serialize(buildCatalog(input));
     assert.equal(JSON.parse(text).properties.length, 3);
     assert.equal(text.split("\n").filter((line) => line.includes('"name"')).length, 3);
+  });
+});
+
+describe("the file that ships", () => {
+  const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+  const offered = json("../../Resources/CSSProperties/properties.json").properties.filter(({ level }) => level && level !== "draft");
+
+  it("has an initial value only when CSS accepts it", () => {
+    const css = json("node_modules/@webref/css/css.json");
+    const syntaxes = (items) => Object.fromEntries(items.filter((item) => item.syntax).map((item) => [item.name, item.syntax]));
+    const { lexer } = fork({ types: { ...syntaxes(css.types), ...TYPES }, properties: syntaxes(css.properties) });
+    const wrong = offered.filter(({ name, initial }) => initial && lexer.matchProperty(name, initial).error);
+    assert.deepEqual(wrong.map(({ name, initial }) => `${name}: ${initial}`), []);
   });
 });

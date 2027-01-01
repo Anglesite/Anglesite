@@ -4,7 +4,7 @@ import Foundation
 public struct CSSProperty: Sendable, Equatable, Identifiable {
     /// How settled a property is, and so how the Style tab shows it.
     public enum Level: String, Sendable, Codable {
-        /// In the CSS Snapshot, or in all current browsers for 30 months.
+        /// In all current browsers, and either in the CSS Snapshot or there for 30 months.
         case standard
         /// In all current browsers, but not for that long. Shown with a mark.
         case new
@@ -34,11 +34,12 @@ public struct CSSProperty: Sendable, Equatable, Identifiable {
     /// The properties that it sets together, when it is a shorthand.
     public let longhands: [String]
     /// The keywords that are complete values, in the order of the specification. The CSS-wide ones,
-    /// such as `inherit`, are not among them, because each property has those.
+    /// such as `inherit`, are not among them, because each property has those. `all` has no others.
     public let keywords: [String]
     /// The other kinds of complete values.
     public let kinds: [ValueKind]
-    /// The smallest number that CSS accepts, or `nil` when it has no limit.
+    /// The smallest number that CSS accepts, or `nil` when it has no limit. A few properties have a
+    /// largest one too, such as `font-weight`. The preview tells for each value if CSS accepts it.
     public let minimum: Double?
 
     public var id: String { name }

@@ -5,8 +5,8 @@
   "description": "Makes Resources/CSSProperties/properties.json, the list of CSS properties of the Style tab, from the W3C's webref data and the Baseline data of web-features. Design: docs/superpowers/specs/2026-12-31-style-tab-css-standard-design.md",
   "type": "module",
   "scripts": {
-    "generate": "node generate.mjs",
-    "check": "node generate.mjs --check",
+    "generate": "node cli.mjs",
+    "check": "node cli.mjs --check",
     "test": "node --test"
   },
   "devDependencies": {

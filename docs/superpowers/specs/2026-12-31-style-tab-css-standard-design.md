@@ -38,10 +38,12 @@ The list is data, and `JS/css-properties` makes it (`Resources/CSSProperties/pro
 - **Definitions:** the W3C's [webref](https://github.com/w3c/webref) (MIT): grammar, initial value, inheritance,
   longhands and the module. css-tree with MDN's data was the other choice. It has no modules, and it keeps old names
   of browsers.
-- **Level:** `standard` is a property in the [CSS Snapshot](https://www.w3.org/TR/css-2026/), or one that
-  [Baseline](https://github.com/web-platform-dx/web-features) calls widely available. The Snapshot alone is too strict:
-  `gap` and `aspect-ratio` are in newer drafts. `new` is in all current browsers since a short time, and has a mark.
-  `draft` shows only when the site has it.
+- **Level:** `standard` is in all current browsers, and either in the
+  [CSS Snapshot](https://www.w3.org/TR/css-2026/) or widely available in
+  [Baseline](https://github.com/web-platform-dx/web-features). The Snapshot alone is too strict: `gap` and
+  `aspect-ratio` are in newer drafts. It is also too wide: no browser has `voice-family`, and `clip` is deprecated.
+  `new` is in all current browsers since a short time, and has a mark. `draft` is the rest, and shows only when the
+  site has it. So `resize` and `widows` are drafts until all browsers have them.
 - **Controls:** `singleValues` reads from the grammar which keywords and kinds of values are complete alone. No
   property has a control that a person chose for it.
 - The grammar can be newer than WebKit. So the app asks `CSS.supports()` before it offers or writes a value.

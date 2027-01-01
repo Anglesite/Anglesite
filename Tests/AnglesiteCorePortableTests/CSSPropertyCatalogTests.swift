@@ -44,11 +44,14 @@ struct CSSPropertyCatalogTests {
 
     @Test("the colors, the inherited properties and the new ones are marked")
     func marks() {
-        for name in ["color", "background-color", "border-top-color", "outline-color"] {
+        for name in ["color", "background-color", "border-top-color", "outline-color", "fill"] {
             #expect(catalog[name]?.kinds.contains(.color) == true, "\(name)")
         }
         #expect(catalog["color"]?.isInherited == true)
         #expect(catalog["gap"]?.level == .standard, "in all browsers, though its draft is not in the Snapshot")
+        #expect(catalog["voice-family"]?.level == .draft, "in the Snapshot, but in no browser")
+        #expect(catalog["white-space"]?.isInherited == true)
+        #expect(catalog["transition-duration"]?.minimum == 0)
     }
 
     @Test("a search finds the exact name first, then a module, and no draft")
@@ -64,6 +67,6 @@ struct CSSPropertyCatalogTests {
     func controls() {
         let offered = catalog.properties.filter { $0.level != .draft }
         #expect(offered.count > 400)
-        #expect(offered.filter { $0.keywords.isEmpty && $0.kinds.isEmpty }.map(\.name) == [])
+        #expect(offered.filter { $0.keywords.isEmpty && $0.kinds.isEmpty }.map(\.name) == ["all"], "it has only the values that each property has")
     }
 }
