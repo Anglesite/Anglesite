@@ -57,7 +57,7 @@ public enum PageScript {
         """
     }
 
-    /// Keeps what a text was when its edit began, for ``undoInText``.
+    /// Keeps what a text was when its edit began, for `undoInText`.
     public static let rememberTexts = """
         (() => {
           const before = new WeakMap();
@@ -127,6 +127,7 @@ extension Shortcut {
         case .up: ["ArrowUp"]
         case .down: ["ArrowDown"]
         case .delete: ["Delete"]
+        case .enter: ["Enter", "NumpadEnter"]
         case .f3: ["F3"]
         case .f5: ["F5"]
         case .f6: ["F6"]

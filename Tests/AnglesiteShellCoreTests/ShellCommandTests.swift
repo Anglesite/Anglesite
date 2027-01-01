@@ -52,13 +52,20 @@ struct ShellCommandTests {
         func on() -> Set<ShellCommand> { Set(ShellCommand.allCases.filter { $0.isEnabled(in: state) }) }
         #expect(on() == [.openSite, .newWindow, .closeWindow, .exit, .nextArea, .website, .about])
         state.hasSite = true
-        #expect(on().isSuperset(of: [.showInExplorer, .restartPreview, .showPages]))
+        #expect(on().isSuperset(of: [.showInExplorer, .restartPreview, .showPages, .newPage, .showSettings]))
+        #expect(on().isDisjoint(with: [.newPost, .duplicatePage, .deletePage]))
         #expect(!on().contains(.reload))
         state.canGoBack = true
         #expect(!on().contains(.back), "the preview is not there yet")
         state.isReady = true
         #expect(on().isSuperset(of: [.reload, .back, .darkAppearance, .editPage]))
         #expect(!on().contains(.forward))
+        state.canAddPosts = true
+        state.page = SiteItem(id: "1", title: "Home", route: "/", file: "src/pages/index.astro")
+        #expect(on().isSuperset(of: [.newPost, .duplicatePage]))
+        #expect(!on().contains(.deletePage), "a site needs its home page")
+        state.page = SiteItem(id: "2", title: "About", route: "/about", file: "src/pages/about.astro")
+        #expect(on().contains(.deletePage))
     }
 }
 

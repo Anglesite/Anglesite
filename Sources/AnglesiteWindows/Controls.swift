@@ -77,6 +77,7 @@ extension Shortcut {
         case .up: [.up]
         case .down: [.down]
         case .delete: [.delete]
+        case .enter: [.enter]
         case .f3: [.f3]
         case .f5: [.f5]
         case .f6: [.f6]
