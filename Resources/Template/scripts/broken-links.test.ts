@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import {
   MAX_EXTERNAL_REFERENCES,
   NoBuiltPagesError,
+  OutputIndex,
   classify,
   collectSiteInputs,
   exitCodeFor,
@@ -370,6 +371,13 @@ test("siteHostsFromDomain pairs apex and www either way round and strips scheme/
   assert.deepEqual([...siteHostsFromDomain("https://example.com/")].sort(), ["example.com", "www.example.com"]);
   assert.equal(siteHostsFromDomain("").size, 0);
   assert.equal(siteHostsFromDomain(undefined).size, 0);
+});
+
+test("OutputIndex: a redirect with a pattern covers the addresses that fit it", () => {
+  const index = new OutputIndex([], ["/blog/2024/:n2/:n3/:slug/"]);
+  assert.equal(index.isRedirected("/blog/2024/5/1/glaze"), true);
+  assert.equal(index.isRedirected("/blog/2024/5/1/glaze/"), true);
+  assert.equal(index.isRedirected("/blog/2024/glaze"), false);
 });
 
 test("redirectSourcesFromCloudflareFile keeps sources and ignores comments and junk", () => {

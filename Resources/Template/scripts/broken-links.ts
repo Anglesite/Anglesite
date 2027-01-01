@@ -39,7 +39,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readConfig } from "./config";
-import { readRedirects } from "./redirects";
+import { addressesOf, isPattern, readRedirects } from "./redirects";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -88,7 +88,7 @@ export interface RuntimeRoute {
 export interface ScanOptions {
   /** Lowercased hostnames that count as this site (e.g. `example.com`, `www.example.com`). */
   siteHosts?: Set<string>;
-  /** Site-absolute redirect sources; a trailing `*` makes an entry a prefix match (Cloudflare splat). */
+  /** Site-absolute redirect sources; a trailing `*` makes an entry a prefix match (Cloudflare splat), and `:name` is any one part. */
   redirectSources?: Set<string>;
   runtimeRoutes?: RuntimeRoute[];
 }
@@ -113,15 +113,15 @@ export class NoBuiltPagesError extends Error {
 export class OutputIndex {
   private readonly files: Set<string>;
   private readonly exactRedirects = new Set<string>();
-  private readonly prefixRedirects: string[] = [];
+  private readonly patternRedirects: RegExp[] = [];
   private readonly runtimeRoutes: RuntimeRoute[];
 
   constructor(files: Iterable<string>, redirectSources: Iterable<string> = [], runtimeRoutes: RuntimeRoute[] = []) {
     this.files = new Set(files);
     this.runtimeRoutes = runtimeRoutes;
     for (const source of redirectSources) {
-      if (source.endsWith("*")) {
-        this.prefixRedirects.push(source.slice(0, -1));
+      if (isPattern(source)) {
+        this.patternRedirects.push(addressesOf(source));
       } else {
         this.exactRedirects.add(source);
         this.exactRedirects.add(source.endsWith("/") ? source.slice(0, -1) : `${source}/`);
@@ -151,7 +151,7 @@ export class OutputIndex {
   isRedirected(path: string): boolean {
     const decoded = safeDecode(path);
     if (this.exactRedirects.has(decoded)) return true;
-    return this.prefixRedirects.some((prefix) => decoded.startsWith(prefix));
+    return this.patternRedirects.some((pattern) => pattern.test(decoded));
   }
 
   /**

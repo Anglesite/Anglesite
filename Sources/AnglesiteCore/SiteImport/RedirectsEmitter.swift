@@ -3,7 +3,7 @@ import Foundation
 /// A single 301 redirect, matching the shape the template's `redirects.json` (and its
 /// `anglesite-redirects` Astro integration) expects: `source`/`destination` are site-relative
 /// paths starting with `/`, `code` is the HTTP status.
-public struct RedirectEntry: Codable, Sendable, Equatable {
+public struct RedirectEntry: Codable, Sendable, Equatable, Hashable {
     /// The old, no-longer-served path a visitor might still request.
     public var source: String
     /// The path the site now serves that content at.
@@ -54,6 +54,10 @@ public enum RedirectsEmitter {
         }
     }
 
+    /// How many old addresses get a redirect each. Cloudflare takes 2,000 in one site, and the owner
+    /// needs room for more.
+    static let limitOfSingleRedirects = 1_500
+
     /// Computes the 301 redirects needed for a batch of classified items.
     ///
     /// For each item, compares its source URL's path against ``servedPath(for:)`` after
@@ -61,27 +65,97 @@ public enum RedirectsEmitter {
     /// produces one from the old path to the new. Entries are deduplicated by `source` — the
     /// first item to claim an old path wins, later items with the same old path are dropped
     /// silently, since a redirect can only point a given source path at one destination.
-    /// - Parameter classified: The items to compute redirects for, e.g. the same batch passed to
-    ///   ``ImportEmitter/emission(for:now:)``.
-    /// - Returns: One `RedirectEntry` per item whose served path changed, in input order, deduped
-    ///   by `source`.
-    public static func entries(for classified: [ClassifiedItem]) -> [RedirectEntry] {
+    ///
+    /// A large blog gets one redirect with a pattern for all posts of a year, such as
+    /// `/blog/2024/:n2/:n3/:slug/`, and single ones only for the posts that the pattern doesn't fit.
+    /// - Parameters:
+    ///   - classified: The items to compute redirects for, e.g. the same batch passed to
+    ///     ``ImportEmitter/emission(for:now:)``.
+    ///   - files: The addresses of other files in the new site, which no redirect may hide.
+    /// - Returns: The redirects, in input order, deduped by `source`, with patterns last.
+    public static func entries(for classified: [ClassifiedItem], keeping files: [String] = []) -> [RedirectEntry] {
+        // A redirect goes before the page at the same address, and would hide it.
+        let inUse = Set(classified.map { trailingSlashNormalized(servedPath(for: $0.destination)) })
         var seenSources = Set<String>()
         var result: [RedirectEntry] = []
 
         for classifiedItem in classified {
-            let sourcePath = trailingSlashNormalized(path(of: classifiedItem.item.sourceURL))
+            let sourcePath = trailingSlashNormalized(writable(path(of: classifiedItem.item.sourceURL)))
             let destinationPath = trailingSlashNormalized(servedPath(for: classifiedItem.destination))
 
             // An address such as `/?p=12` has the path of the home page, which must stay open.
-            guard sourcePath != destinationPath, sourcePath != "/" else { continue }
+            guard sourcePath != destinationPath, sourcePath != "/", !inUse.contains(sourcePath) else { continue }
             guard !seenSources.contains(sourcePath) else { continue }
 
             seenSources.insert(sourcePath)
             result.append(RedirectEntry(source: sourcePath, destination: destinationPath, code: 301))
         }
 
-        return result
+        guard result.count > limitOfSingleRedirects else { return result }
+        return withPatterns(result, inUse: inUse.union(files.map(trailingSlashNormalized)))
+    }
+
+    /// Puts one pattern in place of each large group of redirects that it fits.
+    ///
+    /// The first pattern that fits an address wins, and a redirect of its own wins over all patterns. So an
+    /// address keeps its own one when the pattern would open another post.
+    private static func withPatterns(_ entries: [RedirectEntry], inUse: Set<String>) -> [RedirectEntry] {
+        var groups: [RedirectEntry: [String]] = [:]
+        for entry in entries {
+            if let pattern = pattern(for: entry) { groups[pattern, default: []].append(entry.source) }
+        }
+        let largest = groups.filter { $0.value.count > 1 }.sorted {
+            ($1.value.count, $0.key.source, $0.key.destination) < ($0.value.count, $1.key.source, $1.key.destination)
+        }
+        var chosen: [RedirectEntry] = [], covered = Set<String>(), exceptions = Set<String>()
+        for (pattern, sources) in largest {
+            // Each pattern takes two of Cloudflare's 100, with and without the last slash.
+            guard chosen.count < 40 else { break }
+            let own = Set(sources.filter { source in !chosen.contains { matches(source, pattern: $0.source) } })
+            guard own.count > 1, !inUse.contains(where: { matches($0, pattern: pattern.source) }) else { continue }
+            let others = entries.lazy.map(\.source).filter {
+                !own.contains($0) && !covered.contains($0) && matches($0, pattern: pattern.source)
+            }
+            let all = exceptions.union(others)
+            // An exception takes two lines of the 2,000, and no one may be left out.
+            guard own.count > all.count - exceptions.count, all.count * 2 <= limitOfSingleRedirects else { continue }
+            exceptions = all
+            covered.formUnion(own)
+            chosen.append(pattern)
+        }
+        return entries.filter { !covered.contains($0.source) } + chosen
+    }
+
+    /// The pattern for all posts of the same year. The start stays as it is, up to the year, so that the
+    /// pattern can't hide a page that the owner adds later. An address without a year gets none: a pattern
+    /// such as `/news/:slug/` would take each new page in that folder.
+    private static func pattern(for entry: RedirectEntry) -> RedirectEntry? {
+        var source = entry.source.split(separator: "/").map(String.init)
+        var destination = entry.destination.split(separator: "/").map(String.init)
+        guard source.count > 1, destination.count > 1, source.last == destination.last else { return nil }
+        source[source.count - 1] = ":slug"
+        destination[destination.count - 1] = ":slug"
+        guard let year = source.firstIndex(where: { $0.wholeMatch(of: #/(19|20)\d\d/#) != nil }) else { return nil }
+        for index in source.indices.dropLast() where index > year && source[index].allSatisfy(\.isNumber) {
+            source[index] = ":n\(index)"
+        }
+        return RedirectEntry(source: "/" + source.joined(separator: "/") + "/",
+                             destination: "/" + destination.joined(separator: "/") + "/", code: entry.code)
+    }
+
+    private static func matches(_ path: String, pattern: String) -> Bool {
+        let segments = path.split(separator: "/"), parts = pattern.split(separator: "/")
+        return segments.count == parts.count && zip(segments, parts).allSatisfy { $1.hasPrefix(":") || $0 == $1 }
+    }
+
+    /// The path without the characters that have a meaning in a redirect, or that one can't contain.
+    ///
+    /// Browsers send a `:` as it is, and Cloudflare reads one before a letter as a name in a pattern. So an
+    /// old address such as `/caf:menu/` has no exact redirect: only its encoded form opens the new page.
+    private static func writable(_ path: String) -> String {
+        path.replacing(#/[*\[\]?#%\s]|:(?=[A-Za-z])/#) { sign in
+            sign.output.utf8.map { String(format: "%%%02X", $0) }.joined()
+        }
     }
 
     /// Merges newly computed redirects into the template's existing `redirects.json` contents.
@@ -94,7 +168,7 @@ public enum RedirectsEmitter {
     /// - Parameters:
     ///   - existingJSON: The current contents of `redirects.json` — a JSON array of redirect
     ///     entries, `[]` for a template that hasn't been touched yet.
-    ///   - adding: The redirects to merge in, e.g. from ``entries(for:)``.
+    ///   - adding: The redirects to merge in, e.g. from ``entries(for:keeping:)``.
     /// - Returns: The complete new `redirects.json` contents: `.prettyPrinted`, `.sortedKeys`,
     ///   with a trailing newline.
     /// - Throws: `DecodingError` if `existingJSON` isn't a valid JSON array of `RedirectEntry`.
@@ -121,7 +195,7 @@ public enum RedirectsEmitter {
     }
 
     /// Appends a trailing slash if `path` doesn't already end with one, so the served-path
-    /// comparison in ``entries(for:)`` isn't defeated by a bare path missing its slash.
+    /// comparison in ``entries(for:keeping:)`` isn't defeated by a bare path missing its slash.
     private static func trailingSlashNormalized(_ path: String) -> String {
         path.hasSuffix("/") ? path : path + "/"
     }
