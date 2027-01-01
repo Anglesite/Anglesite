@@ -24,11 +24,25 @@ do {
 } until ($found -or $process.HasExited -or (Get-Date) -gt $end)
 Start-Sleep 3 # The page is drawn a moment after it says so.
 
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-$screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
-$bitmap = [Drawing.Bitmap]::new($screen.Width, $screen.Height)
-[Drawing.Graphics]::FromImage($bitmap).CopyFromScreen($screen.Location, [Drawing.Point]::Empty, $screen.Size)
-$bitmap.Save($Picture, [Drawing.Imaging.ImageFormat]::Png)
+# The window draws itself into the picture, because Windows' own setup screen can cover it on a new
+# machine. 2 is PW_RENDERFULLCONTENT, which the web view needs.
+Add-Type -AssemblyName System.Drawing
+Add-Type -Namespace Anglesite -Name Win32 -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
+[DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr target, uint flags);
+'@
+$window = (Get-Process -Id $process.Id -ErrorAction SilentlyContinue).MainWindowHandle
+if ($window) {
+  $rect = [Anglesite.Win32+Rect]::new()
+  $null = [Anglesite.Win32]::GetWindowRect($window, [ref]$rect)
+  $bitmap = [Drawing.Bitmap]::new($rect.Right - $rect.Left, $rect.Bottom - $rect.Top)
+  $graphics = [Drawing.Graphics]::FromImage($bitmap)
+  $target = $graphics.GetHdc()
+  $null = [Anglesite.Win32]::PrintWindow($window, $target, 2)
+  $graphics.ReleaseHdc($target)
+  $bitmap.Save($Picture, [Drawing.Imaging.ImageFormat]::Png)
+}
 $running = -not $process.HasExited
 if ($running) { taskkill /T /F /PID $process.Id | Out-Null }
 Get-Content "$env:TEMP\window.out", $log | ForEach-Object { "W| $_" }
