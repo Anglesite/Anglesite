@@ -22,7 +22,7 @@ test("the readings leave the text, and are metadata of the page once each", () =
   assert.match(prepareRubyForSearch(page(`<ruby>東京<rt>"Tōkyō" to</rt></ruby>`, "en")), /data-readings="&quot;Tōkyō&quot; to"/);
   // Markup in a reading isn't a word of it.
   assert.match(prepareRubyForSearch(page(`<ruby>漢字<rt><em class="a">かんじ</em></rt></ruby>`)), /data-readings="かん じ"/);
-  assert.match(prepareRubyForSearch(page(`<ruby>a<rt>x &lt; y &amp; z</rt></ruby>`, "en")), /data-readings="x < y &amp; z"/);
+  assert.match(prepareRubyForSearch(page(`<ruby>a<rt>x &lt; y &amp; z</rt></ruby>`, "en")), /data-readings="x &lt; y &amp; z"/);
 });
 
 test("a page with no readings stays as it is, and so does code about them", () => {

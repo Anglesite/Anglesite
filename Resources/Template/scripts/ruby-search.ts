@@ -33,9 +33,18 @@ function asWords(reading: string, language: string): string {
 }
 
 /** Without markup, whose names and values would be words too. */
-const plain = (html: string): string => decodeEntities(html.replace(/<[^>]*>/g, ""));
+function plain(html: string): string {
+  let text = html;
+  // Again until nothing changes: `<<b>script>` has another tag in it without `<b>`.
+  for (let before = ""; before !== text; ) {
+    before = text;
+    text = text.replace(/<[^>]*>/g, "");
+  }
+  return decodeEntities(text);
+}
 
-const inAttribute = (text: string): string => text.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+const inAttribute = (text: string): string =>
+  text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
 
 export function prepareRubyForSearch(html: string): string {
   if (!/<rt\b/i.test(html) || html.includes(` ${ATTRIBUTE}="`)) return html;
