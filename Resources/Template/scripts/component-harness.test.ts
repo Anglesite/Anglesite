@@ -64,6 +64,13 @@ const example = '<slot name="from-frontmatter" />';
 });
 
 test("anglesiteHarness injects the component route and the reload guard only in dev", async () => {
+  // In dev and in a build: analytics wait for Global Privacy Control (`privacy-signal.ts`).
+  const signalRoute = {
+    pattern: "/x/privacy-signal.js",
+    entrypoint: new URL("./privacy-signal/route.ts", import.meta.url),
+    prerender: true,
+  };
+  const middleware: unknown[] = [];
   const integration = anglesiteHarness();
   const setup = integration.hooks["astro:config:setup"];
   assert.ok(setup);
@@ -73,6 +80,9 @@ test("anglesiteHarness injects the component route and the reload guard only in 
   const devScripts: [string, string][] = [];
   await setup({
     command: "dev",
+    addMiddleware(entry: unknown) {
+      middleware.push(entry);
+    },
     injectRoute(route: unknown) {
       devRoutes.push(route);
     },
@@ -84,12 +94,11 @@ test("anglesiteHarness injects the component route and the reload guard only in 
     },
   } as never);
 
-  assert.equal(devRoutes.length, 1);
-  assert.deepEqual(devRoutes[0], {
+  assert.deepEqual(devRoutes, [signalRoute, {
     pattern: "/_anglesite/component/[...name]",
     entrypoint: fileURLToPath(new URL("./harness/component.astro", import.meta.url)),
     prerender: false,
-  });
+  }]);
   assert.deepEqual(devConfigs.flatMap((config) => config.vite?.plugins ?? []).map((plugin) => plugin.name), [
     "anglesite-calm-effects",
     "anglesite-editor-write-reload",
@@ -102,6 +111,9 @@ test("anglesiteHarness injects the component route and the reload guard only in 
   const buildScripts: unknown[] = [];
   await setup({
     command: "build",
+    addMiddleware(entry: unknown) {
+      middleware.push(entry);
+    },
     injectRoute(route: unknown) {
       buildRoutes.push(route);
     },
@@ -113,7 +125,9 @@ test("anglesiteHarness injects the component route and the reload guard only in 
     },
   } as never);
 
-  assert.deepEqual(buildRoutes, []);
+  assert.deepEqual(buildRoutes, [signalRoute]);
+  const entry = { entrypoint: new URL("./privacy-signal/middleware.ts", import.meta.url), order: "post" };
+  assert.deepEqual(middleware, [entry, entry]);
   // #2753: visitors see the pages of a build, so the motion can stop there too.
   assert.deepEqual(buildConfigs.flatMap((config) => config.vite?.plugins ?? []).map((plugin) => plugin.name), [
     "anglesite-calm-effects",
