@@ -63,7 +63,10 @@ function Get-AppWindows {
 
 # Gives the keyboard to the part with this name, as a screen reader says it, in the window $title.
 function Focus-Item([string]$name, [string]$title = '', [int]$seconds = 20) {
-  $named = [Windows.Automation.PropertyCondition]::new($uia::NameProperty, $name)
+  # The title of a field has the same name as the field.
+  $named = [Windows.Automation.AndCondition]::new(
+    [Windows.Automation.PropertyCondition]::new($uia::NameProperty, $name),
+    [Windows.Automation.PropertyCondition]::new($uia::IsKeyboardFocusableProperty, $true))
   $end = (Get-Date).AddSeconds($seconds)
   do {
     foreach ($window in Get-AppWindows | Where-Object { $_.Current.Name -like "$title*" }) {

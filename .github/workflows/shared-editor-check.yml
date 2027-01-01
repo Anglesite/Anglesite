@@ -38,9 +38,9 @@ jobs:
     - name: Get ready
       run: |
         .build/program/install-runtime.ps1
-        Copy-Item .build\program\Garden.anglesite "$env:RUNNER_TEMP\Garden.anglesite" -Recurse
+        packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Garden.anglesite" -Name "Garden Club"
     - name: Try
-      timeout-minutes: 12
+      timeout-minutes: 8
       run: |
         $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333 --remote-allow-origins=*'
         packaging/windows/window-test.ps1 -Arguments "$env:RUNNER_TEMP\Garden.anglesite" -Steps {
@@ -81,7 +81,7 @@ jobs:
             "DIAG | $what | $([Anglesite.Look]::Focus()) | reloads $(Measure-Line 'command: reload') next $(Measure-Line 'command: nextArea')"
             "DIAG |    page: $(Ask 'JSON.stringify([document.hasFocus(), document.visibilityState, document.activeElement?.tagName, (window.__keys||[]).join(","), (window.__clicks||[]).join(",")])')"
           }
-          Wait-Line 'the editor is on src/pages/index.astro' 400
+          Wait-Line 'the editor is on src/pages/index.astro' 200
           Start-Sleep 3
           Ask 'window.__keys=[];window.__clicks=[];addEventListener("keydown",e=>__keys.push(e.code),true);addEventListener("mousedown",e=>__clicks.push(e.clientX+"/"+e.clientY),true);1'
           Say 'start'

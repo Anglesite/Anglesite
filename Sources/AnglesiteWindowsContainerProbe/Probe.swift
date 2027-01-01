@@ -109,7 +109,7 @@ final class Probe {
         }
     }
 
-    /// Changes posts on Windows, and waits for the new text on the page. The app's file watcher sees the
+    /// Changes posts and a page on Windows, and waits for the new text on the page. The app's file watcher sees the
     /// change, and the app copies the file into the container.
     private func edits(_ home: URL) async throws {
         var times: [Duration] = []
@@ -121,9 +121,32 @@ final class Probe {
             times.append(begin.duration(to: clock.now))
             print("  edit of post \(number): on the page after \(Self.seconds(times.last!))")
         }
-        times.sort()
-        report("AN EDIT ON THE PAGE, middle of \(times.count)", value: times[times.count / 2], limit: 2)
-        report("AN EDIT ON THE PAGE, slowest of \(times.count)", value: times.last!)
+        report("POST", times)
+
+        // A page is its own file, where a post comes from the list of all posts.
+        times = []
+        let (path, file) = ("/about", site.appending(path: "src/pages/about.astro"))
+        guard await fetch(path, home)?.status == 200 else { throw ProbeError("\(path) did not open") }
+        for _ in 0..<7 {
+            let mark = Self.newMark()
+            let begin = clock.now
+            try Data((String(contentsOf: file, encoding: .utf8) + "<p>\(mark)</p>\n").utf8).write(to: file)
+            try await waitFor(mark, at: path, home)
+            times.append(begin.duration(to: clock.now))
+            print("  edit of a page: on the page after \(Self.seconds(times.last!))")
+        }
+        report("PAGE", times)
+    }
+
+    private func report(_ kind: String, _ times: [Duration]) {
+        let times = times.sorted()
+        report("AN EDIT OF A \(kind) ON THE PAGE, middle of \(times.count)", value: times[times.count / 2], limit: 2)
+        report("AN EDIT OF A \(kind) ON THE PAGE, slowest of \(times.count)", value: times.last!)
+    }
+
+    /// Letters only: the safety check takes ten digits for a phone number.
+    private static func newMark() -> String {
+        "edit" + String((0..<12).map { _ in "abcdefghijklmnopqrstuvwxyz".randomElement()! })
     }
 
     /// Gets a teammate's commit on the PC, as a git pull does, while the site is open.
@@ -150,8 +173,7 @@ final class Probe {
     }
 
     private func change(post number: Int, in folder: URL) throws -> String {
-        // Letters only: the safety check takes ten digits for a phone number.
-        let mark = "edit" + String((0..<12).map { _ in "abcdefghijklmnopqrstuvwxyz".randomElement()! })
+        let mark = Self.newMark()
         let file = folder.appending(path: TestSite.postFile(number))
         try Data((String(contentsOf: file, encoding: .utf8) + "\n\(mark)\n").utf8).write(to: file)
         return mark

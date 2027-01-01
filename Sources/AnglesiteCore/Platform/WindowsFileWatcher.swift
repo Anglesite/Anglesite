@@ -140,7 +140,7 @@ private final class Reader: @unchecked Sendable {
                 let changes = GetOverlappedResult(folder, overlapped, &count, false)
                 // No bytes: there were too many changes to list.
                 if changes, count > 0 { collect() } else { needsFullRescan = true }
-                if needsFullRescan || !paths.isEmpty { due = due ?? .now + .milliseconds(300) }
+                if needsFullRescan || !paths.isEmpty { due = due ?? .now + .milliseconds(100) }
                 // Too many changes is not the end. Any other failure is: the folder is gone.
                 let canGoOn = changes || GetLastError() == DWORD(ERROR_NOTIFY_ENUM_DIR)
                 if !canGoOn || !read() {
