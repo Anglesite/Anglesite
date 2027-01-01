@@ -4,9 +4,10 @@ import Synchronization
 import Testing
 @testable import AnglesiteCore
 
+extension TeamGitTests {
 /// How one person's work goes to the team. The shared copy is a folder here, which refuses a second
 /// writer only with the `git` program, so the tests let the teammate publish between two steps.
-@Suite("SharedSitePublisher", .serialized)
+@Suite("SharedSitePublisher")
 struct SharedSitePublisherTests {
     private typealias Site = SharedSiteUpdaterTests.Site
     private static let ana = SharedCopyAuthor(name: "Ana", email: "ana@example.invalid")
@@ -142,4 +143,5 @@ struct SharedSitePublisherTests {
         }
         #expect(reason.contains("Several people edit this site"))
     }
+}
 }
