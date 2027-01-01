@@ -2453,6 +2453,8 @@ struct SiteWindow: View {
                     // writes their own description while the model works, `offerSuggestion` sees
                     // the change and drops the suggestion instead of offering to overwrite it.
                     let insertedModel = dropped.model
+                    // The model reads photos only, and a drawing can bring its own description.
+                    guard !SiteDrawing.isDrawing(assetPath) else { return }
                     guard AssistantSwitch.isOn(), AppSettings.shared.autoGenerateAltText else { return }
                     let proposer = WYSIWYGAltTextProposer(
                         produce: { imageURL, context in

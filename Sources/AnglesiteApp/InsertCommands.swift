@@ -135,6 +135,14 @@ struct InsertCommands: Commands {
             return
         }
 
+        // While the page is edited, an SVG goes in as a drawing. The way below makes a pixel copy of it.
+        if mimeType == UTType.svg.preferredMIMEType, let canvas = preview.wysiwygCanvas, let siteDirectory = preview.openSiteDirectory {
+            if await !insertChosenDrawing(bytes, canvas: canvas, siteDirectory: siteDirectory) {
+                presentFailure(WYSIWYGDropFailure.notUsableImage)
+            }
+            return
+        }
+
         if !suppressesEmbedding, let checkbox = licenseCheckbox, let popup = licensePopup {
             let choice = InsertImageLicenseChoice(
                 isEnabled: checkbox.state == .on,

@@ -524,6 +524,9 @@
     "Alternate Voice" : {
       "comment" : "Format menu: the HTML element i, for words of another kind, such as a term or another language."
     },
+    "Anglesite added the drawing without some parts that aren't safe in a website, such as a script or a link. Check how it looks on the page." : {
+
+    },
     "Anglesite can't read the forms of this site, so it doesn't change them." : {
 
     },

@@ -115,7 +115,7 @@ into them.
   exactly the declared fields (e.g. `blog`: `{title, pubDate, description?, draft, lang?}`).
   Paths via `ContentScaffold.postRelativePath` / `slugify`.
 - **Assets**: images downloaded during crawl land in `public/images/` under
-  `LinkImageAsset` conventions (magic-byte sniffing, SVG refused, per-file size cap);
+  `LinkImageAsset` conventions (magic-byte sniffing, an SVG without what is not safe, per-file size cap);
   Markdown image URLs are rewritten to the local paths. Assets that fail the sniff/cap are
   left as absolute remote URLs and listed in the report (the default CSP will block them —
   the checklist entry says so in owner language).
