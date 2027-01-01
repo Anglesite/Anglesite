@@ -37,11 +37,7 @@ public final class PageEditor {
     /// Whether the owner wants to edit the pages.
     public private(set) var isOn = true
     /// The steps of this window that Undo can take back.
-    @ObservationIgnored public let undoManager: UndoManager
-    /// Asks the owner for a file of a kind. `nil` is a no.
-    @ObservationIgnored public var chooseFile: @MainActor (WYSIWYGMediaFileKind) async -> URL? = { _ in nil }
-    /// Shows why a file isn't on the page.
-    @ObservationIgnored public var onFailure: @MainActor (OwnerFailure) -> Void = { _ in }
+    @ObservationIgnored public let undoManager = UndoManager()
     @ObservationIgnored private var lastChange: Task<Void, Never>?
 
     private let site: ShellModel.OpenedSite
@@ -60,15 +56,13 @@ public final class PageEditor {
     ///   - page: The web view with its preview.
     ///   - shell: The window's own parts of the editor, such as its list for `/`.
     ///   - pasteboard: The system's clipboard.
-    ///   - undoManager: The steps of the window, which can also have steps that aren't of the page.
     ///   - pageModels: Reads a page. `nil` asks the site's container.
     ///   - logCenter: The log.
     public init(
         site: ShellModel.OpenedSite, page: any EditorPage, shell: any WYSIWYGShell, pasteboard: any WYSIWYGPasteboard,
-        undoManager: UndoManager = UndoManager(), pageModels: PageModelClient? = nil, logCenter: LogCenter = .shared
+        pageModels: PageModelClient? = nil, logCenter: LogCenter = .shared
     ) {
         (self.site, self.page, self.shell, self.pasteboard, self.logCenter) = (site, page, shell, pasteboard, logCenter)
-        self.undoManager = undoManager
         let runtime = site.runtime
         self.pageModels = pageModels ?? PageModelClient(mcpClient: { [weak runtime] in await runtime?.mcpClient })
         // Each change opens a group of its own (`WYSIWYGUndoCoordinator`).
@@ -263,7 +257,6 @@ public final class PageEditor {
         let block = canvas.selectedBlockId
         switch command {
         case .undo, .redo, .copy, .paste, .selectAll, .find, .insert, .equation: return true
-        case .image: return site.sourceDirectory != nil
         case .findNext, .findPrevious: return !canvas.findQuery.isEmpty
         case .cut: return canvas.isEditingText || canvas.canCutSelectedBlock
         case .delete: return canvas.isEditingText || block != nil
@@ -362,7 +355,6 @@ public final class PageEditor {
         case .element(let element): await canvas.add(element)
         case .siteBlock(let component):
             if let entry = canvas.blockPalette.first(where: { $0.componentName == component }) { await canvas.insertBlock(entry.item) }
-        case .image: if let file = await chooseFile(.image) { await addImage(at: file) }
         case .lineBreak: canvas.insertLineBreak()
         case .wordBreak: canvas.insertWordBreak()
         case .equation: await canvas.editEquation()
@@ -379,31 +371,6 @@ public final class PageEditor {
         case .addLink: canvas.presentLinkEditor()
         case .removeLink: canvas.removeLink()
         }
-    }
-
-    /// Copies a picture into the site, and adds it to the page with no description, so that it has a note
-    /// until the owner writes one or says that it is decoration.
-    ///
-    /// - Parameter file: The picture.
-    public func addImage(at file: URL) async {
-        guard let canvas, let folder = site.sourceDirectory else { return shell.beep() }
-        let path: String
-        do {
-            path = try await Task.detached(priority: .userInitiated) {
-                try await WYSIWYGMediaAssetImporter.importFile(at: file, kind: .image, siteDirectory: folder)
-            }.value
-        } catch {
-            let problem = (error as? WYSIWYGMediaAssetImporter.ImportError).map(WYSIWYGBlockFields.FileProblem.refused) ?? .failed
-            await logCenter.append(source: "editor", level: .error, text: "the picture was not added: \(error)")
-            return onFailure(ShellFailureCopy.file(problem, .image))
-        }
-        canvas.trackMedia([path])
-        var image = EditorWords.image
-        image.block = .init(kind: .astro, componentName: "img", props: ["src": .string(path)])
-        await canvas.insertBlock(image)
-        // A picture that the page refused goes out of the site again, and so does one that Undo takes away.
-        await canvas.reconcileMedia()
-        await canvas.commitMedia([path])
     }
 
     /// Adds one of the site's own blocks, or one of its forms.
