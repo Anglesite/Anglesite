@@ -1,3 +1,4 @@
+import Accessibility
 import Foundation
 import Observation
 import AppKit
@@ -118,15 +119,40 @@ final class WYSIWYGCanvasController {
     /// Edit ▸ Find dispatch flips this on; `WYSIWYGFindBar` flips it off.
     var isFindBarPresented = false
 
+    /// The words in the find bar. Find Next and Find Previous also look for them when the bar is closed.
+    var findQuery = "" {
+        didSet { if findQuery != oldValue { findFoundNothing = false } }
+    }
+
+    /// Whether the page doesn't have the words.
+    private(set) var findFoundNothing = false
+
     /// Performs a native in-page find via `WKWebView.find` — no custom highlighting/DOM
-    /// manipulation needed, WebKit handles scroll-to-match and highlight itself.
-    func find(_ query: String, backwards: Bool = false) {
-        guard let webView, !query.isEmpty else { return }
+    /// manipulation needed, WebKit handles scroll-to-match and highlight itself. With no words yet, it
+    /// opens the find bar.
+    func find(backwards: Bool = false) {
+        let query = findQuery
+        guard !query.isEmpty else {
+            isFindBarPresented = true
+            return
+        }
+        guard let webView else { return }
         let configuration = WKFindConfiguration()
         configuration.backwards = backwards
         configuration.caseSensitive = false
         configuration.wraps = true
-        webView.find(query, configuration: configuration) { _ in }
+        webView.find(query, configuration: configuration) { [weak self] result in
+            self?.didFind(query, found: result.matchFound)
+        }
+    }
+
+    /// VoiceOver is in the find bar or in the page, and the words "Not found" are in neither.
+    func didFind(_ query: String, found: Bool) {
+        guard query == findQuery else { return }
+        findFoundNothing = !found
+        guard !found else { return }
+        AccessibilityNotification.Announcement(String(
+            localized: "\(query) not found", comment: "VoiceOver: read when Find has no match on the page. The placeholder is what the owner looks for.")).post()
     }
 
     /// Bridges this canvas's applied ops into the window's `UndoManager` for real ⌘Z/⇧⌘Z (#1225,
@@ -979,6 +1005,19 @@ final class WYSIWYGCanvasController {
         }
     }
 
+    /// Edit ▸ Select Parent: the part of the page around the selected one, which ends an edit in its text.
+    /// The page does it, because it knows which blocks it shows. Beeps when there is none.
+    func selectParent() {
+        guard let webView else { return }
+        focusCanvas()
+        Task {
+            let reply = try? await webView.callAsyncJavaScript(
+                "return window.__anglesiteWysiwygKeyboardNav?.selectParent() ?? false",
+                arguments: [:], in: nil, contentWorld: .page)
+            if reply as? Bool != true { NSSound.beep() }
+        }
+    }
+
     private func parent(of blockId: BlockId) -> BlockNode? {
         locate(blockId).flatMap { model.blocks[$0.parentId] }
     }
@@ -1017,12 +1056,26 @@ final class WYSIWYGCanvasController {
     /// The formats that all of the selected text has, for the check marks in the Format menu.
     private(set) var selectionFormats: Set<WYSIWYGTextBar.Format> = []
 
+    /// How far a rewrite of the selected text is, for Edit ▸ Rewrite. `nil` when no text is selected.
+    private(set) var rewriteStage: RewriteStage?
+
+    enum RewriteStage {
+        case ready, writing, suggested
+    }
+
+    /// The items of Edit ▸ Rewrite. They do what the bar over the text does, which the keyboard can't reach.
+    func rewrite(_ action: WYSIWYGTextBar.Action) {
+        textBar.perform(action)
+    }
+
     /// Shows, updates or closes the bar. Called by `PreviewView` for each message.
     func updateTextBar(_ update: WYSIWYGTextBar.Update) {
         guard let webView else { return textBar.close() }
         guard textBar.update(update, in: webView) else { return }
         let formats = update.state?.formats ?? []
         if formats != selectionFormats { selectionFormats = formats }
+        let stage = update.state.map { RewriteStage($0.phase) }
+        if stage != rewriteStage { rewriteStage = stage }
     }
 
     /// For when the page goes away with the list or the bar open, because then it can't say that it
@@ -1031,6 +1084,7 @@ final class WYSIWYGCanvasController {
         slashMenu.close()
         textBar.close()
         selectionFormats = []
+        rewriteStage = nil
     }
 
     /// Presents Format ▸ Add Link…'s address popover (#2216). See `WYSIWYGLinkPopoverPresenter`.
@@ -1356,5 +1410,15 @@ extension WYSIWYGCanvasController: WYSIWYGBlockTextAccess {
                 previousValue: model.blocks[blockId]?.props["class"] ?? .null)))
         }
         return false
+    }
+}
+
+extension WYSIWYGCanvasController.RewriteStage {
+    init(_ phase: WYSIWYGTextBar.Phase) {
+        self = switch phase {
+        case .buttons, .failed: .ready
+        case .rewriting: .writing
+        case .preview: .suggested
+        }
     }
 }

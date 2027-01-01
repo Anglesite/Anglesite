@@ -2,10 +2,13 @@ import type { BlockId } from "./types.js";
 import type { WysiwygEngine } from "./engine.js";
 import type { RichTextEditor } from "./rich-text.js";
 import { findBlockElement } from "./selection.js";
+import { BLOCK_ID_ATTR, blockIdForElement } from "./hit-test.js";
 
 /**
- * Keyboard-only editing grammar (design doc §8.6): arrows move block selection, Return enters text
- * editing on the selected block, Escape exits the deepest active context first — text-editing (via
+ * Keyboard-only editing grammar (design doc §8.6). The blocks of a page are a tree, and the arrows walk
+ * it as they walk an outline: Down and Up go to the next and the previous block on the page, in the
+ * order in which a reader meets them, Right goes to the first block inside the selected one, and Left
+ * to the block around it (the other way round in Arabic and Hebrew). Return enters text editing on the selected block, Escape exits the deepest active context first — text-editing (via
  * `RichTextEditor`'s own Escape handling, which stops propagation once it fires — see rich-text.ts),
  * then block-selected, then none. Tab walks focus into the native inspector's first prop field with
  * a block selected (Shift-Tab into the last field); the actual focus move is native-side (#1616),
@@ -63,20 +66,27 @@ export class KeyboardNavigation {
 
     switch (event.key) {
       case "ArrowDown":
-      case "ArrowRight":
         this.#moveSelection(1);
         event.preventDefault();
         break;
       case "ArrowUp":
-      case "ArrowLeft":
         this.#moveSelection(-1);
+        event.preventDefault();
+        break;
+      case "ArrowRight":
+      case "ArrowLeft":
+        if ((event.key === "ArrowRight") !== this.#isRightToLeft()) this.#selectFirstChild();
+        else this.selectParent();
         event.preventDefault();
         break;
       case "Enter":
       case "Return":
         // A held key repeats: the Return that ended an edit must not start it again.
-        if (event.repeat) break;
-        if (this.#enterTextEditingIfPossible()) event.preventDefault();
+        if (!event.repeat && this.#enterTextEditingIfPossible()) event.preventDefault();
+        else this.#keepInPage(event);
+        break;
+      case " ":
+        this.#keepInPage(event);
         break;
       case "Escape":
         if (this.#engine.selection.current !== null) {
@@ -95,16 +105,60 @@ export class KeyboardNavigation {
     }
   }
 
+  /** Selects the block around the selected one, and ends an edit in its text first. Edit ▸ Select Parent
+   *  calls this too. Returns whether there is one: a layout has no element of its own to select. */
+  selectParent(): boolean {
+    const selected = this.#selectedElement();
+    const parent = blockIdForElement(selected?.parentElement ?? null);
+    if (parent === null || !this.#isBlock(parent)) return false;
+    if (this.#richText.activeBlockId !== null) this.#richText.exit();
+    this.#engine.selection.select(parent);
+    return true;
+  }
+
+  /** The focus is on the selected element, and a link or a button would act on these keys. */
+  #keepInPage(event: KeyboardEvent): void {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.matches("a, button, summary, input, select, textarea, video, audio") && target === this.#selectedElement()) {
+      event.preventDefault();
+    }
+  }
+
+  #isRightToLeft(): boolean {
+    return getComputedStyle(this.#selectedElement() ?? document.documentElement).direction === "rtl";
+  }
+
+  #selectedElement(): Element | null {
+    const selected = this.#engine.selection.current;
+    return selected === null ? null : findBlockElement(selected);
+  }
+
+  #isBlock(id: string | null): id is BlockId {
+    return id !== null && this.#engine.modelSync.current.blocks[id] !== undefined;
+  }
+
+  /** The blocks that the page shows, in the order of the page. A layout or a false condition renders no
+   *  element, so the model alone would stop the arrows at something that nobody sees. */
+  #visibleBlocks(root: ParentNode = document): BlockId[] {
+    const ids = Array.from(root.querySelectorAll(`[${BLOCK_ID_ATTR}]`))
+      .filter((element) => (element.checkVisibility?.() ?? true) || getComputedStyle(element).display === "contents")
+      .map((element) => element.getAttribute(BLOCK_ID_ATTR))
+      .filter((id) => this.#isBlock(id));
+    return [...new Set(ids)];
+  }
+
   #moveSelection(delta: 1 | -1): void {
-    const { rootIds } = this.#engine.modelSync.current;
-    if (rootIds.length === 0) return;
+    const blocks = this.#visibleBlocks();
     const current = this.#engine.selection.current;
-    const currentIndex = current === null ? -1 : rootIds.indexOf(current);
-    const nextIndex =
-      currentIndex === -1
-        ? (delta === 1 ? 0 : rootIds.length - 1)
-        : Math.min(Math.max(currentIndex + delta, 0), rootIds.length - 1);
-    this.#engine.selection.select(rootIds[nextIndex] as BlockId);
+    const index = current === null ? -1 : blocks.indexOf(current);
+    const next = index === -1 ? blocks.at(delta === 1 ? 0 : -1) : blocks[index + delta];
+    if (next !== undefined) this.#engine.selection.select(next);
+  }
+
+  #selectFirstChild(): void {
+    const selected = this.#selectedElement();
+    const first = selected === null ? this.#visibleBlocks()[0] : this.#visibleBlocks(selected)[0];
+    if (first !== undefined) this.#engine.selection.select(first);
   }
 
   #enterTextEditingIfPossible(): boolean {

@@ -91,6 +91,9 @@
     "%@ isn't on your Cloudflare account. Add its domain to Cloudflare, then publish again." : {
 
     },
+    "%@ not found" : {
+      "comment" : "VoiceOver: read when Find has no match on the page. The placeholder is what the owner looks for."
+    },
     "%@ Replaces “%@”." : {
 
     },
@@ -493,6 +496,9 @@
     },
     "A place where a long word can go on in the next line, only when the line is full." : {
       "comment" : "Insert menu: the help tag of Line Break Opportunity."
+    },
+    "Accept Suggestion" : {
+
     },
     "Add a Page with This Form" : {
 
@@ -2765,6 +2771,9 @@
 
     },
     "Delete this form?" : {
+
+    },
+    "Discard Suggestion" : {
 
     },
     "Disconnect %@" : {
@@ -6452,6 +6461,9 @@
     "No theme fits these words. Try a mood, a place or a color." : {
       "comment" : "Theme chooser: shown when a description gives no theme."
     },
+    "Not found" : {
+
+    },
     "Not on the site yet" : {
 
     },
@@ -9167,7 +9179,7 @@
     "Suggested social media plan" : {
 
     },
-    "Suggested text: %@" : {
+    "Suggested text: %@. To use it, press Command-Return. To keep yours, press Escape." : {
       "comment" : "VoiceOver: read when a suggested rewrite of the selected text is ready."
     },
     "Suggested theme" : {

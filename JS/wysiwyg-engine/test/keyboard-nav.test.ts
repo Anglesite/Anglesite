@@ -27,31 +27,70 @@ function dispatchKey(target: EventTarget, key: string): void {
 }
 
 describe("KeyboardNavigation (#1589)", () => {
-  it("ArrowDown selects the first block when nothing is selected", () => {
-    const engine = new WysiwygEngine(fixtureModel(), fixtureTransport());
+  /** b1, then b2 around b3, in a layout that renders no element of its own. */
+  function nested(): { engine: WysiwygEngine; richText: RichTextEditor; navigation: KeyboardNavigation } {
+    document.body.innerHTML = `
+      <p data-anglesite-block-id="b1">one</p>
+      <section data-anglesite-block-id="b2"><p data-anglesite-block-id="b3">three</p></section>`;
+    const model = fixtureModel();
+    model.blocks.layout = { id: "layout", kind: "astro", componentName: "BaseLayout", props: {}, slots: { default: ["b1", "b2"] }, sourceSpan: [0, 0] };
+    model.blocks.b2!.slots = { default: ["b3"] };
+    model.rootIds = ["layout"];
+    const engine = new WysiwygEngine(model, fixtureTransport());
     const richText = new RichTextEditor(engine);
-    new KeyboardNavigation(engine, richText, document);
+    return { engine, richText, navigation: new KeyboardNavigation(engine, richText, document) };
+  }
 
-    dispatchKey(document, "ArrowDown");
+  const press = (engine: WysiwygEngine, ...keys: string[]): (string | null)[] =>
+    keys.map((key) => {
+      dispatchKey(document, key);
+      return engine.selection.current;
+    });
 
-    expect(engine.selection.current).toBe("b1");
+  it("Down and Up go through every block on the page, and stay at the ends", () => {
+    const { engine, navigation } = nested();
+    expect(press(engine, "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown")).toEqual(["b1", "b2", "b3", "b3"]);
+    expect(press(engine, "ArrowUp", "ArrowUp", "ArrowUp")).toEqual(["b2", "b1", "b1"]);
+    navigation.dispose();
   });
 
-  it("ArrowDown/ArrowUp move selection forward/backward through rootIds, clamped at the ends", () => {
-    const engine = new WysiwygEngine(fixtureModel(), fixtureTransport());
-    const richText = new RichTextEditor(engine);
-    new KeyboardNavigation(engine, richText, document);
+  it("Up with nothing selected starts at the last block", () => {
+    const { engine, navigation } = nested();
+    expect(press(engine, "ArrowUp")).toEqual(["b3"]);
+    navigation.dispose();
+  });
 
-    dispatchKey(document, "ArrowDown");
-    dispatchKey(document, "ArrowDown");
+  it("Right goes into a block and Left out of it, and the other way round in a page that reads from the right", () => {
+    const { engine, navigation } = nested();
+    engine.selection.select("b2");
+    expect(press(engine, "ArrowRight", "ArrowRight", "ArrowLeft", "ArrowLeft")).toEqual(["b3", "b3", "b2", "b2"]);
+    for (const element of document.querySelectorAll<HTMLElement>("section, p")) element.style.direction = "rtl";
+    expect(press(engine, "ArrowLeft", "ArrowRight")).toEqual(["b3", "b2"]);
+    navigation.dispose();
+  });
+
+  it("Select Parent ends an edit in the text, and says when there is no block around", () => {
+    const { engine, richText, navigation } = nested();
+    engine.selection.select("b3");
+    richText.enter("b3");
+    expect(navigation.selectParent()).toBe(true);
+    expect(richText.activeBlockId).toBeNull();
     expect(engine.selection.current).toBe("b2");
-
-    dispatchKey(document, "ArrowDown");
-    dispatchKey(document, "ArrowDown"); // already at the last block — stays clamped
-    expect(engine.selection.current).toBe("b3");
-
-    dispatchKey(document, "ArrowUp");
+    expect(navigation.selectParent()).toBe(false);
     expect(engine.selection.current).toBe("b2");
+    navigation.dispose();
+  });
+
+  it("Return and Space on a selected link don't follow it", () => {
+    const { engine, navigation } = nested();
+    document.body.innerHTML = `<a data-anglesite-block-id="b2" href="/x">x</a>`;
+    engine.selection.select("b2");
+    for (const key of ["Enter", " "]) {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+      document.querySelector("a")!.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    }
+    navigation.dispose();
   });
 
   it("Return enters text editing on a selected text-kind block", () => {
@@ -146,6 +185,7 @@ describe("KeyboardNavigation (#1589)", () => {
   });
 
   it("dispose() removes the keydown listener", () => {
+    document.body.innerHTML = `<p data-anglesite-block-id="b1"></p>`;
     const engine = new WysiwygEngine(fixtureModel(), fixtureTransport());
     const richText = new RichTextEditor(engine);
     const nav = new KeyboardNavigation(engine, richText, document);

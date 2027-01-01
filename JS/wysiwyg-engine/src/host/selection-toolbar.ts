@@ -67,6 +67,7 @@ export class SelectionToolbar {
     this.#show = show;
     this.#doc = doc;
     doc.addEventListener("selectionchange", this.refresh);
+    doc.addEventListener("keydown", this.#onKeydown, true);
     doc.addEventListener("pointerdown", this.#onPress, true);
     doc.addEventListener("pointerup", this.#onRelease, true);
     doc.addEventListener("pointercancel", this.#onRelease, true);
@@ -78,6 +79,7 @@ export class SelectionToolbar {
   dispose(): void {
     this.#close();
     this.#doc.removeEventListener("selectionchange", this.refresh);
+    this.#doc.removeEventListener("keydown", this.#onKeydown, true);
     this.#doc.removeEventListener("pointerdown", this.#onPress, true);
     this.#doc.removeEventListener("pointerup", this.#onRelease, true);
     this.#doc.removeEventListener("pointercancel", this.#onRelease, true);
@@ -85,6 +87,14 @@ export class SelectionToolbar {
     this.#doc.defaultView?.removeEventListener("scroll", this.refresh, true);
     this.#doc.defaultView?.removeEventListener("resize", this.refresh);
   }
+
+  /** Escape takes the suggestion away first. Only the next one ends the edit in the text. */
+  #onKeydown = (event: KeyboardEvent): void => {
+    if (event.key !== "Escape" || event.isComposing || !this.#open || this.#open.phase.kind === "buttons") return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.perform("discard");
+  };
 
   #onPress = (event: PointerEvent): void => {
     // A native menu that opens on a press takes the end of it, so the page would never see that.

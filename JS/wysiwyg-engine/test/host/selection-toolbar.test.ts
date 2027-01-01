@@ -176,6 +176,22 @@ describe("SelectionToolbar", () => {
     expect(latest()?.phase).toEqual({ kind: "buttons" });
   });
 
+  it("Escape discards the suggestion, and only then reaches the text", async () => {
+    const reached = vi.fn();
+    document.body.addEventListener("keydown", reached);
+    const escape = () => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    select(makeRange("Range A"));
+    toolbar.perform("formal");
+    transport.resolveOldest({ status: "rewritten", text: "A" });
+    await answered();
+    escape();
+    expect(latest()?.phase).toEqual({ kind: "buttons" });
+    expect(reached).not.toHaveBeenCalled();
+    escape();
+    expect(reached).toHaveBeenCalledOnce();
+    document.body.removeEventListener("keydown", reached);
+  });
+
   it("drops an answer for a text that is no longer the selected one", async () => {
     select(makeRange("Range A"));
     toolbar.perform("rewrite");
