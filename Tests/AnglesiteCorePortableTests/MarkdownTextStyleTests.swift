@@ -55,9 +55,19 @@ struct MarkdownTextStyleTests {
 
     @Test("a mark is around all of an HTML element or in it, as Ruby Annotation… has it", arguments: [
         ("昨日、<ruby>«東京»<rt>とう</rt></ruby>に", ["strong"], "昨日、<ruby>**«東京»**<rt>とう</rt></ruby>に"),
-        ("昨日、«<ruby>東京<rt>とう</rt></ruby>»に", ["strong"], "昨日、<ruby>**«東京»**<rt>とう</rt></ruby>に"),
-        ("昨日、<ruby>東«京<rt>と»う</rt></ruby>に", ["em"], "昨日、<ruby>*«東京»*<rt>とう</rt></ruby>に"),
+        ("昨日、«<ruby>東京<rt>とう</rt></ruby>»に", ["strong"], "昨日、«<ruby>**東京**<rt>とう</rt></ruby>»に"),
+        ("昨日、<ruby>東«京<rt>と»う</rt></ruby>に", ["em"], "昨日、«<ruby>*東京*<rt>とう</rt></ruby>»に"),
         ("昨日、«<ruby>**東京**<rt>とう</rt></ruby>»に", [], "昨日、«<ruby>東京<rt>とう</rt></ruby>»に"),
+        // One part of a text with a reading for each part, or all of it.
+        ("昨日、<ruby>東<rt>a</rt>«京»<rt>b</rt></ruby>に", ["strong"], "昨日、<ruby>東<rt>a</rt>**«京»**<rt>b</rt></ruby>に"),
+        ("In <ruby>東<rt>a</rt>«京»<rt>b</rt></ruby> now", ["strong"], "In <ruby>東<rt>a</rt>**«京»**<rt>b</rt></ruby> now"),
+        ("昨日«<ruby>東<rt>a</rt>京<rt>b</rt></ruby>に»は", ["strong"], "昨日«<ruby>**東**<rt>a</rt>**京**<rt>b</rt></ruby>**に»**は"),
+        // A mark around the element, and another style in it.
+        ("**A <kbd>«key»</kbd> b**", ["em"], "**A** <kbd>*«key»*</kbd> **b**"),
+        ("**A <kbd>k«e»y</kbd> b**", [], "**A** <kbd>**k**«e»**y**</kbd> **b**"),
+        ("**In <ruby>«東京»<rt>b</rt></ruby> now**", ["em"], "**In** <ruby>*«東京»*<rt>b</rt></ruby> **now**"),
+        ("**昨日、<ruby>東<rt>a</rt>«京»<rt>b</rt></ruby>に**", [], "**昨日、**<ruby>**東**<rt>a</rt>«京»<rt>b</rt></ruby>**に**"),
+        ("**A [«link»](https://a.b) b**", ["em"], "**A** [*«link»*](https://a.b) **b**"),
         ("In <ruby>東«京<rt>x</rt></ruby> no»w", ["strong"], "In **«<ruby>東京<rt>x</rt></ruby> no»**w"),
         ("「<ruby>«東»<rp>(</rp><rt>x</rt><rp>)</rp></ruby>に", ["em"], "「<ruby>*«東»*<rp>(</rp><rt>x</rt><rp>)</rp></ruby>に"),
         ("A <kbd>k«ey</kbd> and» more", ["strong"], "A **«<kbd>key</kbd> and»** more"),
@@ -105,6 +115,9 @@ struct MarkdownTextStyleTests {
         ("One ***two*** ~~th|ree~~", ["s"]), ("***«two»***", ["strong", "em"]), ("snake_ca|se_name", []),
         ("2 * 3| * 4", []), ("`**a|**`", []), ("**a|", []), ("__o|ne__", ["strong"]), ("|**one**", ["strong"]),
         ("「<ruby>**東京**<rt>とう</rt></ruby>|に", ["strong"]), ("«<ruby>*東*<rt>とう</rt></ruby>»に", ["em"]),
+        ("<ruby>**東**<rt>a</rt>«京»<rt>b</rt></ruby>に", []), ("<ruby>**東**<rt>a</rt>*京*<rt>b</rt></ruby>|に", ["em"]),
+        ("<ruby>**東**<rt>«a»</rt>*京*<rt>b</rt></ruby>に", ["strong"]), ("A «<kbd>*key*</kbd>»", ["em"]),
+        ("«<math><mi>x</mi></math> y»", []), ("**«<math><mi>x</mi></math>»** y", ["strong"]),
     ])
     func copies(marked: String, expected: [String]) {
         let (text, selection) = marked.contains("**a|**`") ? ("`**a**`", NSRange(location: 4, length: 0)) : read(marked)
