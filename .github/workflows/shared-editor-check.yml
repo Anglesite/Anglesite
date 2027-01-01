@@ -16,7 +16,7 @@ jobs:
       - run: packaging/windows/WindowsUI/generate.ps1
       - run: |
           cd packaging/windows/WindowsUI/Sources/Generated
-          7z a -mx9 $env:RUNNER_TEMP\g.7z WinUI WinAppSDK WebView2Core UWP WindowsFoundation '-xr!*ABI*' '-xr!*Impl*' | Select-Object -Last 3
-          $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:RUNNER_TEMP\g.7z"))
+          tar -czf $env:RUNNER_TEMP\g.tgz --exclude '*ABI*' --exclude '*Impl*' WinUI WinAppSDK WebView2Core UWP WindowsFoundation
+          $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:RUNNER_TEMP\g.tgz"))
           "size $($b.Length)"
           for ($i = 0; $i -lt $b.Length; $i += 4000) { 'G|' + $b.Substring($i, [Math]::Min(4000, $b.Length - $i)) }
