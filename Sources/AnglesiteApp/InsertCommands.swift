@@ -273,6 +273,9 @@ struct InsertCommands: Commands {
 
             Button("Line Break") { wysiwygCanvas?.insertLineBreak() }
                 .disabled(markdownController != nil || wysiwygCanvas?.isEditingText != true)
+            Button("Line Break Opportunity") { wysiwygCanvas?.insertWordBreak() }
+                .disabled(markdownController != nil || wysiwygCanvas?.isEditingText != true)
+                .help("A place where a long word can go on in the next line, only when the line is full.")
             PlannedItem("Highlight")
             PlannedItem("Comment", shortcut: "k", modifiers: [.command, .shift])
 

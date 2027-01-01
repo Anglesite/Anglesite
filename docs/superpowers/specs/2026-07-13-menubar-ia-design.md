@@ -144,7 +144,7 @@ write path lands.
   2026-12-30; now it has the name of the element, as in Format*
 - **Rich blocks (submenus; variants populated from the template's component library):**
   Table ▸ · Image ▸ · Video ▸ · Audio ▸ · Image Gallery ▸ · Form ▸
-- Line Break (`br`, ⇧Return in the text) · Highlight · Comment ⇧⌘K — draft annotations (§4.4)
+- Line Break (`br`, ⇧Return in the text) · Line Break Opportunity (`wbr`) · Highlight · Comment ⇧⌘K — draft annotations (§4.4)
 - Image Playground… `app+editor` (ImagePlayground API) · Web Video… (privacy-friendly
   YouTube/Vimeo embed component) · Import from Phone ▸ (Continuity Camera: Take Photo / Scan
   Documents / Add Sketch) · Record Audio… (AVFoundation)
@@ -172,7 +172,7 @@ standard doesn't allow it.
 | Details & Summary | `details` with its `summary` and a paragraph | |
 | Dialog | A button, and the `dialog` that it opens. The browser does it (`command`, `commandfor`), with no script | |
 | Progress Bar, Meter | The element with its label. **Value** and the limits are in the Inspector | |
-| Line Break | `br` at the caret | No caret in a text |
+| Line Break, Line Break Opportunity | `br` or `wbr` at the caret | No caret in a text |
 
 All are gray in a post, which is Markdown. In neither this menu nor Format: `html`, `body`, `main` and the
 metadata elements (the layout has them), `div` and `span` (no meaning), and the parts of a larger element.
@@ -207,14 +207,14 @@ offers these elements (Insert, the block's context menu, `/`, the **+** button) 
 | Item | Tag | Notes |
 |---|---|---|
 | Font ▸ Strong ⌘B · Emphasis ⌘I · Underline ⌘U · Strikethrough · — · Superscript ⌃⌘+ · Subscript ⌃⌘− · Small · Marked Text ⇧⌘H · — · Copy Style ⌥⌘C · Paste Style ⌥⌘V | shipped/editor | All but the last two work on a page, and Strong, Emphasis and Strikethrough in a post. Superscript takes the place of Subscript, and the reverse. Apple puts Copy and Paste Style in Font. The keys for Superscript, Subscript and Marked Text (`mark`) are those of Pages |
-| Phrase ▸ Code · Keyboard Input · Sample Output · Variable · — · Citation · Inline Quotation · Definition · Abbreviation · — · Inserted Text · Deleted Text | shipped | All work on a page, and Code in a post. Elements with a meaning and no place in Apple's Font menu. Code has no shortcut (⌘E belongs to Use Selection for Find) |
-| Text ▸ Align Left ⌘{ · Align Center ⌘\| · Justify · Align Right ⌘} · — · Writing Direction ▸ | editor | Apple's items, in Apple's order |
+| Phrase ▸ Code · Keyboard Input · Sample Output · Variable · — · Citation · Inline Quotation · Definition · Abbreviation · — · Inserted Text · Deleted Text · — · Keywords (`b`) · Alternate Voice (`i`) · — · Date or Time… (`time`) · Ruby Annotation… (`ruby`) | shipped | All work on a page, and Code in a post. Elements with a meaning and no place in Apple's Font menu. Code has no shortcut (⌘E belongs to Use Selection for Find). Keywords and Alternate Voice look like Strong and Emphasis, so they aren't in Font, they have the names of the standard's [list of elements](https://html.spec.whatwg.org/multipage/indices.html#elements-3), and a help tag says what each is for. One takes the place of the other. A small window asks for the date or the reading |
+| Text ▸ Align Left ⌘{ · Align Center ⌘\| · Justify · Align Right ⌘} · — · Writing Direction ▸ | editor | Apple's items, in Apple's order. Writing Direction also has Isolate from the Text Around It (`bdi`) and Force Left to Right and Force Right to Left (`bdo`), which work on a page |
 | Paragraph ⇧⌘B · Heading ▸ Heading 1–6 ⌥⌘1–⌥⌘6 · Blockquote ⌘' · Preformatted Text ⇧⌘M · Address | shipped | Directly in the menu, with a check mark at what the selected text is, as in Apple's Notes, whose shortcuts these are. Only Heading is a submenu, because its name repeats |
 | Unordered List ⇧⌘7 · Ordered List ⇧⌘9 · Description List · Increase List Level ⌘] · Decrease List Level ⌘[ | shipped | The choice of the other kind changes the whole list. The choice of the checked one ends it. A term leaves a description list with its descriptions |
 | Add Link… ⌘K / Remove Link | shipped | ⌘K claimed for links (see §3) |
 
-Left out: `b` and `i` look the same as Strong and Emphasis; `span`, `bdi`, `bdo` and `wbr` show nothing;
-`time`, `data` and `ruby` need a value that a menu can't ask for.
+Left out: `span` has no meaning, and `data` has a value that only a script reads. `b`, `i`, `bdi`, `bdo`,
+`time` and `ruby` were left out until 2026-12-31, when the owner asked for them; `wbr` is in Insert.
 
 **Cut:** *Turn Into*. *Table*, *Image*, *Auto-Align Table Cell*, *Copy Animation* and *Paste Animation*
 (2026-12-30): not text commands, and none of them did anything. *Conditional Highlighting…* — Numbers

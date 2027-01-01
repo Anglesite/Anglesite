@@ -793,6 +793,11 @@ final class WYSIWYGCanvasController {
         webView?.evaluateJavaScript("window.__anglesiteWysiwygRichTextEditor?.insertLineBreak()")
     }
 
+    /// Insert ▸ Line Break Opportunity.
+    func insertWordBreak() {
+        webView?.evaluateJavaScript("window.__anglesiteWysiwygRichTextEditor?.insertWordBreak()")
+    }
+
     /// The page adds the block itself, so that the edit goes on in it. `false` with no caret in a text.
     private func insertAtCaret(_ block: WYSIWYGSlashMenuItem.Block) async -> Bool {
         guard isEditingText, let webView, let data = try? JSONEncoder().encode(block),
@@ -1039,6 +1044,14 @@ final class WYSIWYGCanvasController {
         // The page opens it again when the address field closes.
         textBar.close()
         Task { await linkPopover.present(in: webView) }
+    }
+
+    /// Format ▸ Phrase ▸ Date or Time… and Ruby Annotation… (#2831): asks for the value over the selected
+    /// text. Beeps where no text is selected.
+    func presentValueEditor(_ kind: WYSIWYGValueEdit.Kind) {
+        guard let webView else { return }
+        textBar.close()
+        Task { await linkPopover.presentValue(kind, in: webView) }
     }
 
     /// Format ▸ Remove Link — unwraps the link under the caret or selection (#2216).
