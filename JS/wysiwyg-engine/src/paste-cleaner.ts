@@ -10,7 +10,7 @@ export interface CleanPaste {
   lost: ReadonlySet<Lost>;
 }
 
-const SKIPPED = "script, style, meta, link, title, head, template, noscript, input, select, textarea, option, [hidden]";
+const SKIPPED = "script, style, meta, link, title, head, template, noscript, input, select, textarea, option, rt, rp, [hidden]";
 const PICTURES = "img, picture, svg, canvas";
 const MEDIA = "video, audio, iframe, object, embed";
 const BLOCKS =
@@ -263,7 +263,7 @@ class PasteCleaner {
     if (isBold) formats.add("strong");
     if (isItalic) formats.add("em");
     const own = { tt: "code", strike: "s" }[el.localName] ?? el.localName;
-    if (own !== "strong" && own !== "em" && (FORMAT_KINDS as readonly string[]).includes(own)) formats.add(own as FormatKind);
+    if (!["strong", "b", "em", "i"].includes(own) && (FORMAT_KINDS as readonly string[]).includes(own)) formats.add(own as FormatKind);
     return {
       formats,
       href: (el.localName === "a" && this.#address(el.getAttribute("href") ?? "")) || marks.href,

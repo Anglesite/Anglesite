@@ -337,30 +337,32 @@ public enum ComponentStructureEditBuilder {
         )
     }
 
-    /// Flattens one `RichTextRun` into the sidecar's flat `{text, marks, href?, br?}` wire runs.
+    /// Flattens one `RichTextRun` into the sidecar's flat `{text, marks, href?, time?, ruby?, br?, wbr?}` wire runs.
     /// `.link` carries no mark of its own on the wire — the sidecar's `serializeRuns` wraps in
     /// `<a href="...">` from `href` alone. A run with `children` (formatting inside formatting,
     /// e.g. italic inside bold) becomes one wire run per innermost child, each with every mark
     /// and link around it. Dropping the children instead, as this did before #2393, saved the
     /// text with only the outer format and lost the inner one.
-    static func wireRuns(_ run: RichTextRun, marks: [String] = [], href: String? = nil) -> [JSONValue] {
+    static func wireRuns(_ run: RichTextRun, marks: [String] = [], values: [String: JSONValue] = [:]) -> [JSONValue] {
         var marks = marks
-        var href = href
+        var values = values
         switch run.kind {
-        case .text, .lineBreak: break
-        case .ins, .del, .strong, .em, .u, .s, .mark, .small, .q, .cite, .dfn, .abbr, .code, .kbd, .samp, .var, .sup, .sub:
-            if !marks.contains(run.kind.rawValue) { marks.append(run.kind.rawValue) }
+        case .text, .lineBreak, .wordBreak: break
         case .link:
-            href = run.href ?? href
+            if let href = run.href { values["href"] = .string(href) }
+        case .time, .ruby:
+            values[run.kind.rawValue] = .string(run.value ?? "")
+        default:
+            marks.append(run.kind.rawValue)
         }
         if let children = run.children, !children.isEmpty {
-            return children.flatMap { wireRuns($0, marks: marks, href: href) }
+            return children.flatMap { wireRuns($0, marks: marks, values: values) }
         }
         let canonical = RichTextRun.Kind.marks.map(\.rawValue).filter(marks.contains)
-        var obj: [String: JSONValue] = ["text": .string(run.text), "marks": .array(canonical.map(JSONValue.string))]
-        if let href { obj["href"] = .string(href) }
+        var obj = values.merging(["text": .string(run.text), "marks": .array(canonical.map(JSONValue.string))]) { $1 }
         // A sidecar that doesn't know `br` writes the run's newline, which shows as a space.
         if run.kind == .lineBreak { obj["br"] = .bool(true) }
+        if run.kind == .wordBreak { obj["wbr"] = .bool(true) }
         return [.object(obj)]
     }
 

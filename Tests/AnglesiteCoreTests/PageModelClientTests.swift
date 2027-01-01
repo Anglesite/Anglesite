@@ -9,7 +9,10 @@ import Foundation
         """
         let client = PageModelClient { name, args in
             #expect(name == "get_page_model")
-            #expect(args == .object(["path": .string("src/pages/index.astro")]))
+            // The sidecar locks a text with an element that isn't in `marks`, so that no edit loses it.
+            #expect(args == .object([
+                "path": .string("src/pages/index.astro"), "marks": .array(RichTextRun.Kind.known.map(JSONValue.string)),
+            ]))
             return MCPClient.ToolCallResult(content: [.init(type: "text", text: json)], isError: false)
         }
         let model = try await client.fetch(path: "src/pages/index.astro")

@@ -11,7 +11,7 @@ import { showsInPlace } from "../src/model-ops.js";
 import type { BlockModel, BlockNode, BlockSpec } from "../src/types.js";
 import { NumberingHost, numbered } from "./numbering-host.js";
 
-const TEXT = "p, h1, h2, li, dt, dd, figcaption, button, address, pre";
+const TEXT = "p:not(:has(label)), h1, h2, h3, li, dt, dd, figcaption, button, address, pre, label, summary";
 let cleanUp: (() => void)[] = [];
 afterEach(() => {
   for (const clean of cleanUp.splice(0)) clean();
@@ -732,6 +732,94 @@ describe("a block from the app's menus (#2831)", () => {
     const { host, typing } = setUp(`<p>One</p>`);
     expect(typing.insert(text("h2"))).toBe(false);
     expect(host.sent).toEqual([]);
+  });
+});
+
+describe("the elements of the Insert menu (#2831)", () => {
+  const element = (componentName: string, props: Record<string, string> = {}, ...children: BlockSpec[]): BlockSpec =>
+    ({ kind: "element", componentName, props, slots: {}, sourceSpan: [0, 0], ...(children.length > 0 ? { children } : {}) });
+  const words = (componentName: string, text = "", props: Record<string, string> = {}): BlockSpec =>
+    ({ kind: "text", componentName, props, slots: {}, sourceSpan: [0, 0], ...(text ? { richText: [{ kind: "text", text }] } : {}) });
+  const details = element("details", {}, words("summary", "Details"), words("p"));
+  const progress = element("p", {}, words("label", "Progress", { for: "ang-1" }), element("progress", { id: "ang-1", value: "50", max: "100" }));
+
+  it.each(["", "One"])("the words that a block comes with are selected, after %j", async (before) => {
+    const { host, richText, typing } = setUp(`<p id="top">${before}</p>`);
+    caretIn(richText, "p", before.length);
+    typing.insert(details);
+    expect(document.getSelection()!.toString()).toBe("Details");
+    expect(richText.activeElement).toBe(document.querySelector("summary"));
+    await settled();
+    expect(saved(host.model)).toEqual([...(before ? ["p:One"] : []), "summary:Details", "p:"]);
+    expectInStep(host);
+  });
+
+  it("a bar shows at once, with its attributes and its label", async () => {
+    const { host, richText, typing } = setUp(`<p>One</p>`);
+    caretIn(richText, "p", 3);
+    typing.insert(progress);
+    expect(showsInPlace(host.sent.at(-1)!.op)).toBe(true);
+    expect(outline()).toContain(`<p><label for="ang-1">Progress</label><progress id="ang-1" value="50" max="100"></progress></p>`);
+    expect(document.getSelection()!.toString()).toBe("Progress");
+    await settled();
+    // The next block doesn't go into the paragraph that holds the bar.
+    typing.insert(words("h2"));
+    await settled();
+    expect(document.body.lastElementChild!.localName).toBe("h2");
+    expectInStep(host);
+  });
+
+  it("the picture of a new figure is selected, for its file", async () => {
+    const { host, engine, richText, typing } = setUp(`<p>One</p>`);
+    caretIn(richText, "p", 3);
+    typing.insert(element("figure", {}, element("img"), words("figcaption")));
+    await settled();
+    expect(host.model.blocks[engine.selection.current!]?.componentName).toBe("img");
+  });
+
+  it.each(["article", "section", "aside", "details", "footer"])("Return in an empty last paragraph goes on after the %s", async (tag) => {
+    const { host, richText } = setUp(`<${tag}><h2>Head</h2><p>One</p></${tag}><p>Two</p>`);
+    caretIn(richText, "p", 3);
+    key(richText, "Enter");
+    key(richText, "Enter");
+    type(richText, "New");
+    richText.exit();
+    await settled();
+    expect(outline()).toBe(`<${tag}><h2>Head</h2><p>One</p></${tag}><p>New</p><p>Two</p>`);
+    expectInStep(host);
+  });
+
+  it("a section stays when its only paragraph is empty, and Backspace takes nothing out of it", async () => {
+    const { host, richText } = setUp(`<p>Before</p><section><p></p></section>`);
+    caretIn(richText, "section p", 0);
+    key(richText, "Backspace");
+    expect(document.querySelectorAll("section > p")).toHaveLength(1);
+    key(richText, "Enter");
+    expect(document.querySelectorAll("section > p")).toHaveLength(2);
+    await settled();
+    expectInStep(host);
+  });
+
+  it.each(["section", "hgroup"])("Return after the title of a new %s goes to its empty paragraph", async (tag) => {
+    const { host, richText, typing } = setUp(`<p>One</p>`);
+    caretIn(richText, "p", 3);
+    typing.insert(element(tag, {}, words("h2"), words("p")));
+    type(richText, "Title");
+    key(richText, "Enter");
+    type(richText, "Text");
+    richText.exit();
+    await settled();
+    expect(outline()).toBe(`<p>One</p><${tag}><h2>Title</h2><p>Text</p></${tag}>`);
+    expectInStep(host);
+  });
+
+  it("a heading group gets only headings and paragraphs, so another block goes after it", async () => {
+    const { host, richText, typing } = setUp(`<hgroup><h2>Head</h2><p></p></hgroup>`);
+    caretIn(richText, "p", 0);
+    typing.insert(element("ul", {}, words("li")));
+    await settled();
+    expect(outline()).toBe(`<hgroup><h2>Head</h2><p></p></hgroup><ul><li></li></ul>`);
+    expectInStep(host);
   });
 });
 

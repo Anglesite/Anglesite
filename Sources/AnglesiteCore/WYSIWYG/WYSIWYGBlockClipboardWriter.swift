@@ -19,7 +19,14 @@ public enum WYSIWYGBlockClipboardWriter {
         case .text: return text
         case .lineBreak: return "<br>"
         case .link: return "<a href=\"\(escapeHTML(run.href ?? ""))\">\(text)</a>"
-        case .ins, .del, .strong, .em, .u, .s, .mark, .small, .q, .cite, .dfn, .abbr, .code, .kbd, .samp, .var, .sup, .sub:
+        case .wordBreak: return "<wbr>"
+        case .time:
+            let date = run.value ?? ""
+            return date.isEmpty ? "<time>\(text)</time>" : "<time datetime=\"\(escapeHTML(date))\">\(text)</time>"
+        case .ruby: return "<ruby>\(text)<rt>\(escapeHTML(run.value ?? ""))</rt></ruby>"
+        case .bdoLeftToRight: return "<bdo dir=\"ltr\">\(text)</bdo>"
+        case .bdoRightToLeft: return "<bdo dir=\"rtl\">\(text)</bdo>"
+        default:
             return "<\(run.kind.rawValue)>\(text)</\(run.kind.rawValue)>"
         }
     }
