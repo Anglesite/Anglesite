@@ -60,7 +60,7 @@ final class Probe {
         report("Missing parts of Windows", missing.isEmpty ? "none" : missing.joined(separator: ", "))
         let freeBefore = freeMemoryMB()
 
-        let log = Task { await printLog() }
+        let log = Task { await Probe.printLog() }
         defer { log.cancel() }
         let begin = clock.now
         var (runtime, home) = try await open()
@@ -119,7 +119,7 @@ final class Probe {
             let begin = clock.now
             try await waitFor(try change(post: number, in: site), at: path, home)
             times.append(begin.duration(to: clock.now))
-            print("  edit of post \(number): on the page after \(seconds(times.last!))")
+            print("  edit of post \(number): on the page after \(Self.seconds(times.last!))")
         }
         times.sort()
         report("AN EDIT ON THE PAGE, middle of \(times.count)", value: times[times.count / 2], limit: 2)
@@ -162,6 +162,7 @@ final class Probe {
         let environment = try await control.exec(
             siteID: siteID, argv: ["sh", "-c", "echo \"$PROBE $HOME $PWD\"; command -v node; echo bad >&2; exit 3"],
             environment: ["PROBE": "a b"], workingDirectory: "/workspace/site", onOutput: { _, _ in })
+        print("  \(environment)")
         guard environment.exitCode == 3, environment.stdout.hasPrefix("a b /root /workspace/site\n/"), environment.stderr == "bad\n" else {
             throw ProbeError("a command got the wrong environment: \(environment)")
         }
@@ -271,8 +272,8 @@ final class Probe {
     // MARK: Log and results
 
     /// Shows what the app's log gets, with the time.
-    private func printLog() async {
-        let begin = clock.now
+    private static func printLog() async {
+        let clock = ContinuousClock(), begin = clock.now
         for await line in await LogCenter.shared.subscribe().stream {
             print("  \(seconds(begin.duration(to: clock.now))) \(line.source): \(line.text.prefix(300))")
         }
@@ -285,7 +286,7 @@ final class Probe {
         return .seconds(end.timestamp.timeIntervalSince(start.timestamp))
     }
 
-    private func seconds(_ duration: Duration) -> String {
+    private static func seconds(_ duration: Duration) -> String {
         duration.formatted(.units(allowed: [.seconds], width: .narrow, fractionalPart: .show(length: 2)))
     }
 
@@ -295,7 +296,7 @@ final class Probe {
 
     private func report(_ name: String, value: Duration, limit: Int? = nil) {
         let verdict = limit.map { value < .seconds($0) ? ", less than \($0) s: GOOD" : ", NOT less than \($0) s: BAD" } ?? ""
-        report(name, seconds(value) + verdict)
+        report(name, Self.seconds(value) + verdict)
     }
 
     private func report(_ name: String, _ value: String) { print("RESULT | \(name) | \(value) |") }

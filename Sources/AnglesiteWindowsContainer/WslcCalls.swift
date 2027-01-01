@@ -19,10 +19,9 @@ public struct WslcFailure: Error, CustomStringConvertible {
     // The codes in wslcsdk.h, which Swift can't read because they are macros.
     static let imageNotFound: UInt32 = 0x8004_0601
     static let containerNotFound: UInt32 = 0x8004_0603
+    static let volumeNotFound: UInt32 = 0x8004_0604
     static let containersTurnedOff: UInt32 = 0x8004_060C
     static let registryBlocked: UInt32 = 0x8004_060D
-    /// `ERROR_ALREADY_EXISTS`.
-    static let alreadyExists: UInt32 = 0x8007_00B7
     /// `E_ABORT`, an answer to the API that stops a download.
     static let stop = HRESULT(bitPattern: 0x8000_4004)
 }
