@@ -109,7 +109,7 @@ public struct TurnstileWidgets: Sendable {
     /// each Worker. An address covers its subdomains, so `www` isn't in it.
     private func hosts(siteName: String, siteURL: String?, api: API) async -> [String] {
         var hosts: [String] = []
-        if let host = siteURL.flatMap({ URLComponents(string: $0)?.host?.lowercased() }) {
+        if let host = siteURL.flatMap({ WebAddress($0)?.host }) {
             hosts.append(host.hasPrefix("www.") ? String(host.dropFirst(4)) : host)
         }
         // An account has no such address before its first Worker. The next publish adds it.

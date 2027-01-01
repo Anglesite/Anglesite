@@ -28,7 +28,7 @@ public enum ImportedFile {
 
     /// Whether the kind of a file, by its extension, can be in the new site. Nothing else needs a download.
     public static func canComeOver(_ address: String) -> Bool {
-        URL(string: address).map { signatures[$0.pathExtension.lowercased()] != nil } ?? false
+        URL(webAddress: address).map { signatures[$0.pathExtension.lowercased()] != nil } ?? false
     }
 
     /// The text of an entry with one way to write each address of a picture or a file, and those of the
@@ -84,7 +84,7 @@ public enum ImportedFile {
     static func install(
         _ bytes: Data, from address: String, siteURL: String?, siteDirectory: URL
     ) throws -> (path: String, address: String) {
-        guard let url = URL(string: address) else { throw Refusal(reason: "the address can't be read") }
+        guard let url = URL(webAddress: address) else { throw Refusal(reason: "the address can't be read") }
         let kind = url.pathExtension.lowercased()
         guard let starts = signatures[kind] else { throw Refusal.kind }
         guard bytes.count <= maximumBytes else { throw Refusal(reason: "the file is larger than 25 MB") }
@@ -101,7 +101,7 @@ public enum ImportedFile {
         }
 
         let segments = url.pathComponents.filter { $0 != "/" }
-        if host(of: url) == siteURL.flatMap(URL.init(string:)).flatMap(host(of:)), host(of: url) != nil,
+        if host(of: url) == siteURL.flatMap({ URL(webAddress: $0) }).flatMap(host(of:)), host(of: url) != nil,
            segments.allSatisfy({ $0.wholeMatch(of: #/[^._\/\\:*?"<>|#%\p{Cc}][^\/\\:*?"<>|#%\p{Cc}]*/#) != nil }),
            try write(to: segments.joined(separator: "/")) {
             return ("public/" + segments.joined(separator: "/"), url.path(percentEncoded: true))
@@ -124,8 +124,8 @@ public enum ImportedFile {
 
     /// The complete address, in the one way that the import writes it.
     private static func complete(_ address: String, siteURL: String?) -> URL? {
-        let base = siteURL.flatMap { URL(string: $0.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        guard let url = URL(string: address, relativeTo: base)?.absoluteURL, url.scheme?.hasPrefix("http") == true, url.host != nil
+        let base = siteURL.flatMap { URL(webAddress: $0) }
+        guard let url = URL(webAddress: address, relativeTo: base), url.scheme?.hasPrefix("http") == true
         else { return nil }
         return URL(string: url.absoluteString.replacingOccurrences(of: "(", with: "%28").replacingOccurrences(of: ")", with: "%29"))
     }
@@ -133,7 +133,7 @@ public enum ImportedFile {
     private static func isOnOldSite(_ url: URL, siteURL: String?) -> Bool {
         guard let host = host(of: url) else { return false }
         if hosts.contains(where: { host == $0 || host.hasSuffix(".\($0)") }) { return true }
-        return host == siteURL.flatMap(URL.init(string:)).flatMap(self.host(of:))
+        return host == siteURL.flatMap { URL(webAddress: $0) }.flatMap(self.host(of:))
     }
 
     private static func host(of url: URL) -> String? {

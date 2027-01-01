@@ -164,7 +164,7 @@ public actor LinkArchiveKeeper {
     /// Whether `url` is on one of `sites` or below it: `example.com` also leaves out
     /// `www.example.com`.
     static func isExcluded(_ url: String, by sites: [String]) -> Bool {
-        guard !sites.isEmpty, let host = URL(string: url)?.host?.lowercased() else { return false }
+        guard !sites.isEmpty, let host = WebAddress(url)?.host else { return false }
         return sites.contains { host == $0 || host.hasSuffix(".\($0)") }
     }
 
@@ -174,7 +174,7 @@ public actor LinkArchiveKeeper {
         var names: [String] = []
         for part in text.split(whereSeparator: { $0.isWhitespace || $0 == "," || $0 == ";" }) {
             let address = part.contains("://") ? String(part) : "https://\(part)"
-            guard var host = URL(string: address)?.host?.lowercased() else { continue }
+            guard var host = WebAddress(address)?.host else { continue }
             if host.hasPrefix("www.") { host.removeFirst(4) }
             if host.contains("."), !names.contains(host) { names.append(host) }
         }
