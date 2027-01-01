@@ -757,6 +757,15 @@ export class RichTextEditor {
       event.stopPropagation();
       return;
     }
+    // A space opens a `<details>` or presses a button, unless it goes in as text.
+    if (event.key === " " && !event.isComposing && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      const el = this.#activeElement;
+      if (el?.closest("summary, button")) {
+        event.preventDefault();
+        el.ownerDocument.execCommand("insertText", false, " ");
+      }
+      return;
+    }
     // Return ends the edit and leaves the block selected (#2831), in a block where it can't start a
     // new paragraph; `BlockTyping` takes the key first in the others. While an input method
     // is composing, Return accepts its text; WebKit reports that key with code 229.
@@ -1044,6 +1053,12 @@ export class RichTextEditor {
     if (kept) this.#restoreSelection(el, kept);
     this.#committer.notifyChange();
     this.endUndoStep();
+  }
+
+  /** Insert ▸ Line Break: what Shift-Return does, as an Undo step of its own. */
+  insertLineBreak(): void {
+    const el = this.#activeElement;
+    if (el) this.change(() => el.ownerDocument.execCommand("insertLineBreak"));
   }
 
   /** Runs `change`, which changes the text being edited, as an Undo step of its own. */

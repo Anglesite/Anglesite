@@ -303,16 +303,6 @@
         }
       }
     },
-    "%@: %lld" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@: %2$lld"
-          }
-        }
-      }
-    },
     "%@: dependency alert" : {
 
     },
@@ -2801,6 +2791,9 @@
     "Forms…" : {
 
     },
+    "Heading Group" : {
+      "comment" : "Insert menu and Metadata inspector: the HTML element for a heading and the line under it."
+    },
     "Hint" : {
 
     },
@@ -2901,9 +2894,6 @@
 
     },
     "Canceled." : {
-
-    },
-    "Canvas" : {
 
     },
     "Card background" : {
@@ -5360,9 +5350,6 @@
     "Increase List Level" : {
 
     },
-    "Inline Frame" : {
-
-    },
     "Inline Quotation" : {
 
     },
@@ -5745,6 +5732,9 @@
     "Lets you choose, per site, whether Anglesite's own AI-bot blocklist or Cloudflare's Bot Preference Sync (a Cloudflare dashboard setting) manages named-bot blocking in robots.txt. Off by default while this option is experimental." : {
 
     },
+    "Level" : {
+      "comment" : "Insert menu: the label of a new meter on the page, a bar that shows an amount such as free seats. The owner can change it."
+    },
     "License" : {
 
     },
@@ -5764,6 +5754,9 @@
 
     },
     "Likes" : {
+
+    },
+    "Line Break" : {
 
     },
     "Lining up the invisible spacer GIFs…" : {
@@ -6002,6 +5995,9 @@
     },
     "Menu" : {
 
+    },
+    "Meter" : {
+      "comment" : "Insert menu and Metadata inspector: the HTML element for an amount in a known range, such as free seats."
     },
     "Moods" : {
       "comment" : "Theme chooser: the heading over themes that give a feeling more than a time, such as Goth."
@@ -7351,6 +7347,12 @@
     "Profile Links" : {
 
     },
+    "Progress" : {
+      "comment" : "Insert menu: the label of a new progress bar on the page. The owner can change it."
+    },
+    "Progress Bar" : {
+      "comment" : "Insert menu and Metadata inspector: the HTML element for how much of a task is done."
+    },
     "Progress: %lld of 3 steps complete" : {
 
     },
@@ -7626,6 +7628,9 @@
     },
     "Receive Messages" : {
 
+    },
+    "Related pages" : {
+      "comment" : "Insert menu: the name of a new navigation element, which a screen reader says. The owner can change it."
     },
     "Remove from Menu" : {
 
@@ -8076,6 +8081,9 @@
     "Second choice" : {
 
     },
+    "Sections" : {
+
+    },
     "See the price on Cloudflare" : {
 
     },
@@ -8199,6 +8207,9 @@
     "Suggested themes" : {
       "comment" : "Theme chooser: heading over the themes that fit the owner's description."
     },
+    "Summary" : {
+      "comment" : "Metadata inspector: the kind of the selected element, the line that a visitor clicks to see the details."
+    },
     "SVG (web)" : {
 
     },
@@ -8305,9 +8316,6 @@
 
     },
     "Screen new comments for spam?" : {
-
-    },
-    "Script" : {
 
     },
     "Scroll depth" : {

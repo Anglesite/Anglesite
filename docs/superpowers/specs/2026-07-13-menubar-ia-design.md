@@ -134,27 +134,51 @@ write path lands.
 
 - **Component ▸** Component Gallery… · New Component… · *(recently used components listed
   inline)* — *New Component… relocates from today's File ▸ New submenu (#516)*
-- Article · Section · Figure
+- **Sections ▸** Article · Section · Navigation · Sidebar (`aside`) · — · Header · Footer · Heading Group
+  (`hgroup`) · — · Search — *shipped 2026-12-31; see "HTML elements" below*
+- Figure — *goes around the selected picture, or is a new one with a caption*
 - **Heading ▸** Heading 1–6 — *renamed from "Header" to avoid collision with Page ▸ Edit
   Header (site chrome); HTML calls these headings*
-- Paragraph · Horizontal Rule · Preformatted Text · Blockquote
+- Paragraph · Horizontal Rule · Preformatted Text · Blockquote · Address
 - **List ▸** Ordered · Unordered · Description · — · List Item — *`<dl>` was "Association" until
   2026-12-30; now it has the name of the element, as in Format*
 - **Rich blocks (submenus; variants populated from the template's component library):**
-  Table ▸ · Image ▸ · Video ▸ · Audio ▸ · Image Gallery ▸ · Form ▸ · Navigation ▸
-- Highlight · Comment ⇧⌘K — draft annotations (§4.4)
+  Table ▸ · Image ▸ · Video ▸ · Audio ▸ · Image Gallery ▸ · Form ▸
+- Line Break (`br`, ⇧Return in the text) · Highlight · Comment ⇧⌘K — draft annotations (§4.4)
 - Image Playground… `app+editor` (ImagePlayground API) · Web Video… (privacy-friendly
   YouTube/Vimeo embed component) · Import from Phone ▸ (Continuity Camera: Take Photo / Scan
   Documents / Add Sketch) · Record Audio… (AVFoundation)
 - Equation… ⌥⌘E — editor sheet emitting **MathML** (native browser rendering); accepts LaTeX
   input
-- **Advanced ▸** — lesser-used elements: Script · Canvas · Inline Frame · Embed ·
-  Details/Summary · Dialog · Custom Element… *(attribute editing is NOT here — it lives in the
+- **Advanced ▸** — lesser-used elements: Embed · Details & Summary · Dialog · Progress Bar ·
+  Meter · Custom Element… *(attribute editing is NOT here — it lives in the
   Inspector's Attributes tab, §2.8)*
 - Choose… ⇧⌘V — insert any file from disk (iWork parity); media routes through the asset
   pipeline
 
-**Cut:** *Formula ▸ (Sum/Average/…/New Formula)* — implies a formula engine over table data;
+**HTML elements (2026-12-31, owner decision).** The
+[elements of the HTML standard](https://html.spec.whatwg.org/multipage/#toc-semantics) that an owner adds
+to a page by hand. Each one comes with what it needs to help a visitor, and its item is gray where the
+standard doesn't allow it.
+
+| Item | Adds | Gray when |
+|---|---|---|
+| Article, Section, Sidebar | The element with a heading, one level below the heading around it, and a paragraph | In an `address` |
+| Navigation | `nav` with a name for screen readers (**Name** in the Inspector) and an empty list | In an `address` |
+| Header, Footer | `header` at the start of the article, section or sidebar around the selected block, with its heading in it. `footer` at its end | Not in one, or it has one. The page's own come from the site's layout |
+| Heading Group | `hgroup` with the selected heading, or a new one, and a line under it | In another one |
+| Search | `search` with a form that opens the site's search page | The site has no `src/pages/search.astro` |
+| Figure | `figure` with the selected picture, or a new one, and a caption | In another one, around a picture |
+| Details & Summary | `details` with its `summary` and a paragraph | |
+| Dialog | A button, and the `dialog` that it opens. The browser does it (`command`, `commandfor`), with no script | |
+| Progress Bar, Meter | The element with its label. **Value** and the limits are in the Inspector | |
+| Line Break | `br` at the caret | No caret in a text |
+
+All are gray in a post, which is Markdown. In neither this menu nor Format: `html`, `body`, `main` and the
+metadata elements (the layout has them), `div` and `span` (no meaning), and the parts of a larger element.
+
+**Cut:** *Script* and *Canvas* (2026-12-31): they do nothing without code. *Inline Frame*: **Embed** makes
+one, and asks for the owner's permission first. A page that has one of these keeps it. *Formula ▸ (Sum/Average/…/New Formula)* — implies a formula engine over table data;
 no demonstrated demand in a website builder. May revisit if data tables grow computation.
 
 ### 2.5 Page
