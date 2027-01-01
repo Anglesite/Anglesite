@@ -1,5 +1,6 @@
 import AnglesiteCore
 import AnglesiteShellCore
+import Foundation
 import WinUI
 
 /// The menu bar of a window, made from ``ShellMenu/bar``, and the same menus in the command bar.
@@ -14,6 +15,8 @@ final class MenuBarView {
 
     /// Does a command that changes the page.
     var edit: (EditCommand) -> Void = { _ in }
+    /// Gives the focus back to the part that had it before a menu opened.
+    var goBack: () -> Void = {}
     /// Adds a block of the site's own, or one of its forms.
     var insert: (WYSIWYGBlockPaletteEntry) -> Void = { _ in }
 
@@ -33,6 +36,11 @@ final class MenuBarView {
             top.title = menu.title
             top.accessKey = String(menu.accessKey)
             for item in make(menu) { top.items.append(item) }
+            // WinUI leaves the focus on the menu bar when the menu was not opened with its own keys, and the
+            // next arrow key or Enter would open the menu again.
+            top.items[0]?.unloaded.addHandler { [weak self] _, _ in
+                _ = try? self?.view.dispatcherQueue.tryEnqueue(.low) { ui { self?.didClose() } }
+            }
             view.items.append(top)
             bar[menu.title] = top
         }
@@ -43,15 +51,19 @@ final class MenuBarView {
         if let menu = bar[title] { try? MenuBarItemAutomationPeer(menu).expand() }
     }
 
+    private func didClose() {
+        if (try? FocusManager.getFocusedElement(view.xamlRoot)) is MenuBarItem { goBack() }
+    }
+
     /// Makes the items that can do nothing now gray.
     func update(_ state: ShellState) {
         for (command, all) in items { for item in all { item.isEnabled = command.isEnabled(in: state) } }
     }
 
     /// Makes the items of the Edit, Insert and Format menus gray, and marks them, as the editor says.
-    func update(_ editor: PageEditor?) {
+    func update(_ editor: PageEditor?, _ undoManager: UndoManager) {
         for (command, item) in edits {
-            let isEnabled = editor?.isEnabled(command) ?? false
+            let isEnabled = editor?.isEnabled(command) ?? (command == .undo && undoManager.canUndo || command == .redo && undoManager.canRedo)
             if item.isEnabled != isEnabled { item.isEnabled = isEnabled }
             if let item = item as? ToggleMenuFlyoutItem { item.isChecked = isEnabled && editor?.isChecked(command) == true }
         }
@@ -139,7 +151,7 @@ final class MenuBarView {
         menu.items.flatMap { item -> [MenuFlyoutItemBase] in
             switch item {
             case .command(let command):
-                return [make(command, as: command == .showPages || command == .editPage ? ToggleMenuFlyoutItem() : MenuFlyoutItem())]
+                return [make(command, as: [.showPages, .showSettings, .editPage].contains(command) ? ToggleMenuFlyoutItem() : MenuFlyoutItem())]
             case .choice(let commands):
                 // The same choice in another menu is a group of its own.
                 let group = "\(menu.title) \(items[commands[0]]?.count ?? 0)"
