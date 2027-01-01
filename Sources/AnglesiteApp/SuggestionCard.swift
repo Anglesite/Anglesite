@@ -43,10 +43,12 @@ struct SuggestionCard: View {
     /// Set when the owner's accept did not land (#2330). Shown under the suggestion; Use
     /// Suggestion becomes Try Again.
     let failureMessage: String?
-    /// Whether an empty suggestion means "keep it as it is" (true: a freshly dropped image already
-    /// has an empty description, so the card offers Keep Empty / Describe…) or "make it empty"
-    /// (false: Use Suggestion clears the current value).
+    /// Whether an empty suggestion means "keep it as it is" (true: the image is decoration already, so the
+    /// card offers Keep Empty / Describe…) or "make it empty" (false: Use Suggestion clears the
+    /// current value).
     let emptyIsCurrent: Bool
+    /// The button that makes it empty, where Use Suggestion doesn't say enough.
+    let emptyTitle: LocalizedStringKey?
     /// Secondary actions after Dismiss.
     let extraActions: [ExtraAction]
     let onUse: (String) -> Void
@@ -56,7 +58,7 @@ struct SuggestionCard: View {
         label: String, source: String, detail: String? = nil, suggestion: String,
         emptyExplanation: String = "", fieldLabel: String, isBusy: Bool = false, canUse: Bool = true,
         canEdit: Bool = true, failureMessage: String? = nil,
-        emptyIsCurrent: Bool = true, extraActions: [ExtraAction] = [],
+        emptyIsCurrent: Bool = true, emptyTitle: LocalizedStringKey? = nil, extraActions: [ExtraAction] = [],
         onUse: @escaping (String) -> Void, onDismiss: @escaping () -> Void
     ) {
         self.label = label
@@ -70,6 +72,7 @@ struct SuggestionCard: View {
         self.canEdit = canEdit
         self.failureMessage = failureMessage
         self.emptyIsCurrent = emptyIsCurrent
+        self.emptyTitle = emptyTitle
         self.extraActions = extraActions
         self.onUse = onUse
         self.onDismiss = onDismiss
@@ -154,6 +157,7 @@ struct SuggestionCard: View {
 
     private var useTitle: LocalizedStringKey {
         if failureMessage != nil { return "Try Again" }
+        if suggestion.isEmpty, !emptyIsCurrent, !isEditing, let emptyTitle { return emptyTitle }
         return suggestion.isEmpty && emptyIsCurrent ? "Use Description" : "Use Suggestion"
     }
 
@@ -170,13 +174,18 @@ extension SuggestionCard {
         imageDescription suggestion: AssistantSuggestion, isBusy: Bool = false,
         onUse: @escaping (String) -> Void, onDismiss: @escaping () -> Void
     ) {
+        let isDecoration = ImageDescription(alt: suggestion.baseline) == .decoration
         self.init(
             label: String(localized: "Suggested image description"),
             source: Self.onDeviceSource,
             suggestion: suggestion.text,
-            emptyExplanation: String(localized: "This image looks decorative. Leave its description empty so screen readers skip it."),
+            emptyExplanation: isDecoration
+                ? String(localized: "This image looks decorative. It is marked as decoration, so screen readers skip it.")
+                : String(localized: "This image looks decorative. If it says nothing to your visitors, mark it as decoration, so that screen readers skip it."),
             fieldLabel: String(localized: "Image description"),
             isBusy: isBusy,
+            emptyIsCurrent: isDecoration,
+            emptyTitle: "Mark as Decoration",
             onUse: onUse,
             onDismiss: onDismiss)
     }

@@ -6,6 +6,7 @@ import { entrySchema, type HentryData } from "../lib/schema.ts";
 import { ownerName } from "../lib/profile.ts";
 import { licenseFor } from "../lib/licensing-data.ts";
 import { shareImageIn } from "../lib/share-image.ts";
+import { pictureAlt } from "../lib/picture-alt.ts";
 import { tagSlug } from "../lib/tags.ts";
 import { hasPage } from "../lib/site-pages.ts";
 import BaseLayout from "./BaseLayout.astro";
@@ -31,7 +32,10 @@ interface HentryFields {
   publishDate?: Date;
   updated?: Date;
   image?: string;
+  // What the picture shows. `imageAlts` is in the order of `images`.
+  imageAlt?: string;
   images?: string[];
+  imageAlts?: string[];
   tags?: string[];
   bookmarkOf?: string;
   inReplyTo?: string;
@@ -103,8 +107,10 @@ const repostCite = cited(d.repostOf);
   <article class="h-entry">
     <DraftBadge draft={d.draft} />
     {title && <h1 class="p-name">{title}</h1>}
-    {d.image && <img class="u-photo" src={d.image} alt={d.caption ?? ""} />}
-    {images.map((src) => <img class="u-photo" src={src} alt="" />)}
+    {/* Without words an `<img>` gets no `alt` at all, as in `GalleryImage`: an empty one would say
+        that the picture is decoration, and no check would find it. A bookmark's card picture is. */}
+    {d.image && <img class="u-photo" src={d.image} alt={pictureAlt(d) ?? (d.bookmarkOf ? "" : undefined)} />}
+    {images.map((src, i) => <img class="u-photo" src={src} alt={d.imageAlts?.[i]?.trim() || undefined} />)}
     {d.bookmarkOf && (bookmarkCite
       ? <EmbedCard snapshot={bookmarkCite} citeClass="u-bookmark-of" inlineVideo={inlineVideo} />
       : <a class="u-bookmark-of" href={d.bookmarkOf}>{d.bookmarkOf}</a>)}

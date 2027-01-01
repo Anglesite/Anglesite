@@ -452,6 +452,7 @@ A card that tilts in 3D as the pointer moves over it.
 | `title` | card title (default "Card title") |
 | `body` | supporting copy (default a short placeholder line) |
 | `imageSrc` | optional image URL |
+| `imageAlt` | what the image shows, for people who can't see it |
 
 ```astro
 ---

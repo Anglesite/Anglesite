@@ -50,6 +50,15 @@ test("fetchSnapshot: opengraph reads HTML, not JSON", async () => {
   assert.equal(snap.content, "Hello");
 });
 
+test("fetchSnapshot: opengraph keeps the quotes and accents of an old page", async () => {
+  const req = resolveAdapter("https://example.com/post")!;
+  const page = Buffer.from('<meta charset="iso-8859-1"><meta property="og:title" content="\u0093Caf\u00E9\u0094">', "latin1");
+  const snap = await fetchSnapshot(req, AT, async () =>
+    new Response(page, { status: 200, headers: { "content-type": "text/html" } }), publicLookup,
+  );
+  assert.equal(snap.content, "“Café”");
+});
+
 test("fetchSnapshot: opengraph resolves a document-relative og:image against the redirected (post-slash) URL", async () => {
   // The requested apiURL is the trailing-slash-stripped canonicalURL (adapters.ts), but the
   // server redirects it back to the trailing-slash form — fetch's real Response.url reflects
