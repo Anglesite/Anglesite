@@ -21,6 +21,7 @@ test("a drawing of the app's editor goes into the page with the theme's colors",
   const result = drawingForPage(source);
   assert.ok("svg" in result);
   assert.equal(result.usesTheme, true);
+  assert.equal(result.words, 'Tea & "cake" ☕');
   assert.equal(
     result.svg.replace(/\n\s*/g, ""),
     `<svg viewBox="0 0 80 45" ${FIT}><rect x="1" fill="var(--color-primary, #2563eb)" stroke="var(--color-text, #1e293b)"/><text x="2" fill="#000000">Tea &amp; &quot;cake&quot; ☕</text></svg>`,
@@ -31,6 +32,7 @@ test("a drawing without theme colors says so, and a size in pixels becomes a vie
   assert.deepEqual(drawingForPage(`<svg width="90px" height="60"><path d="M0 0"/></svg>`), {
     svg: `<svg width="90px" height="60" viewBox="0 0 90 60" ${FIT}><path d="M0 0"/></svg>`,
     usesTheme: false,
+    words: "",
   });
 });
 
@@ -41,6 +43,8 @@ test("what isn't a shape or text keeps the file out of the page", () => {
     "<style>path{fill:red}</style>", "<style media='print'></style>", "<style>@media (prefers-color-scheme:dark){.f-primary{fill:#60a5fa}}body{display:none}</style>",
     "<path id='a'/>", "<path style='position:fixed'/>", "<path fill='url(#a)'/>", "<path fill='URL (//example.com)'/>", "<path fill='u\\72l(//example.com)'/>",
     "<animate attributeName='href' to='javascript:a()'/>", "<h:script xmlns:h='http://www.w3.org/1999/xhtml'/>", "<title><script>a()</script></title>",
+    "<set attributename='href' to='//example.com/a'/>", "<path style='font-family:\"/*\";fill:url(//example.com)'/>", "<style>a{content:\"/*\"}b{fill:url(//example.com)}</style>",
+    "<path fill='/*\u{600}&#42;/url(//example.com)'/>", "<path fill='url(\u{301}//example.com)'/>", "&\u{301}",
     "<div>x</div>", "<path tabindex='0'/>",
     // Mistakes, which one reader could take in a different way than another.
     "<path", "<path d=M0/>", "<path d='a'd='b'/>", "<path d='a' d='b'/>", "</g>", "<g>", "&nbsp;", "a & b", "<path d='<script>'/>", "<![CDATA[x", "<!-- a", "<>", "< path/>",
@@ -54,6 +58,9 @@ test("what isn't a shape or text keeps the file out of the page", () => {
 test("no comment comes along, and text can't become markup", () => {
   const result = drawingForPage("<svg><!--><script>a()</script>--><text><![CDATA[</text><script>]]>&lt;b></text></svg>");
   assert.ok("svg" in result);
+  const hidden = drawingForPage("<svg><!-->\u{301}\u{600}<img src=x onerror=a() \u{600}>--></svg>");
+  assert.ok("svg" in hidden);
+  assert.equal(hidden.svg, `<svg ${FIT}></svg>`);
   assert.equal(result.svg, `<svg ${FIT}><text>&lt;/text&gt;&lt;script&gt;&lt;b&gt;</text></svg>`);
 });
 

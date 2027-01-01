@@ -2,7 +2,7 @@
 /**
  * Content block: a drawing, an SVG file from the site's `public/` folder. It goes into the page as
  * markup (`src/lib/drawing.ts`), so its theme colors follow the site's theme in light and dark, and its
- * words can be found in a search.
+ * words and its description can be found with the site's search.
  *
  * A file that can't go into a page (it has styles of its own, or something that isn't a shape or text)
  * is shown with `<img>`, where a browser runs nothing in it. The build logs the page and the reason.
@@ -11,7 +11,7 @@
  * text: without it the drawing has no name, and the accessibility checks flag it. `decorative` is for a
  * drawing that says nothing, such as a line between two parts of a page.
  */
-import { readDrawing } from "../lib/drawing";
+import { readDrawing, searchAttributes } from "../lib/drawing";
 
 interface Props {
   /** The drawing: a path on this site (`/images/stand.svg`). */
@@ -39,7 +39,7 @@ const note = caption?.trim();
 {isSitePath && (
   <figure class="drawing">
     {"svg" in result ? (
-      <div class="drawing-image" role={decorative ? undefined : "img"} aria-hidden={decorative ? "true" : undefined} aria-label={name} set:html={result.svg} />
+      <div class="drawing-image" role={decorative ? undefined : "img"} aria-hidden={decorative ? "true" : undefined} aria-label={name} {...searchAttributes(result)} set:html={result.svg} />
     ) : (
       <img class="drawing-image" src={src} alt={decorative ? "" : name} />
     )}

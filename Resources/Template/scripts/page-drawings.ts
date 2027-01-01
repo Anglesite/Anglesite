@@ -12,7 +12,8 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { AstroIntegration } from "astro";
-import { type DrawingResult, readDrawing } from "../src/lib/drawing.ts";
+import { type DrawingResult, readDrawing, searchAttributes } from "../src/lib/drawing.ts";
+import { escapeHTML } from "../src/lib/embed-card.ts";
 
 /** What an `<img>` can have and still be replaced. Another one could be there for the site's own CSS. */
 const REPLACED = new Set(["src", "alt", "title", "loading", "decoding"]);
@@ -31,8 +32,18 @@ export function withDrawings(html: string, read: (src: string) => DrawingResult)
     const attribute = (name: string, value: string) => ` ${name}="${value.replaceAll('"', "&quot;")}"`;
     const alt = values.get("alt");
     const name = alt === undefined ? ' role="img"' : alt.trim() === "" ? ' aria-hidden="true"' : ` role="img"${attribute("aria-label", alt)}`;
-    return `<span class="drawing"${name}${values.get("title") ? attribute("title", values.get("title") ?? "") : ""}>${drawing.svg}</span>`;
+    const search = Object.entries(searchAttributes(drawing)).map(([name, value]) => ` ${name}="${escapeHTML(value)}"`).join("");
+    return `<span class="drawing"${name}${search}${values.get("title") ? attribute("title", values.get("title") ?? "") : ""}>${drawing.svg}</span>`;
   });
+}
+
+/** Whether somebody meant the file to have the theme's colors. The other SVG files are pictures as usual. */
+function hasThemeColors(src: string, dist: string): boolean {
+  try {
+    return /\sclass\s*=\s*["'](?:[^"']*\s)?[fs]-(?:text|primary|accent|surface|background)[\s"']/.test(readFileSync(join(dist, decodeURIComponent(src)), "utf-8"));
+  } catch {
+    return false;
+  }
 }
 
 /** Changes each page in `dist`. A page that can't be read or written keeps its pictures. */
@@ -40,8 +51,13 @@ export function patchPages(dist: string): void {
   // The files that were built, and not the ones in `public/`, which could be newer.
   const drawings = new Map<string, DrawingResult>();
   const read = (src: string) => {
-    const drawing = drawings.get(src) ?? readDrawing(src, dist);
+    const known = drawings.get(src);
+    if (known) return known;
+    const drawing = readDrawing(src, dist);
     drawings.set(src, drawing);
+    if ("error" in drawing && hasThemeColors(src, dist)) {
+      console.warn(`[page-drawings] ${src} is shown as a picture, without the theme's colors (${drawing.error}).`);
+    }
     return drawing;
   };
   for (const entry of readdirSync(dist, { withFileTypes: true, recursive: true })) {

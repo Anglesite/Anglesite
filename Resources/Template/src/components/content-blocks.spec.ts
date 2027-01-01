@@ -630,10 +630,12 @@ describe("Drawing", () => {
   });
 
   it("leaves it unnamed without a description, and hides one that is only decoration", async () => {
-    expect(await draw(THEMED, { description: " " })).not.toMatch(/aria-label|aria-hidden/);
+    const unnamed = await draw(THEMED, { description: " " });
+    expect(unnamed).not.toMatch(/aria-label="|aria-hidden/);
+    expect(validateHtml(unnamed).map((issue) => issue.rule)).toEqual(["image-name-missing"]);
     const html = await draw(THEMED, { description: "A hill", decorative: true });
     expect(html).toContain('aria-hidden="true"');
-    expect(html).not.toMatch(/role="img"|aria-label/);
+    expect(html).not.toMatch(/role="img"|aria-label="/);
   });
 
   it("shows a file that can't go into a page as a picture", async () => {
