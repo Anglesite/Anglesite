@@ -75,8 +75,12 @@ import Testing
     }
 
     /// The new site's menu in short lines, with a folder's links after two spaces.
-    private static func menu(_ items: String, routes: Set<String> = []) throws -> (lines: [String], leftOut: [String]) {
-        let (channel, entries) = try WXRParser.parse(export(items))
+    private static func menu(
+        _ items: String, routes: Set<String> = [], siteLink: String = "<link>https://www.example.com</link>"
+    ) throws -> (lines: [String], leftOut: [String]) {
+        let file = String(decoding: export(items), as: UTF8.self)
+            .replacingOccurrences(of: "<link>https://www.example.com</link>", with: siteLink)
+        let (channel, entries) = try WXRParser.parse(Data(file.utf8))
         guard let menu = ImportedMenu(channel: channel, entries: entries) else { return ([], []) }
         let content = entries.filter { $0.status == "publish" && ["page", "post"].contains($0.postType) }.map {
             ImportItem(
@@ -110,6 +114,19 @@ import Testing
         #expect(menu.lines == [
             "Home /", "Programs & events /programs/", "First post /blog/hello/", "Donate https://give.example.org/now",
             "Write to us mailto:hello@example.com", "Camp dates /programs/camp/#dates",
+        ])
+        #expect(menu.leftOut.isEmpty)
+    }
+
+    @Test("an export without the site's address keeps its menu", arguments: ["", "<link>www.example.com</link>"])
+    func noSiteAddress(siteLink: String) throws {
+        let menu = try Self.menu([
+            Self.link(13, "Donate", url: "https://give.example.org/now"),
+            Self.link(14, "Write to us", url: "mailto:hello@example.com"),
+            Self.link(15, "Camp dates", url: "/programs/camp/#dates"),
+        ].joined(), siteLink: siteLink)
+        #expect(menu.lines == [
+            "Donate https://give.example.org/now", "Write to us mailto:hello@example.com", "Camp dates /programs/camp/#dates",
         ])
         #expect(menu.leftOut.isEmpty)
     }

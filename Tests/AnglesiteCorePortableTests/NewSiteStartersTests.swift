@@ -190,41 +190,97 @@ struct NewSiteStartersTests {
         #expect(model.draft.themeID == "friendly")
     }
 
-    @Test("an EmDash site gets no starter, and can have any design")
-    func emdash() throws {
+    @Test("only the newsroom makes an EmDash site, with no starter pages and any design")
+    func newsroom() throws {
         let model = try model()
-        model.choose(.design("astropaper"))
-        model.draft.siteKind = .emdash
-        #expect(model.asksForTheme)
+        #expect(model.draft.siteKind == .anglesite)
+        model.choose(.kind("bakery"))
+        model.select(.newsroom)
+        #expect(model.category == .newsroom && model.choice == .newsroom)
+        #expect(model.choices == [.newsroom])
+        #expect(model.draft.siteKind == .emdash)
+        #expect(model.draft.starter == nil)
+        #expect(model.canCreate && model.asksForTheme)
         model.showThemes()
         #expect(model.step == .theme)
         #expect(model.themes.contains { $0.id == "astropaper" })
-        #expect(model.draft.themeID == "astropaper")
-        // A site for the owner alone again: a design that they chose there doesn't go with a starter.
+        model.chooseTheme(id: "astropaper")
         model.back()
-        model.choose(.kind("bakery"))
-        model.chooseTheme(id: "astroplate")
-        model.draft.siteKind = .anglesite
-        model.showThemes()
+        model.select(.newsroom)
+        #expect(model.draft.themeID == "astropaper", "the same row again changes nothing")
+
+        // Any other choice is an Anglesite site again, and the design doesn't go with a starter.
+        model.select(.starter("food"))
+        #expect(model.draft.siteKind == .anglesite)
         #expect(model.draft.themeID == "neon")
+        model.select(.newsroom)
+        model.select(.blank)
+        #expect(model.draft.siteKind == .anglesite)
     }
 
-    @Test("a design is built as itself after a theme was picked for an EmDash site")
-    func designAfterEmDash() async throws {
+    @Test("a design is built as itself after a theme was picked for a newsroom")
+    func designAfterNewsroom() throws {
         let model = try model()
-        model.choose(.design("cactus"))
-        model.draft.siteKind = .emdash
+        model.select(.newsroom)
         model.showThemes()
         model.chooseTheme(id: "friendly")
         model.back()
-        model.draft.siteKind = .anglesite
-        #expect(model.choice == .design("cactus") && model.canCreate && !model.asksForTheme)
-        model.settleTheme()
+        model.choose(.design("cactus"))
+        #expect(model.draft.siteKind == .anglesite)
+        #expect(model.canCreate && !model.asksForTheme)
         #expect(model.draft.themeID == "cactus")
         #expect(model.draft.siteType == SiteType(rawValue: try #require(model.catalog.theme(id: "cactus")?.category)))
     }
 
-    @Test("with no kinds the window offers the blank site alone")
+    @Test("a search for news shows the newsroom but chooses a starter for one writer", arguments: [
+        "news", "newspaper", "Local newspaper", "newsroom", "newspap", "magazine", "I run a news site",
+        "journalis", "journalist",
+    ])
+    func newsroomSearch(_ text: String) throws {
+        let model = try model()
+        model.query = text
+        #expect(model.choices.last == .newsroom, "\(model.choices)")
+        #expect(model.choice == .kind("blogger"), "\(model.choices)")
+        #expect(model.draft.siteKind == .anglesite)
+        #expect(model.canCreate)
+
+        // A press opens the newsroom's page, which the search would hide.
+        model.choose(.newsroom)
+        #expect(model.query.isEmpty)
+        #expect(model.category == .newsroom && model.choice == .newsroom)
+        #expect(model.draft.siteKind == .emdash)
+    }
+
+    @Test("a search that finds only the newsroom waits for a press")
+    func onlyNewsroomFound() throws {
+        let model = try model()
+        model.query = "EmDash"
+        #expect(model.choices == [.newsroom])
+        #expect(model.choice == .blank && model.draft.siteKind == .anglesite)
+        #expect(!model.canCreate)
+        model.query = ""
+        #expect(model.choice == .blank && model.canCreate)
+    }
+
+    @Test("other words don't bring up the newsroom", arguments: ["newsletter", "new", "team", "a team of writers", "bakery", "  "])
+    func notNewsroom(_ text: String) throws {
+        let model = try model()
+        model.query = text
+        #expect(!model.choices.contains(.newsroom))
+    }
+
+    @Test("words from Siri leave an open newsroom")
+    func siriLeavesNewsroom() throws {
+        for (words, choice) in [("plumber", NewSiteWizardModel.Choice.kind("plumber")), ("zzzz", .blank), ("EmDash", .blank)] {
+            let model = try model()
+            model.select(.newsroom)
+            model.search(for: words)
+            #expect(model.choice == choice)
+            #expect(model.draft.siteKind == .anglesite)
+        }
+    }
+
+    @Test("with no kinds the window offers the blank site and the newsroom")
     func noKinds() throws {
         let model = NewSiteWizardModel(
             catalog: ThemeCatalog(themes: [Theme(id: "classic", name: "Classic", blurb: "", swatch: [], cssVars: [:])]),
@@ -232,5 +288,7 @@ struct NewSiteStartersTests {
         #expect(model.starters.isEmpty)
         #expect(model.choices == [.blank])
         #expect(model.canCreate)
+        model.select(.newsroom)
+        #expect(model.draft.siteKind == .emdash && model.canCreate, "it needs no file of kinds")
     }
 }

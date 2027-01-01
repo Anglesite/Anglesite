@@ -122,8 +122,8 @@ public enum WXRRung {
     /// What tells the addresses of one site apart. The files of a site can write the same address with and
     /// without `www.`, and with `http` and `https`.
     static func addressKey(_ address: String) -> String {
-        guard let url = URLComponents(string: address.trimmingCharacters(in: .whitespacesAndNewlines)) else { return address }
-        let host = url.host?.lowercased() ?? ""
+        guard let url = URLComponents(string: ImportSnapshot.normalizeURL(address)) else { return address }
+        let host = url.host ?? ""
         let path = url.path.hasSuffix("/") ? String(url.path.dropLast()) : url.path
         return (host.hasPrefix("www.") ? String(host.dropFirst(4)) : host) + path + (url.query.map { "?" + $0 } ?? "")
     }
@@ -150,8 +150,8 @@ public enum WXRRung {
     private static func absolute(_ link: String, siteURL: String?) -> String {
         let link = link.trimmingCharacters(in: .whitespacesAndNewlines)
         guard link.hasPrefix("/"), !link.hasPrefix("//"), let siteURL,
-              let base = URL(string: siteURL.trimmingCharacters(in: .whitespacesAndNewlines)) else { return link }
-        return URL(string: link, relativeTo: base)?.absoluteString ?? link
+              let base = URL(webAddress: siteURL) else { return link }
+        return URL(webAddress: link, relativeTo: base)?.absoluteString ?? link
     }
 
     /// The name of a picture's file with its two folders, without the size that WordPress adds to the name of

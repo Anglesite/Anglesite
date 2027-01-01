@@ -57,7 +57,7 @@ public struct LinkPostImageCapture: Sendable {
     ) async -> String? {
         guard case let .created(filePath, identifier) = createResult,
               let siteDirectory,
-              let imageURL, let url = URL(string: imageURL)
+              let imageURL, let url = URL(webAddress: imageURL)
         else { return nil }
         return await capture(
             imageURL: url, entryRelativePath: filePath, slug: identifier,
