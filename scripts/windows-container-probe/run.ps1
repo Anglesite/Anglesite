@@ -50,10 +50,17 @@ do {
   }
   if (-not $ended -and $quiet.Elapsed.TotalSeconds -gt 20) {
     'FAILED: the probe hangs. Its threads:'
+    Set-Content "$Work\cmds.txt" "thread backtrace all`ndetach`nquit"
+    '=== A'
     $lldb = Start-Process -PassThru -NoNewWindow -FilePath lldb.exe -RedirectStandardOutput "$Work\threads.txt" `
-      -ArgumentList '--batch', '-p', $process.Id, '-o', '"thread backtrace all"', '-o', 'detach'
-    if (-not $lldb.WaitForExit(300000)) { $lldb.Kill() }
+      -ArgumentList '-p', $process.Id, '-o', '"thread backtrace all"', '-o', 'detach', '-o', 'quit'
+    if (-not $lldb.WaitForExit(120000)) { 'A did not end'; $lldb.Kill() }
     Get-Content "$Work\threads.txt"
+    '=== B'
+    $lldb = Start-Process -PassThru -NoNewWindow -FilePath lldb.exe -RedirectStandardOutput "$Work\threads2.txt" -RedirectStandardInput "$Work\cmds.txt" -ArgumentList '-p', $process.Id
+    if (-not $lldb.WaitForExit(120000)) { 'B did not end'; $lldb.Kill() }
+    Get-Content "$Work\threads2.txt"
+    '=== end'
     $process.Kill()
     exit 1
   }
