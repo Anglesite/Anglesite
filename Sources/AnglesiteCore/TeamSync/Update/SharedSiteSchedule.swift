@@ -57,7 +57,8 @@ public actor SharedSiteSchedule {
 
     private var status = Status()
     private var running: Task<Void, Never>?
-    private var loop: Task<Void, Never>?
+    /// The checks that come again and again. Tests wait for its end.
+    private(set) var loop: Task<Void, Never>?
 
     /// - Parameters:
     ///   - check: Gets the changes, as ``SharedSiteUpdater/update(unless:)``.
