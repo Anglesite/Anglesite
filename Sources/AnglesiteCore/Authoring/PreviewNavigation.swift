@@ -1,7 +1,4 @@
 import Foundation
-#if canImport(FoundationNetworking)
-import FoundationNetworking
-#endif
 
 /// Composes the URL the live-preview WKWebView should load when a page route is requested
 /// (e.g. by `PreviewSiteIntent`). Pure and `AnglesiteCore`-scoped so it's unit-testable on CI —
@@ -86,28 +83,5 @@ public enum PreviewNavigation {
         else { return false }
         let esi = { (parts: URLComponents) in (parts.queryItems ?? []).filter { $0.name == esiPreviewQueryKey } }
         return (wanted.queryItems ?? []).count == esi(wanted).count && esi(wanted) == esi(current)
-    }
-
-    /// Waits until the preview has a page, at most ten seconds. It finds a new file by itself.
-    ///
-    /// - Parameters:
-    ///   - url: The page in the preview.
-    ///   - ask: Gives the status that the preview answers with. `nil` is no answer.
-    public static func waits(for url: URL, ask: @Sendable (URL) async -> Int? = { await status(of: $0) }) async {
-        let clock = ContinuousClock()
-        let end = clock.now + .seconds(10)
-        while clock.now < end, !Task.isCancelled {
-            if let status = await ask(url), status != 404 { return }
-            try? await clock.sleep(for: .milliseconds(200))
-        }
-    }
-
-    /// The status of the preview's answer.
-    public static func status(of url: URL) async -> Int? {
-        #if canImport(Darwin)
-        (try? await URLSession.shared.data(from: url).1 as? HTTPURLResponse)?.statusCode
-        #else
-        try? await LocalHTTP.answer(to: URLRequest(url: url, timeoutInterval: 5)).status
-        #endif
     }
 }

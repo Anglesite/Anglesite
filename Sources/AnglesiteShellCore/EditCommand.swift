@@ -15,7 +15,7 @@ public enum EditCommand: Hashable, Sendable {
     case element(WYSIWYGPageElement)
     /// A block of the site's own, by the name of its component.
     case siteBlock(String)
-    case image, lineBreak, wordBreak, equation
+    case lineBreak, wordBreak, equation
     // Format
     case format(WYSIWYGTextBar.Format)
     case dateOrTime, ruby, copyStyle, pasteStyle
@@ -49,7 +49,6 @@ public enum EditCommand: Hashable, Sendable {
         case .siteBlock("AudioPlayer"): "Audio"
         case .siteBlock("Gallery"): "Image Gallery"
         case .siteBlock(let component): component
-        case .image: "Image…"
         case .lineBreak: "Line Break"
         case .wordBreak: "Line Break Opportunity"
         case .equation: "Equation…"
@@ -121,7 +120,7 @@ public enum EditCommand: Hashable, Sendable {
         case .increaseLevel: [.init(.rightBracket, .control)]
         case .decreaseLevel: [.init(.leftBracket, .control)]
         case .addLink: [.init(.letter("K"), .control)]
-        case .selectParent, .insert, .element, .siteBlock, .image, .lineBreak, .wordBreak, .format, .dateOrTime, .ruby,
+        case .selectParent, .insert, .element, .siteBlock, .lineBreak, .wordBreak, .format, .dateOrTime, .ruby,
              .direction, .removeLink:
             []
         }
