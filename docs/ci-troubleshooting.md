@@ -324,10 +324,10 @@ excluded.
 ## `linux-flatpak-build` — Flatpak manifest + AnglesiteLinux (non-required)
 
 **What it runs:** builds `packaging/flatpak/io.dwk.anglesite.linux.yml` for
-real inside a GNOME-SDK Flatpak sandbox and runs `AnglesiteLinuxTests`
+real inside a GNOME-SDK Flatpak sandbox and runs `AnglesiteShellCoreTests`
 inside the build shell via `flatpak-builder --build-shell`. Since #1968 that
 suite (the `ShellModel` lifecycle + engine-candidate tests) lives on the
-GTK-free `AnglesiteLinuxCore` library and *also* runs in `linux-build-test`
+GTK-free `AnglesiteShellCore` library and *also* runs in `linux-build-test`
 on every Swift PR; what only this lane covers is that the GTK/WebKitGTK
 executable still builds. `AnglesiteCoreTests` is out of scope, tracked in
 [#1284](https://github.com/Anglesite/Anglesite/issues/1284).
@@ -681,9 +681,9 @@ template's `cf` and `@cloudflare/vite-plugin` versions first.
 container) is the Linux counterpart to `build-test`, but only compiles and
 tests the subset of targets that are Darwin-independent so far
 (`AnglesiteSiteModel`, `AnglesiteQuickLookSupport`, `AnglesiteCore`,
-`AnglesiteBridgeCore`, and the Linux shell's GTK-free `AnglesiteLinuxCore`
+`AnglesiteBridgeCore`, and the Linux and Windows shells' `AnglesiteShellCore`
 as of this writing — the portable set expands as more of the cross-platform
-port lands). Its `swift test` is what runs `AnglesiteLinuxTests`
+port lands). Its `swift test` is what runs `AnglesiteShellCoreTests`
 (`ShellModel`'s site-lifecycle suite, #1968) on every Swift PR; the
 GTK/WebKitGTK adapter code in the `AnglesiteLinux` executable itself is still
 only built by the non-required Flatpak lane. A red here is either a

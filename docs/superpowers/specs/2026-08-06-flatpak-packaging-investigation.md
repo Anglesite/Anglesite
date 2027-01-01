@@ -11,7 +11,7 @@ interaction and resource bundling. **Live-verified end-to-end for #1293** on a r
 `flatpak-spawn --host`, resolves the document-portal bind-mount correctly, serves the Astro
 preview with the engine JS installed, and survives a long-lived interactive `podman exec -i`
 session — see §9's updated verification record. A CI lane (`linux-flatpak-build`) now builds the
-manifest and runs `AnglesiteLinuxTests` on every PR — currently `continue-on-error: true`, since
+manifest and runs `AnglesiteShellCoreTests` on every PR — currently `continue-on-error: true`, since
 `adwaita-swift`'s x86_64 build breaks on GitHub's runner for reasons unrelated to this repo (its
 own `Meta` dependency floats on a branch that moved out from under it; see #1385). End-user image
 distribution is still deferred (§8, tracked in #1291).
@@ -225,7 +225,7 @@ Flatpak install. It now tries, in order: `ANGLESITE_WYSIWYG_ENGINE_JS` env overr
 `/app/share/anglesite/wysiwyg-engine/engine.js` (the Flatpak-installed location, below); then the
 original cwd-relative path (unpackaged dev builds run from the repo root). The ordering/gating
 logic is split out into a pure `engineCandidates(environment:)` function (no file I/O), covered
-by a new `Tests/AnglesiteLinuxTests` target (`ShellModelEngineSourceTests`) added alongside it —
+by a new `Tests/AnglesiteShellCoreTests` target (`ShellModelEngineSourceTests`) added alongside it —
 unlike `PodmanContainerControlTests` (§4), this target *does* actually run: it depends on
 `AnglesiteLinux`, so it's gated the same `ANGLESITE_LINUX_SHELL=1` way the shell itself is, but
 none of its test code touches GTK/Adwaita, only the environment-driven candidate list. A missing bundle stays
