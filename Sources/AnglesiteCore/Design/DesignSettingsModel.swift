@@ -370,6 +370,17 @@ public final class DesignSettingsModel: Identifiable {
         return vars
     }
 
+    /// The site's design tokens as the pane shows them, with the changes that are not saved yet, for
+    /// another design tool. Throws when `global.css` can't be read.
+    public func tokensExport() throws -> DesignTokensExport {
+        let css = try String(
+            contentsOf: package.sourceURL.appendingPathComponent(DesignApplyService.globalCSSRelativePath), encoding: .utf8)
+        let name = name.trimmingCharacters(in: .whitespaces)
+        return try DesignTokensExport(
+            name: name.isEmpty ? package.url.deletingPathExtension().lastPathComponent : name,
+            css: DesignApplyService.upsertRootVars(changedVars, in: css) ?? css)
+    }
+
     /// Adds the rules that read the text size, shadow and page width tokens to the end of a site's
     /// `global.css` made before the template had them (``DesignSizeRules``), then shows those
     /// fields. No existing line of the file changes, and each default it adds is the value the

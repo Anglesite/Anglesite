@@ -1,5 +1,6 @@
 // Sources/AnglesiteApp/DesignSettingsView.swift
 import SwiftUI
+import UniformTypeIdentifiers
 import AnglesiteCore
 
 /// Website ▸ Design Settings… (#2555): a form over the site's `DESIGN.md` — name, colours, fonts,
@@ -10,6 +11,8 @@ struct DesignSettingsView: View {
     @Bindable var model: DesignSettingsModel
     /// Called after a successful save; the caller closes the sheet.
     let onDone: () -> Void
+    /// What the last export could not say to other tools, or why there is no file.
+    @State private var exportNote: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -108,6 +111,18 @@ struct DesignSettingsView: View {
                 } footer: {
                     Text("One rule per line. Anglesite's writing help and other tools that edit your website follow them.")
                 }
+                Section {
+                    LabeledContent("Design tokens") {
+                        Button("Export Tokens…", action: exportTokens)
+                    }
+                    if let exportNote {
+                        Text(verbatim: exportNote).font(.callout).foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Other Design Tools")
+                } footer: {
+                    Text("A file with these colors, fonts and sizes, for tools such as Figma and Penpot.")
+                }
             }
             .formStyle(.grouped)
 
@@ -127,6 +142,25 @@ struct DesignSettingsView: View {
             .padding(16)
         }
         .frame(width: 640, height: 680)
+    }
+
+    private func exportTokens() {
+        exportNote = nil
+        do {
+            let export = try model.tokensExport()
+            let panel = NSSavePanel()
+            panel.title = String(localized: "Export Tokens")
+            panel.nameFieldStringValue = "Design.\(export.fileExtension)"
+            panel.allowedContentTypes = [.json]
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            try export.data.write(to: url, options: .atomic)
+            if !export.cssOnly.isEmpty {
+                let names = export.cssOnly.map { "--\($0)" }.formatted(.list(type: .and))
+                exportNote = String(localized: "Other tools can't read these values, because the format has no place for them: \(names)")
+            }
+        } catch {
+            exportNote = String(localized: "Anglesite couldn't save the file. Try again.")
+        }
     }
 
     /// Shown in place of the text size, shadows and page width fields on a site made before the

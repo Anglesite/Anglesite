@@ -497,6 +497,9 @@
     "A BCP 47 language tag, e.g. \"en\", \"fr-CA\", \"es\". Screen readers and search engines use this to pronounce and index your content correctly." : {
 
     },
+    "A file with these colors, fonts and sizes, for tools such as Figma and Penpot." : {
+
+    },
     "A place where a long word can go on in the next line, only when the line is full." : {
       "comment" : "Insert menu: the help tag of Line Break Opportunity."
     },
@@ -1123,6 +1126,9 @@
 
     },
     "Anglesite couldn't save a new password for your site." : {
+
+    },
+    "Anglesite couldn't save the file. Try again." : {
 
     },
     "Anglesite couldn't save the kind of website." : {
@@ -2830,6 +2836,9 @@
     "Delete this form?" : {
 
     },
+    "Design tokens" : {
+
+    },
     "Different sides" : {
 
     },
@@ -2867,6 +2876,12 @@
 
     },
     "Export Messages" : {
+
+    },
+    "Export Tokens" : {
+
+    },
+    "Export Tokens…" : {
 
     },
     "Fields" : {
@@ -7241,6 +7256,9 @@
     "Other Color…" : {
 
     },
+    "Other Design Tools" : {
+
+    },
     "Other Hosts" : {
 
     },
@@ -7257,6 +7275,9 @@
 
     },
     "Other Services" : {
+
+    },
+    "Other tools can't read these values, because the format has no place for them: %@" : {
 
     },
     "Others will be able to join and post to it from any fediverse account." : {
@@ -8434,6 +8455,9 @@
     },
     "Show the themes in their own colors again" : {
       "comment" : "Theme chooser: tooltip of the button that removes the logo."
+    },
+    "Show where this value comes from" : {
+
     },
     "Shows the phone number, and lets you make it public." : {
 
@@ -10984,6 +11008,9 @@
 
     },
     "What's New in Anglesite" : {
+
+    },
+    "When" : {
 
     },
     "When a Worker on your site runs into an error in its own code, Anglesite reports it to the Worker's authors so they can fix it. The report is public and contains only the kind of error and where in the Worker's code it happened. The error text, your visitors' requests, and your site's address are never sent. You can turn this off at any time; it stops with your next publish." : {

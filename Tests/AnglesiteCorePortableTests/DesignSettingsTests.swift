@@ -54,6 +54,17 @@ struct DesignSettingsModelTests {
         #expect(model.colorWarnings.isEmpty)
     }
 
+    @Test("an export of the tokens has the changes that are not saved yet") @MainActor
+    func exportsTokens() throws {
+        let package = try Self.package(designMD: nil)
+        let model = DesignSettingsModel(package: package)
+        model.colors[0].value = "#14532d"
+        let text = String(decoding: try model.tokensExport().data, as: UTF8.self)
+        #expect(text.contains("#14532d") && !text.contains("#2563eb"))
+        let css = try String(contentsOf: package.sourceURL.appendingPathComponent("src/styles/global.css"), encoding: .utf8)
+        #expect(css.contains("--color-primary: #2563eb;"))
+    }
+
     @Test("a first save writes the colour to global.css and a whole DESIGN.md that is the owner's") @MainActor
     func firstSave() throws {
         let package = try Self.package(designMD: nil)
