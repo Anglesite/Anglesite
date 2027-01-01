@@ -46,14 +46,6 @@ jobs:
               }
             }
           }
-      - name: Build the parts
-        run: |
-          scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\parts.log" -Minutes 30 -Tries 2 `
-            -Arguments 'build', '-c', 'debug', '--package-path', 'packaging/windows/WindowsUI' | Out-Null
-          $code = $LASTEXITCODE
-          Select-String -Path "$env:RUNNER_TEMP\parts.log" -Pattern 'error:|Stack dump|Assertion' | Where-Object { $_.Line -notmatch 'SwiftCompile normal|`- error' } | Select-Object -ExpandProperty Line -Unique | Select-Object -First 80 | ForEach-Object { "E| $_" }
-          Get-Content "$env:RUNNER_TEMP\parts.log" -Tail 8 | ForEach-Object { $_.Substring(0, [Math]::Min(300, $_.Length)) }
-          exit $code
       - name: Build the window
         env:
           ANGLESITE_WINDOWS_SHELL: '1'

@@ -144,7 +144,7 @@ final class MainWindow {
         self.runtime = runtime
         await runtime.start(siteID: "windows-test", siteDirectory: URL(filePath: "."))
         switch await runtime.state {
-        case .ready(_, let url):
+        case .ready(_, let url, _):
             await preview.show(site: url)
             do {
                 show(paths: try await host.pages())
