@@ -39,7 +39,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readConfig } from "./config";
-import { readRedirects } from "./redirects";
+import { isPattern, readRedirects } from "./redirects";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -88,7 +88,7 @@ export interface RuntimeRoute {
 export interface ScanOptions {
   /** Lowercased hostnames that count as this site (e.g. `example.com`, `www.example.com`). */
   siteHosts?: Set<string>;
-  /** Site-absolute redirect sources; a trailing `*` makes an entry a prefix match (Cloudflare splat). */
+  /** Site-absolute redirect sources; a trailing `*` makes an entry a prefix match (Cloudflare splat), and `:name` is any one part. */
   redirectSources?: Set<string>;
   runtimeRoutes?: RuntimeRoute[];
 }
@@ -114,6 +114,7 @@ export class OutputIndex {
   private readonly files: Set<string>;
   private readonly exactRedirects = new Set<string>();
   private readonly prefixRedirects: string[] = [];
+  private readonly patternRedirects: RegExp[] = [];
   private readonly runtimeRoutes: RuntimeRoute[];
 
   constructor(files: Iterable<string>, redirectSources: Iterable<string> = [], runtimeRoutes: RuntimeRoute[] = []) {
@@ -122,6 +123,11 @@ export class OutputIndex {
     for (const source of redirectSources) {
       if (source.endsWith("*")) {
         this.prefixRedirects.push(source.slice(0, -1));
+      } else if (isPattern(source)) {
+        const parts = source.replace(/\/$/, "").split(/\*|:[A-Za-z]\w*/);
+        this.patternRedirects.push(
+          new RegExp(`^${parts.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^/]+")}/?$`),
+        );
       } else {
         this.exactRedirects.add(source);
         this.exactRedirects.add(source.endsWith("/") ? source.slice(0, -1) : `${source}/`);
@@ -151,7 +157,9 @@ export class OutputIndex {
   isRedirected(path: string): boolean {
     const decoded = safeDecode(path);
     if (this.exactRedirects.has(decoded)) return true;
-    return this.prefixRedirects.some((prefix) => decoded.startsWith(prefix));
+    return (
+      this.prefixRedirects.some((prefix) => decoded.startsWith(prefix)) || this.patternRedirects.some((pattern) => pattern.test(decoded))
+    );
   }
 
   /**

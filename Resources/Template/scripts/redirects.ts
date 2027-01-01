@@ -63,17 +63,43 @@ export function readRedirects(siteRoot: string): RedirectEntry[] {
   return valid;
 }
 
-/// Cloudflare Pages' `_redirects` plain-text format: one `source destination code` line per
-/// entry, trailing newline. See https://developers.cloudflare.com/pages/configuration/redirects/
-export function buildCloudflareRedirectsFile(entries: RedirectEntry[]): string {
-  if (entries.length === 0) return "";
-  return entries.map((e) => `${e.source} ${e.destination} ${e.code}`).join("\n") + "\n";
+/// The most rules Cloudflare takes in one `_redirects` file: single addresses, and patterns.
+/// See https://developers.cloudflare.com/workers/static-assets/redirects/
+const MAX_SINGLE_RULES = 2000;
+const MAX_PATTERN_RULES = 100;
+
+/// Returns `true` when `source` stands for more than one address, with `*` or a `:name`.
+export function isPattern(source: string): boolean {
+  return /\*|:[A-Za-z]/.test(source);
 }
 
-/// Astro's `redirects` config shape: a map of source path to `{ status, destination }`.
+/// Cloudflare's `_redirects` plain-text format: one `source destination code` line per
+/// entry, trailing newline. Single addresses go first, because Cloudflare counts each line after a
+/// pattern as a pattern. A pattern matches the last slash exactly, so it has a line with and one
+/// without. Over the limit, a single address still has the page that Astro writes for it.
+export function buildCloudflareRedirectsFile(entries: RedirectEntry[]): string {
+  const line = (source: string, e: RedirectEntry) => `${source} ${e.destination} ${e.code}`;
+  const single = entries.filter((e) => !isPattern(e.source)).map((e) => line(e.source, e));
+  const patterns = entries
+    .filter((e) => isPattern(e.source))
+    .flatMap((e) =>
+      e.source.endsWith("*") ? [line(e.source, e)] : [line(e.source.replace(/\/?$/, "/"), e), line(e.source.replace(/\/$/, ""), e)],
+    );
+  if (patterns.length > MAX_PATTERN_RULES) {
+    console.warn(
+      `[anglesite-redirects] Cloudflare takes ${MAX_PATTERN_RULES} patterns, and redirects.json has ${patterns.length}. The last ones have no effect.`,
+    );
+  }
+  const lines = [...single.slice(0, MAX_SINGLE_RULES), ...patterns.slice(0, MAX_PATTERN_RULES)];
+  return lines.length === 0 ? "" : lines.join("\n") + "\n";
+}
+
+/// Astro's `redirects` config shape: a map of source path to `{ status, destination }`. Astro can't
+/// write a page for a pattern.
 export function toAstroRedirectsConfig(entries: RedirectEntry[]): Record<string, { status: 301 | 302; destination: string }> {
   const config: Record<string, { status: 301 | 302; destination: string }> = {};
   for (const e of entries) {
+    if (isPattern(e.source)) continue;
     config[e.source] = { status: e.code, destination: e.destination };
   }
   return config;

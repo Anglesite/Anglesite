@@ -47,6 +47,17 @@ struct PlistEditorModelRedirectsTests {
         #expect(try RedirectsStore(sourceDirectory: model.sourceDirectory).load() == model.redirectEntries)
     }
 
+    @Test("a pasted list adds its redirects, and gives back the lines that it can't read")
+    func pastedList() async throws {
+        let model = try makeModel()
+        await model.load()
+        model.redirectEntries = [.init(source: "/shop", destination: "/store")]
+        let result = model.addRedirects(fromList: "/old -> /new 301\n/shop -> /elsewhere 301\nno arrow")
+        #expect(result.added == 1 && result.leftOut == 1 && result.unreadLines == ["no arrow"])
+        #expect(model.redirectEntries == [.init(source: "/shop", destination: "/store"), .init(source: "/old", destination: "/new")])
+        #expect(await model.saveRedirects())
+    }
+
     @Test("saveRedirects surfaces a validation failure via redirectsError and leaves isRedirectsDirty true")
     func saveValidationFailureSurfacesError() async throws {
         let model = try makeModel()

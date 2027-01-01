@@ -164,7 +164,9 @@ public enum ImportTransform {
             writeProblems: &writeProblems, onStep: onStep)
 
         // A draft has no address yet that an old link could open.
-        let redirectEntries = RedirectsEmitter.entries(for: classified.filter { !$0.item.hadPassword })
+        let redirectEntries = RedirectsEmitter.entries(
+            for: classified.filter { !$0.item.hadPassword },
+            keeping: (written.images + written.files).map { String($0.dropFirst("public".count)) })
         onStep(.writingRedirects(count: redirectEntries.count))
         writeRedirects(redirectEntries, sourceDirectory: sourceDirectory,
                        writeProblems: &writeProblems, onStep: onStep)
@@ -233,6 +235,7 @@ public enum ImportTransform {
         var picturesMadeSmaller = 0
         // What failed already has its reason.
         let reported = Set(writeProblems.map(\.sourceURL))
+        let newAddresses = ImportedLinks(classified)
 
         for classifiedItem in classified {
             let slug = itemSlug(for: classifiedItem.destination)
@@ -252,7 +255,7 @@ public enum ImportTransform {
             }
 
             var localizedItem = classifiedItem.item
-            localizedItem.markdown = withFiles.markdown
+            localizedItem.markdown = newAddresses.rewriting(withFiles.markdown)
             // The body isn't the only place an image URL reaches the emitted file: `photos` builds
             // its required `image:` from the item's `.photo` hint and `bookmarks` its optional one
             // from `images.first`. Both go through frontmatter, which `AssetLocalizer` never sees,

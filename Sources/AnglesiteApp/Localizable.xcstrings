@@ -11301,7 +11301,16 @@
     "^[%lld public post](inflect: true) will be left out. Something in it looks like an ID number or a password, and that stops you from publishing." : {
 
     },
+    "^[%lld redirect](inflect: true) added." : {
+
+    },
     "^[Follow %lld account](inflect: true) again after the move" : {
+
+    },
+    "Add a List of Redirects" : {
+
+    },
+    "Add a List…" : {
 
     },
     "claude-code-acp" : {
@@ -11335,6 +11344,9 @@
 
     },
     "example.com, example.org" : {
+
+    },
+    "Example: /old-page -> /new-page 301" : {
 
     },
     "gpt-4o-mini" : {
@@ -11388,10 +11400,16 @@
     "name" : {
 
     },
+    "Not added, because your site has a page or a redirect at that address: %lld" : {
+
+    },
     "Nothing was imported." : {
 
     },
     "owner@example.com" : {
+
+    },
+    "Paste the list from your old website, one redirect on each line. In Squarespace, it's in the Developer Tools panel, under URL Mappings." : {
 
     },
     "property" : {
@@ -11407,6 +11425,9 @@
 
     },
     "stays at %@" : {
+
+    },
+    "The lines above aren't a redirect. Correct them and add them again, or leave them out." : {
 
     },
     "These files are from different websites." : {
