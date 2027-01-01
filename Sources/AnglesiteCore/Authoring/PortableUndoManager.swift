@@ -42,6 +42,9 @@ public final class UndoManager {
     public var canRedo: Bool { !redoStack.isEmpty }
     public var undoActionName: String { undoStack.last?.name ?? "" }
     public var redoActionName: String { redoStack.last?.name ?? "" }
+    /// In English, as the other words of the Linux and Windows shells are.
+    public var undoMenuItemTitle: String { undoActionName.isEmpty ? "Undo" : "Undo \(undoActionName)" }
+    public var redoMenuItemTitle: String { redoActionName.isEmpty ? "Redo" : "Redo \(redoActionName)" }
 
     public func beginUndoGrouping() {
         depth += 1

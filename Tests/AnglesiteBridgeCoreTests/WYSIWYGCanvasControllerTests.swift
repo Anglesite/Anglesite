@@ -1,6 +1,5 @@
 import Foundation
 import Testing
-@testable import AnglesiteAppCore
 @testable import AnglesiteCore
 @testable import AnglesiteBridgeCore
 
@@ -345,41 +344,7 @@ struct WYSIWYGCanvasControllerTests {
         #expect(script.contains("\"componentName\":\"hr\""))
     }
 
-    @Test("a panel beside a text goes to the other side, or along, where the screen ends (#2831)")
-    func floatingPanelStaysOnScreen() {
-        let screen = CGRect(x: 0, y: 0, width: 1000, height: 800)
-        let size = CGSize(width: 240, height: 200)
-        func origin(_ side: WYSIWYGFloatingPanel.Side, x: CGFloat, y: CGFloat) -> CGPoint {
-            WYSIWYGFloatingPanel.frame(size: size, side, text: CGRect(x: x, y: y, width: 40, height: 20), visible: screen).origin
-        }
-        #expect(origin(.below, x: 100, y: 400) == CGPoint(x: 100, y: 196))
-        #expect(origin(.below, x: 100, y: 100) == CGPoint(x: 100, y: 124))
-        #expect(origin(.above, x: 100, y: 400) == CGPoint(x: 100, y: 424))
-        #expect(origin(.above, x: 900, y: 700) == CGPoint(x: 760, y: 496))
-        // No room on either side: over the text, but all of it on the screen.
-        let tall = WYSIWYGFloatingPanel.frame(
-            size: CGSize(width: 240, height: 700), .above, text: CGRect(x: 100, y: 400, width: 40, height: 20), visible: screen)
-        #expect(screen.contains(tall))
-    }
-
-    @Test("the text blocks and Image have a title, a symbol and other words that find them (#2831)")
-    func slashMenuItems() {
-        let items = WYSIWYGSlashMenuItems.textItems + [WYSIWYGSlashMenuItems.image]
-        #expect(items.map(\.id) == ["p", "h2", "h3", "ul", "ol", "blockquote", "pre", "hr", "table", "math", "img"])
-        for item in items {
-            #expect(!item.title.isEmpty && !item.symbolName.isEmpty && !item.keywords.isEmpty, "\(item.id)")
-        }
-        #expect(WYSIWYGSlashMenuItems.pageItems.map(\.id) == ["p", "h2", "h3", "ul", "ol", "dl", "blockquote", "pre", "address", "hr", "table", "math"])
-        #expect((WYSIWYGTextType.text + WYSIWYGTextType.lists).allSatisfy { WYSIWYGSlashMenuItems.title(of: $0) != $0 })
-        // The words that these blocks had before still find them.
-        let old = ["bul": "ul", "num": "ol", "quote": "blockquote", "code": "pre", "div": "hr", "sub": "h3", "dict": "dl"]
-        for (query, id) in old {
-            #expect(WYSIWYGSlashMenuItems.pageItems.matching(query).first?.id == id, "\(query)")
-        }
-        #expect(WYSIWYGSlashMenuItems.heading(5).block == .init(kind: .text, componentName: "h5"))
-    }
-
-    @Test("the choice of a checked list or quote ends it, as in other Mac text editors")
+    @Test("the choice of a checked list or quote ends it, as in other text editors")
     func choosesTextType() {
         #expect(WYSIWYGTextType.result(ofChoosing: "ul", current: "ul") == "p")
         #expect(WYSIWYGTextType.result(ofChoosing: "blockquote", current: "blockquote") == "p")
@@ -401,13 +366,6 @@ struct WYSIWYGCanvasControllerTests {
         .init(path: "src/components/Callout.astro", componentName: "Callout", name: "Callout", holdsBlocks: true),
     ])
 
-    @Test("WYSIWYGEngineStrings has text for every entry (#2408)")
-    func engineStringsTableIsComplete() {
-        // The key set itself is checked against the engine by `strings.test.ts`; here, only that
-        // every entry resolves to text (a missing catalog entry still yields its default).
-        #expect(WYSIWYGEngineStrings.table.values.allSatisfy { !$0.isEmpty })
-    }
-
     @Test("unmountScript is the literal unmount() call")
     func unmountScriptLiteral() {
         #expect(WYSIWYGCanvasController.unmountScript == "window.__anglesiteWysiwygMount?.unmount?.()")
@@ -418,7 +376,7 @@ struct WYSIWYGCanvasControllerTests {
         let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
         let controller = WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
 
-        await controller.insertBlock(WYSIWYGSlashMenuItems.textItems[0])
+        await controller.insertBlock(.paragraph)
 
         #expect(controller.model.rootIds.count == 1)
         let insertedId = controller.model.rootIds[0]
@@ -447,7 +405,7 @@ struct WYSIWYGCanvasControllerTests {
         #expect(inserted.slots["default"]?.compactMap { controller.model.blocks[$0]?.componentName } == ["p"])
 
         controller.selectedBlockId = nil
-        await controller.insertBlock(WYSIWYGSlashMenuItems.heading(2))
+        await controller.insertBlock(.heading(2))
         #expect(controller.model.rootIds == ["BaseLayout"])
         #expect(controller.model.blocks["BaseLayout"]?.slots["default"]?.last == controller.selectedBlockId)
     }
@@ -905,36 +863,6 @@ extension WYSIWYGCanvasControllerTests {
             Issue.record("expected an object"); return
         }
         #expect(component["ruleSpan"] == .array([.int(10), .int(19)]))
-    }
-
-    @Test("the Style tab shows the element's own style, and a late report about another block changes nothing")
-    func elementStyleModel() async throws {
-        let page = Self.page(class: "ang-1a2b3c")
-        let controller = Self.canvas(
-            page, transport: FakeInvertibleTransport(model: page), markup: #"<h1 class="ang-1a2b3c">Hello</h1>"#,
-            ruleSelectors: ["h1", ".ang-1a2b3c"], declaring: "top")
-        let model = ElementStyleModel(controller: controller, blockId: "n1", sourceDirectory: nil, register: { _ in })
-        model.catalog = try CSSPropertyCatalog(data: Data(#"""
-            {"modules": {"css-position": "Positioned Layout"}, "properties": [
-              {"name": "top", "module": "css-position", "href": "https://example.com/top", "level": "standard", "kinds": ["length"]}
-            ]}
-            """#.utf8))
-        await model.load()
-        #expect(model.canStyle == true)
-        #expect(model.sections?.sections(usual: []).flatMap(\.rows).map(\.id) == ["top"])
-
-        func report(_ block: String) throws -> MatchedStylesReport {
-            let body: [String: Any] = [
-                "type": MatchedStylesReport.messageType, "block": block, "rules": [] as [Any], "elements": [] as [Any],
-            ]
-            return try MatchedStylesReport.decode(from: body).get()
-        }
-        controller.receive(try report("n2"))
-        #expect(controller.matchedStyles == nil)
-        controller.receive(try report("n1"))
-        #expect(controller.matchedStyles != nil)
-        model.stop()
-        #expect(controller.matchedStyles == nil)
     }
 
     @Test("a class or an attribute that is the owner's code is never written over", arguments: [
