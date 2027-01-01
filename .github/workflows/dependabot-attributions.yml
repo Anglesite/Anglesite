@@ -26,9 +26,12 @@ name: Dependabot attributions
 #
 # Then commit the manifests to the Dependabot branch and start CI on that commit. The `pull_request`
 # run of a push made with GITHUB_TOKEN waits for approval, so CI is also dispatched explicitly
-# (workflow_dispatch needs no approval); its check runs land on the new head, where branch
-# protection reads them. Its Mac jobs go to the self-hosted Mac, as those of the PR's first run do
-# (docs/ci-troubleshooting.md ▸ "Self-hosted Mac runner"), so nobody has to approve the waiting run.
+# (workflow_dispatch needs no approval). GitHub does not count a dispatched run's checks for the
+# ruleset, so dependabot-nightly.yml reports a passed one as a commit status before it merges
+# (scripts/merge-dependabot-prs.py ▸ `report`). Windows is dispatched too: its tests compare the
+# manifests with the lockfiles, so its run on Dependabot's own commit can be red. CI's Mac jobs go
+# to the self-hosted Mac, as those of the PR's first run do (docs/ci-troubleshooting.md ▸
+# "Self-hosted Mac runner"), so nobody has to approve the waiting runs.
 #
 # Dependency code runs here (npm with --ignore-scripts; Swift dependency manifests, which SwiftPM
 # evaluates in the macOS sandbox), so the checkout keeps no token in .git/config and only the
@@ -186,10 +189,11 @@ jobs:
           git commit -F "$RUNNER_TEMP/message.txt"
           git push "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "HEAD:$HEAD_REF"
           gh workflow run ci.yml --ref "$HEAD_REF"
+          gh workflow run windows.yml --ref "$HEAD_REF"
           {
             echo "### Attribution manifests regenerated"
             echo
-            echo "Pushed $(git rev-parse --short HEAD) to \`$HEAD_REF\` and started CI on it."
+            echo "Pushed $(git rev-parse --short HEAD) to \`$HEAD_REF\` and started CI and Windows on it."
             if [ -s "$RUNNER_TEMP/carried.txt" ]; then
               echo; echo '```'; cat "$RUNNER_TEMP/carried.txt"; echo '```'
             fi

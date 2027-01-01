@@ -6,7 +6,7 @@ the document-portal folder picker bind-mounts correctly into a real podman conta
 `flatpak-spawn --host`, and the Astro preview serves. See
 [`docs/superpowers/specs/2026-08-06-flatpak-packaging-investigation.md`](../../docs/superpowers/specs/2026-08-06-flatpak-packaging-investigation.md)
 for the design rationale and §9 for the verification record. A CI lane (`linux-flatpak-build` in
-`.github/workflows/ci.yml`) now builds this manifest and runs `AnglesiteLinuxTests` on every PR.
+`.github/workflows/ci.yml`) now builds this manifest and runs `AnglesiteShellCoreTests` on every PR.
 
 ## Files
 
@@ -40,13 +40,13 @@ for the design rationale and §9 for the verification record. A CI lane (`linux-
      packaging/flatpak/build-dir packaging/flatpak/io.dwk.anglesite.linux.yml
    ```
 4. `flatpak run io.dwk.anglesite.linux`, open a `.anglesite` package via the folder picker, and
-   confirm the preview boots. `AnglesiteLinuxTests` (and, once
+   confirm the preview boots. `AnglesiteShellCoreTests` (and, once
    [#1284](https://github.com/Anglesite/Anglesite/issues/1284) purity-sweeps `AnglesiteCoreTests`
    onto Linux, `PodmanContainerControlTests`/`DocumentPortalResolutionTests` too) run inside the
    same sandbox non-interactively via `flatpak-builder --build-shell`:
    ```sh
    flatpak-builder --build-shell=anglesite-linux packaging/flatpak/build-dir packaging/flatpak/io.dwk.anglesite.linux.yml <<'EOF'
-   ANGLESITE_LINUX_SHELL=1 swift test --filter AnglesiteLinuxTests
+   ANGLESITE_LINUX_SHELL=1 swift test --filter AnglesiteShellCoreTests
    exit
    EOF
    ```

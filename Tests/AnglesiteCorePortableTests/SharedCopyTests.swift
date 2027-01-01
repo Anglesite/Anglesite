@@ -445,6 +445,15 @@ struct SharedCopyTests {
         var afterPush: @Sendable () async throws -> Void = {}
         var canRecord = true
         var canWriteFiles = true
+        /// Whether the system would ask the person for the sign-in, and whether it can't ask now.
+        var asksForSignIn = false
+        var isSilent = false
+
+        var withoutUserInteraction: any SharedCopyEngine {
+            var silent = self
+            silent.isSilent = true
+            return silent
+        }
 
         func clone(from address: String, to directory: URL) async throws {
             if let clone { return try await clone(directory) }
@@ -454,7 +463,10 @@ struct SharedCopyTests {
             guard canWriteFiles else { throw SharedCopyFailure(reason: "no files now") }
             try await engine.writeFiles(in: directory)
         }
-        func fetch(in directory: URL) async throws { try await engine.fetch(in: directory) }
+        func fetch(in directory: URL) async throws {
+            if asksForSignIn && isSilent { throw SharedCopyFailure(reason: "no question now") }
+            try await engine.fetch(in: directory)
+        }
         func version(of reference: String, in directory: URL) async throws -> SharedCopyVersion? {
             try await engine.version(of: reference, in: directory)
         }

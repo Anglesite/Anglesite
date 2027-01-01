@@ -152,7 +152,7 @@ extension SharedSiteUpdater {
         private static func text(_ data: Data) -> String? { data.contains(0) ? nil : String(data: data, encoding: .utf8) }
     }
 
-    /// The same merge as in the last ``update(unless:)``, with what this person changed after it.
+    /// The same merge as in the last ``update(unless:ownerIsPresent:)``, with what this person changed after it.
     private func merge(_ path: String, state: SharedSiteState, newest: SharedCopyVersion) async throws -> OpenFile {
         let held = state.open[path]
         let base = if let text = held?.text { Data(text.utf8) } else { try await contents(of: path, at: held?.version.flatMap(SharedCopyVersion.init)) }
