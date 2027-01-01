@@ -369,19 +369,25 @@ public actor DeployCommand {
         }
         var wellKnownArtifactWarnings: [PreDeployCheck.ScanWarning] = []
         let buildResult: DeployStepResult
-        switch await executor.runBuildWithClaimManifest(
-            siteDirectory: siteDirectory,
-            environment: baseEnvironment,
-            source: "deploy:\(siteID):build",
-            claimManifest: WellKnownInventory.claimManifest(from: wellKnownInventory)
-        ) {
-        case .unsupported:
-            buildResult = await executor.run(
-                step: .build,
+        let buildSource = "deploy:\(siteID):build"
+        // What the plain build step gave, when the executor has no build with a claim manifest.
+        var plainBuild = DeployStepResult(exitCode: nil, output: "")
+        let build = await LogCenter.shared.step("build", source: buildSource) {
+            let outcome = await executor.runBuildWithClaimManifest(
                 siteDirectory: siteDirectory,
                 environment: baseEnvironment,
-                source: "deploy:\(siteID):build"
+                source: buildSource,
+                claimManifest: WellKnownInventory.claimManifest(from: wellKnownInventory)
             )
+            if case .unsupported = outcome {
+                plainBuild = await executor.run(
+                    step: .build, siteDirectory: siteDirectory, environment: baseEnvironment, source: buildSource)
+            }
+            return outcome
+        }
+        switch build {
+        case .unsupported:
+            buildResult = plainBuild
             if PublishCancellation.current?.isCanceled == true {
                 return .failed(reason: PublishCancellation.canceledReason, exitCode: nil)
             }
@@ -436,12 +442,11 @@ public actor DeployCommand {
         // rule in CLAUDE.md, the app cannot bypass plugin security hooks; the UI sheet for
         // `.blocked` has no override, and no `DeployTarget` conformer gets a hook here.
         onProgress?(.deployPreflight)
-        let preflightResult = await executor.run(
-            step: .preflight,
-            siteDirectory: siteDirectory,
-            environment: baseEnvironment,
-            source: "deploy:\(siteID):preflight"
-        )
+        let preflightSource = "deploy:\(siteID):preflight"
+        let preflightResult = await LogCenter.shared.step("safety check", source: preflightSource) {
+            await executor.run(
+                step: .preflight, siteDirectory: siteDirectory, environment: baseEnvironment, source: preflightSource)
+        }
         // #2315: a preflight the owner stopped was terminated mid-scan; its partial report is
         // not a verdict, so it must not reach `onPreflight` or read as `.blocked`.
         if PublishCancellation.current?.isCanceled == true {
@@ -488,7 +493,9 @@ public actor DeployCommand {
         // Hand off to the target: publish the build and perform any post-publish effects
         // (Cloudflare's URL extraction, custom-domain attach, Markdown for Agents, `.site-config`
         // persistence, R2 bundle upload — see `CloudflareDeployTarget.publish`).
-        return await target.publish(context: context)
+        return await LogCenter.shared.step("upload", source: "deploy:\(siteID)") {
+            await target.publish(context: context)
+        }
     }
 
     // MARK: Scan report parsing

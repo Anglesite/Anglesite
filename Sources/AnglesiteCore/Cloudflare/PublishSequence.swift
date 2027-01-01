@@ -165,6 +165,14 @@ public struct PublishSequence: Sendable {
     public func publish(
         _ site: Site, to target: any DeployTarget, with executor: any DeployExecutor, observers: Observers = Observers()
     ) async -> Outcome {
+        await logCenter.step("publish", source: "deploy:\(site.id)") {
+            await publishSteps(site, to: target, with: executor, observers: observers)
+        }
+    }
+
+    private func publishSteps(
+        _ site: Site, to target: any DeployTarget, with executor: any DeployExecutor, observers: Observers
+    ) async -> Outcome {
         // The steps below make and publish a Cloudflare Worker. Without this, a site on another host stops
         // later for want of a Cloudflare token, which a sign-in can't put right.
         guard target is CloudflareDeployTarget else {

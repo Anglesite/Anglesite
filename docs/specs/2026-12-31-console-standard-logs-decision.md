@@ -33,10 +33,15 @@ that show it, and the programs that write to it through a pipe.
 | `log`, `debug`, `trace`, `info`, `warn`, `error`, `assert` | A level each |
 | The four groups of levels | The filters of the Debug pane, and the symbol of each line |
 | `clear` | The Debug pane's Clear button |
-| `group`, `groupCollapsed`, `groupEnd`, `count`, `countReset`, `time`, `timeLog`, `timeEnd` | Not yet. Node prints a program's groups as indented text, and its counters and timers as plain lines |
+| `group`, `groupEnd` | A step of the app's own work (`LogCenter.step`), such as "publish" or "build". The Debug pane opens and closes it |
+| `groupCollapsed` | Not used: each group starts open, so that it can't hide an error |
+| `time`, `timeEnd` | Each step says how long it took when it ends, also when it fails |
+| `count`, `countReset`, `timeLog` | Not used by the app. A program prints them as plain lines. The Debug pane counts a line that repeats |
 | `%s` and the other format specifiers | Not needed: Swift and JavaScript put values in the text before it is logged |
 | `table` | Not as a table: a program draws it as text |
 | `dir`, `dirxml` | Don't fit. They show a live object or element, and the log holds only text |
+
+A program's own groups, as Node prints them, stay indented text: the log doesn't guess where they end.
 
 ## What doesn't change
 

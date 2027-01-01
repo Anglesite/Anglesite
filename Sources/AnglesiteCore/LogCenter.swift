@@ -44,6 +44,8 @@ public actor LogCenter {
         public let stream: Stream
         /// What kind of line this is, in the console standard's terms.
         public let level: ConsoleLevel
+        /// The ids of the ``ConsoleLevel/group`` lines that this line is under, outermost first.
+        public let groups: [UInt64]
         /// The line's text.
         public let text: String
 
@@ -56,15 +58,18 @@ public actor LogCenter {
         ///   - source: What wrote it.
         ///   - stream: The pipe it came from.
         ///   - level: Its level. Leave it out for a program's line that states none, or only in its text.
+        ///   - groups: The ids of the groups that it is in, outermost first.
         ///   - text: The line.
         public init(
-            id: UInt64, timestamp: Date, source: String, stream: Stream, level: ConsoleLevel? = nil, text: String
+            id: UInt64, timestamp: Date, source: String, stream: Stream, level: ConsoleLevel? = nil,
+            groups: [UInt64] = [], text: String
         ) {
             self.id = id
             self.timestamp = timestamp
             self.source = source
             self.stream = stream
             self.level = level ?? .stated(in: text)
+            self.groups = groups
             self.text = text
         }
     }
@@ -97,6 +102,8 @@ public actor LogCenter {
 
     private var nextID: UInt64 = 0
     private var buffer: [LogLine] = []
+    /// The ids of the open groups of each source.
+    private var openGroups: [String: [UInt64]] = [:]
     private var subscribers: [UUID: AsyncStream<LogLine>.Continuation] = [:]
 
     /// `bufferCapacity` bounds the retained history (preconditioned positive); the default
@@ -132,10 +139,73 @@ public actor LogCenter {
         record(source: source, stream: level.stream, level: level, text: text, timestamp: timestamp)
     }
 
-    private func record(source: String, stream: Stream, level: ConsoleLevel?, text: String, timestamp: Date) {
+    /// Runs `work` as one step: everything that `source` logs meanwhile is in a group named `label`,
+    /// and a line after the group says how long it took. These are the console standard's `group`,
+    /// `groupEnd`, `time` and `timeEnd`, as one call so that a group always ends.
+    ///
+    /// A source is a console of its own. A source whose name starts with this one and a colon, such as
+    /// `deploy:<site>:build` under `deploy:<site>`, is part of it, so its lines are in the group too.
+    ///
+    /// - Parameters:
+    ///   - label: The name of the step.
+    ///   - source: Which component does it.
+    ///   - isolation: The caller's actor, which `work` runs on.
+    ///   - work: The step.
+    /// - Returns: What `work` returns.
+    /// - Throws: What `work` throws.
+    public func step<Result>(
+        _ label: String, source: String, isolation: isolated (any Actor)? = #isolation,
+        _ work: () async throws -> Result
+    ) async rethrows -> Result {
+        let group = await openGroup(label, source: source)
+        let start = ContinuousClock.now
+        do {
+            let result = try await work()
+            await close(group, label, source: source, after: .now - start)
+            return result
+        } catch {
+            await close(group, label, source: source, after: .now - start)
+            throw error
+        }
+    }
+
+    private func openGroup(_ label: String, source: String) -> UInt64 {
+        let id = record(
+            source: source, stream: ConsoleLevel.group.stream, level: .group, text: label, timestamp: Date())
+        openGroups[source, default: []].append(id)
+        return id
+    }
+
+    /// Ends `group` by its id, and not simply the newest one, because two steps of a source can overlap.
+    private func close(_ group: UInt64, _ label: String, source: String, after duration: Duration) {
+        openGroups[source]?.removeAll { $0 == group }
+        if openGroups[source]?.isEmpty == true { openGroups[source] = nil }
+        append(source: source, level: .timeEnd, text: "\(label): \(Self.text(for: duration))")
+    }
+
+    static func text(for duration: Duration) -> String {
+        let seconds = duration / .seconds(1)
+        return seconds < 1 ? "\(Int((seconds * 1000).rounded())) ms" : String(format: "%.1f s", seconds)
+    }
+
+    /// The open groups of `source` and of the sources that it is part of, oldest first.
+    private func groups(around source: String) -> [UInt64] {
+        guard !openGroups.isEmpty else { return [] }
+        return openGroups
+            .filter { source == $0.key || source.hasPrefix($0.key + ":") }
+            .flatMap(\.value)
+            .sorted()
+    }
+
+    @discardableResult
+    private func record(
+        source: String, stream: Stream, level: ConsoleLevel?, text: String, timestamp: Date
+    ) -> UInt64 {
         let id = nextID
         nextID &+= 1
-        let line = LogLine(id: id, timestamp: timestamp, source: source, stream: stream, level: level, text: text)
+        let line = LogLine(
+            id: id, timestamp: timestamp, source: source, stream: stream, level: level,
+            groups: groups(around: source), text: text)
         buffer.append(line)
         if buffer.count > bufferCapacity {
             buffer.removeFirst(buffer.count - bufferCapacity)
@@ -143,6 +213,7 @@ public actor LogCenter {
         for continuation in subscribers.values {
             continuation.yield(line)
         }
+        return id
     }
 
     /// Snapshot of currently retained lines, oldest first.
@@ -207,12 +278,13 @@ public extension Sequence where Element == LogCenter.LogLine {
     }
 
     /// Renders the lines as plain text — one `HH:mm:ss.SSS  [source/level]  text` row each —
-    /// for the Debug pane's copy-to-clipboard and save-to-file actions.
+    /// for the Debug pane's copy-to-clipboard and save-to-file actions. The text of a line in a group
+    /// starts two spaces further in, as Node prints it.
     func exportText(timestampFormat: String = "HH:mm:ss.SSS") -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = timestampFormat
         return map { line in
-            "\(formatter.string(from: line.timestamp))  [\(line.source)/\(line.level.rawValue)]  \(line.text)"
+            "\(formatter.string(from: line.timestamp))  [\(line.source)/\(line.level.rawValue)]  \(String(repeating: "  ", count: line.groups.count))\(line.text)"
         }.joined(separator: "\n")
     }
 }
