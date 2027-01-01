@@ -922,6 +922,10 @@ jobs:
     # 60, not 40, since #128: a cold hosted run on `xcode-27` needs 34 minutes before the release
     # build, and that build was not complete 10 minutes later.
     timeout-minutes: 60
+    env:
+      # For both test steps (scripts/swift-test.sh): a test that never ended kept this job, and the
+      # machine-wide test lock, for the whole hour.
+      ANGLESITE_TEST_PROGRAM_LIMIT_SECONDS: 600
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -1366,6 +1370,8 @@ jobs:
       # renamed test target would otherwise leave this lane green with nothing run.
       - name: Test (AnglesiteAppTests, AnglesiteIntentsTests)
         id: swift-test
+        env:
+          ANGLESITE_TEST_PROGRAM_LIMIT_SECONDS: 600
         run: |
           set -o pipefail
           status=0
