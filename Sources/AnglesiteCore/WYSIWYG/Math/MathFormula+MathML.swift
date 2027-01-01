@@ -214,6 +214,24 @@ extension MathFormula {
         self.init(math, in: source)
     }
 
+    /// Reads a `<math>` element for the Equation sheet, as ``init(mathML:)`` does. A formula from another
+    /// website can have parts that the sheet can't change, such as a space that KaTeX put there. When it also
+    /// has the LaTeX that it was made from, and this app knows all of that, the sheet gets that formula.
+    public init?(editing source: String) {
+        self.init(mathML: source)
+        guard hasSealedPart, let formula = madeAgain(from: source) else { return }
+        self = formula
+    }
+
+    /// This formula from the LaTeX in its annotation, or `nil` when it has none that this app knows.
+    private func madeAgain(from source: String) -> MathFormula? {
+        guard let annotation = source.firstMatch(of: #/<annotation\s[^>]*application/x-tex[^>]*>([^<]*)</annotation\s*>/#)?.output.1,
+              let latex = MathElementReader.decoded(String(annotation), allowsBraces: true),
+              var formula = try? MathFormula(latex: latex, isBlock: isBlock), !formula.row.isEmpty else { return nil }
+        formula.attributes = attributes
+        return formula
+    }
+
     /// Reads a `<math>` element that the owner typed or pasted. A page shows HTML in a formula too, which can
     /// load or run something, so here only MathML itself is a formula.
     /// - Returns: `nil` also when the source has an element that isn't MathML, a link or an event handler.
@@ -230,9 +248,11 @@ extension MathFormula {
     /// - Throws: What isn't right in the LaTeX.
     public static func pasted(html: String?, text: String) throws(MathLaTeXProblem) -> MathFormula {
         for source in [html, text].compactMap(\.self) {
-            guard let start = source.range(of: "<math"), let end = source.range(of: "</math>", range: start.upperBound..<source.endIndex),
-                  let formula = MathFormula(typedMathML: String(source[start.lowerBound..<end.upperBound])) else { continue }
-            return formula
+            guard let start = source.range(of: "<math"), let end = source.range(of: "</math>", range: start.upperBound..<source.endIndex)
+            else { continue }
+            let source = String(source[start.lowerBound..<end.upperBound])
+            guard let formula = MathFormula(typedMathML: source) else { continue }
+            return formula.hasSealedPart ? formula.madeAgain(from: source) ?? formula : formula
         }
         return try MathFormula(latex: text, isBlock: false)
     }

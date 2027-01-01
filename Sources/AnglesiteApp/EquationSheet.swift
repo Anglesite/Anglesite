@@ -361,7 +361,7 @@ enum EquationSheetPresenter {
     ///   - window: The window that the sheet is for.
     /// - Returns: The new `<math>` element, or `nil` when the owner cancels.
     static func ask(_ source: String?, isBlock: Bool, over window: NSWindow) async -> String? {
-        guard let formula = source.map(MathFormula.init(mathML:)) ?? MathFormula(row: [], isBlock: isBlock) else {
+        guard let formula = source.map(MathFormula.init(editing:)) ?? MathFormula(row: [], isBlock: isBlock) else {
             let alert = NSAlert()
             alert.messageText = String(localized: "This equation can’t be changed here")
             alert.informativeText = String(localized: "Its MathML has a comment or something else that Anglesite would lose. You can change it in the page’s code, or delete it and add a new one.")

@@ -1,4 +1,5 @@
 import type { BlockModel, RichTextRun } from "./types.js";
+import { MATHML_ELEMENTS, foreignFormula, markupOf } from "./foreign-formula.js";
 import { BLOCK_ID_ATTR } from "./hit-test.js";
 
 /**
@@ -28,9 +29,6 @@ const isHolder = (node: Node | null): node is HTMLElement => (node as Element | 
 /** `text` without the characters that only keep a place for the caret. */
 export const withoutFiller = (text: string): string => text.replaceAll(FILLER, "");
 
-/** Text in HTML and in an Astro page, where a brace starts an expression. */
-const escapeBraces = (html: string): string => html.replaceAll("{", "&#123;").replaceAll("}", "&#125;");
-
 /** The `<math>` elements in `root`, and not those in another one. */
 export function formulasIn(root: ParentNode): Element[] {
   return Array.from(root.querySelectorAll("math")).filter((math) => !math.parentElement?.closest("math"));
@@ -47,7 +45,7 @@ export function formulaSource(math: Element): string {
       if (name.startsWith("data-astro-") || name === BLOCK_ID_ATTR) el.removeAttribute(name);
     }
   }
-  return escapeBraces(copy.outerHTML);
+  return markupOf(copy);
 }
 
 /** A `<math>` for `source`, which is one whole `<math>` element. `null` for anything else. */
@@ -59,12 +57,6 @@ export function createFormula(source: string, doc: Document): Element | null {
   (math as Element).setAttribute(SOURCE_ATTR, source);
   return doc.importNode(math as Element, true);
 }
-
-const MATHML_ELEMENTS = new Set([
-  "math", "annotation", "maction", "menclose", "merror", "mfrac", "mi", "mmultiscripts", "mn", "mo", "mover", "mpadded", "mphantom",
-  "mprescripts", "mroot", "mrow", "ms", "mspace", "msqrt", "mstyle", "msub", "msubsup", "msup", "mtable", "mtd", "mtext", "mtr",
-  "munder", "munderover", "none", "semantics",
-]);
 
 /** A tag of MathML with its attributes, or text. */
 const PART = /<(\/?)([a-z]+)((?:\s+[a-z][\w:-]*(?:\s*=\s*(?:"[^"<]*"|'[^'<]*'|[^\s"'<>=`]+))?)*)\s*\/?>|[^<]+/giy;
@@ -87,23 +79,15 @@ function isPlainSource(source: string): boolean {
 }
 
 /**
- * The formula in copied HTML, when it is one that this editor put there. Any page can write the same
- * attribute, and its text goes into the owner's page, so both that text and the element must be only MathML
- * that can't run or load anything. The text isn't read as HTML here.
+ * The formula in copied HTML: one that this editor put there, as it was, or one of another website. Any page
+ * can write the attribute of this editor too, and its text goes into the owner's page, so that text must be
+ * only MathML that can't run or load anything. It isn't read as HTML here. `null` when `el` is no formula.
  */
-export function copiedFormula(math: Element, doc: Document): Element | null {
-  const source = math.getAttribute(SOURCE_ATTR);
-  if (source === null || !isPlainSource(source)) return null;
-  const copy = math.cloneNode(true) as Element;
-  for (const el of [copy, ...Array.from(copy.querySelectorAll("*"))]) {
-    if (!MATHML_ELEMENTS.has(el.localName) || el.namespaceURI !== "http://www.w3.org/1998/Math/MathML") return null;
-    // Safari puts a `style` on each element of a copy, and the preview its own attributes.
-    for (const { name } of Array.from(el.attributes)) {
-      if (ACTIVE.test(name) || /^(?:class|data-.*)$/i.test(name)) el.removeAttribute(name);
-    }
-  }
-  copy.setAttribute(SOURCE_ATTR, source);
-  return doc.importNode(copy, true);
+export function copiedFormula(el: Element, doc: Document): Element | null {
+  const math = foreignFormula(el, doc)?.math ?? null;
+  const source = el.localName === "math" ? el.getAttribute(SOURCE_ATTR) : null;
+  if (math && source !== null && isPlainSource(source)) math.setAttribute(SOURCE_ATTR, source);
+  return math;
 }
 
 /** The sources of the formulas in `runs`, in order. */

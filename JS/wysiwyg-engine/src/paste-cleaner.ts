@@ -66,6 +66,8 @@ class PasteCleaner {
   }
 
   #element(el: HTMLElement, marks: Marks, place: Place): void {
+    const formula = copiedFormula(el, this.#doc);
+    if (formula) return this.#inline(formula, marks, this.#textOf(place));
     if (el.matches(SKIPPED) || el.style?.display === "none") return;
     if (el.matches(PICTURES)) {
       // A picture of one point is there to count readers.
@@ -77,8 +79,6 @@ class PasteCleaner {
       return;
     }
     if (el.localName === "br") return this.#lineBreak(place);
-    const formula = el.localName === "math" ? copiedFormula(el, this.#doc) : null;
-    if (formula) return this.#inline(formula, marks, this.#textOf(place));
     if (el.localName === "ruby" && this.#ruby(el, marks, place)) return;
     if (!el.matches(BLOCKS)) return this.#children(el, this.#marksOf(el, marks), place);
 
