@@ -12,9 +12,11 @@ public enum WYSIWYGTextBar {
         case accept, discard
     }
 
-    /// A format that all of the selected text has.
-    public enum Format: String, Sendable {
+    /// A format that all of the selected text has. The bar has a button for four of them, and the Format
+    /// menu has them all.
+    public enum Format: String, CaseIterable, Sendable {
         case strong, em, code, link
+        case ins, del, u, s, mark, small, q, cite, dfn, abbr, kbd, samp, `var`, sup, sub
     }
 
     public enum Phase: Equatable, Sendable {
