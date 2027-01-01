@@ -1,0 +1,56 @@
+name: Windows UI spike (temporary)
+on:
+  push:
+    branches: [claude/569-windows-ui-parts]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  SWIFT_VERSION: '6.4.4'
+jobs:
+  window:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - run: |
+          git config --system core.longpaths true
+          git config --system core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Generate
+        run: |
+          Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\UnionMetadata' | Select-Object Name
+          packaging/windows/WindowsUI/generate.ps1
+          Get-ChildItem packaging/windows/WindowsUI/Sources/Generated | ForEach-Object { "$($_.Name) $((Get-ChildItem $_ -Recurse -File | Measure-Object Length -Sum | ForEach-Object { "$($_.Count) files $([int]($_.Sum/1KB)) KB" }))" }
+          Get-ChildItem packaging/windows/WindowsUI/Sources/Generated/CWinRT -Recurse -File | Select-Object -First 400 -ExpandProperty FullName | ForEach-Object { Split-Path -Leaf $_ } | Join-String -Separator ' '
+      - name: Install Swift
+        run: |
+          $release = "swift-$env:SWIFT_VERSION-RELEASE"
+          $url = "https://download.swift.org/$($release.ToLower())/windows10/$release/$release-windows10.exe"
+          $installer = "$env:RUNNER_TEMP\swift-installer.exe"
+          curl.exe -fsSL --retry 3 -o $installer $url
+          $signature = Get-AuthenticodeSignature $installer
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '^CN=Apple Inc\.,') { throw 'The Swift installer is not signed by Apple.' }
+          $process = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList '/quiet'
+          if ($process.ExitCode) { throw "The Swift installer failed with exit code $($process.ExitCode)." }
+          foreach ($scope in 'Machine', 'User') {
+            foreach ($entry in [Environment]::GetEnvironmentVariables($scope).GetEnumerator()) {
+              if ($entry.Key -eq 'Path') {
+                $entry.Value -split ';' | Where-Object { $_ -match 'Swift' } | Out-File -Append $env:GITHUB_PATH
+              } elseif ($entry.Key -match '^(SDKROOT|SWIFT)') {
+                "$($entry.Key)=$($entry.Value)" | Out-File -Append $env:GITHUB_ENV
+              }
+            }
+          }
+      - name: Build the parts
+        run: |
+          scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\swift.log" -Minutes 30 -Tries 2 `
+            -Arguments 'build', '-c', 'debug', '--package-path', 'packaging/windows/WindowsUI' | Out-Null
+          $code = $LASTEXITCODE
+          Select-String -Path "$env:RUNNER_TEMP\swift.log" -Pattern 'error:' | Select-Object -ExpandProperty Line -Unique | Select-Object -First 80 | ForEach-Object { "E| $_" }
+          Get-Content "$env:RUNNER_TEMP\swift.log" -Tail 25
+          exit $code

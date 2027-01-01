@@ -1,0 +1,5 @@
+# Types for which swiftwinrt makes code that does not compile, one on each line.
+Windows.Foundation.PropertyValue
+Windows.ApplicationModel.Core.CoreApplication
+Windows.Devices.Enumeration.Panel
+Windows.Management.Deployment.PackageStatus
