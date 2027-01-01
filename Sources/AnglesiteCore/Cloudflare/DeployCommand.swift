@@ -493,7 +493,10 @@ public actor DeployCommand {
         // Hand off to the target: publish the build and perform any post-publish effects
         // (Cloudflare's URL extraction, custom-domain attach, Markdown for Agents, `.site-config`
         // persistence, R2 bundle upload — see `CloudflareDeployTarget.publish`).
-        return await LogCenter.shared.step("upload", source: "deploy:\(siteID)") {
+        // A site with social features has its database and storage made in this step too.
+        return await LogCenter.shared.step(
+            "upload", source: "deploy:\(siteID)", including: DeployCoordinator.setupLogSources(siteID: siteID)
+        ) {
             await target.publish(context: context)
         }
     }

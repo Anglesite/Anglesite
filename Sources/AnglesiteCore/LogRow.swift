@@ -21,7 +21,21 @@ public struct LogRow: Identifiable, Equatable, Sendable {
     }
 }
 
+public extension LogCenter.LogLine {
+    /// Whether the app wrote this line to start or end a step, so that it isn't a program's output.
+    var isStepMark: Bool { level == .group || level == .timeEnd }
+
+    /// How many of `groups` the line is in.
+    ///
+    /// - Parameter groups: The groups of the log that shows the line, from `namedGroups`.
+    func depth(in groups: Set<UInt64>) -> Int { self.groups.count(where: groups.contains) }
+}
+
 public extension Collection where Element == LogCenter.LogLine {
+    /// The ids of the groups whose name is in this log. A line can name others: Clear, a long log or a
+    /// late start can leave out the name.
+    var namedGroups: Set<UInt64> { Set(lazy.filter { $0.level == .group }.map(\.id)) }
+
     /// The rows that a reader shows for this log, oldest first.
     ///
     /// - Parameters:
@@ -32,16 +46,17 @@ public extension Collection where Element == LogCenter.LogLine {
     func rows(closed: Set<UInt64> = [], where isShown: (LogCenter.LogLine) -> Bool = { _ in true }) -> [LogRow] {
         let kept = filter(isShown)
         let named = kept.reduce(into: Set<UInt64>()) { $0.formUnion($1.groups) }
-        // Not each group that a line names is here: Clear, or a long log, can have removed its name.
-        let groups = Set(lazy.filter { $0.level == .group }.map(\.id))
+        let groups = namedGroups
         let shown = named.isEmpty
             ? kept : filter { ($0.level == .group && named.contains($0.id)) || isShown($0) }
         var rows: [LogRow] = []
+        // A closed group without its name has nothing to open it with, so its lines show.
+        let closed = closed.intersection(groups)
         for line in shown where closed.isDisjoint(with: line.groups) {
             if rows.last?.repeats(line) == true {
                 rows[rows.count - 1].count += 1
             } else {
-                rows.append(LogRow(line: line, count: 1, depth: line.groups.count(where: groups.contains)))
+                rows.append(LogRow(line: line, count: 1, depth: line.depth(in: groups)))
             }
         }
         return rows

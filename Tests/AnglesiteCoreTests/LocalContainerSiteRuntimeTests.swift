@@ -442,7 +442,7 @@ struct LocalContainerSiteRuntimeTests {
         await rt.start(siteID: "s1", siteDirectory: URL(fileURLWithPath: "/unused"))
 
         var collected: [LogCenter.LogLine] = []
-        for await line in subscription.stream {
+        for await line in subscription.stream where !line.isStepMark {
             collected.append(line)
             if collected.count == 2 { break }
         }
@@ -478,7 +478,7 @@ struct LocalContainerSiteRuntimeTests {
         await rt.start(siteID: "s1", siteDirectory: URL(fileURLWithPath: "/unused"))
 
         var collected: [LogCenter.LogLine] = []
-        for await line in subscription.stream {
+        for await line in subscription.stream where !line.isStepMark {
             collected.append(line)
             if collected.count == 2 { break }
         }

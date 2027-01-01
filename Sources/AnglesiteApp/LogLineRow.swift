@@ -46,6 +46,8 @@ extension ConsoleLevel.Severity {
 /// starts further in, as in a terminal.
 struct LogLineRow: View {
     let line: LogCenter.LogLine
+    /// The groups whose name the log shows, from `namedGroups`.
+    let groups: Set<UInt64>
     /// The text to show, when it isn't the line exactly as it was written.
     var text: String?
 
@@ -63,7 +65,7 @@ struct LogLineRow: View {
                 .foregroundStyle(severity == .error ? Color.red : Color.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.leading, CGFloat(line.groups.count) * 12)
+        .padding(.leading, CGFloat(line.depth(in: groups)) * 12)
         .accessibilityElement(children: .combine)
     }
 }

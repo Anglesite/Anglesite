@@ -105,8 +105,9 @@ struct StartupLogReader: View {
                             Text("The log has no lines yet.")
                                 .foregroundStyle(.secondary)
                         }
+                        let groups = model.log.namedGroups
                         ForEach(model.log) { line in
-                            LogLineRow(line: line, text: line.plainText)
+                            LogLineRow(line: line, groups: groups, text: line.plainText)
                         }
                     }
                     .font(.caption.monospaced())

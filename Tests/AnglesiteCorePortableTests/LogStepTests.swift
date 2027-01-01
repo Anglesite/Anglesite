@@ -34,6 +34,15 @@ struct LogStepTests {
         #expect(await center.snapshot().filter { $0.source != "deploy:a" }.allSatisfy { $0.groups.isEmpty })
     }
 
+    @Test("A step can have sources with other names") func includedSources() async {
+        let center = LogCenter()
+        await center.step("publish", source: "deploy:a", including: ["worker-provision:a"]) {
+            await center.append(source: "worker-provision:a", level: .info, text: "database")
+        }
+        await center.append(source: "worker-provision:a", level: .info, text: "after")
+        #expect(await center.snapshot().map(\.groups) == [[], [0], [], []])
+    }
+
     @Test("A step that throws ends its group") func throwing() async {
         let center = LogCenter()
         await #expect(throws: Stop.self) {
@@ -81,6 +90,10 @@ struct LogStepTests {
     @Test("A closed group hides its lines and the groups in it") func closed() {
         #expect(Self.log.rows(closed: [2]).map(\.id) == [0, 1, 2, 4, 5])
         #expect(Self.log.rows(closed: [0]).map(\.id) == [0, 5])
+    }
+
+    @Test("A closed group whose name isn't in the log any more shows its lines") func closedWithoutName() {
+        #expect(Self.log.dropFirst().rows(closed: [0]).map(\.id) == [1, 2, 3, 4, 5])
     }
 
     @Test("A filter keeps the names of the groups around a line that it keeps") func filter() {

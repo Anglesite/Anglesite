@@ -41,6 +41,9 @@ that show it, and the programs that write to it through a pipe.
 | `table` | Not as a table: a program draws it as text |
 | `dir`, `dirxml` | Don't fit. They show a live object or element, and the log holds only text |
 
+Code that takes a program's output from the log leaves out the lines that start and end a step
+(`isStepMark`), because the app wrote them.
+
 A program's own groups, as Node prints them, stay indented text: the log doesn't guess where they end.
 
 ## What doesn't change

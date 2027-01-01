@@ -149,15 +149,17 @@ public actor LogCenter {
     /// - Parameters:
     ///   - label: The name of the step.
     ///   - source: Which component does it.
+    ///   - others: Sources with other names that also write their part of this step.
     ///   - isolation: The caller's actor, which `work` runs on.
     ///   - work: The step.
     /// - Returns: What `work` returns.
     /// - Throws: What `work` throws.
     public func step<Result>(
-        _ label: String, source: String, isolation: isolated (any Actor)? = #isolation,
+        _ label: String, source: String, including others: [String] = [],
+        isolation: isolated (any Actor)? = #isolation,
         _ work: () async throws -> Result
     ) async rethrows -> Result {
-        let group = await openGroup(label, source: source)
+        let group = await openGroup(label, source: source, others: others)
         let start = ContinuousClock.now
         do {
             let result = try await work()
@@ -169,17 +171,16 @@ public actor LogCenter {
         }
     }
 
-    private func openGroup(_ label: String, source: String) -> UInt64 {
+    private func openGroup(_ label: String, source: String, others: [String]) -> UInt64 {
         let id = record(
             source: source, stream: ConsoleLevel.group.stream, level: .group, text: label, timestamp: Date())
-        openGroups[source, default: []].append(id)
+        for source in [source] + others { openGroups[source, default: []].append(id) }
         return id
     }
 
     /// Ends `group` by its id, and not simply the newest one, because two steps of a source can overlap.
     private func close(_ group: UInt64, _ label: String, source: String, after duration: Duration) {
-        openGroups[source]?.removeAll { $0 == group }
-        if openGroups[source]?.isEmpty == true { openGroups[source] = nil }
+        openGroups = openGroups.mapValues { $0.filter { $0 != group } }.filter { !$0.value.isEmpty }
         append(source: source, level: .timeEnd, text: "\(label): \(Self.text(for: duration))")
     }
 

@@ -165,7 +165,9 @@ public struct PublishSequence: Sendable {
     public func publish(
         _ site: Site, to target: any DeployTarget, with executor: any DeployExecutor, observers: Observers = Observers()
     ) async -> Outcome {
-        await logCenter.step("publish", source: "deploy:\(site.id)") {
+        await logCenter.step(
+            "publish", source: "deploy:\(site.id)", including: DeployCoordinator.setupLogSources(siteID: site.id)
+        ) {
             await publishSteps(site, to: target, with: executor, observers: observers)
         }
     }

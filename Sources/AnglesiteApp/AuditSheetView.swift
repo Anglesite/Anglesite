@@ -263,8 +263,9 @@ struct AuditSheetView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 1) {
+                        let groups = tail.namedGroups
                         ForEach(tail) { line in
-                            LogLineRow(line: line)
+                            LogLineRow(line: line, groups: groups)
                                 .font(.system(.caption, design: .monospaced))
                                 .textSelection(.enabled)
                                 .id(line.id)

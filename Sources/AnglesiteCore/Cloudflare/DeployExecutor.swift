@@ -969,7 +969,7 @@ public struct HostDeployExecutor: DeployExecutor {
         // Snapshot stdout from LogCenter — identical to DeployCommand's approach.
         let snapshot = await logCenter.snapshot()
         let output = snapshot
-            .filter { $0.source == source && $0.stream == .stdout }
+            .filter { $0.source == source && $0.stream == .stdout && !$0.isStepMark }
             .map(\.text)
             .joined(separator: "\n")
 
