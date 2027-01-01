@@ -26,19 +26,7 @@ public enum WebmentionEndpointDiscovery {
            let endpoint = endpoint(fromLinkHeader: linkHeader, relativeTo: finalURL) {
             return endpoint
         }
-        guard let html = decodeHTML(data) else { return nil }
-        return endpoint(fromHTML: html, relativeTo: finalURL)
-    }
-
-    /// Decodes the response body as text for markup scanning. Tries UTF-8 first (the HTML5-
-    /// mandated default), then falls back to ISO Latin-1 — which never fails, since every byte
-    /// maps to a valid Latin-1 codepoint — so a non-UTF-8 page (Latin-1/Windows-1252, no charset
-    /// declared) is never silently indistinguishable from "this page declares no endpoint." The
-    /// webmention tag/attribute syntax scanned for below is always plain ASCII, which decodes
-    /// identically under UTF-8 and Latin-1, so this fallback still finds real endpoints even when
-    /// it can't correctly render the surrounding prose.
-    private static func decodeHTML(_ data: Data) -> String? {
-        String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1)
+        return endpoint(fromHTML: WebText.html(data, response: http), relativeTo: finalURL)
     }
 
     // MARK: Link header

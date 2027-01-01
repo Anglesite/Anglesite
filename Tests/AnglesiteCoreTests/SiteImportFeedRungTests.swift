@@ -24,6 +24,16 @@ import Testing
         #expect(result.items[0].published != nil)
     }
 
+    /// The body is text already, so the encoding that the file was in no longer applies.
+    @Test func ignoresTheEncodingThatTheFeedWasIn() {
+        let rss = """
+        <?xml version="1.0" encoding="iso-8859-1"?><rss version="2.0"><channel><item>
+        <title>“Café”</title><link>https://example.com/one/</link><description>Hi</description>
+        </item></channel></rss>
+        """
+        #expect(FeedXMLParser.entries(from: rss).map(\.title) == ["“Café”"])
+    }
+
     /// A feed document has no image inventory, so an item's `images` — the list
     /// `AssetLocalizer` works from — can only come from the crawled page for the same URL.
     @Test func threadsCrawledPageImages() {
