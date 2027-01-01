@@ -69,6 +69,8 @@ struct SniffedFileTypeTests {
         (Data([0x49, 0x49, 0x2A, 0]), "image/x-adobe-dng", "image/x-adobe-dng"),
         (Data([0x49, 0x49, 0x2A, 0]), "image/jpeg", "image/tiff"),
         (MediaFixture.webPage, "image/png", nil), (Data("<svg/>".utf8), "image/png", nil),
+        (MediaFixture.webPage, "image/heif", nil), (MediaFixture.webPage, "image/vnd.microsoft.icon", nil),
+        (MediaFixture.webPage, "image/jpg", nil), (MediaFixture.heic, "image/heif", "image/heic"),
         (Data("%PDF-1.7".utf8), "image/svg+xml", nil), (Data([1]), "application/octet-stream", nil), (Data([1]), nil, nil),
     ] as [(Data, String?, String?)])
     func pictures(bytes: Data, claimed: String?, type: String?) {

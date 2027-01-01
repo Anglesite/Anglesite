@@ -211,7 +211,9 @@ public enum WYSIWYGMediaAssetImporter {
             throw ImportError.unsupportedFile(kind: kind, fileName: originalName)
         }
         if kind == .video, reexportedVideoExtensions.contains(fileExtension) {
-            let exported = try await reexportVideo(resolved, originalName: originalName, fileManager: fileManager, logCenter: logCenter)
+            // AVFoundation goes by the extension of a file, unless it is told the type.
+            let realType = reexportedVideoExtensions.contains(nameExtension) ? nil : type
+            let exported = try await reexportVideo(resolved, type: realType, originalName: originalName, fileManager: fileManager, logCenter: logCenter)
             defer { try? fileManager.removeItem(at: exported.deletingLastPathComponent()) }
             try checkSize(of: exported, originalName: originalName, limit: maximumFileSize, logCenter: logCenter)
             return try place(exported, base: base, fileExtension: "mp4", kind: kind, originalName: originalName,
@@ -260,16 +262,17 @@ public enum WYSIWYGMediaAssetImporter {
     }
 
     /// Re-exports `source` as H.264/AAC `.mp4` with personal metadata (location, device, owner)
-    /// removed, into a fresh temporary directory the caller deletes. Throws
+    /// removed, into a fresh temporary directory the caller deletes. `type` is what the file is, when
+    /// its name says something else. Throws
     /// ``ImportError/videoNotConverted(fileName:)`` (logged) when that can't be done.
     private static func reexportVideo(
-        _ source: URL, originalName: String, fileManager: FileManager, logCenter: LogCenter
+        _ source: URL, type: SniffedFileType?, originalName: String, fileManager: FileManager, logCenter: LogCenter
     ) async throws -> URL {
         #if canImport(AVFoundation)
         let directory = fileManager.temporaryDirectory.appendingPathComponent("anglesite-media-\(UUID().uuidString)", isDirectory: true)
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         let output = directory.appendingPathComponent("video.mp4")
-        let asset = AVURLAsset(url: source)
+        let asset = AVURLAsset(url: source, options: type.map { [AVURLAssetOverrideMIMETypeKey: $0.mimeType] })
         guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetHighestQuality) else {
             try? fileManager.removeItem(at: directory)
             log("couldn't start converting \(originalName) — not added", to: logCenter)

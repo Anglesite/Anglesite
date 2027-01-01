@@ -82,7 +82,7 @@ public enum SniffedFileType: String, Sendable, CaseIterable {
     /// - Returns: The type, or `nil` when the file isn't a picture or isn't what it claims to be.
     public static func imageType(of data: Data, claimed: String?) -> String? {
         let unlisted = claimed.map { $0.lowercased() }.flatMap {
-            $0.hasPrefix("image/") && SniffedFileType(rawValue: $0) == nil ? $0 : nil
+            $0.hasPrefix("image/") && SniffedFileType(rawValue: $0) == nil && !otherNames.contains($0) ? $0 : nil
         }
         switch SniffedFileType(sniffing: data) {
         case nil: return unlisted
@@ -91,6 +91,12 @@ public enum SniffedFileType: String, Sendable, CaseIterable {
         case let found?: return found.isImage ? found.mimeType : nil
         }
     }
+
+    /// Other names of the pictures here, such as those that the system gives an `.ico` and a `.heif` file.
+    /// The bytes must show these too.
+    private static let otherNames: Set<String> = [
+        "image/vnd.microsoft.icon", "image/heif", "image/jpg", "image/x-ms-bmp",
+    ]
 
     // MARK: Patterns
 

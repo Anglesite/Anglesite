@@ -141,7 +141,7 @@ struct InsertCommands: Commands {
         let dataURL = InsertImageEditBuilder.dataURL(bytes: bytes, mimeType: mimeType)
         let message = InsertImageEditBuilder.message(
             path: preview.activeRoute ?? "/",
-            filename: url.lastPathComponent,
+            filename: fileName(of: url, claimedType: claimedType, type: mimeType),
             mimeType: mimeType,
             dataURL: dataURL
         )
@@ -150,6 +150,15 @@ struct InsertCommands: Commands {
         if reply.status != .applied {
             presentFailure(InsertImageFailure.notApplied(reply))
         }
+    }
+
+    /// The name to send with an image. The site keeps the original under this name, so an image with the
+    /// extension of another kind gets its own: a JPEG with the name `photo.png` becomes `photo.jpeg`.
+    nonisolated static func fileName(of url: URL, claimedType: String?, type: String) -> String {
+        guard type != claimedType, let fileExtension = UTType(mimeType: type)?.preferredFilenameExtension else {
+            return url.lastPathComponent
+        }
+        return url.deletingPathExtension().appendingPathExtension(fileExtension).lastPathComponent
     }
 
     /// Builds the `NSOpenPanel` accessory view for the attach-time license picker (#999): a
