@@ -751,12 +751,12 @@ export function plainSpaceBefore(el: HTMLElement, next: Node | undefined): void 
   const after = el.ownerDocument.createRange();
   after.setStartBefore(next);
   after.setEnd(el, el.childNodes.length);
-  if (!/[^\s]\u00a0$/.test(before.toString()) || !/^\S/.test(after.toString())) return;
+  if (!/[^\s]\u00a0$/.test(withoutFiller(before.toString())) || !/^\S/.test(withoutFiller(after.toString()))) return;
   const walker = el.ownerDocument.createTreeWalker(el, 4 /* NodeFilter.SHOW_TEXT */);
   walker.currentNode = next;
   let text = walker.previousNode() as Text | null;
-  while (text?.data === "") text = walker.previousNode() as Text | null;
-  text?.replaceData(text.length - 1, 1, " ");
+  while (text && withoutFiller(text.data) === "") text = walker.previousNode() as Text | null;
+  text?.replaceData(text.data.lastIndexOf("\u00a0"), 1, " ");
 }
 
 /** The formats that a browser, or a service of the system, can ask for by itself. */
@@ -802,7 +802,7 @@ export class RichTextEditor {
       const after = text.ownerDocument.createRange(); // a paste puts its text in nodes of its own
       after.setStart(text, text.length);
       after.setEnd(this.#activeElement, this.#activeElement.childNodes.length);
-      next = after.toString()[0];
+      next = withoutFiller(after.toString())[0];
     }
     if (text.data[at] === "\u00a0" && next === undefined && text.isConnected) return; // still at the end
     this.#spaceAtEnd = null;
