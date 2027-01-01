@@ -104,14 +104,14 @@ extension ContainerDeployExecutor: AppOwnedScriptsRuntimeVerifying {
                     environment: [:], workingDirectory: guestDirectory, logCenter: logCenter, source: source)
                 guard result.exitCode == 0 else {
                     await logCenter.append(
-                        source: source, stream: .stderr,
+                        source: source, level: .warn,
                         text: "couldn't restore \(pin.relativePath) in the site's runtime (exit \(result.exitCode))")
                     continue
                 }
                 restored.append(pin.relativePath)
             } catch {
                 await logCenter.append(
-                    source: source, stream: .stderr,
+                    source: source, level: .warn,
                     text: "couldn't restore \(pin.relativePath) in the site's runtime: \(error)")
             }
         }

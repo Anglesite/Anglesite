@@ -120,7 +120,7 @@ enum SiteAssistantSessionFactory {
                                 )
                             if reply.status == .failed {
                                 await LogCenter.shared.append(
-                                    source: "alt-text:\(siteID)", stream: .stderr,
+                                    source: "alt-text:\(siteID)", level: .error,
                                     text: "applying generated alt text failed: \(reply.message ?? "unknown error")"
                                 )
                             }
@@ -129,7 +129,7 @@ enum SiteAssistantSessionFactory {
                         reviewer: reviewer,
                         log: { message in
                             await LogCenter.shared.append(
-                                source: "alt-text:\(siteID)", stream: .stderr, text: message)
+                                source: "alt-text:\(siteID)", level: .error, text: message)
                         }
                     )
                 }

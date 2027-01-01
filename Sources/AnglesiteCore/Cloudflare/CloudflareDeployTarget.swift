@@ -410,7 +410,7 @@ public struct CloudflareDeployTarget: DeployTarget {
             try PublishedHeaders.record(contents, in: context.configDirectory)
         } catch {
             await LogCenter.shared.append(
-                source: source, stream: .stderr,
+                source: source, level: .warn,
                 text: "couldn't keep this publish's security headers for the domain check: \(error)")
         }
     }
@@ -655,7 +655,7 @@ public struct CloudflareDeployTarget: DeployTarget {
             return try await durableObjectClassesSource(accountID, workerName, apiToken).map(\.name)
         } catch {
             await LogCenter.shared.append(
-                source: source, stream: .stderr,
+                source: source, level: .warn,
                 text: "Couldn't read which data Cloudflare keeps for this site's features, so a feature that was turned off may stop this publish: \(error)")
             return nil
         }

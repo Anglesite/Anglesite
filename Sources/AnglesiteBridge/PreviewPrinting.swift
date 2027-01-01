@@ -88,7 +88,7 @@ public enum PreviewPrinting {
             Task {
                 await LogCenter.shared.append(
                     source: "print",
-                    stream: .stderr,
+                    level: .warn,
                     text: "Print operation has no printing view; paper-size frame workaround not applied — output may be blank (#525)"
                 )
             }

@@ -22,7 +22,7 @@ func insertDroppedMedia(
           let srcProp = entry.props.first(where: { $0.fileKind == kind })?.name
     else {
         await logCenter.append(
-            source: WYSIWYGMediaAssetImporter.logSource, stream: .stderr,
+            source: WYSIWYGMediaAssetImporter.logSource, level: .warn,
             text: "no player block for a dropped \(kind.rawValue) file — ignoring drop")
         return
     }
@@ -32,7 +32,7 @@ func insertDroppedMedia(
         target = resolved
     case .failure(let reason):
         await logCenter.append(
-            source: WYSIWYGMediaAssetImporter.logSource, stream: .stderr,
+            source: WYSIWYGMediaAssetImporter.logSource, level: .error,
             text: "dropped \(url.lastPathComponent) had no place on the page to go — nothing added")
         canvas.reportDropFailure(WYSIWYGDropFailure.noPlace(reason, subject: .init(kind)))
         return
@@ -47,7 +47,7 @@ func insertDroppedMedia(
         }.value
     } catch {
         await logCenter.append(
-            source: WYSIWYGMediaAssetImporter.logSource, stream: .stderr,
+            source: WYSIWYGMediaAssetImporter.logSource, level: .error,
             text: "failed to add dropped \(url.lastPathComponent) to the site: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
         if case .unsupportedFile? = error as? WYSIWYGMediaAssetImporter.ImportError {
             canvas.reportDropFailure(WYSIWYGDropFailure.unsupportedFile)
@@ -70,7 +70,7 @@ func insertDroppedMedia(
         return
     }
     await logCenter.append(
-        source: WYSIWYGMediaAssetImporter.logSource, stream: .stderr,
+        source: WYSIWYGMediaAssetImporter.logSource, level: .error,
         text: "inserting a \(entry.componentName) block for dropped \(url.lastPathComponent) was refused: \(reason.rawValue) — \(message ?? "no detail")")
     // Nothing uses the copy now: take it back out of the published site.
     await canvas.reconcileMedia()

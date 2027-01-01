@@ -60,12 +60,12 @@ struct DeployDrawerView: View {
                 AccessibilityNotification.Announcement(announcement).post()
             }
         }
-        // The one mid-flight exception: warn *once* when the deploy first writes to stderr, so a
+        // The one mid-flight exception: warn *once* when the deploy first logs an error, so a
         // failing deploy is flagged before its terminal state — without announcing every line.
-        .onChange(of: stderrLineCount) { previous, current in
+        .onChange(of: errorLineCount) { previous, current in
             guard AppSettings.shared.announcesLiveUpdates else { return }
-            if let announcement = LiveRegionAnnouncer.deployStderrAnnouncement(
-                previousStderrCount: previous, currentStderrCount: current) {
+            if let announcement = LiveRegionAnnouncer.deployErrorAnnouncement(
+                previousErrorCount: previous, currentErrorCount: current) {
                 AccessibilityNotification.Announcement(announcement).post()
             }
         }
@@ -320,13 +320,9 @@ struct DeployDrawerView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 1) {
                     ForEach(model.logLines) { line in
-                        Text(line.text)
+                        LogLineRow(line: line)
                             .font(.system(.caption, design: .monospaced))
-                            .foregroundStyle(line.stream == .stderr ? Color.red : Color.primary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
                             .id(line.id)
-                            // stderr is conveyed in red; name it so VoiceOver doesn't lose that.
-                            .accessibilityLabel(line.stream == .stderr ? "Error: \(line.text)" : line.text)
                     }
                     if model.logLines.isEmpty {
                         Text("Waiting for output…")
@@ -352,9 +348,9 @@ struct DeployDrawerView: View {
         }
     }
 
-    /// Number of stderr lines captured so far — drives the one-shot first-error warning.
-    private var stderrLineCount: Int {
-        model.logLines.lazy.filter { $0.stream == .stderr }.count
+    /// Number of errors logged so far — drives the one-shot first-error warning.
+    private var errorLineCount: Int {
+        model.logLines.lazy.filter { $0.level.severity == .error }.count
     }
 
     /// Collapses the app-target `DeployModel.Phase` onto the announceable substrate the decider

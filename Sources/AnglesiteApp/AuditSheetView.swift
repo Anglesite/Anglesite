@@ -250,7 +250,7 @@ struct AuditSheetView: View {
     // MARK: Failure log
 
     /// Monospaced scroller of the captured `audit:<siteID>:build` output. Mirrors the deploy
-    /// drawer's log presentation (stderr in red) so a failed audit shows the same diagnostic
+    /// drawer's log presentation so a failed audit shows the same diagnostic
     /// surface owners already know from deploys, without making them open the Debug pane.
     @ViewBuilder
     private func failureLog(_ tail: [LogCenter.LogLine]) -> some View {
@@ -264,10 +264,8 @@ struct AuditSheetView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 1) {
                         ForEach(tail) { line in
-                            Text(line.text)
+                            LogLineRow(line: line)
                                 .font(.system(.caption, design: .monospaced))
-                                .foregroundStyle(line.stream == .stderr ? Color.red : Color.primary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
                                 .textSelection(.enabled)
                                 .id(line.id)
                         }

@@ -69,16 +69,16 @@ public enum WYSIWYGMediaHolding {
                     try fileManager.createDirectory(at: published.deletingLastPathComponent(), withIntermediateDirectories: true)
                     try fileManager.moveItem(at: heldURL, to: published)
                     changes.append(.restored(path: path))
-                    log("\(path) is used on a page again — put it back in the site", stream: .stdout, to: logCenter)
+                    log("\(path) is used on a page again — put it back in the site", level: .info, to: logCenter)
                 } else if !referenced.contains(path), isPublished {
                     try fileManager.createDirectory(at: heldURL.deletingLastPathComponent(), withIntermediateDirectories: true)
                     if isHeld { try fileManager.removeItem(at: heldURL) }
                     try fileManager.moveItem(at: published, to: heldURL)
                     changes.append(.heldBack(path: path))
-                    log("no page uses \(path) any more — moved it out of the published site", stream: .stdout, to: logCenter)
+                    log("no page uses \(path) any more — moved it out of the published site", level: .info, to: logCenter)
                 }
             } catch {
-                log("couldn't move \(path) in or out of the published site: \(error.localizedDescription)", stream: .stderr, to: logCenter)
+                log("couldn't move \(path) in or out of the published site: \(error.localizedDescription)", level: .warn, to: logCenter)
             }
         }
         return changes
@@ -111,7 +111,7 @@ public enum WYSIWYGMediaHolding {
         return found
     }
 
-    private static func log(_ text: String, stream: LogCenter.Stream, to logCenter: LogCenter) {
-        Task { await logCenter.append(source: WYSIWYGMediaAssetImporter.logSource, stream: stream, text: text) }
+    private static func log(_ text: String, level: ConsoleLevel, to logCenter: LogCenter) {
+        Task { await logCenter.append(source: WYSIWYGMediaAssetImporter.logSource, level: level, text: text) }
     }
 }

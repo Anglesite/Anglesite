@@ -162,7 +162,7 @@ public final class SettingsCommitter {
                 }
                 guard await commit(sourceDirectory, relPaths, message) == nil, hasWork else { return }
                 await logCenter.append(
-                    source: "settings", stream: .stderr,
+                    source: "settings", level: .warn,
                     text: "\(relPaths.joined(separator: ", ")) wasn't added to the site's history, so the next publish may leave this change out (\(message))")
             }
             last[SiteHistoryQueue.key(sourceDirectory)] = task

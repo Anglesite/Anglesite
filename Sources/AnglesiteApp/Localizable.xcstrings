@@ -524,6 +524,9 @@
     "A new handle can take a few minutes. Wait, then publish again." : {
 
     },
+    "All of the Text" : {
+      "comment" : "Ruby Annotation window: one reading over all of the selected characters."
+    },
     "Alternate Voice" : {
       "comment" : "Format menu: the HTML element i, for words of another kind, such as a term or another language."
     },
@@ -2776,7 +2779,13 @@
     "Draft" : {
 
     },
+    "Each Character" : {
+      "comment" : "Ruby Annotation window: each of the selected characters has its own reading."
+    },
     "Element" : {
+
+    },
+    "Errors" : {
 
     },
     "Export…" : {
@@ -5380,6 +5389,9 @@
     "Increase List Level" : {
 
     },
+    "Info" : {
+
+    },
     "Inline Quotation" : {
 
     },
@@ -5938,6 +5950,12 @@
 
     },
     "Lock" : {
+
+    },
+    "Log" : {
+
+    },
+    "Logs" : {
 
     },
     "Logs and analytics become available after the first publish that includes a worker." : {
@@ -7668,6 +7686,9 @@
     "Reading of “%@”" : {
       "comment" : "Ruby Annotation window, for VoiceOver. The selected characters."
     },
+    "Reading over" : {
+      "comment" : "Ruby Annotation window, for VoiceOver: the choice between All of the Text and Each Character."
+    },
     "Received" : {
 
     },
@@ -9009,12 +9030,6 @@
     "Squares" : {
 
     },
-    "Standard error" : {
-
-    },
-    "Standard output" : {
-
-    },
     "Start" : {
 
     },
@@ -9111,9 +9126,6 @@
 
     },
     "Stopping…" : {
-
-    },
-    "Stream" : {
 
     },
     "Strikethrough" : {
@@ -10571,6 +10583,9 @@
     },
     "Warm and lively" : {
       "comment" : "Theme chooser: the heading over themes with much color and with people."
+    },
+    "Warning" : {
+
     },
     "Warning: %@" : {
 
