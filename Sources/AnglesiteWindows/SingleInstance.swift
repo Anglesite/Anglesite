@@ -39,7 +39,10 @@ enum SingleInstance {
                     return DefWindowProcW(window, message, wParam, lParam)
                 }
                 let text = String(decoding: UnsafeRawBufferPointer(start: data.lpData, count: Int(data.cbData)), as: UTF8.self)
-                Task { @MainActor in Windows.shared.open(URL(string: text), from: nil) }
+                Task { @MainActor in
+                    Windows.shared.log("a later start gives \(text.isEmpty ? "no site" : text)")
+                    Windows.shared.open(URL(string: text), from: nil)
+                }
                 return 1
             }
             RegisterClassW(&kind)

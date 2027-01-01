@@ -19,6 +19,8 @@ final class MainWindow {
     }
 
     private let window = Window()
+    /// The same window for Windows itself. It is kept here, because its events come to this object.
+    private lazy var appWindow: AppWindow = window.appWindow
     private let menu = MenuBarView()
     private let messages = InfoBar()
     private let list = PageListView()
@@ -63,10 +65,14 @@ final class MainWindow {
         window.systemBackdrop = MicaBackdrop()
         window.content = content()
         place(WindowPlacement(frame: WindowPlacement.frame(saved: nil, others: others, on: screen(at: nil), scale: scale)))
-        window.appWindow.changed.addHandler { [weak self] _, _ in ui { self?.noteFrame() } }
-        window.appWindow.closing.addHandler { [weak self] _, args in
-            args?.cancel = true
-            ui { self?.close() }
+        appWindow.changed.addHandler { [weak self] _, _ in ui { self?.noteFrame() } }
+        // Not the `closing` of `AppWindow`, which doesn't come each time that Windows closes a window.
+        window.closed.addHandler { [weak self] _, args in
+            ui {
+                guard let self, self.closing == nil else { return }
+                args?.handled = true // the window stays until its container is down
+                self.close()
+            }
         }
         menu.perform = { [weak self] in self?.perform($0) }
         menu.openRecent = { [weak self] in self?.app.open($0.packageURL, from: self) }
@@ -182,15 +188,23 @@ final class MainWindow {
     /// Hides the window at once, and closes it when its container is down.
     func close() {
         guard closing == nil else { return }
+        app.log("the window of \(site?.name ?? "no site") closes")
         savePlacement()
-        try? window.appWindow.hide()
+        try? appWindow.hide()
         end()
         closing = Task {
             if await !stopsSite(within: .seconds(20)) {
                 app.log("the container did not stop in 20 seconds, so the window closes without it", level: .error)
             }
             app.didClose(self)
-            try? window.close()
+            // Not in this task: WinUI can run a message loop of its own while it closes a window, and the
+            // main actor does nothing for the other windows until a task ends.
+            _ = try? window.dispatcherQueue.tryEnqueue { [self] in
+                ui {
+                    try? window.close()
+                    app.log("the window of \(site?.name ?? "no site") is closed")
+                }
+            }
         }
     }
 
@@ -209,7 +223,7 @@ final class MainWindow {
         return false
     }
 
-    private var id: WindowId { window.appWindow.id }
+    private var id: WindowId { appWindow.id }
     private var scale: Double { WindowsShell.scale(ofWindow: id.value) }
 
     private func screen(at frame: WindowPlacement.Frame?) -> WindowPlacement.Frame {
@@ -224,20 +238,20 @@ final class MainWindow {
 
     private func place(_ placement: WindowPlacement) {
         frame = placement.frame
-        try? window.appWindow.moveAndResize(
+        try? appWindow.moveAndResize(
             RectInt32(x: Int32(frame.x), y: Int32(frame.y), width: Int32(frame.width), height: Int32(frame.height)))
-        if placement.isMaximized { try? (window.appWindow.presenter as? OverlappedPresenter)?.maximize() }
+        if placement.isMaximized { try? (appWindow.presenter as? OverlappedPresenter)?.maximize() }
     }
 
     private func noteFrame() {
-        guard closing == nil, (window.appWindow.presenter as? OverlappedPresenter)?.state == .restored else { return }
-        let (position, size) = (window.appWindow.position, window.appWindow.size)
+        guard closing == nil, (appWindow.presenter as? OverlappedPresenter)?.state == .restored else { return }
+        let (position, size) = (appWindow.position, appWindow.size)
         frame = .init(x: Int(position.x), y: Int(position.y), width: Int(size.width), height: Int(size.height))
     }
 
     private func savePlacement() {
         guard let id = site?.id else { return }
-        let isMaximized = (window.appWindow.presenter as? OverlappedPresenter)?.state == .maximized
+        let isMaximized = (appWindow.presenter as? OverlappedPresenter)?.state == .maximized
         do {
             try app.placements.save(
                 WindowPlacement(frame: frame, isMaximized: isMaximized, showsPages: showsPages, route: preview.location.route), for: id)

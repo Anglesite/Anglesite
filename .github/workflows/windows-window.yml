@@ -152,6 +152,7 @@ jobs:
             Close-Window 'Garden Club'
             $third = Start-App "$env:RUNNER_TEMP\Garden.anglesite" "$env:TEMP\third.log"
             if (-not $third.WaitForExit(30000)) { throw 'The third start did not end.' }
+            Wait-Line 'the window of Garden Club is closed' 60
             Wait-Line 'preview ready' 300 3
           }
 
