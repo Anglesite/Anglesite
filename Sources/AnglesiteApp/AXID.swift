@@ -113,7 +113,8 @@ enum AXID {
     // MARK: Debug pane
 
     static let debugSourceFilter = "debug.sourceFilter"
-    static let debugStreamFilter = "debug.streamFilter"
+    /// One severity's filter, keyed by the console standard's own name for it.
+    static func debugSeverityFilter(_ severity: String) -> String { "debug.severity.\(severity)" }
     static let debugSearchField = "debug.search"
     static let debugPauseToggle = "debug.pause"
     static let debugAutoScrollToggle = "debug.autoScroll"
@@ -213,7 +214,7 @@ enum AXID {
         mastodonMoveConfirm, mastodonMoveOpenPage, mastodonMoveCloseServer,
         oldPostsChoose, oldPostsAdd, oldPostsRemove, oldPostsKeepAddresses,
         settingsTypographySourceCheck,
-        debugSourceFilter, debugStreamFilter, debugSearchField,
+        debugSourceFilter, debugSearchField,
         debugPauseToggle, debugAutoScrollToggle,
         debugClearButton, debugCopyButton, debugSaveButton,
         debugServerHeader, debugLocalWorkersHeader,

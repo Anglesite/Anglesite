@@ -70,36 +70,32 @@ struct LogCenterTests {
     }
 
     @Test("Filtered by source only") func filteredBySourceOnly() {
-        let out = sampleLines().filtered(source: "astro", stream: nil, query: "")
+        let out = sampleLines().filtered(source: "astro", query: "")
         #expect(out.map(\.id) == [0, 1])
-    }
-
-    @Test("Filtered by stream only") func filteredByStreamOnly() {
-        let out = sampleLines().filtered(source: nil, stream: .stderr, query: "")
-        #expect(out.map(\.id) == [1, 3])
     }
 
     @Test("Filtered by query matches source and text, case-insensitive") func filteredByQueryMatchesSourceAndTextCaseInsensitive() {
         // "ready" matches the mcp/stderr text; "ASTRO" matches the astro source.
-        #expect(sampleLines().filtered(source: nil, stream: nil, query: "ready").map(\.id) == [3])
-        #expect(sampleLines().filtered(source: nil, stream: nil, query: "ASTRO").map(\.id) == [0, 1])
+        #expect(sampleLines().filtered(source: nil, query: "ready").map(\.id) == [3])
+        #expect(sampleLines().filtered(source: nil, query: "ASTRO").map(\.id) == [0, 1])
     }
 
     @Test("Filtered combines all predicates") func filteredCombinesAllPredicates() {
-        let out = sampleLines().filtered(source: "mcp", stream: .stdout, query: "jsonrpc")
+        let out = sampleLines().filtered(source: "mcp", query: "jsonrpc")
         #expect(out.map(\.id) == [2])
     }
 
     @Test("Filtered nil source and empty query returns all") func filteredNilSourceAndEmptyQueryReturnsAll() {
-        #expect(sampleLines().filtered(source: nil, stream: nil, query: "  ").map(\.id) == [0, 1, 2, 3])
+        #expect(sampleLines().filtered(source: nil, query: "  ").map(\.id) == [0, 1, 2, 3])
     }
 
     @Test("Export text formats each line") func exportTextFormatsEachLine() {
         let text = sampleLines().exportText(timestampFormat: "ss")
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         #expect(lines.count == 4)
-        #expect(lines[0] == "00  [astro/stdout]  Local http://localhost:4321/")
-        #expect(lines[3] == "03  [mcp/stderr]  server ready")
+        #expect(lines[0] == "00  [astro/log]  Local http://localhost:4321/")
+        #expect(lines[1] == "01  [astro/warn]  warning: slow build")
+        #expect(lines[3] == "03  [mcp/log]  server ready")
     }
 
     @Test("Cancel ends iteration and unregisters") func cancelEndsIterationAndUnregisters() async throws {

@@ -39,7 +39,7 @@ public struct MarkdownSlashCommand: Equatable, Sendable {
 
     private enum Surroundings { case text, code, frontmatter }
 
-    private static func isInCodeOrFrontmatter(lineAt location: Int, of text: NSString, isWholeFile: Bool) -> Bool {
+    static func isInCodeOrFrontmatter(lineAt location: Int, of text: NSString, isWholeFile: Bool) -> Bool {
         surroundings(ofLineAt: location, in: text, isWholeFile: isWholeFile) != .text
     }
 

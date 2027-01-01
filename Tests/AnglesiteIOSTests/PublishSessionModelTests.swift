@@ -48,7 +48,7 @@ struct PublishSessionModelTests {
         #expect(model.canStop)
 
         await mac.send(.step(phase: OperationProgress.deployBuilding.phase))
-        await mac.send(.log(text: "built", isError: false))
+        await mac.send(.log(text: "built", level: .log))
         try await waitUntil("the line arrived") { model.log.map(\.text) == ["built"] }
         #expect(model.phase == .running(step: DeployPanelProgress.step(
             currentMilestonePhase: OperationProgress.deployBuilding.phase)))
@@ -73,7 +73,7 @@ struct PublishSessionModelTests {
 
         // Still on its way to the check: the screen keeps saying that it stops.
         await mac.send(.step(phase: OperationProgress.deployPreflight.phase))
-        await mac.send(.log(text: "checked", isError: false))
+        await mac.send(.log(text: "checked", level: .log))
         try await waitUntil("the line arrived") { !model.log.isEmpty }
         #expect(model.phase == .stopping)
 

@@ -2090,7 +2090,7 @@ struct SiteWindow: View {
                 },
                 closestMatcher: EffectClosestMatcher.onDevice(
                     siteID: site.id, siteDirectory: site.sourceDirectory,
-                    log: { await LogCenter.shared.append(source: "effects", stream: .stderr, text: $0) })
+                    log: { await LogCenter.shared.append(source: "effects", level: .warn, text: $0) })
             )
         }
         .sheet(isPresented: $bindableModel.micropubConnectPresented) {
@@ -2472,7 +2472,7 @@ struct SiteWindow: View {
                         },
                         log: { text in
                             await logCenter.append(
-                                source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr, text: text)
+                                source: WYSIWYGImageAssetIngestor.logSource, level: .warn, text: text)
                         }
                     )
                     guard let proposed = await proposer.propose(

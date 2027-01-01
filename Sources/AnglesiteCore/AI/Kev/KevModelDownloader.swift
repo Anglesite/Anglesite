@@ -175,7 +175,7 @@ public struct KevModelDownloader: Sendable {
         self.fileManager = fileManager
         self.transport = transport
         self.log = log ?? { text in
-            await LogCenter.shared.append(source: "KevModelDownloader", stream: .stdout, text: text)
+            await LogCenter.shared.append(source: "KevModelDownloader", level: .info, text: text)
         }
     }
 

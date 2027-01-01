@@ -476,7 +476,7 @@ final class WYSIWYGInspectorModel {
 
     private func log(_ text: String) {
         Task {
-            await LogCenter.shared.append(source: Self.logSource, stream: .stderr, text: text)
+            await LogCenter.shared.append(source: Self.logSource, level: .warn, text: text)
         }
     }
 

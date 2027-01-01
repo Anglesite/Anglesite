@@ -1103,7 +1103,7 @@ public struct NativeContentOperations: ContentOperationsService {
             // Both take a pattern, so the path is escaped (see `processGitCommit`).
             if case .failure = repo.add(path: EditImportPlan.literalPathspec(relPath)) {
                 await LogCenter.shared.append(
-                    source: "dead-assets:delete", stream: .stderr,
+                    source: "dead-assets:delete", level: .error,
                     text: "processGitDelete: remove(path:) reported success for \(relPath) but the file is still on disk (working-tree unlink likely failed) AND rollback (add(path:)) also failed — the git index may be desynced from the working tree. Manual recovery may be needed in \(projectRoot.path).")
             }
             return nil
@@ -1124,7 +1124,7 @@ public struct NativeContentOperations: ContentOperationsService {
             // real.
             if case .failure = repo.restorePathFromHEAD(EditImportPlan.literalPathspec(relPath)) {
                 await LogCenter.shared.append(
-                    source: "dead-assets:delete", stream: .stderr,
+                    source: "dead-assets:delete", level: .error,
                     text: "processGitDelete: commit failed for \(relPath) AND rollback (restorePathFromHEAD) also failed — the file may be missing from disk with no commit recording its removal. Manual recovery may be needed in \(projectRoot.path).")
             }
             return nil
@@ -1173,7 +1173,7 @@ public struct NativeContentOperations: ContentOperationsService {
             let restored = await run(["checkout", "HEAD", "--", relPath])
             if restored == nil {
                 await LogCenter.shared.append(
-                    source: "dead-assets:delete", stream: .stderr,
+                    source: "dead-assets:delete", level: .error,
                     text: "processGitDelete: commit failed for \(relPath) AND rollback (git checkout HEAD --) also failed — the file may be missing from disk with no commit recording its removal. Manual recovery may be needed in \(projectRoot.path).")
             }
             return nil

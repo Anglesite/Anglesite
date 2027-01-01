@@ -83,7 +83,7 @@ private extension NSScriptCommand {
                 "AppleScript command failed: \(type, privacy: .public) \(nsError.domain, privacy: .public) \(nsError.code, privacy: .public): \(detail, privacy: .private)"
             )
             Task {
-                await LogCenter.shared.append(source: "applescript", stream: .stderr, text: "command failed: \(detail)")
+                await LogCenter.shared.append(source: "applescript", level: .error, text: "command failed: \(detail)")
             }
         }
         scriptErrorNumber = -10000

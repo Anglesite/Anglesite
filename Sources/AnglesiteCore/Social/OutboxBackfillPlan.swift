@@ -226,7 +226,7 @@ public enum OutboxBackfillPlan {
                 if publishDate == .unreadable { filesWithUnreadableDate.append(relPath) }
                 guard let publishedAt = publishDate.date, publishedAt <= referenceDate else { continue }
 
-                let body = Frontmatter.body(source)
+                let body = MarkdownRuby.withBrackets(Frontmatter.body(source)) // followers get no `<ruby>`
                 let name = spec.titleKey.flatMap { SocialPublishPlan.string(frontmatter[$0]) }
 
                 var summary: String?

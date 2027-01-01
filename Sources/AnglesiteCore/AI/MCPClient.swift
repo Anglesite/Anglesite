@@ -544,7 +544,7 @@ public actor MCPClient {
         case HTTPTransport.HTTPError.staleSidecarProtocol(let detail):
             await logCenter.append(
                 source: "mcp",
-                stream: .stderr,
+                level: .error,
                 text: """
                 MCP sidecar rejected a request with a pre-2026-07-28 (sessionful) error: \
                 "\(detail)". The container's vendored MCP sidecar likely predates v1.9.0 (#1277) \
