@@ -143,6 +143,18 @@ public enum WYSIWYGBlockPalette {
 
     private static let knownProps: [String: [WYSIWYGPropDescriptor]] = [
         "img": imageProps,
+        // A screen reader says it, so that a visitor can tell this navigation from the site's menu.
+        "nav": [.init(name: "aria-label", label: "Name", kind: .text)],
+        // The defaults are those of the HTML standard.
+        "progress": [
+            .init(name: "value", label: "Value", kind: .number, defaultValue: "0"),
+            .init(name: "max", label: "Maximum", kind: .number, defaultValue: "1"),
+        ],
+        "meter": [
+            .init(name: "value", label: "Value", kind: .number, defaultValue: "0"),
+            .init(name: "min", label: "Minimum", kind: .number, defaultValue: "0"),
+            .init(name: "max", label: "Maximum", kind: .number, defaultValue: "1"),
+        ],
         "Callout": [
             .init(
                 name: "variant", label: "Kind", kind: .enumeration, enumOptions: ["note", "tip", "warning", "danger"],
@@ -187,7 +199,7 @@ extension WYSIWYGSlashMenuItem.Block {
         NewBlock(
             BlockNode(
                 id: UUID().uuidString, kind: kind, componentName: componentName, props: self.props.merging(props) { $1 }, slots: [:], sourceSpan: [0, 0],
-                richText: kind == .text ? [] : nil, manifestName: manifestName),
+                richText: kind == .text ? runs : nil, manifestName: manifestName),
             children: children.map { $0.newBlock() })
     }
 
@@ -196,11 +208,22 @@ extension WYSIWYGSlashMenuItem.Block {
     func content(props: [String: PropValue] = [:]) -> BlockNodeContent {
         BlockNodeContent(
             kind: kind, componentName: componentName, props: self.props.merging(props) { $1 }, slots: [:], sourceSpan: [0, 0],
-            manifestName: manifestName, markup: manifestName == nil && !children.isEmpty ? markup : nil)
+            manifestName: manifestName, markup: manifestName == nil && (!children.isEmpty || text != nil) ? markup(adding: props) : nil)
     }
 
-    private var markup: String {
-        "<\(componentName)>\(children.map(\.markup).joined())</\(componentName)>"
+    private func markup(adding props: [String: PropValue] = [:]) -> String {
+        let attributes = self.props.merging(props) { $1 }.sorted { $0.key < $1.key }.compactMap { name, value in
+            WYSIWYGOpTranslator.stringValue(value).map { " \(name)=\"\(Self.escaped($0))\"" }
+        }
+        let start = "<\(componentName)\(attributes.joined())"
+        if WYSIWYGOpTranslator.voidTags.contains(componentName) { return "\(start) />" }
+        return "\(start)>\(Self.escaped(text ?? ""))\(children.map { $0.markup() }.joined())</\(componentName)>"
+    }
+
+    /// For text and for a value between quotation marks in an Astro file, where `{` starts code.
+    private static func escaped(_ text: String) -> String {
+        [("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"), ("\"", "&quot;"), ("{", "&#123;"), ("}", "&#125;")]
+            .reduce(text) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
     }
 }
 
@@ -254,7 +277,8 @@ extension BlockModel {
 
     /// Where a new block goes: after the selected one, or at the end of the page (#2831).
     ///
-    /// A list and a table hold only their own parts, so there it goes after them. Nothing can stand beside
+    /// A list and a table hold only their own parts, and a paragraph or a label only text, so there it
+    /// goes after them. A caption is the last thing in its figure. Nothing can stand beside
     /// a block that the page shows only sometimes or many times (`{open && <p>…</p>}`): such a parent has
     /// no tag of its own, and the new block goes after the whole of it.
     public func placeForNewBlock(after selected: BlockId?) -> Place {
@@ -288,7 +312,10 @@ extension BlockModel {
         return root.componentName.first?.isUppercase == true && (!isEmpty || root.componentName.hasSuffix("Layout")) ? root : nil
     }
 
-    private static let holdsOwnKind: Set = ["ul", "ol", "li", "dl", "table", "thead", "tbody", "tfoot", "tr"]
+    private static let holdsOwnKind: Set = [
+        "ul", "ol", "li", "dl", "table", "thead", "tbody", "tfoot", "tr", "menu", "picture", "select", "hgroup",
+        "p", "h1", "h2", "h3", "h4", "h5", "h6", "pre", "button", "label", "summary", "legend",
+    ]
     /// Also when a component is the list: the template's `Steps` holds `<li>`.
-    private static let listParts: Set = ["li", "dt", "dd", "caption", "thead", "tbody", "tfoot", "tr", "th", "td"]
+    private static let listParts: Set = ["li", "dt", "dd", "caption", "thead", "tbody", "tfoot", "tr", "th", "td", "figcaption"]
 }

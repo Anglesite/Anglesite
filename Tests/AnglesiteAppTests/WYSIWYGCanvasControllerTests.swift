@@ -423,6 +423,44 @@ struct WYSIWYGCanvasControllerTests {
         #expect(controller.model.blocks["BaseLayout"]?.slots["default"]?.last == controller.selectedBlockId)
     }
 
+    @Test("add puts a header around the heading of the selected block's section, and selects its text (#2831)")
+    func addHeader() async throws {
+        let heading = BlockNode(id: "h", kind: .text, componentName: "h2", props: [:], slots: [:], sourceSpan: [10, 20], richText: [])
+        let text = BlockNode(id: "p", kind: .text, componentName: "p", props: [:], slots: [:], sourceSpan: [20, 30], richText: [])
+        let section = BlockNode(id: "s", kind: .element, componentName: "section", props: [:], slots: ["default": ["h", "p"]], sourceSpan: [0, 40])
+        let initial = BlockModel(
+            path: "src/pages/index.astro", version: "v0", rootIds: ["s"], blocks: ["s": section, "h": heading, "p": text])
+        let controller = WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
+        #expect(!controller.canAdd(.header))
+        controller.selectedBlockId = "p"
+        #expect(controller.canAdd(.header))
+
+        await controller.add(.header)
+
+        let inSection = try #require(controller.model.blocks["s"]?.slots["default"])
+        #expect(inSection.map { controller.model.blocks[$0]?.componentName } == ["header", "p"])
+        let inHeader = try #require(controller.model.blocks[inSection[0]]?.slots["default"])
+        #expect(inHeader.first == "h")
+        #expect(controller.selectedBlockId == inHeader.last)
+        #expect(!controller.canAdd(.header))
+    }
+
+    @Test("a search form needs the site's search page (#2831)")
+    func addSearchNeedsThePage() throws {
+        let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
+        let controller = WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
+        #expect(controller.canAdd(.details))
+        #expect(!controller.canAdd(.search))
+        let site = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: site) }
+        controller.mediaSiteDirectory = site
+        #expect(!controller.canAdd(.search))
+        let page = site.appending(path: WYSIWYGPageElement.searchPageSource)
+        try FileManager.default.createDirectory(at: page.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: page)
+        #expect(controller.canAdd(.search))
+    }
+
     @Test("insertBlockAndSelect selects the new block on success")
     func insertBlockAndSelectSelectsOnSuccess() async {
         let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])

@@ -6,15 +6,23 @@ export type BlockId = string;
 
 export type PropValue = string | number | boolean | null | { [key: string]: PropValue } | PropValue[];
 
-/** The inline elements that a text can have, by their tags. Each has no attributes. */
+/** The inline elements that a text can have, by their tags. Each has no attributes, but `bdo-ltr` and
+ *  `bdo-rtl`, which are `<bdo>` with that direction. */
 export type FormatKind =
-  | "ins" | "del" | "strong" | "em" | "u" | "s" | "mark" | "small" | "q" | "cite" | "dfn" | "abbr"
+  | "bdi" | "bdo-ltr" | "bdo-rtl" | "ins" | "del" | "strong" | "b" | "em" | "i" | "u" | "s" | "mark" | "small" | "q" | "cite" | "dfn" | "abbr"
   | "code" | "kbd" | "samp" | "var" | "sup" | "sub";
 
+/** The inline elements with a value of their own, which the host asks for. */
+export type ValueKind = "time" | "ruby";
+
 export interface RichTextRun {
-  /** `"break"` is a line break inside the block (`<br>`); its `text` is `"\n"`. */
-  kind: "text" | "link" | "break" | FormatKind;
+  /** `"break"` is a line break inside the block (`<br>`); its `text` is `"\n"`. `"wbr"` is a place where a
+   *  long word can break; its `text` is a zero-width space, which is the same thing as a character. */
+  kind: "text" | "link" | "break" | "wbr" | ValueKind | FormatKind;
   text: string;
+  /** The date and time of a `"time"` in the form that computers read, empty where it has none, or the
+   *  reading of a `"ruby"`, which isn't part of its `text`. */
+  value?: string;
   /** Only meaningful when kind === "link". */
   href?: string;
   children?: RichTextRun[];
