@@ -71,6 +71,7 @@ public actor GitHubOAuthTokenSource {
     /// - Parameters:
     ///   - registration: The app's registration with GitHub.
     ///   - store: Where the sign-in is.
+    ///   - client: Asks GitHub for the new token.
     ///   - verifier: Also asks GitHub whether it still accepts the sign-in.
     @discardableResult
     public func refreshIfNeeded(
