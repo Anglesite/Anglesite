@@ -61,9 +61,9 @@ const categoryKeys = categories.map((c) => c.key);
     </div>
   </div>
 
-  <div id="consent-modal" class="consent-modal" hidden>
-    <div class="consent-modal-content" role="dialog" aria-label="Cookie preferences">
-      <h2>Cookie preferences</h2>
+  <dialog id="consent-modal" class="consent-modal" aria-labelledby="consent-modal-title" hidden>
+    <div class="consent-modal-content">
+      <h2 id="consent-modal-title">Cookie preferences</h2>
       <p>Necessary cookies (e.g. login sessions, form security) are always on.</p>
       {categories.map((c) => (
         <label class="consent-modal-row">
@@ -75,12 +75,25 @@ const categoryKeys = categories.map((c) => c.key);
         <button type="button" data-consent-action="save">Save preferences</button>
       </div>
     </div>
-  </div>
+  </dialog>
 
   <script is:inline src="/scripts/consent-banner.js"></script>
 )}
 
 <style>
+  /* The `display` below is stronger than what a browser does for `hidden`. */
+  .consent-banner[hidden],
+  .consent-modal[hidden] {
+    display: none;
+  }
+  /* While the banner shows, the page keeps this much free for it, so that it never covers the link
+     or field that a visitor reaches with the keyboard (WCAG 2.2, 2.4.11). */
+  :global(html:has(.consent-banner:not([hidden]))) {
+    scroll-padding-block-end: min(16rem, 50vh);
+  }
+  :global(html:has(.consent-banner:not([hidden])) body) {
+    padding-block-end: min(16rem, 50vh);
+  }
   .consent-banner {
     position: fixed;
     bottom: 0;
@@ -122,18 +135,16 @@ const categoryKeys = categories.map((c) => c.key);
     color: var(--color-on-primary, #fff) !important;
   }
   .consent-modal {
-    position: fixed;
-    inset: 0;
-    z-index: 1001;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: var(--spacing-unit, 1rem);
+    /* Most themes take away each margin, and a dialog is in the middle because of its margins. */
+    margin: auto;
+    width: min(28rem, 100% - 2rem);
+    border: 0;
+    background: none;
+  }
+  .consent-modal::backdrop {
     background: rgba(0, 0, 0, 0.4);
   }
   .consent-modal-content {
-    max-width: 28rem;
-    width: 100%;
     padding: calc(var(--spacing-unit, 1rem) * 1.5);
     border-radius: var(--radius-lg, 0.5rem);
     background: var(--color-surface, #fff);

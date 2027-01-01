@@ -122,14 +122,20 @@ struct AuditSheetView: View {
     @ViewBuilder
     private func findingsList(_ report: AuditReport) -> some View {
         if report.findings.isEmpty && report.runnersSkipped.isEmpty {
-            VStack(spacing: 8) {
-                Image(systemName: "checkmark.seal.fill")
-                    .foregroundStyle(.green).font(.largeTitle)
-                Text("No issues found.").font(.headline)
-                Text("Audited: \(report.runnersExecuted.map(\.rawValue).joined(separator: ", ")).")
-                    .font(.callout).foregroundStyle(.secondary)
+            ScrollView {
+                VStack(spacing: 8) {
+                    Image(systemName: "checkmark.seal.fill")
+                        .foregroundStyle(.green).font(.largeTitle)
+                    Text("No issues found.").font(.headline)
+                    Text("Audited: \(report.runnersExecuted.map(\.rawValue).joined(separator: ", ")).")
+                        .font(.callout).foregroundStyle(.secondary)
+                    handChecks(report.handChecks)
+                        .padding(.top, 16)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(16)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .defaultScrollAnchor(.center, for: .alignment)
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
@@ -145,6 +151,7 @@ struct AuditSheetView: View {
                     if !report.runnersSkipped.isEmpty {
                         skippedRunners(report.runnersSkipped)
                     }
+                    handChecks(report.handChecks)
                 }
                 .padding(16)
             }
@@ -243,6 +250,30 @@ struct AuditSheetView: View {
                     Text(entry.reason).font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+            }
+        }
+    }
+
+    /// What the checks leave to the owner. It is here also when there are no findings, because that
+    /// says nothing about these rules.
+    @ViewBuilder
+    private func handChecks(_ checks: [AuditReport.HandCheck]) -> some View {
+        if !checks.isEmpty {
+            DisclosureGroup("Check These Yourself") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("No tool can fully check these accessibility rules. Try them on your site.")
+                        .font(.callout).foregroundStyle(.secondary)
+                    ForEach(checks) { check in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(check.name).font(.callout.weight(.medium))
+                            Text(check.instruction).font(.callout)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 6)
             }
         }
     }

@@ -11,6 +11,8 @@ public protocol AuditRunner: Sendable {
     /// ``AuditCommand`` labels the runner in `runnersExecuted`/`runnersSkipped`, so one runner
     /// never spans categories.
     var category: AuditReport.Finding.Category { get }
+    /// What this runner can't find out, for the owner to try. Empty by default.
+    var handChecks: [AuditReport.HandCheck] { get }
     /// Produces this category's findings against the already-built site (``AuditCommand`` runs
     /// the build step first). Returning `[]` means "checked, clean"; throwing means "couldn't
     /// check" — ``AuditCommand`` records the throw as a skip rather than failing the audit.
@@ -20,6 +22,11 @@ public protocol AuditRunner: Sendable {
         logCenter: LogCenter,
         source: String
     ) async throws -> [AuditReport.Finding]
+}
+
+public extension AuditRunner {
+    /// Most runners leave nothing to the owner.
+    var handChecks: [AuditReport.HandCheck] { [] }
 }
 
 /// One-shot orchestrator for the deterministic structured-audit path that replaces
@@ -111,6 +118,7 @@ public actor AuditCommand {
         var findings: [AuditReport.Finding] = []
         var executed: [AuditReport.Finding.Category] = []
         var skipped: [AuditReport.SkippedRunner] = []
+        var handChecks: [AuditReport.HandCheck] = []
 
         for (index, runner) in runners.enumerated() {
             if Task.isCancelled { break }   // CancellableIntent cancel — stop before the next runner
@@ -125,6 +133,7 @@ public actor AuditCommand {
                 )
                 findings.append(contentsOf: runnerFindings)
                 executed.append(runner.category)
+                handChecks.append(contentsOf: runner.handChecks)
             } catch {
                 // Record the skip AND log it — a runner that throws before it can emit anything
                 // itself (e.g. a spawn failure) would otherwise be invisible in the drawer.
@@ -141,7 +150,7 @@ public actor AuditCommand {
             return .failed(reason: "audit canceled", exitCode: nil, logTail: [])
         }
         onProgress?(.auditFinalizing)
-        let report = AuditReport(findings: findings, runnersExecuted: executed, runnersSkipped: skipped)
+        let report = AuditReport(findings: findings, runnersExecuted: executed, runnersSkipped: skipped, handChecks: handChecks)
         return .succeeded(report: report, duration: Date().timeIntervalSince(started))
     }
 
