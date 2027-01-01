@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
+import { pageElements } from "./html-tree.ts";
 
 const TEMPLATE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const EXCLUDED = /(^|\/)(node_modules|dist|\.astro|\.cloudflare)(\/|$)/;
@@ -36,8 +37,9 @@ test("a built site holds its analytics back and serves the script that starts th
     for (const page of ["index.html", "blog/index.html"]) {
       const html = await readFile(join(site, "dist", page), "utf8");
       for (const src of ["static.cloudflareinsights.com/beacon.min.js", "ads.example/pixel.js", "googletagmanager.com/gtag/js", "/scripts/ga4.js"]) {
-        const tag = html.match(/<script[^>]*>/g)?.find((candidate) => candidate.includes(src));
-        assert.match(tag ?? "", /^<script type="text\/plain" data-privacy-signal /, `${page}: ${src}`);
+        const tag = pageElements(html).find((element) => element.tag === "script" && element.attributes.get("src")?.includes(src));
+        assert.equal(tag?.attributes.get("type"), "text/plain", `${page}: ${src}`);
+        assert.ok(tag?.attributes.has("data-privacy-signal"), `${page}: ${src}`);
       }
       assert.match(html, /<script src="\/x\/privacy-signal\.js"><\/script><\/body>/, page);
     }
