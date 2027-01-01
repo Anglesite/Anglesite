@@ -123,7 +123,9 @@ public struct OldWebsite: Sendable, Equatable {
 
     /// Opens the home page one time, as a browser does, and finds the host.
     ///
-    /// - Parameter text: What the owner typed.
+    /// - Parameters:
+    ///   - text: What the owner typed.
+    ///   - transport: Sends the request.
     /// - Throws: ``Problem``.
     public static func find(_ text: String, transport: Transport = Self.standardTransport) async throws -> OldWebsite {
         guard let address = address(from: text) else { throw Problem.notAnAddress }
