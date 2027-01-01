@@ -17,6 +17,8 @@ public enum WYSIWYGTextBar {
     public enum Format: String, CaseIterable, Sendable {
         case strong, em, code, link
         case ins, del, u, s, mark, small, q, cite, dfn, abbr, kbd, samp, `var`, sup, sub
+        case b, i, bdi, time, ruby
+        case bdoLeftToRight = "bdo-ltr", bdoRightToLeft = "bdo-rtl"
     }
 
     public enum Phase: Equatable, Sendable {

@@ -9,7 +9,7 @@
  *
  * @see docs/superpowers/specs/2026-08-30-mcp-owner-tools-design.md
  */
-import { createIndieAuthStore, verifyAccessToken } from "@dwk/indieauth";
+import { createIndieAuthStore, tokenIsForResource, verifyAccessToken } from "@dwk/indieauth";
 import {
   createDpopBearerAuthenticator,
   tokenFromAuthHeader,
@@ -21,11 +21,12 @@ import type { WorkerEnv } from "./worker.ts";
 
 /**
  * `TokenIntrospector` for `createDpopBearerAuthenticator`: verify the token's HS256 signature,
- * issuer, and time window, check that it was issued to the site owner, then check it hasn't been
+ * issuer, and time window, check that it was issued to the site owner and that it isn't for another
+ * address only (RFC 8707: an app can ask for a token that works at one), then check it hasn't been
  * revoked. Mirrors `@dwk/micropub`'s own `authorize()` internals exactly (same library calls, same
- * subject check, same `AUTH_DB`-backed store) so an MCP caller and an HTTP Micropub client get
- * identical token-acceptance behavior. The subject check matters because `AUTH_DB` also holds
- * contacts' authorization codes (`reader-token.ts`, #1571), and a contact can redeem one at the
+ * subject and address checks, same `AUTH_DB`-backed store) so an MCP caller and an HTTP Micropub
+ * client get identical token-acceptance behavior. The subject check matters because `AUTH_DB` also
+ * holds contacts' authorization codes (`reader-token.ts`, #1571), and a contact can redeem one at the
  * owner's `/token`.
  */
 export async function introspectMcpToken(
@@ -35,6 +36,7 @@ export async function introspectMcpToken(
 ): Promise<IntrospectedToken | null> {
   const result = await verifyAccessToken(token, env.TOKEN_SIGNING_KEY, { issuer: baseUrl });
   if (!result.valid || result.claims.sub !== `${baseUrl}/`) return null;
+  if (!tokenIsForResource(result.claims, [`${baseUrl}/mcp`])) return null;
   const store = createIndieAuthStore({ AUTH_DB: env.AUTH_DB });
   const now = Math.floor(Date.now() / 1000);
   if (!(await store.isTokenActive(result.claims.jti, now))) return null;
