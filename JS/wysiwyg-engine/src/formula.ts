@@ -52,10 +52,10 @@ export function formulaSource(math: Element): string {
 
 /** A `<math>` for `source`, which is one whole `<math>` element. `null` for anything else. */
 export function createFormula(source: string, doc: Document): Element | null {
-  const template = doc.createElement("template");
-  template.innerHTML = source;
-  const [math] = Array.from(template.content.childNodes);
-  if (template.content.childNodes.length !== 1 || (math as Element).localName !== "math") return null;
+  // In a document of its own, nothing runs or loads.
+  const { head, body } = new DOMParser().parseFromString(source, "text/html");
+  const [math] = Array.from(body.childNodes);
+  if (head.childNodes.length > 0 || body.childNodes.length !== 1 || (math as Element).localName !== "math") return null;
   (math as Element).setAttribute(SOURCE_ATTR, source);
   return doc.importNode(math as Element, true);
 }
@@ -74,7 +74,6 @@ const MATHML_ELEMENTS = new Set([
 export function copiedFormula(math: Element, doc: Document): Element | null {
   const source = math.getAttribute(SOURCE_ATTR);
   if (source === null) return null;
-  // In a document of its own, nothing runs or loads.
   const formula = createFormula(source, doc.implementation.createHTMLDocument(""));
   if (!formula) return null;
   const isPlain = [formula, ...Array.from(formula.querySelectorAll("*"))].every((el) =>

@@ -31,7 +31,7 @@ const saved = (page: Page) =>
   page.evaluate(() => {
     const { rootIds, blocks } = window.__engine.modelSync.current;
     const words = (run: { kind: string; text: string; value?: string }) =>
-      run.kind === "math" ? `{${run.value!.replace(/<[^>]*>/g, "")}}` : run.text.replaceAll("\u00a0", " ");
+      run.kind === "math" ? `{${new DOMParser().parseFromString(run.value!, "text/html").body.textContent}}` : run.text.replaceAll("\u00a0", " ");
     return (blocks[rootIds.at(-1)!]?.richText ?? []).map(words).join("");
   });
 
@@ -48,7 +48,8 @@ test("typing goes on before, between and after formulas", async ({ page }) => {
 
 test("the arrow keys select a formula on the way in the two directions", async ({ page }) => {
   await open(page, `a${SQUARE}b`);
-  const selected = () => page.evaluate(() => getSelection()!.toString().replace(/\s|\ufeff/g, ""));
+  // Chromium gives the letter as it draws it, in italics.
+  const selected = () => page.evaluate(() => getSelection()!.toString().normalize("NFKC").replace(/\s|\ufeff/g, ""));
   await page.keyboard.press("ArrowLeft"); // before the b
   await page.keyboard.press("ArrowLeft");
   expect(await selected()).toBe("x2");
