@@ -90,6 +90,8 @@ struct WebsiteCommands: Commands {
 
             Button("Audit") { model?.auditSite() }
                 .disabled(model?.canRunAudit != true)
+            Button("Show Audit Results") { model?.audit.sheetPresented = true }
+                .disabled(model?.audit.canShowResults != true)
 
             Button("Cleanup…") { model?.presentCleanup() }
                 .disabled(model == nil)
