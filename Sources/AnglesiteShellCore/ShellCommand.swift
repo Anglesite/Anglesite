@@ -4,24 +4,27 @@
 /// Only commands that work are here, so a menu never has an item that does nothing.
 public enum ShellCommand: String, CaseIterable, Sendable {
     // File
-    case openSite, newWindow, showInExplorer, closeWindow, exit
+    case newPage, newPost, openSite, newWindow, showInExplorer, closeWindow, exit
     // View
-    case showPages, nextArea, systemAppearance, lightAppearance, darkAppearance
+    case showPages, showSettings, nextArea, systemAppearance, lightAppearance, darkAppearance
     case zoomIn, zoomOut, actualSize
     // Site
-    case editPage, back, forward, reload, openInBrowser, restartPreview
+    case editPage, duplicatePage, deletePage, back, forward, reload, openInBrowser, restartPreview
     // Help
     case website, about
 
     /// The words in the menu.
     public var title: String {
         switch self {
+        case .newPage: "New Page…"
+        case .newPost: "New Post…"
         case .openSite: "Open Site…"
         case .newWindow: "New Window"
         case .showInExplorer: "Show in File Explorer"
         case .closeWindow: "Close Window"
         case .exit: "Exit"
         case .showPages: "List of Pages"
+        case .showSettings: "Settings of the Page"
         case .nextArea: "Go to Next Area"
         case .systemAppearance: "Same as Windows"
         case .lightAppearance: "Light"
@@ -30,6 +33,8 @@ public enum ShellCommand: String, CaseIterable, Sendable {
         case .zoomOut: "Zoom Out"
         case .actualSize: "Actual Size"
         case .editPage: "Edit Page"
+        case .duplicatePage: "Duplicate Page"
+        case .deletePage: "Delete Page…"
         case .back: "Back"
         case .forward: "Forward"
         case .reload: "Reload Page"
@@ -43,12 +48,15 @@ public enum ShellCommand: String, CaseIterable, Sendable {
     /// The letter that chooses the item in its open menu.
     public var accessKey: Character {
         switch self {
+        case .newPage: "P"
+        case .newPost: "T"
         case .openSite: "O"
         case .newWindow: "N"
         case .showInExplorer: "E"
         case .closeWindow: "C"
         case .exit: "X"
         case .showPages: "P"
+        case .showSettings: "T"
         case .nextArea: "G"
         case .systemAppearance: "W"
         case .lightAppearance: "L"
@@ -57,6 +65,8 @@ public enum ShellCommand: String, CaseIterable, Sendable {
         case .zoomOut: "U"
         case .actualSize: "S"
         case .editPage: "E"
+        case .duplicatePage: "D"
+        case .deletePage: "L"
         case .back: "B"
         case .forward: "F"
         case .reload: "R"
@@ -70,9 +80,11 @@ public enum ShellCommand: String, CaseIterable, Sendable {
     /// The keys that do it from anywhere in the window, the first one of which the menu shows.
     public var shortcuts: [Shortcut] {
         switch self {
+        case .newPage: [.init(.letter("N"), .control)]
         case .openSite: [.init(.letter("O"), .control)]
         case .newWindow: [.init(.letter("N"), [.control, .shift])]
         case .closeWindow: [.init(.letter("W"), .control)]
+        case .showSettings: [.init(.enter, .alt)]
         case .nextArea: [.init(.f6)]
         case .zoomIn: [.init(.plus, .control)]
         case .zoomOut: [.init(.minus, .control)]
@@ -80,8 +92,8 @@ public enum ShellCommand: String, CaseIterable, Sendable {
         case .back: [.init(.left, .alt)]
         case .forward: [.init(.right, .alt)]
         case .reload: [.init(.f5), .init(.letter("R"), .control)]
-        case .showInExplorer, .exit, .showPages, .systemAppearance, .lightAppearance, .darkAppearance,
-             .editPage, .openInBrowser, .restartPreview, .website, .about: []
+        case .newPost, .showInExplorer, .exit, .showPages, .systemAppearance, .lightAppearance, .darkAppearance,
+             .editPage, .duplicatePage, .deletePage, .openInBrowser, .restartPreview, .website, .about: []
         }
     }
 
@@ -89,7 +101,10 @@ public enum ShellCommand: String, CaseIterable, Sendable {
     public func isEnabled(in state: ShellState) -> Bool {
         switch self {
         case .openSite, .newWindow, .closeWindow, .exit, .website, .about, .nextArea: true
-        case .showInExplorer, .restartPreview, .showPages: state.hasSite
+        case .showInExplorer, .restartPreview, .showPages, .showSettings, .newPage: state.hasSite
+        case .newPost: state.canAddPosts
+        case .duplicatePage: state.page != nil
+        case .deletePage: state.page?.isHome == false
         case .back: state.isReady && state.canGoBack
         case .forward: state.isReady && state.canGoForward
         case .reload, .openInBrowser, .zoomIn, .zoomOut, .actualSize, .systemAppearance, .lightAppearance,
@@ -103,6 +118,10 @@ public enum ShellCommand: String, CaseIterable, Sendable {
 public struct ShellState: Equatable, Sendable {
     /// Whether the window has a site, with or without a preview.
     public var hasSite = false
+    /// Whether the site has a place for posts.
+    public var canAddPosts = false
+    /// The page or post that the preview shows, when the site has a file for it.
+    public var page: SiteItem?
     /// Whether the preview shows a page.
     public var isReady = false
     /// Whether the preview has a page before this one.
@@ -121,7 +140,7 @@ public struct Shortcut: Hashable, Sendable {
         /// A letter, as a capital one.
         case letter(Character)
         case digit(Int)
-        case plus, minus, equals, leftBracket, rightBracket, left, right, up, down, delete, f3, f5, f6
+        case plus, minus, equals, leftBracket, rightBracket, left, right, up, down, delete, enter, f3, f5, f6
     }
 
     /// The keys that are held down.
@@ -163,6 +182,7 @@ public struct Shortcut: Hashable, Sendable {
         case .up: [0x26]
         case .down: [0x28]
         case .delete: [0x2E]
+        case .enter: [0x0D]
         case .f3: [0x72]
         case .f5: [0x74]
         case .f6: [0x75]
@@ -180,6 +200,7 @@ public struct Shortcut: Hashable, Sendable {
         case .up: "Up"
         case .down: "Down"
         case .delete: "Del"
+        case .enter: "Enter"
         case .equals: "="
         case .leftBracket: "["
         case .rightBracket: "]"
@@ -217,6 +238,8 @@ public struct ShellMenu: Equatable, Sendable {
     /// The menu bar.
     public static let bar: [ShellMenu] = [
         ShellMenu(title: "File", accessKey: "F", items: [
+            .command(.newPage), .command(.newPost),
+            .separator,
             .command(.openSite),
             .submenu(ShellMenu(title: "Open Recent", accessKey: "R", items: [.recentSites])),
             .separator,
@@ -226,7 +249,7 @@ public struct ShellMenu: Equatable, Sendable {
         ]),
         edit,
         ShellMenu(title: "View", accessKey: "V", items: [
-            .command(.showPages), .command(.nextArea),
+            .command(.showPages), .command(.showSettings), .command(.nextArea),
             .separator,
             .submenu(appearance),
             .separator,
@@ -235,6 +258,8 @@ public struct ShellMenu: Equatable, Sendable {
         insert, format,
         ShellMenu(title: "Site", accessKey: "S", items: [
             .command(.editPage),
+            .separator,
+            .command(.duplicatePage), .command(.deletePage),
             .separator,
             .command(.back), .command(.forward), .command(.reload),
             .separator,
@@ -272,7 +297,7 @@ public struct ShellMenu: Equatable, Sendable {
         ])),
         .separator,
         .edit(.insert("table"), "T"), .edit(.siteBlock("VideoPlayer"), "V"), .edit(.siteBlock("AudioPlayer"), "U"),
-        .edit(.siteBlock("Gallery"), "G"),
+        .edit(.image, "I"), .edit(.siteBlock("Gallery"), "G"),
         .submenu(ShellMenu(title: "Form", accessKey: "O", items: [.forms])),
         .separator,
         .edit(.lineBreak, "K"), .edit(.wordBreak, "N"),

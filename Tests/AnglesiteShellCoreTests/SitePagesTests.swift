@@ -34,14 +34,14 @@ struct SitePagesTests {
         let package = try site(["src/pages/index.md": "---\ntitle: Home\n---\n"])
         defer { try? FileManager.default.removeItem(at: package.url) }
         let watcher = TestWatcher()
-        var lists: AsyncStream<[URLTreeNode]>.Iterator? = SitePages.updates(of: package, watcher: watcher).makeAsyncIterator()
-        #expect(await lists?.next()?.map(\.title) == ["Home"])
+        var lists: AsyncStream<SiteContents>.Iterator? = SitePages.updates(of: package, watcher: watcher).makeAsyncIterator()
+        #expect(await lists?.next()?.tree.map(\.title) == ["Home"])
 
         try write("---\ntitle: Home\n---\nMore text.", to: "src/pages/index.md", in: package)
         watcher.report(package.sourceURL.appendingPathComponent("src/pages/index.md"))
         try write("---\ntitle: About us\n---\n", to: "src/pages/about.md", in: package)
         watcher.report(package.sourceURL.appendingPathComponent("src/pages/about.md"))
-        #expect(await lists?.next()?.map(\.title) == ["Home", "About us"])
+        #expect(await lists?.next()?.tree.map(\.title) == ["Home", "About us"])
 
         lists = nil
         _ = await watcher.stops.stream.first { _ in true }
