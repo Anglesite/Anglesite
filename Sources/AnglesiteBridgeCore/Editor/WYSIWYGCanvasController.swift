@@ -207,15 +207,15 @@ public final class WYSIWYGCanvasController {
 
     // MARK: - Media files (#2366)
 
-    /// The open site's `Source/` directory, for ``reconcileMedia()`` and ``commitMedia(_:)``. Set by
+    /// The open site's `Source/` directory, for `reconcileMedia()` and `commitMedia(_:)`. Set by
     /// `PreviewModel`; `nil` (no site, or a test that doesn't need it) makes both a no-op.
     @ObservationIgnored public var mediaSiteDirectory: URL?
 
     /// Site paths this canvas's **Choose…** and drops added, and sound or video files a
-    /// **Choose…** replaced — the only files ``reconcileMedia()`` will ever move.
+    /// **Choose…** replaced — the only files `reconcileMedia()` will ever move.
     @ObservationIgnored private(set) var trackedMediaPaths: Set<String> = []
 
-    /// Injectable so tests observe the commits ``commitMedia(_:)`` makes; `nil` commits to the
+    /// Injectable so tests observe the commits `commitMedia(_:)` makes; `nil` commits to the
     /// site's repository.
     @ObservationIgnored public var mediaCommit: SettingsCommitter.Commit?
 
@@ -1297,7 +1297,7 @@ public final class WYSIWYGCanvasController {
         if let watchedStylesBlock { watchStyles(of: watchedStylesBlock) }
     }
 
-    /// The styles of ``watchedStylesBlock``, as the page has them now. `nil` until the page says.
+    /// The styles of `watchedStylesBlock`, as the page has them now. `nil` until the page says.
     public private(set) var matchedStyles: MatchedStylesReport?
     /// The block whose styles the page reports, and reports again when they change.
     @ObservationIgnored private(set) var watchedStylesBlock: BlockId?
@@ -1309,7 +1309,7 @@ public final class WYSIWYGCanvasController {
         page?.run("window.__anglesiteWysiwygMount?.watchStyles(\(Self.jsStringLiteral(blockId)))")
     }
 
-    /// Ends ``watchStyles(of:)``. Does nothing when another block has taken its place.
+    /// Ends `watchStyles(of:)`. Does nothing when another block has taken its place.
     public func stopWatchingStyles(of blockId: BlockId) {
         guard blockId == watchedStylesBlock else { return }
         watchedStylesBlock = nil

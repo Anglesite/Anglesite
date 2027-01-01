@@ -360,7 +360,7 @@ final class PreviewModel {
     /// - canvas off by preference (``isEditModeDesired`` false) → nothing;
     /// - a canvas already mounted for `path` → keep it (an HMR reload or ⌘R of the same page —
     ///   `PreviewView.Coordinator.webView(_:didFinish:)` remounts the JS engine on its own), and
-    ///   ``WYSIWYGCanvasController/refreshFromSource(stillCurrent:)`` it: the reload may be the dev
+    ///   `WYSIWYGCanvasController.refreshFromSource(stillCurrent:)` it: the reload may be the dev
     ///   server answering a change made outside the canvas, which leaves that remount's model stale
     ///   (#2215);
     /// - otherwise → ``enterEditMode(path:undoManager:)`` with ``windowUndoManager``, which
