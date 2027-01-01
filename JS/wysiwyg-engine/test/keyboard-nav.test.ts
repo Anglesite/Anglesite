@@ -128,6 +128,19 @@ describe("KeyboardNavigation (#1589)", () => {
     expect(richText.activeBlockId).toBe("b1");
   });
 
+  it("Return puts the caret in a text that has the focus already, as the selected block (#569)", () => {
+    const { engine, richText, navigation } = nested();
+    press(engine, "ArrowDown");
+    const text = document.querySelector<HTMLElement>('[data-anglesite-block-id="b1"]')!;
+    text.tabIndex = -1;
+    text.focus();
+    document.getSelection()?.removeAllRanges();
+    dispatchKey(document, "Enter");
+    expect(richText.activeBlockId).toBe("b1");
+    expect(text.contains(document.getSelection()!.anchorNode)).toBe(true);
+    navigation.dispose();
+  });
+
   it("a held Return starts or ends an edit one time (#2831)", () => {
     // An id of its own: the navigators of the other tests still listen on `document`.
     document.body.innerHTML = `<p data-anglesite-block-id="held">one</p>`;

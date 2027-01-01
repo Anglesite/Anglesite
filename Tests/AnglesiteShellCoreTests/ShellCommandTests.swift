@@ -46,6 +46,13 @@ struct ShellCommandTests {
         #expect(command.shortcuts.first?.text == text)
     }
 
+    @Test("each key has Windows' number, and the digits and signs of the number pad too")
+    func virtualKeys() {
+        #expect(ShellCommand.openSite.shortcuts.first?.virtualKeys == [0x4F])
+        #expect(ShellCommand.reload.shortcuts.first?.virtualKeys == [0x74])
+        #expect(ShellCommand.actualSize.shortcuts.first?.virtualKeys == [0x30, 0x60])
+    }
+
     @Test("commands that need a site or a page are off without one")
     func enabled() {
         var state = ShellState()

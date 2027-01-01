@@ -61,28 +61,7 @@ extension Shortcut {
         }
     }
 
-    private var keys: [VirtualKey] {
-        switch key {
-        case .letter(let letter): [VirtualKey(rawValue: .init(letter.asciiValue ?? 0))]
-        case .digit(let digit):
-            [VirtualKey(rawValue: VirtualKey.number0.rawValue + .init(digit)), VirtualKey(rawValue: VirtualKey.numberPad0.rawValue + .init(digit))]
-        // 0xBB, 0xBD, 0xDB and 0xDD are the keys for =, -, [ and ], for which Windows' type has no name.
-        case .plus: [VirtualKey(rawValue: 0xBB), .add]
-        case .equals: [VirtualKey(rawValue: 0xBB)]
-        case .minus: [VirtualKey(rawValue: 0xBD), .subtract]
-        case .leftBracket: [VirtualKey(rawValue: 0xDB)]
-        case .rightBracket: [VirtualKey(rawValue: 0xDD)]
-        case .left: [.left]
-        case .right: [.right]
-        case .up: [.up]
-        case .down: [.down]
-        case .delete: [.delete]
-        case .enter: [.enter]
-        case .f3: [.f3]
-        case .f5: [.f5]
-        case .f6: [.f6]
-        }
-    }
+    private var keys: [VirtualKey] { virtualKeys.map { VirtualKey(rawValue: .init($0)) } }
 
     private var held: VirtualKeyModifiers {
         let all: [(Modifiers, VirtualKeyModifiers)] = [(.control, .control), (.shift, .shift), (.alt, .menu)]

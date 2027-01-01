@@ -164,6 +164,31 @@ public struct Shortcut: Hashable, Sendable {
         return (held + [keyText]).joined(separator: "+")
     }
 
+    /// The keys that type it, by Windows' own numbers
+    /// (https://learn.microsoft.com/windows/win32/inputdev/virtual-key-codes). A page has the same ones in
+    /// the `keyCode` of its `keydown` event. They follow the letters on the keyboard, where a page's `code`
+    /// is the place of the key, and is empty for keys that another program presses.
+    public var virtualKeys: [Int] {
+        switch key {
+        case .letter(let letter): [Int(letter.asciiValue ?? 0)]
+        case .digit(let digit): [0x30 + digit, 0x60 + digit]
+        case .plus: [0xBB, 0x6B]
+        case .minus: [0xBD, 0x6D]
+        case .left: [0x25]
+        case .right: [0x27]
+        case .equals: [0xBB]
+        case .leftBracket: [0xDB]
+        case .rightBracket: [0xDD]
+        case .up: [0x26]
+        case .down: [0x28]
+        case .delete: [0x2E]
+        case .enter: [0x0D]
+        case .f3: [0x72]
+        case .f5: [0x74]
+        case .f6: [0x75]
+        }
+    }
+
     private var keyText: String {
         switch key {
         case .letter(let letter): String(letter)

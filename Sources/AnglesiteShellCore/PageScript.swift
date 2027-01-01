@@ -99,7 +99,7 @@ public enum PageScript {
               window.addEventListener('keydown', (event) => {
                 // AltGr types a character, and Windows reports it as Ctrl and Alt.
                 if (event.defaultPrevented || event.isComposing || event.getModifierState('AltGraph')) return;
-                const wanted = commands.find((c) => c.codes.includes(event.code)
+                const wanted = commands.find((c) => c.keys.includes(event.keyCode)
                   && c.ctrl === event.ctrlKey && c.shift === event.shiftKey && c.alt === event.altKey);
                 if (!wanted) return;
                 if (!wanted.inText && (isText(document.activeElement) || !document.getSelection().isCollapsed)) return;
@@ -112,28 +112,10 @@ public enum PageScript {
 }
 
 extension Shortcut {
-    /// The names of the key and of the keys that are held, as in a page's `keydown` event.
+    /// The key and the keys that are held, as in a page's `keydown` event.
     public var inPage: [String: Any] {
-        let codes: [String] = switch key {
-        case .letter(let letter): ["Key\(letter)"]
-        case .digit(let digit): ["Digit\(digit)", "Numpad\(digit)"]
-        case .plus: ["Equal", "NumpadAdd"]
-        case .equals: ["Equal"]
-        case .minus: ["Minus", "NumpadSubtract"]
-        case .leftBracket: ["BracketLeft"]
-        case .rightBracket: ["BracketRight"]
-        case .left: ["ArrowLeft"]
-        case .right: ["ArrowRight"]
-        case .up: ["ArrowUp"]
-        case .down: ["ArrowDown"]
-        case .delete: ["Delete"]
-        case .enter: ["Enter", "NumpadEnter"]
-        case .f3: ["F3"]
-        case .f5: ["F5"]
-        case .f6: ["F6"]
-        }
-        return [
-            "codes": codes, "ctrl": modifiers.contains(.control), "shift": modifiers.contains(.shift),
+        [
+            "keys": virtualKeys, "ctrl": modifiers.contains(.control), "shift": modifiers.contains(.shift),
             "alt": modifiers.contains(.alt),
         ]
     }
