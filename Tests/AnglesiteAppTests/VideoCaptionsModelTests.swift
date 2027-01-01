@@ -1,3 +1,4 @@
+import AnglesiteTestSupport
 import Foundation
 import Testing
 @testable import AnglesiteAppCore
@@ -8,6 +9,10 @@ import Testing
 @MainActor
 struct VideoCaptionsModelTests {
     private typealias Media = WYSIWYGMediaFileTests
+
+    /// The model doesn't keep its inspector, so the suite does until the test ends.
+    private final class Kept { var objects: [AnyObject] = [] }
+    private let kept = Kept()
 
     private struct FakeReader: SpeechReading {
         var heard: Result<[CaptionDraft.Word], SpeechReadingError> = .success([])
@@ -34,7 +39,9 @@ struct VideoCaptionsModelTests {
         }
         let (controller, undo) = Media.makeController(componentName: "VideoPlayer", props: props)
         controller.mediaSiteDirectory = fixture.site
+        controller.mediaCommit = CommitSpy().commit
         let inspector = WYSIWYGInspectorModel(controller: controller, blockId: "b1", sourceDirectory: fixture.site)
+        kept.objects += [inspector, controller, undo]
         return (VideoCaptionsModel(inspector: inspector, siteDirectory: fixture.site, reader: reader), inspector, controller, undo)
     }
 
@@ -53,7 +60,7 @@ struct VideoCaptionsModelTests {
         #expect(model.languages?.count == 2)
         await model.listen()
         #expect(model.step == .checking)
-        #expect(model.rows.map(\.cue.text) == ["Welcome to Blew Door Bakery.", "Come in."])
+        try #require(model.rows.map(\.cue.text) == ["Welcome to Blew Door Bakery.", "Come in."])
         #expect(text("tour.vtt", in: fixture) == nil)
         #expect(!model.canAdd)
 
@@ -98,14 +105,14 @@ struct VideoCaptionsModelTests {
         #expect(inspector.fileChoiceProblems["captions"] != nil)
         #expect((controller.model.blocks["b1"]?.props["captionsLanguage"] ?? .null) == .null)
 
-        let file = try fixture.ownerFile("es.vtt", contents: "WEBVTT\n\n00:01.000 --> 00:02.000\nHola\n")
+        let file = try fixture.ownerFile("es.vtt", bytes: Data("WEBVTT\n\n00:01.000 --> 00:02.000\nHola\n".utf8))
         #expect(await inspector.setCaptions(fileAt: file, language: "ar", undoActionName: "Add Captions"))
         #expect(inspector.descriptors.contains { $0.kind == .language })
         await model.edit()
         #expect(model.language == "ar", "the sheet shows Arabic from right to left")
         model.close()
         inspector.setLanguage("", for: "captionsLanguage")
-        for _ in 0..<100 where !inspector.stringValue(for: "captionsLanguage").isEmpty { await Task.yield() }
+        try await waitUntil("the page has the site's language again") { inspector.stringValue(for: "captionsLanguage").isEmpty }
         #expect(inspector.captionsLanguage == "en")
     }
 
@@ -117,9 +124,10 @@ struct VideoCaptionsModelTests {
         let (model, inspector, controller, undo) = try open(fixture, captions: original)
 
         await model.edit()
-        #expect(model.step == .checking)
+        #expect(model.step == .checking, "\(String(describing: model.failure))")
         #expect(!model.canAdd, "nothing is changed")
         #expect(!model.hasUnsavedWork)
+        try #require(model.rows.count == 2)
         model.rows[1].cue.text = "Goodbye"
         await model.add()
 
@@ -147,7 +155,7 @@ struct VideoCaptionsModelTests {
         await model.draft()
         await model.listen()
         let id = model.addRow(at: 2.5)
-        #expect(model.rows.map(\.id) == [0, id, 1])
+        try #require(model.rows.map(\.id) == [0, id, 1])
         #expect(model.rows[1].cue.end == 4)
         model.remove(id)
         #expect(model.rows.count == 2)
@@ -175,6 +183,7 @@ struct VideoCaptionsModelTests {
         defer { fixture.remove() }
         let (model, _, _, _) = try open(fixture)
         await model.draft()
+        #expect(model.canListen)
         async let listening: Void = model.listen()
         await Task.yield()
         model.close()
