@@ -3,6 +3,7 @@
  * `ItemList.astro` and the item's own page use them. No `astro:content` import, so plain
  * `node:test` can run them (same reason as `tags.ts`).
  */
+import { withoutFormulas } from "./math.ts";
 import { rubyAsText } from "./ruby.ts";
 
 /** What these helpers read from an entry's frontmatter (`content.config.ts` has all of it). */
@@ -63,17 +64,19 @@ export function groupItems<T extends { data: ItemData }>(
  * owner would get a warning that they can't correct.
  */
 export function itemDescription(data: ItemData, body = "", max = 155): string {
-  const paragraph = rubyAsText(body)
+  const source = withoutFormulas(rubyAsText(body));
+  const paragraph = source.text
     .replace(/<!--[\s\S]*?-->/g, " ")
     .split(/\n\s*\n/)
     .map((text) => text.trim())
     .find((text) => text !== "" && !/^(#|!\[|<|```|[-*_]{3,}$)/.test(text));
-  const text = (paragraph ?? "")
+  const plain = (paragraph ?? "")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/^\s*(?:[-*+>]|\d+\.)\s+/gm, "")
     .replace(/[*_`]/g, "")
     .replace(/\s+/g, " ")
     .trim();
+  const text = source.withWords(plain);
   if (text === "") return [data.name, data.price?.trim()].filter(Boolean).join(", ");
   if (text.length <= max) return text;
   const cut = text.slice(0, max);

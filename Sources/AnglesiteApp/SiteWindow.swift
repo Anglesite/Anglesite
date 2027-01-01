@@ -1576,6 +1576,9 @@ struct SiteWindow: View {
         .sheet(item: Bindable(model.translations).adding) { page in
             AddTranslationSheet(model: model.translations, page: page)
         }
+        .sheet(item: Bindable(model.translations.drafts).subject) { subject in
+            TranslationDraftSheet(model: model.translations.drafts, subject: subject)
+        }
         .sheet(isPresented: Bindable(model.domainTools).aiSearch.sheetPresented) {
             AISearchSheetView(model: model.domainTools.aiSearch, sourceDirectory: site.sourceDirectory)
         }

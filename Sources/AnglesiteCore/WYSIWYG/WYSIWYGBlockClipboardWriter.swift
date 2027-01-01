@@ -9,7 +9,12 @@ public enum WYSIWYGBlockClipboardWriter {
         guard let runs = node.richText, !runs.isEmpty else {
             return ("<div>\(escapeHTML(node.componentName))</div>", node.componentName)
         }
-        return ("<p>\(html(runs))</p>", runs.map(\.text).joined())
+        return ("<p>\(html(runs))</p>", runs.map(plainText).joined())
+    }
+
+    private static func plainText(_ run: RichTextRun) -> String {
+        let children = run.children ?? []
+        return children.isEmpty ? run.formulaInText ?? run.text : children.map(plainText).joined()
     }
 
     private static func html(_ runs: [RichTextRun]) -> String {
@@ -43,6 +48,10 @@ public enum WYSIWYGBlockClipboardWriter {
         case .lineBreak: return "<br>"
         case .link: return "<a href=\"\(escapeHTML(run.href ?? ""))\">\(text)</a>"
         case .wordBreak: return "<wbr>"
+        case .math:
+            // The engine's own attribute (`formula.ts`), so that a paste into a text keeps the formula as it was.
+            let formula = run.value ?? ""
+            return formula.hasPrefix("<math") ? "<math data-anglesite-mathml=\"\(escapeHTML(formula))\"\(formula.dropFirst("<math".count))" : ""
         case .time:
             let date = run.value ?? ""
             return date.isEmpty ? "<time>\(text)</time>" : "<time datetime=\"\(escapeHTML(date))\">\(text)</time>"

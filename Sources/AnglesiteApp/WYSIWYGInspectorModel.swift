@@ -85,7 +85,9 @@ final class WYSIWYGInspectorModel {
     /// The editable props for this block's kind, from the site's list of blocks.
     var descriptors: [WYSIWYGPropDescriptor] {
         guard let node else { return [] }
+        let hasCaptions = !stringValue(for: "captions").isEmpty
         return WYSIWYGBlockPalette.props(of: node.componentName, in: controller.blockPalette)
+            .filter { $0.kind != .language || hasCaptions }
     }
 
     // MARK: - The element (Metadata)
@@ -162,6 +164,23 @@ final class WYSIWYGInspectorModel {
 
     func setString(_ value: String, for name: String) {
         Task { await commit(name: name, value: .string(value)) }
+    }
+
+    /// The descriptions that the page doesn't have yet, by prop.
+    private var sentDescriptions: [String: ImageDescription] = [:]
+
+    func imageDescription(for name: String) -> ImageDescription {
+        sentDescriptions[name] ?? ImageDescription(alt: node?.props[name])
+    }
+
+    func setImageDescription(_ description: ImageDescription, for name: String) {
+        // Not only what the page has: the owner can take back a change that is still on its way.
+        guard description != imageDescription(for: name) else { return }
+        sentDescriptions[name] = description
+        Task {
+            await commit(name: name, value: description.alt)
+            if sentDescriptions[name] == description { sentDescriptions[name] = nil }
+        }
     }
 
     func numberValue(for name: String) -> Double {
@@ -387,7 +406,9 @@ final class WYSIWYGInspectorModel {
     /// by the canvas: whichever no page uses any more is moved out of the published site, and back
     /// again on Undo/Redo (`WYSIWYGCanvasController.reconcileMedia()`).
     @discardableResult
-    func chooseFile(at url: URL, for descriptor: WYSIWYGPropDescriptor) async -> Bool {
+    func chooseFile(
+        at url: URL, for descriptor: WYSIWYGPropDescriptor, undoActionName: String = String(localized: "Choose File")
+    ) async -> Bool {
         guard let kind = descriptor.fileKind else { return false }
         guard let sourceDirectory else {
             fileChoiceProblems[descriptor.name] = String(localized: "Open a site to add files to it.")
@@ -415,7 +436,7 @@ final class WYSIWYGInspectorModel {
         controller.trackMedia(tracked)
         let result = await controller.submit(
             .setProp(blockId: blockId, propName: descriptor.name, value: .string(path), previousValue: previous),
-            undoActionName: String(localized: "Choose File"))
+            undoActionName: undoActionName)
         await controller.reconcileMedia()
         guard case .applied = result else {
             fileChoiceProblems[descriptor.name] = String(localized: "The file couldn't be added. Try again.")
@@ -424,6 +445,46 @@ final class WYSIWYGInspectorModel {
         fileChoiceProblems[descriptor.name] = nil
         await controller.commitMedia([path])
         return true
+    }
+
+    // MARK: - Captions
+
+    /// The sheet in which the owner makes or corrects the captions of this Video Player.
+    @ObservationIgnored private(set) lazy var captions = VideoCaptionsModel(inspector: self, siteDirectory: sourceDirectory)
+
+    /// The site's own language tag.
+    @ObservationIgnored private(set) lazy var siteLanguage =
+        sourceDirectory.map { PageTranslationsEditor(sourceDirectory: $0).siteLanguage } ?? "en"
+
+    /// The language of the block's captions, as a tag.
+    var captionsLanguage: String {
+        let own = stringValue(for: "captionsLanguage")
+        return own.isEmpty ? siteLanguage : own
+    }
+
+    /// Sets a language, or goes back to the site's own with an empty tag.
+    func setLanguage(_ tag: String, for name: String) {
+        Task { await commit(name: name, value: tag.isEmpty ? .null : .string(tag)) }
+    }
+
+    /// Gives the block the captions file at `url`, and the language of the captions when the site's own is
+    /// another one.
+    ///
+    /// - Parameter language: The language that the captions are in, as a tag. `nil` keeps what the block has.
+    /// - Returns: Whether the block has the captions. If not, it is as before, and `fileChoiceProblems` says why.
+    func setCaptions(fileAt url: URL, language: String?, undoActionName: String) async -> Bool {
+        let name = "captionsLanguage"
+        guard let descriptor = descriptors.first(where: { $0.fileKind == .captions }) else { return false }
+        func primary(_ tag: String) -> Substring { tag.lowercased().prefix { $0 != "-" } }
+        let before = node?.props[name] ?? .null
+        let needed = language.map { primary($0) == primary(siteLanguage) ? PropValue.null : .string($0) } ?? before
+        // The language first, so that Undo takes the captions back before it.
+        if needed != before { await commit(name: name, value: needed) }
+        let isSet = (node?.props[name] ?? .null) == needed
+        if isSet, await chooseFile(at: url, for: descriptor, undoActionName: undoActionName) { return true }
+        if !isSet { fileChoiceProblems[descriptor.name] = String(localized: "The file couldn't be added. Try again.") }
+        if (node?.props[name] ?? .null) != before { await commit(name: name, value: before) }
+        return false
     }
 
     private static func problemText(for error: Error, kind: WYSIWYGMediaFileKind) -> String {

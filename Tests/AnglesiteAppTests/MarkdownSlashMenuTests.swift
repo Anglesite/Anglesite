@@ -36,12 +36,60 @@ struct MarkdownSlashMenuTests {
         #expect(!menu.press(keyCode: Self.returnKey))
     }
 
+    @Test("the style of one text goes on another, which stays selected")
+    func copiesAndPastesStyle() {
+        let (textView, menu) = setUp("**Fresh** bread")
+        let clipboard = TextStyleClipboard()
+
+        textView.setSelectedRange(NSRange(location: 4, length: 0))
+        menu.copyStyle(to: clipboard)
+        #expect(clipboard.style == CopiedTextStyle(formats: ["strong"]))
+
+        textView.setSelectedRange(NSRange(location: 10, length: 5))
+        menu.pasteStyle(CopiedTextStyle(formats: ["em", "mark"], align: "center"))
+        #expect(textView.string == "**Fresh** *bread*")
+        #expect((textView.string as NSString).substring(with: textView.selectedRange()).contains("bread"))
+
+        // Code has no style.
+        textView.string = "```\ncode\n```"
+        textView.setSelectedRange(NSRange(location: 5, length: 0))
+        menu.copyStyle(to: clipboard)
+        menu.pasteStyle(CopiedTextStyle(formats: ["em"]))
+        #expect(clipboard.style == CopiedTextStyle(formats: ["strong"]))
+        #expect(textView.string == "```\ncode\n```")
+    }
+
+    @Test("an equation goes in the text in place of the selection, and a change takes the place of the old one")
+    func putsEquations() throws {
+        let (textView, menu) = setUp("So /eq")
+        let x = "<math><mi>x</mi></math>"
+        textView.setSelectedRange(NSRange(location: 3, length: 3))
+        let new = try #require(MarkdownFormula(in: textView.string as NSString, selection: textView.selectedRange(), isWholeFile: true))
+        #expect(menu.putEquation(x, inPlaceOf: new, in: textView))
+        #expect(textView.string == "So \(x)")
+        #expect(textView.selectedRange() == NSRange(location: (textView.string as NSString).length, length: 0))
+
+        textView.setSelectedRange(NSRange(location: 10, length: 0))
+        #expect(!menu.putEquation(x, inPlaceOf: new, in: textView), "the caret is in a formula now")
+        let old = try #require(MarkdownFormula(in: textView.string as NSString, selection: textView.selectedRange(), isWholeFile: true))
+        #expect(menu.putEquation("<math><mo>*</mo></math>", inPlaceOf: old, in: textView))
+        #expect(textView.string == "So <math><mo>&#42;</mo></math>")
+    }
+
+    @Test("a file that shows tags as text has no equation in its list")
+    func noEquationWithoutHTML() {
+        let (textView, menu) = setUp()
+        menu.allowsHTML = false
+        type("/equ", in: textView)
+        #expect(!menu.isOpen)
+    }
+
     @Test("the arrow keys go round, and Tab chooses too")
     func arrows() {
         let (textView, menu) = setUp("Hello ")
         type("/", in: textView)
         #expect(menu.press(keyCode: Self.up))
-        #expect(menu.selectedID == "table")
+        #expect(menu.selectedID == "math")
         #expect(menu.press(keyCode: Self.down))
         #expect(menu.press(keyCode: Self.down))
         #expect(menu.selectedID == "h2")
@@ -125,7 +173,8 @@ struct MarkdownSlashMenuTests {
     @Test("a post has each text block of the page's menu, and each has a mark in Markdown")
     func hasEveryTextBlock() throws {
         let command = try #require(MarkdownSlashCommand(in: "/", caret: 1, isWholeFile: false))
-        for item in WYSIWYGSlashMenuItems.textItems {
+        // The Equation sheet makes the formula, which is HTML.
+        for item in WYSIWYGSlashMenuItems.textItems where item.id != WYSIWYGSlashMenuItems.equationID {
             #expect(command.edit(choosing: item.id, in: "/") != nil, "\(item.title)")
         }
     }

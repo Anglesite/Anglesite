@@ -593,6 +593,10 @@ final class SiteWindowModel {
         translations.save = { [weak self] changes, layout, connects in
             await self?.contentActions.saveTranslations(changes, layout: layout, connects: connects)
         }
+        translations.drafts.configDirectory = { [weak self] in self?.site?.configDirectory }
+        translations.drafts.show = { [weak self] page in
+            Task { await self?.selectContent(atFile: page.file) }
+        }
         domainTools.openSite = { [weak self] in self?.site }
         social.openSite = { [weak self] in self?.site }
         social.publishSite = { [weak self] siteID in
@@ -1205,6 +1209,23 @@ final class SiteWindowModel {
     func addTranslation() {
         guard let page = translatablePage else { return }
         Task { await translations.openSheet(for: page) }
+    }
+
+    /// Whether the page in the inspector has text that the app can read.
+    var canDraftTranslation: Bool { translatablePage.map { PageText.canRead(file: $0.file) } ?? false }
+
+    /// Page ▸ Draft a Translation… (#2947).
+    func draftTranslation() {
+        guard let page = translatablePage else { return }
+        Task { await translations.drafts.open(page) }
+    }
+
+    /// Selects the page or post whose file is at `path` in the site, which shows it in the preview.
+    private func selectContent(atFile path: String) async {
+        guard let site else { return }
+        let page = await contentGraph.pages(for: site.id).first { $0.filePath == path }?.id
+        let post = await contentGraph.posts(for: site.id).first { $0.filePath == path }?.id
+        if let id = page ?? post { navigator?.selection = id }
     }
 
     /// Always enabled while a valid site is open and no pass is already running — mirrors

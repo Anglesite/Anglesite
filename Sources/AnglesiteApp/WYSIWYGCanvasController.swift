@@ -1,3 +1,4 @@
+import Accessibility
 import Foundation
 import Observation
 import AppKit
@@ -118,15 +119,42 @@ final class WYSIWYGCanvasController {
     /// Edit ▸ Find dispatch flips this on; `WYSIWYGFindBar` flips it off.
     var isFindBarPresented = false
 
+    /// The words in the find bar. Find Next and Find Previous also look for them when the bar is closed.
+    var findQuery = "" {
+        didSet { if findQuery != oldValue { findFoundNothing = false } }
+    }
+
+    /// Whether the page doesn't have the words.
+    private(set) var findFoundNothing = false
+
     /// Performs a native in-page find via `WKWebView.find` — no custom highlighting/DOM
-    /// manipulation needed, WebKit handles scroll-to-match and highlight itself.
-    func find(_ query: String, backwards: Bool = false) {
-        guard let webView, !query.isEmpty else { return }
+    /// manipulation needed, WebKit handles scroll-to-match and highlight itself. With no words yet, it
+    /// opens the find bar.
+    func find(backwards: Bool = false) {
+        let query = findQuery
+        guard !query.isEmpty else {
+            isFindBarPresented = true
+            return
+        }
+        guard let webView else { return }
         let configuration = WKFindConfiguration()
         configuration.backwards = backwards
         configuration.caseSensitive = false
         configuration.wraps = true
-        webView.find(query, configuration: configuration) { _ in }
+        webView.find(query, configuration: configuration) { [weak self] result in
+            self?.didFind(query, found: result.matchFound)
+        }
+    }
+
+    /// VoiceOver is in the find bar or in the page, and the words "Not found" are in neither.
+    func didFind(_ query: String, found: Bool) {
+        guard query == findQuery else { return }
+        findFoundNothing = !found
+        guard !found else { return }
+        // With the bar closed, nothing on the screen says it.
+        if !isFindBarPresented { NSSound.beep() }
+        AccessibilityNotification.Announcement(String(
+            localized: "\(query) not found", comment: "VoiceOver: read when Find has no match on the page. The placeholder is what the owner looks for.")).post()
     }
 
     /// Bridges this canvas's applied ops into the window's `UndoManager` for real ⌘Z/⇧⌘Z (#1225,
@@ -833,6 +861,7 @@ final class WYSIWYGCanvasController {
     /// A refused insert shows the same message on the canvas as a refused drop, and is logged. It
     /// can be a site whose `blocks.manifest.json` has no block with this name.
     func insertBlock(_ item: WYSIWYGSlashMenuItem, logCenter: LogCenter = .shared) async {
+        if item.id == WYSIWYGSlashMenuItems.equationID { return await editEquation(logCenter: logCenter) }
         await addBlock(item.block, logCenter: logCenter)
     }
 
@@ -1088,6 +1117,19 @@ final class WYSIWYGCanvasController {
         }
     }
 
+    /// Edit ▸ Select Parent: the part of the page around the selected one, which ends an edit in its text.
+    /// The page does it, because it knows which blocks it shows. Beeps when there is none.
+    func selectParent() {
+        guard let webView else { return }
+        focusCanvas()
+        Task {
+            let reply = try? await webView.callAsyncJavaScript(
+                "return window.__anglesiteWysiwygKeyboardNav?.selectParent() ?? false",
+                arguments: [:], in: nil, contentWorld: .page)
+            if reply as? Bool != true { NSSound.beep() }
+        }
+    }
+
     private func parent(of blockId: BlockId) -> BlockNode? {
         locate(blockId).flatMap { model.blocks[$0.parentId] }
     }
@@ -1126,12 +1168,40 @@ final class WYSIWYGCanvasController {
     /// The formats that all of the selected text has, for the check marks in the Format menu.
     private(set) var selectionFormats: Set<WYSIWYGTextBar.Format> = []
 
+    /// How far a rewrite of the selected text is, for Edit ▸ Rewrite. `nil` when no text is selected.
+    private(set) var rewriteStage: RewriteStage?
+
+    enum RewriteStage {
+        case ready, writing, suggested
+    }
+
+    /// The items of Edit ▸ Rewrite. They do what the bar over the text does, which the keyboard can't reach.
+    func rewrite(_ action: WYSIWYGTextBar.Action) {
+        textBar.perform(action)
+    }
+
     /// Shows, updates or closes the bar. Called by `PreviewView` for each message.
     func updateTextBar(_ update: WYSIWYGTextBar.Update) {
         guard let webView else { return textBar.close() }
         guard textBar.update(update, in: webView) else { return }
         let formats = update.state?.formats ?? []
         if formats != selectionFormats { selectionFormats = formats }
+        let stage = update.state.map { RewriteStage($0.phase) }
+        if stage != rewriteStage { rewriteStage = stage }
+    }
+
+    /// How the selected text looks, for the check marks in Format ▸ Text. `nil` when the selected block
+    /// can't have an alignment, such as a picture.
+    private(set) var textLayout: WYSIWYGTextLayout.State?
+    @ObservationIgnored private var textLayoutRevision = -Double.infinity
+    /// The last change of the selected text's layout or style (`WYSIWYGTextStyle.swift`).
+    @ObservationIgnored var layoutChange: Task<Void, Never>?
+
+    /// Takes one `text-layout` message. An older one that comes last is ignored.
+    func updateTextLayout(_ update: WYSIWYGTextLayout.Update) {
+        guard update.revision > textLayoutRevision else { return }
+        textLayoutRevision = update.revision
+        if update.state != textLayout { textLayout = update.state }
     }
 
     /// For when the page goes away with the list or the bar open, because then it can't say that it
@@ -1140,6 +1210,8 @@ final class WYSIWYGCanvasController {
         slashMenu.close()
         textBar.close()
         selectionFormats = []
+        textLayout = nil
+        rewriteStage = nil
     }
 
     /// Presents Format ▸ Add Link…'s address popover (#2216). See `WYSIWYGLinkPopoverPresenter`.
@@ -1161,6 +1233,53 @@ final class WYSIWYGCanvasController {
         guard let webView else { return }
         textBar.close()
         Task { await linkPopover.presentValue(kind, in: webView) }
+    }
+
+    /// Whether the Equation sheet is open.
+    @ObservationIgnored
+    private var isEditingEquation = false
+
+    /// Insert ▸ Equation…, and a double click or Return on a formula. The sheet changes the formula that is
+    /// selected, or adds one: at the caret, or as a new paragraph where no text is being edited.
+    /// - Parameters:
+    ///   - blockId: The formula, when it is a block of its own.
+    ///   - place: Where a new one goes, for a drop from the block palette.
+    func editEquation(
+        _ blockId: BlockId? = nil, at place: BlockModel.Place? = nil, logCenter: LogCenter = .shared
+    ) async {
+        guard !isEditingEquation, let webView, let window = webView.window else { return }
+        isEditingEquation = true
+        defer { isEditingEquation = false }
+        closeFloatingPanels()
+        let block = place == nil ? blockId ?? (isEditingText ? nil : selectedBlockId) : nil
+        if let block, let old = model.blocks[block]?.math {
+            guard let new = await EquationSheetPresenter.ask(old, isBlock: true, over: window) else { return }
+            guard let op = model.replacingFormula(model.blocks[block] == nil ? selectedBlockId ?? block : block, with: new) else { return NSSound.beep() }
+            return await reportInsert(of: "math", await submitAndSelectNew(op), logCenter: logCenter)
+        }
+        var context: WYSIWYGFormulaEdit.Context?
+        if place == nil {
+            let reply = try? await webView.callAsyncJavaScript(
+                WYSIWYGFormulaEdit.beginScript, arguments: [:], in: nil, contentWorld: .page)
+            context = WYSIWYGFormulaEdit.Context(jsReply: reply)
+        }
+        let new = await EquationSheetPresenter.ask(context?.source, isBlock: context?.isAlone ?? true, over: window)
+        window.makeFirstResponder(webView)
+        let paragraph = WYSIWYGSlashMenuItem.Block(kind: .text, componentName: "p", math: new)
+        guard let context else {
+            guard new != nil else { return }
+            guard let place else { return await addBlock(paragraph, logCenter: logCenter) }
+            return await reportInsert(of: "math", await insertBlock(paragraph, at: place), logCenter: logCenter)
+        }
+        guard let new else {
+            _ = try? await webView.evaluateJavaScript(WYSIWYGLinkEdit.cancelScript)
+            return
+        }
+        let result = try? await webView.callAsyncJavaScript(
+            WYSIWYGFormulaEdit.commitScript, arguments: ["source": new], in: nil, contentWorld: .page)
+        if result as? String == WYSIWYGLinkEdit.CommitResult.applied.rawValue { return }
+        // The text changed under the sheet, such as after a reload. A new formula isn't lost.
+        if context.source == nil { await addBlock(paragraph, logCenter: logCenter) } else { NSSound.beep() }
     }
 
     /// Format ▸ Remove Link — unwraps the link under the caret or selection (#2216).
@@ -1423,11 +1542,12 @@ extension WYSIWYGCanvasController: WYSIWYGBlockTextAccess {
     /// Replaces the block's rich text with a single plain-text run (see plan Global Constraints
     /// on formatting loss — a chat-driven whole-block rewrite has no selection-scoped DOM to
     /// mutate the way the canvas toolbar's `applyTextReplacement` does, so this always replaces
-    /// the block's entire content).
+    /// the block's entire content). A text that lost a formula isn't submitted.
     func submitRewrite(blockId: String, newText: String) async -> Bool {
         guard let node = model.blocks[blockId] else { return false }
-        let runs = RichTextRun.plain(newText)
-        let result = await submit(.editText(blockId: blockId, runs: runs, previousRuns: node.richText ?? []))
+        let previous = node.richText ?? []
+        guard let runs = RichTextRun.plain(newText, keepingFormulasOf: previous) else { return false }
+        let result = await submit(.editText(blockId: blockId, runs: runs, previousRuns: previous))
         if case .applied = result { return true }
         return false
     }
@@ -1550,5 +1670,15 @@ extension WYSIWYGCanvasController: WYSIWYGBlockTextAccess {
               case .applied = await apply(.wire(WireInverse(op: edit.op, component: component))).result else { return false }
         hasUncommittedOps = true
         return true
+    }
+}
+
+extension WYSIWYGCanvasController.RewriteStage {
+    init(_ phase: WYSIWYGTextBar.Phase) {
+        self = switch phase {
+        case .buttons, .failed: .ready
+        case .rewriting: .writing
+        case .preview: .suggested
+        }
     }
 }
