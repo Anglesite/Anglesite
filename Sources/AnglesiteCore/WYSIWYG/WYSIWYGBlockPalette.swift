@@ -205,7 +205,10 @@ extension WYSIWYGSlashMenuItem.Block {
 
     /// The block by itself, for `Op.insertBlock`. A plain tag, such as a list or a table, brings what is
     /// in it as markup. A component starts empty.
-    func content(props: [String: PropValue] = [:]) -> BlockNodeContent {
+    ///
+    /// - Parameter props: More of its properties. One that the block has already gets the new value.
+    /// - Returns: The content of the operation.
+    public func content(props: [String: PropValue] = [:]) -> BlockNodeContent {
         BlockNodeContent(
             kind: kind, componentName: componentName, props: self.props.merging(props) { $1 }, slots: [:], sourceSpan: [0, 0],
             manifestName: manifestName, markup: manifestName == nil && (!children.isEmpty || text != nil) ? markup(adding: props) : nil)
