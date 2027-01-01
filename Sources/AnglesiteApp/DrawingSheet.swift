@@ -13,6 +13,13 @@ final class DrawingSheetModel {
         let isDecorative: Bool
     }
 
+    /// The sheet that has the keyboard, for the Arrange menu: a menu can't look into an AppKit sheet.
+    @MainActor @Observable
+    final class Front {
+        static let shared = Front()
+        fileprivate(set) var model: DrawingSheetModel?
+    }
+
     private(set) var editor: DrawingEditor
     /// Whether the sheet adds a drawing, and doesn't change one.
     let isNew: Bool
@@ -69,16 +76,25 @@ final class DrawingSheetModel {
 
     /// Puts the keyboard in the field for the words, when a text is selected.
     func editWords() -> Bool {
-        guard editor.onlyPart?.canChangeWords == true else { return false }
+        guard let part = editor.onlyPart, part.canChangeWords, !part.isLocked else { return false }
         wordsRequest += 1
         return true
     }
 
-    func reorder(by steps: Int) {
+    func reorder(_ step: SVGDrawing.Step) {
         var place: Int?
-        edit { place = $0.reorder(by: steps) }
+        edit { place = $0.reorder(step) }
+        let isToFront = switch step {
+        case .forward, .toFront: true
+        case .backward, .toBack: false
+        }
         Self.announce(place.map { Self.placeText($0, of: editor.drawing.parts.count) }
-            ?? (steps > 0 ? String(localized: "It is at the front.") : String(localized: "It is at the back.")))
+            ?? (isToFront ? String(localized: "It is at the front.") : String(localized: "It is at the back.")))
+    }
+
+    func setLocked(_ isLocked: Bool) {
+        edit { $0.setLocked(isLocked) }
+        Self.announce(selectionText)
     }
 
     func ungroup() {
@@ -88,7 +104,7 @@ final class DrawingSheetModel {
     }
 
     func delete() {
-        guard !editor.selection.isEmpty else { return NSSound.beep() }
+        guard editor.canChange else { return NSSound.beep() }
         edit(saying: String(localized: "Deleted")) { $0.delete() }
     }
 
@@ -120,6 +136,7 @@ final class DrawingSheetModel {
     private func end(with result: Result?) {
         let onFinish = onFinish
         self.onFinish = nil
+        if Front.shared.model === self { Front.shared.model = nil }
         onFinish?(result)
     }
 
@@ -138,7 +155,8 @@ final class DrawingSheetModel {
     func text(for part: SVGDrawing.Part) -> String {
         let parts = editor.drawing.parts
         let name = part.words.isEmpty ? Self.name(of: part.kind) : "\(Self.name(of: part.kind)), \(part.words)"
-        return "\(name), \(Self.placeText((parts.firstIndex { $0.id == part.id } ?? 0) + 1, of: parts.count))"
+        let place = Self.placeText((parts.firstIndex { $0.id == part.id } ?? 0) + 1, of: parts.count)
+        return part.isLocked ? "\(name), \(place), \(String(localized: "Locked"))" : "\(name), \(place)"
     }
 
     private static func placeText(_ place: Int, of count: Int) -> String {
@@ -176,6 +194,7 @@ final class DrawingSheetModel {
 struct DrawingSheet: View {
     @Bindable var model: DrawingSheetModel
     @FocusState private var isInWords: Bool
+    @Environment(\.controlActiveState) private var controlActiveState
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -199,6 +218,10 @@ struct DrawingSheet: View {
         }
         .padding(20)
         .frame(minWidth: 800, idealWidth: 920, minHeight: 560, idealHeight: 620)
+        .onChange(of: controlActiveState, initial: true) { _, state in
+            let front = DrawingSheetModel.Front.shared
+            if state == .key { front.model = model } else if front.model === model { front.model = nil }
+        }
         // The field is there only after the text is selected.
         .onChange(of: model.wordsRequest) { Task { isInWords = true } }
         .confirmationDialog("Discard the changes to this drawing?", isPresented: $model.isAskingToDiscard) {
@@ -270,6 +293,7 @@ struct DrawingSheet: View {
             if let part = model.editor.onlyPart, part.canChangeWords {
                 TextField("Words", text: Binding(get: { model.editor.onlyPart?.words ?? "" }, set: { words in model.edit { $0.setWords(words) } }))
                     .focused($isInWords)
+                    .disabled(part.isLocked)
             }
             Grid(alignment: .leadingFirstTextBaseline, verticalSpacing: 8) {
                 DrawingColorRow(title: "Fill", color: look(\.fill, \.fill), pick: { color in model.edit { $0.setFill(color) } })
@@ -279,7 +303,7 @@ struct DrawingSheet: View {
                     number("Line Width", look(\.lineWidth, \.lineWidth)) { width, _ in model.edit { $0.setLineWidth(width) } }
                 }
             }
-            .disabled(!canChangeLook)
+            .disabled(!model.editor.selection.isEmpty && model.editor.changeable.isEmpty)
             if let warning { Text(warning).font(.callout).foregroundStyle(.secondary) }
             if let part = model.editor.onlyPart, let box = model.editor.boxes[part.id] {
                 Grid(alignment: .leadingFirstTextBaseline, verticalSpacing: 8) {
@@ -294,20 +318,22 @@ struct DrawingSheet: View {
                         number("Height", Double(box.height)) { $1.size.height = max($0, 1) }
                     }
                 }
+                .disabled(part.isLocked)
             }
             HStack {
-                Button("Bring Forward", systemImage: "square.2.layers.3d.top.filled") { model.reorder(by: 1) }
-                Button("Send Backward", systemImage: "square.2.layers.3d.bottom.filled") { model.reorder(by: -1) }
+                Button("Bring Forward", systemImage: "square.2.layers.3d.top.filled") { model.reorder(.forward) }
+                Button("Send Backward", systemImage: "square.2.layers.3d.bottom.filled") { model.reorder(.backward) }
             }
             .labelStyle(.iconOnly)
-            .disabled(model.editor.onlyPart == nil)
+            .disabled(!model.editor.canChange)
             HStack {
                 Button("Duplicate") { model.edit { $0.duplicate() } }
                 Button("Delete", action: model.delete)
+                    .disabled(!model.editor.canChange)
                 if model.editor.onlyPart?.kind == .group {
-                    Button("Ungroup", action: model.ungroup)
+                    Button("Ungroup", action: model.ungroup).disabled(!model.editor.canUngroup)
                 } else {
-                    Button("Group") { model.edit { $0.group() } }.disabled(model.editor.selection.count < 2)
+                    Button("Group") { model.edit { $0.group() } }.disabled(!model.editor.canGroup)
                 }
             }
             .disabled(model.editor.selection.isEmpty)
@@ -320,10 +346,6 @@ struct DrawingSheet: View {
     private func look<Value>(_ part: KeyPath<SVGDrawing.Part, Value?>, _ style: KeyPath<DrawingShape.Style, Value>) -> Value? {
         guard !model.editor.selection.isEmpty else { return model.editor.style[keyPath: style] }
         return model.editor.selectedParts.first(where: \.canChangeColors)?[keyPath: part]
-    }
-
-    private var canChangeLook: Bool {
-        model.editor.selection.isEmpty || model.editor.selectedParts.contains(where: \.canChangeColors)
     }
 
     private var warning: String? {

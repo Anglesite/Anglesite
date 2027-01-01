@@ -236,7 +236,7 @@ struct DrawingEditorTests {
         editor.duplicate()
         #expect(!editor.canUndo)
         editor.select(ids[0])
-        let places = [editor.reorder(by: 1), editor.reorder(by: 1)]
+        let places = [editor.reorder(.forward), editor.reorder(.forward)]
         #expect(places == [2, nil])
         #expect(editor.drawing.parts.map(\.kind) == [.circle, .rectangle])
         editor.duplicate()
@@ -266,6 +266,97 @@ struct DrawingEditorTests {
         let isStillOne = !editor.ungroup()
         #expect(isStillOne)
         #expect(editor.onlyPart?.kind == .group)
+    }
+
+    /// Three squares of 10 in a drawing of 100, with the boxes that a browser would measure.
+    private func row() throws -> (editor: DrawingEditor, ids: [Int]) {
+        let squares = [0, 12, 50].map { #"<rect x="\#($0)" y="\#($0 / 2)" width="10" height="10"/>"# }.joined()
+        var editor = DrawingEditor(
+            SVGDrawing(try SVGDocument(source: #"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">\#(squares)</svg>"#)), theme: .standard, newWords: "Text")
+        let ids = editor.drawing.parts.map(\.id)
+        for (id, x) in zip(ids, [0, 12, 50]) { editor.boxes[id] = CGRect(x: x, y: x / 2, width: 10, height: 10) }
+        return (editor, ids)
+    }
+
+    private func places(_ editor: DrawingEditor, _ name: String) -> [String?] {
+        editor.drawing.document.root.elements.filter { $0.name == "rect" }.map { $0[name] }
+    }
+
+    @Test("Align puts the parts in a row, and one part alone at the drawing's edge")
+    func align() throws {
+        var (editor, ids) = try row()
+        editor.selectAll()
+        editor.align(.end, .horizontal)
+        #expect(places(editor, "x") == ["50", "50", "50"] && places(editor, "y") == ["0", "6", "25"])
+        editor.undo()
+        editor.align(.middle, .vertical)
+        #expect(places(editor, "y") == ["12.5", "12.5", "12.5"])
+        editor.undo()
+        editor.select(ids[1])
+        editor.align(.end, .vertical)
+        editor.align(.middle, .horizontal)
+        #expect(places(editor, "y")[1] == "90" && places(editor, "x")[1] == "45")
+    }
+
+    @Test("Distribute makes the spaces equal, and the first and the last part stay")
+    func distribute() throws {
+        var (editor, ids) = try row()
+        editor.select(ids[0])
+        editor.select(ids[2], isMore: true)
+        #expect(!editor.canDistribute)
+        editor.select(ids[1], isMore: true)
+        #expect(editor.canDistribute)
+        editor.distribute(.horizontal)
+        #expect(places(editor, "x") == ["0", "25", "50"])
+        editor.undo()
+        #expect(!editor.canUndo)
+    }
+
+    @Test("No command changes a locked part, and it can be unlocked")
+    func lock() throws {
+        var (editor, ids) = try row()
+        editor.select(ids[0])
+        editor.setLocked(true)
+        let locked = editor.drawing
+        #expect(editor.canUnlock && !editor.canLock && !editor.canChange && editor.handles.isEmpty)
+        editor.delete()
+        editor.nudge(x: 1, y: 1)
+        editor.place(in: CGRect(x: 9, y: 9, width: 9, height: 9))
+        editor.reorder(.toFront)
+        editor.setFill(.none)
+        editor.setLineWidth(9)
+        editor.press(at: point(5, 5), on: .part(ids[0]))
+        editor.move(to: point(60, 60))
+        editor.release()
+        #expect(editor.drawing == locked && editor.selection == [ids[0]])
+
+        // The others move, and it stays.
+        editor.selectAll()
+        #expect(editor.canLock && !editor.canDistribute)
+        editor.align(.start, .horizontal)
+        editor.nudge(x: 8, y: 0)
+        #expect(places(editor, "x") == ["0", "1", "1"])
+        editor.delete()
+        #expect(editor.drawing.parts.map(\.id) == [ids[0]] && editor.selection == [ids[0]])
+        editor.setLocked(false)
+        editor.delete()
+        #expect(editor.drawing.parts.isEmpty)
+    }
+
+    @Test("Flip is for parts that look different in a mirror, and not for words")
+    func flip() throws {
+        var editor = try editor(box + #"<line x1="0" y1="0" x2="9" y2="5"/><text>a</text><g><text>b</text></g>"#)
+        let parts = editor.drawing.parts
+        for part in parts {
+            editor.select(part.id)
+            #expect(editor.canFlip == (part.kind == .line))
+        }
+        editor.boxes[parts[1].id] = CGRect(x: 0, y: 0, width: 9, height: 5)
+        editor.selectAll()
+        editor.flip(.vertical)
+        #expect(editor.drawing.svg.contains(#"<line x1="0" y1="5" x2="9" y2="0"/>"#))
+        editor.undo()
+        #expect(!editor.canUndo)
     }
 
     @Test("A look goes to all selected parts and to the next one")

@@ -34,6 +34,8 @@ public struct SVGDrawing: Sendable, Equatable {
         public let lineWidth: Double?
         /// Both ends of a line, or of an arrow that this editor made.
         public let ends: [CGPoint]?
+        /// Whether the owner locked it, so that no change is an accident.
+        public let isLocked: Bool
     }
 
     private(set) var document: SVGDocument
@@ -132,6 +134,7 @@ public struct SVGDrawing: Sendable, Equatable {
             Self.move(&copy, x: distance, y: distance, numbers)
             // A name is for one part only, and nothing in the file points to the copy.
             copy["id"] = nil
+            copy.classes.removeAll { $0 == Self.lockedClass }
             return .element(copy)
         }, at: frontIndex)
     }
@@ -233,25 +236,62 @@ public struct SVGDrawing: Sendable, Equatable {
 
     // MARK: - Order and groups
 
-    /// Gives a part another place in the order.
+    /// How far a part goes in the order.
+    public enum Step: Sendable {
+        case forward, toFront, backward, toBack
+    }
+
+    /// Gives parts another place in the order. Their order between them stays.
+    ///
+    /// - Parameters:
+    ///   - ids: The parts.
+    ///   - step: How far they go.
+    /// - Returns: Whether the order changed.
+    @discardableResult
+    public mutating func reorder(_ ids: Set<Int>, _ step: Step) -> Bool {
+        let old = parts.map(\.id)
+        var order = old
+        switch step {
+        case .toFront: order = old.filter { !ids.contains($0) } + old.filter(ids.contains)
+        case .toBack: order = old.filter(ids.contains) + old.filter { !ids.contains($0) }
+        // The first one goes first, and each waits behind one that can't go on.
+        case .forward:
+            for place in order.indices.dropLast().reversed() where ids.contains(order[place]) && !ids.contains(order[place + 1]) { order.swapAt(place, place + 1) }
+        case .backward:
+            for place in order.indices.dropFirst() where ids.contains(order[place]) && !ids.contains(order[place - 1]) { order.swapAt(place, place - 1) }
+        }
+        guard order != old else { return false }
+        // The parts change places, and the space between them stays: only the moved lines change in Git.
+        let places = old.compactMap(index), elements = order.compactMap(index).map { document.root.children[$0] }
+        for (place, element) in zip(places, elements) { document.root.children[place] = element }
+        return true
+    }
+
+    /// Locks parts, or unlocks them. The file keeps this as a class, which changes nothing that a visitor sees.
+    ///
+    /// - Parameters:
+    ///   - isLocked: Whether they get locked.
+    ///   - ids: The parts.
+    public mutating func setLocked(_ isLocked: Bool, _ ids: Set<Int>) {
+        for id in ids {
+            change(id) { element in
+                element.classes = element.classes.filter { $0 != Self.lockedClass } + (isLocked ? [Self.lockedClass] : [])
+            }
+        }
+    }
+
+    private static let lockedClass = "is-locked"
+
+    /// Turns a part over, as in a mirror that stands in its middle.
     ///
     /// - Parameters:
     ///   - id: The part.
-    ///   - steps: How many parts forward, and below zero backward. `Int.max` is the front and `Int.min` the back.
-    /// - Returns: Whether the order changed.
-    @discardableResult
-    public mutating func reorder(_ id: Int, by steps: Int) -> Bool {
-        let order = parts.map(\.id)
-        guard let place = order.firstIndex(of: id) else { return false }
-        let target = place.addingReportingOverflow(steps)
-        let new = target.overflow ? (steps > 0 ? order.count - 1 : 0) : min(max(target.partialValue, 0), order.count - 1)
-        guard new != place else { return false }
-        // The parts change places, and the space between them stays: only the moved lines change in Git.
-        let places = order.compactMap(index)
-        var elements = places.map { document.root.children[$0] }
-        elements.insert(elements.remove(at: place), at: new)
-        for (place, element) in zip(places, elements) { document.root.children[place] = element }
-        return true
+    ///   - axis: The direction in which left and right, or top and bottom, change places.
+    ///   - box: Its box now, as the browser measures it.
+    public mutating func flip(_ id: Int, _ axis: DrawingEditor.Axis, in box: CGRect) {
+        guard [box.minX, box.minY, box.width, box.height].allSatisfy(\.isFinite) else { return }
+        let numbers = numbers
+        change(id) { Self.flip(&$0, axis, in: box, numbers) }
     }
 
     /// Puts parts in one group, at the place of the one that is most to the front.
@@ -298,7 +338,7 @@ public struct SVGDrawing: Sendable, Equatable {
             id: element.id, kind: kind(of: element), words: words, canChangeWords: Self.isPlainText(element), canChangeColors: canChangeColors,
             fill: canChangeColors ? DrawingColor(element, for: .fill, in: document.root) : nil,
             stroke: canChangeColors ? DrawingColor(element, for: .stroke, in: document.root) : nil,
-            lineWidth: lineWidth(of: element), ends: DrawingShape.ends(of: element, numbers))
+            lineWidth: lineWidth(of: element), ends: DrawingShape.ends(of: element, numbers), isLocked: element.classes.contains(Self.lockedClass))
     }
 
     private var numbers: DrawingNumbers { DrawingNumbers(for: viewBox) }
@@ -420,6 +460,26 @@ extension SVGDrawing {
             "translate(\(numbers.text(new.minX - old.minX * scaleX)) \(numbers.text(new.minY - old.minY * scaleY)))",
             "scale(\(scale(scaleX)) \(scale(scaleY)))", element["transform"] ?? "",
         ].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    fileprivate static func flip(_ element: inout SVGElement, _ axis: DrawingEditor.Axis, in box: CGRect, _ numbers: DrawingNumbers) {
+        let isLevel = axis == .horizontal, sum: Double = isLevel ? box.minX + box.maxX : box.minY + box.maxY
+        let x = { (x: Double) in isLevel ? sum - x : x }, y = { (y: Double) in isLevel ? y : sum - y }
+        // These have a side and not only places, and no side looks different in a mirror.
+        let isEven = ["rect", "ellipse", "circle"].contains(element.name)
+        if isEven ? element["transform"] == nil && !usesAnotherPart(element) : change(&element, x, y, scaleX: 1, scaleY: 1, numbers) { return }
+        let scale = isLevel ? "scale(-1 1)" : "scale(1 -1)", old = element["transform"] ?? ""
+        // A second flip takes the first one away.
+        if let (oldX, oldY, rest) = leadingMove(old), rest.hasPrefix(scale) {
+            let rest = rest.dropFirst(scale.count).trimmingCharacters(in: .whitespaces)
+            let (moveX, moveY) = (isLevel ? sum - oldX : oldX, isLevel ? oldY : sum - oldY)
+            let move = "translate(\(numbers.text(moveX)) \(numbers.text(moveY)))", isMove = abs(moveX) >= numbers.step || abs(moveY) >= numbers.step
+            let new = [isMove ? move : "", rest].filter { !$0.isEmpty }.joined(separator: " ")
+            element["transform"] = new.isEmpty ? nil : new
+        } else {
+            element["transform"] = ["translate(\(numbers.text(isLevel ? sum : 0)) \(numbers.text(isLevel ? 0 : sum)))", scale, old]
+                .filter { !$0.isEmpty }.joined(separator: " ")
+        }
     }
 
     /// Changes the numbers of an element, so that the file stays as a person would write it.

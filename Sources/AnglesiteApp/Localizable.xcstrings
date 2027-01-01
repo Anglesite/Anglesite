@@ -13052,6 +13052,9 @@
     "Line Width" : {
 
     },
+    "Locked" : {
+      "comment" : "Drawing sheet: a part that can’t be changed until the owner unlocks it."
+    },
     "low confidence" : {
 
     },

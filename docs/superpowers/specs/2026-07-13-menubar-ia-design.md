@@ -227,9 +227,10 @@ feature presuming the cut formula/data-table subsystem. *Format ▸ Advanced* is
 
 ### 2.7 Arrange
 
-**Contextual:** items enable only when the selection lives in a freeform-capable context
-(hero/canvas components, image overlays); disabled for flow content. Exception: **Group on
-flow content = wrap selection in a container element**, enabled everywhere. All tag `editor`.
+**Contextual:** items enable only when the selection lives in a freeform-capable context;
+disabled for flow content. **Shipped for the Drawing sheet** (Insert ▸ Drawing…), the first such
+context. Still to come, tag `editor`: hero/canvas components, image overlays, and **Group on flow
+content = wrap selection in a container element**.
 
 - Bring Forward · Bring to Front · Send Backward · Send to Back
 - Align Objects ▸ Left / Center / Right / — / Top / Middle / Bottom

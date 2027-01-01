@@ -75,6 +75,17 @@ struct DrawingSheetTests {
         #expect(model.editor.onlyPart?.kind == .rectangle)
     }
 
+    @Test("a locked part says so, and keeps its words")
+    func locked() throws {
+        let model = try sheet("<svg viewBox='0 0 9 9'><text>Open</text></svg>")
+        model.edit { $0.selectAll() }
+        model.setLocked(true)
+        #expect(model.selectionText == "Text, Open, 1 of 1, Locked")
+        #expect(!model.editWords())
+        model.setLocked(false)
+        #expect(model.editWords())
+    }
+
     @Test("the browser's boxes go to their parts")
     func boxes() throws {
         let model = try sheet("<svg viewBox='0 0 9 9'><circle r='4'/></svg>")

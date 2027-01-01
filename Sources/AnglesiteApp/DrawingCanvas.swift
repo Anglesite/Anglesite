@@ -210,8 +210,6 @@ final class DrawingCanvasView: NSView, WKNavigationDelegate {
         case ("z", [.command, .shift]): model.edit { $0.redo() }
         case ("a", .command): model.edit { $0.selectAll() }
         case ("d", .command): model.edit { $0.duplicate() }
-        case ("g", [.command, .option]): model.edit { $0.group() }
-        case ("g", [.command, .option, .shift]): model.ungroup()
         default: return super.performKeyEquivalent(with: event)
         }
         return true
@@ -234,7 +232,7 @@ final class DrawingCanvasView: NSView, WKNavigationDelegate {
     }
 
     private func nudge(x: Int, y: Int) {
-        if model.editor.selection.isEmpty { return NSSound.beep() }
+        if !model.editor.canChange { return NSSound.beep() }
         model.edit { $0.nudge(x: x, y: y) }
     }
 

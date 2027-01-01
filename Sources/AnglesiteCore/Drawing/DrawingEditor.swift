@@ -25,6 +25,20 @@ public struct DrawingEditor: Sendable {
         case handle(Handle)
     }
 
+    /// A direction in the drawing.
+    public enum Axis: Sendable {
+        case horizontal, vertical
+    }
+
+    /// Where parts are in a row: at its start, its middle or its end.
+    public enum Edge: Sendable {
+        /// The left or the top.
+        case start
+        case middle
+        /// The right or the bottom.
+        case end
+    }
+
     /// The keys that are down while the pointer moves.
     public struct Keys: OptionSet, Sendable {
         public let rawValue: Int
@@ -107,7 +121,7 @@ public struct DrawingEditor: Sendable {
 
     /// The points that the pointer can take: the ends of a line, and the corners of each other part.
     public var handles: [Handle: CGPoint] {
-        guard let part = onlyPart else { return [:] }
+        guard let part = onlyPart, !part.isLocked else { return [:] }
         if let ends = part.ends { return [.start: ends[0], .end: ends[1]] }
         guard let box = boxes[part.id] else { return [:] }
         return [
@@ -198,9 +212,9 @@ public struct DrawingEditor: Sendable {
         case .part(let id):
             if keys.contains(.shift) { return select(id, isMore: true) }
             if !selection.contains(id) { select(id) }
-            if selection.contains(id) { drag = begin(.move) }
+            if free.contains(id) { drag = begin(.move) }
         case .handle(let handle):
-            guard let part = onlyPart, let box = part.ends == nil ? boxes[part.id] : CGRect.zero else { return }
+            guard let part = onlyPart, !part.isLocked, let box = part.ends == nil ? boxes[part.id] : CGRect.zero else { return }
             drag = begin(.resize(handle, box))
         }
     }
@@ -230,7 +244,7 @@ public struct DrawingEditor: Sendable {
             var x = point.x - drag.start.x, y = point.y - drag.start.y
             if keys.contains(.shift) { if abs(x) > abs(y) { y = 0 } else { x = 0 } }
             if !keys.contains(.command) { (x, y) = (onGrid(x), onGrid(y)) }
-            drawing.move(Set(selection), x: x, y: y)
+            drawing.move(Set(free), x: x, y: y)
         case .resize(let handle, let box):
             resize(handle, from: box, to: keys.contains(.command) ? point : onGrid(point), keys)
         }
@@ -292,13 +306,14 @@ public struct DrawingEditor: Sendable {
     /// Deletes the selected parts.
     public mutating func delete() {
         change { $0.delete(Set($1)) }
-        selection = []
+        selection = selectedParts.map(\.id)
     }
 
     /// Puts a copy of each selected part at the front, and selects the copies.
     public mutating func duplicate() {
+        let ids = Set(selection)
         var copies: [Int] = []
-        change { copies = $0.duplicate(Set($1)) }
+        change(needsPart: false) { drawing, _ in if !ids.isEmpty { copies = drawing.duplicate(ids) } }
         if !copies.isEmpty { selection = copies }
     }
 
@@ -316,24 +331,111 @@ public struct DrawingEditor: Sendable {
     ///
     /// - Parameter box: The box that it gets.
     public mutating func place(in box: CGRect) {
-        guard let part = onlyPart, let old = boxes[part.id] else { return }
+        guard let part = onlyPart, !part.isLocked, let old = boxes[part.id] else { return }
         change { drawing, _ in
             if box.size == old.size { drawing.move([part.id], x: box.minX - old.minX, y: box.minY - old.minY) }
             else { drawing.resize(part.id, from: old, to: box) }
         }
     }
 
-    /// Gives the selected part another place in the order.
+    /// Gives the selected parts another place in the order.
     ///
-    /// - Parameter steps: As for ``SVGDrawing/reorder(_:by:)``.
-    /// - Returns: Its place from the back, where 1 is the first, or `nil` when it can't go further.
+    /// - Parameter step: How far they go.
+    /// - Returns: The place from the back of the one most to the front, where 1 is the first, or `nil` when they
+    ///   can't go further.
     @discardableResult
-    public mutating func reorder(by steps: Int) -> Int? {
-        guard let id = onlyPart?.id else { return nil }
+    public mutating func reorder(_ step: SVGDrawing.Step) -> Int? {
+        let ids = Set(free)
         var hasMoved = false
-        change { drawing, _ in hasMoved = drawing.reorder(id, by: steps) }
-        return hasMoved ? drawing.parts.firstIndex { $0.id == id }.map { $0 + 1 } : nil
+        change { drawing, _ in hasMoved = drawing.reorder(ids, step) }
+        return hasMoved ? drawing.parts.lastIndex { ids.contains($0.id) }.map { $0 + 1 } : nil
     }
+
+    /// Puts the selected parts in a row: at an edge or the middle of all of them, and one part alone at an edge
+    /// or the middle of the drawing.
+    ///
+    /// - Parameters:
+    ///   - edge: Where.
+    ///   - axis: The direction in which the parts move.
+    public mutating func align(_ edge: Edge, _ axis: Axis) {
+        let boxes = boxes, known = selection.compactMap { boxes[$0] }
+        let all = Self.span(selection.count == 1 ? drawing.viewBox : known.reduce(.null) { $0.union($1) }, axis)
+        change { drawing, ids in
+            for id in ids {
+                guard let box = boxes[id] else { continue }
+                let span = Self.span(box, axis)
+                let way = switch edge {
+                case .start: all.start - span.start
+                case .middle: (all.start + all.end - span.start - span.end) / 2
+                case .end: all.end - span.end
+                }
+                drawing.move([id], x: axis == .horizontal ? way : 0, y: axis == .vertical ? way : 0)
+            }
+        }
+    }
+
+    /// Makes the spaces between the selected parts equal. The first and the last one stay where they are.
+    ///
+    /// - Parameter axis: The direction in which the parts move.
+    public mutating func distribute(_ axis: Axis) {
+        guard canDistribute else { return }
+        let row = selection.compactMap { id in boxes[id].map { (id: id, span: Self.span($0, axis)) } }
+            .sorted { $0.span.start + $0.span.end < $1.span.start + $1.span.end }
+        guard let first = row.first, let last = row.last, row.count > 2 else { return }
+        let space = (last.span.end - first.span.start - row.reduce(0) { $0 + $1.span.end - $1.span.start }) / Double(row.count - 1)
+        change { drawing, _ in
+            var place = first.span.start
+            for (id, span) in row.dropLast() {
+                drawing.move([id], x: axis == .horizontal ? place - span.start : 0, y: axis == .vertical ? place - span.start : 0)
+                place += span.end - span.start + space
+            }
+        }
+    }
+
+    private static func span(_ box: CGRect, _ axis: Axis) -> (start: Double, end: Double) {
+        axis == .horizontal ? (box.minX, box.maxX) : (box.minY, box.maxY)
+    }
+
+    /// Turns each selected part over in its place. Words can't be read in a mirror, so they stay as they are.
+    ///
+    /// - Parameter axis: The direction in which left and right, or top and bottom, change places.
+    public mutating func flip(_ axis: Axis) {
+        let boxes = boxes, parts = selectedParts.filter(Self.canFlip)
+        change { drawing, _ in for part in parts { if let box = boxes[part.id] { drawing.flip(part.id, axis, in: box) } } }
+    }
+
+    private static func canFlip(_ part: SVGDrawing.Part) -> Bool {
+        !part.isLocked && part.words.isEmpty && ![.rectangle, .ellipse, .circle].contains(part.kind)
+    }
+
+    /// Locks the selected parts, or unlocks them. A locked part can be selected, and no other command changes it.
+    ///
+    /// - Parameter isLocked: Whether they get locked.
+    public mutating func setLocked(_ isLocked: Bool) {
+        let ids = Set(selection)
+        change(needsPart: false) { drawing, _ in drawing.setLocked(isLocked, ids) }
+    }
+
+    /// The selected parts that aren't locked.
+    private var free: [Int] {
+        let locked = Set(selectedParts.filter(\.isLocked).map(\.id))
+        return selection.filter { !locked.contains($0) }
+    }
+
+    /// Whether a command that moves or changes the selected parts has something to do.
+    public var canChange: Bool { !free.isEmpty }
+    /// Whether ``distribute(_:)`` has something to do: a part between two others.
+    public var canDistribute: Bool { selection.count > 2 && free.count == selection.count }
+    /// Whether ``flip(_:)`` has something to do: a part that looks different in a mirror, and has no words.
+    public var canFlip: Bool { selectedParts.contains(where: Self.canFlip) }
+    /// Whether ``setLocked(_:)`` can lock a part.
+    public var canLock: Bool { canChange }
+    /// Whether ``setLocked(_:)`` can unlock a part.
+    public var canUnlock: Bool { selectedParts.contains(where: \.isLocked) }
+    /// Whether ``group()`` has something to do.
+    public var canGroup: Bool { free.count > 1 }
+    /// Whether the selected part is a group that isn't locked.
+    public var canUngroup: Bool { onlyPart.map { $0.kind == .group && !$0.isLocked } ?? false }
 
     /// Puts the selected parts in one group, and selects it.
     public mutating func group() {
@@ -347,19 +449,22 @@ public struct DrawingEditor: Sendable {
     /// - Returns: `false` when it stays a group, because it has a look of its own.
     @discardableResult
     public mutating func ungroup() -> Bool {
-        guard let id = onlyPart?.id else { return false }
+        guard canUngroup, let id = onlyPart?.id else { return false }
         var members: [Int]?
         change { drawing, _ in members = drawing.ungroup(id) }
         if let members { selection = members }
         return members != nil
     }
 
+    /// The selected parts whose colors a command can change.
+    public var changeable: [SVGDrawing.Part] { selectedParts.filter { $0.canChangeColors && !$0.isLocked } }
+
     /// Changes the color inside the selected parts, and of the next one. A line has no inside.
     ///
     /// - Parameter color: The color.
     public mutating func setFill(_ color: DrawingColor) {
         style.fill = color
-        let parts = selectedParts.filter { $0.canChangeColors && $0.ends == nil }, theme = theme
+        let parts = changeable.filter { $0.ends == nil }, theme = theme
         change(as: "fill") { drawing, _ in for part in parts { drawing.setColor(color, for: .fill, of: part.id, theme: theme) } }
     }
 
@@ -369,7 +474,7 @@ public struct DrawingEditor: Sendable {
     ///   could find it again.
     public mutating func setStroke(_ color: DrawingColor) {
         style.stroke = color
-        let parts = selectedParts.filter { $0.canChangeColors && !(color == .none && ($0.ends != nil || $0.fill == DrawingColor.none)) }, theme = theme
+        let parts = changeable.filter { !(color == .none && ($0.ends != nil || $0.fill == DrawingColor.none)) }, theme = theme
         change(as: "stroke") { drawing, _ in for part in parts { drawing.setColor(color, for: .stroke, of: part.id, theme: theme) } }
     }
 
@@ -379,7 +484,7 @@ public struct DrawingEditor: Sendable {
     public mutating func setLineWidth(_ width: Double) {
         guard width.isFinite, width > 0 else { return }
         style.lineWidth = width
-        let parts = selectedParts.filter { $0.lineWidth != nil && $0.kind != .sealed && $0.kind != .group }
+        let parts = selectedParts.filter { !$0.isLocked && $0.lineWidth != nil && $0.kind != .sealed && $0.kind != .group }
         change(as: "width") { drawing, _ in for part in parts { drawing.setLineWidth(width, of: part.id) } }
     }
 
@@ -387,7 +492,7 @@ public struct DrawingEditor: Sendable {
     ///
     /// - Parameter words: The words.
     public mutating func setWords(_ words: String) {
-        guard let part = onlyPart, part.canChangeWords else { return }
+        guard let part = onlyPart, part.canChangeWords, !part.isLocked else { return }
         change(as: "words") { drawing, _ in drawing.setWords(words, of: part.id) }
     }
 
@@ -395,7 +500,7 @@ public struct DrawingEditor: Sendable {
     ///
     /// - Parameter description: The description.
     public mutating func setDescription(_ description: String) {
-        change(as: "description", needsSelection: false) { drawing, _ in drawing.description = description }
+        change(as: "description", needsPart: false) { drawing, _ in drawing.description = description }
     }
 
     /// Says whether the drawing is only decoration.
@@ -448,12 +553,14 @@ public struct DrawingEditor: Sendable {
     ///
     /// - Parameters:
     ///   - name: The next change with the same name joins this step.
-    ///   - needsSelection: Whether there is nothing to do without a selected part.
-    private mutating func change(as name: String? = nil, needsSelection: Bool = true, _ edit: (inout SVGDrawing, [Int]) -> Void) {
+    ///   - needsPart: Whether there is nothing to do without a selected part that isn't locked.
+    ///   - edit: The change. It gets the selected parts that aren't locked.
+    private mutating func change(as name: String? = nil, needsPart: Bool = true, _ edit: (inout SVGDrawing, [Int]) -> Void) {
         cancel()
-        guard !needsSelection || !selection.isEmpty else { return }
+        let free = free
+        guard !needsPart || !free.isEmpty else { return }
         var new = drawing
-        edit(&new, selection)
+        edit(&new, free)
         guard new != drawing else { return }
         if name == nil || name != lastChange { keep() }
         lastChange = name
