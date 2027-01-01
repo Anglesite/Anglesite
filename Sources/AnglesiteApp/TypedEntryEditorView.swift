@@ -50,7 +50,11 @@ struct TypedEntryForm: View {
     }
 
     private var scalarFields: [ContentTypeField] {
-        model.descriptor.fields.filter { $0.kind != .markdown && model.showsControl(for: $0) }
+        model.descriptor.fields.filter { field in
+            // The list of images has the descriptions, each one beside its image.
+            if case .imageDescriptionArray(let images) = field.kind, !model.lockedFields.contains(images) { return false }
+            return field.kind != .markdown && model.showsControl(for: field)
+        }
     }
     private var bodyField: ContentTypeField? { model.descriptor.fields.first { $0.kind == .markdown } }
 
@@ -105,9 +109,28 @@ struct TypedEntryForm: View {
             Picker(label, selection: model.textBinding(field.name)) {
                 ForEach(cases, id: \.self) { Text($0) }
             }
-        case .stringArray, .imageArray:
-            StringListEditor(title: label, items: model.listBinding(field.name),
-                             pickFile: field.kind == .imageArray)
+        case .imageDescription:
+            VStack(alignment: .leading) {
+                Text(label).font(.caption).foregroundStyle(.secondary)
+                TextField("", text: model.textBinding(field.name), prompt: Text("What the image shows"), axis: .vertical)
+                    .lineLimit(1...4)
+                    .accessibilityLabel(label)
+                // The row is labeled with the raw key, so say what it is for.
+                Text("A short description, for people who can’t see the image.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        case .stringArray:
+            StringListEditor(title: label, items: model.listBinding(field.name), pickFile: false)
+        case .imageArray:
+            let words = model.descriptor.descriptionField(forImageField: field.name)
+            StringListEditor(
+                title: label, items: model.listBinding(field.name),
+                descriptions: words.flatMap { model.lockedFields.contains($0.name) ? nil : model.listBinding($0.name) },
+                pickFile: true)
+        // Shown only when the list of images is locked, and then it has a row of its own.
+        case .imageDescriptionArray:
+            StringListEditor(title: label, items: model.listBinding(field.name), pickFile: false)
         case .objectArray(let memberFields):
             ObjectArrayEditor(title: label, memberFields: memberFields, records: model.recordsBinding(field.name))
         case .markdown:
@@ -149,11 +172,14 @@ private struct OptionalFlagPicker: View {
 private struct StringListEditor: View {
     let title: String
     @Binding var items: [String]
+    /// What each image shows, in the order of `items`, for a list of images that has descriptions.
+    var descriptions: Binding<[String]>?
     var pickFile: Bool
 
     private struct Row: Identifiable, Equatable {
         let id = UUID()
         var value: String
+        var description = ""
     }
     @State private var rows: [Row] = []
 
@@ -175,6 +201,12 @@ private struct StringListEditor: View {
                     .buttonStyle(.borderless)
                     .accessibilityLabel(String(localized: "Remove \(rowLabel)"))
                 }
+                if descriptions != nil {
+                    TextField("", text: $row.description, prompt: Text("What the image shows"), axis: .vertical)
+                        .lineLimit(1...4)
+                        .padding(.bottom, 4)
+                        .accessibilityLabel(String(localized: "Description of \(rowLabel)"))
+                }
             }
             HStack {
                 Button { rows.append(Row(value: "")) } label: { Label("Add", systemImage: "plus.circle") }
@@ -185,17 +217,21 @@ private struct StringListEditor: View {
             }
         }
         .onAppear { syncRowsFromItems() }
-        .onChange(of: items) { _, new in
-            if new != rows.map(\.value) { rows = new.map(Row.init(value:)) }
-        }
+        .onChange(of: items) { syncRowsFromItems() }
+        .onChange(of: descriptions?.wrappedValue) { syncRowsFromItems() }
         .onChange(of: rows) { _, new in
             let mapped = new.map(\.value)
+            let words = ImageDescriptionList.stored(new.map(\.description))
+            if let descriptions, words != ImageDescriptionList.stored(descriptions.wrappedValue) { descriptions.wrappedValue = words }
             if mapped != items { items = mapped }
         }
     }
 
     private func syncRowsFromItems() {
-        if items != rows.map(\.value) { rows = items.map(Row.init(value:)) }
+        let words = ImageDescriptionList.shown(descriptions?.wrappedValue ?? [], count: items.count)
+        guard items != rows.map(\.value)
+                || ImageDescriptionList.stored(words) != ImageDescriptionList.stored(rows.map(\.description)) else { return }
+        rows = zip(items, words).map { Row(value: $0, description: $1) }
     }
 
     private func chooseFile() {
@@ -303,7 +339,7 @@ private struct ObjectArrayEditor: View {
                        displayedComponents: field.kind == .date ? [.date] : [.date, .hourAndMinute])
         case .number:
             TextField(label, text: numberBinding(field.name, in: values, rowID: rowID))
-        case .markdown, .stringArray, .imageArray, .objectArray, .enum:
+        case .markdown, .stringArray, .imageArray, .imageDescription, .imageDescriptionArray, .objectArray, .enum:
             // Fail visibly rather than silently. `verbatim:` deliberately: this is a
             // descriptor-authoring diagnostic that no shipped descriptor can reach, not user copy.
             Text(verbatim: "\(field.name) — unsupported member field kind")

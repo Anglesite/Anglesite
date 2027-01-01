@@ -350,6 +350,7 @@ public struct ActivityPubOutboxBackfill: Sendable {
                 // Pixelfed refuses a post with a picture that has none.
                 let fileType = isNew ? URL(string: attachment.url).flatMap(StandardSiteImageBlob.mimeType) : nil
                 if let mediaType = attachment.mediaType ?? fileType { dict["mediaType"] = mediaType }
+                if let name = attachment.name { dict["name"] = name }
                 return dict
             }
         }

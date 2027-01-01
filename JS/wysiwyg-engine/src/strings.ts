@@ -24,6 +24,7 @@ export const DEFAULT_STRINGS = {
   "paste.pictures": "Pictures can't be pasted with text. To add one, drag its file onto the page.",
   "paste.media": "Videos and players weren't pasted.",
   "paste.tables": "The table was pasted as lines of text.",
+  "rewrite.formula": "A rewrite can't keep a formula. Select the words before or after it.",
   "qualityGate.category.contrast": "Contrast",
   "qualityGate.category.altText": "Alt text",
   "qualityGate.category.headingOrder": "Heading order",

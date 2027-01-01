@@ -30,6 +30,16 @@ public enum TypedContentEditor {
         case list([String])
         /// Rows of an object-array field, each row keyed by member-field name.
         case records([[String: FieldValue]])
+
+        /// Whether the text, or every text of the list, has nothing in it but spaces.
+        var isWithoutWords: Bool {
+            func isBlank(_ text: String) -> Bool { text.allSatisfy(\.isWhitespace) }
+            return switch self {
+            case .text(let text): isBlank(text)
+            case .list(let items): items.allSatisfy(isBlank)
+            default: false
+            }
+        }
     }
 
     /// The full set of per-field values for one document, keyed by field name.
@@ -53,12 +63,12 @@ public enum TypedContentEditor {
     /// handle a missing key.
     public static func defaultValue(for kind: ContentTypeField.Kind) -> FieldValue {
         switch kind {
-        case .string, .language, .text, .markdown, .url, .image, .enum: return .text("")
+        case .string, .language, .text, .markdown, .url, .image, .imageDescription, .enum: return .text("")
         case .bool: return .flag(false)
         case .optionalBool: return .optionalFlag(nil)
         case .date, .datetime: return .date(nil)
         case .number: return .number(nil)
-        case .stringArray, .imageArray: return .list([])
+        case .stringArray, .imageArray, .imageDescriptionArray: return .list([])
         case .objectArray: return .records([])
         }
     }
@@ -80,9 +90,11 @@ public enum TypedContentEditor {
             guard field.kind != .markdown, let value = doc.value(for: field.name) else { return false }
             if !doc.isReadInFull(field.name) { return true }
             switch (field.kind, value) {
-            case (.string, .array(let items)), (.text, .array(let items)): return !items.isEmpty
-            case (.stringArray, .string(let text)), (.imageArray, .string(let text)): return !text.isEmpty
-            case (.stringArray, .objectArray), (.imageArray, .objectArray): return true
+            case (.string, .array(let items)), (.text, .array(let items)), (.imageDescription, .array(let items)):
+                return !items.isEmpty
+            case (.stringArray, .string(let text)), (.imageArray, .string(let text)), (.imageDescriptionArray, .string(let text)):
+                return !text.isEmpty
+            case (.stringArray, .objectArray), (.imageArray, .objectArray), (.imageDescriptionArray, .objectArray): return true
             default: return false
             }
         }.map(\.name))
@@ -120,7 +132,8 @@ public enum TypedContentEditor {
         // which a re-encoded string comparison would reformat.
         let current = read(from: doc, descriptor: descriptor)
         for field in descriptor.fields {
-            guard let newValue = values[field.name], newValue != current[field.name] else { continue }
+            guard let newValue = values[field.name] ?? movedDescriptions(field, values: values, current: current),
+                  newValue != current[field.name] else { continue }
             if field.kind == .markdown {
                 if case .text(let body) = newValue { doc.body = body }
                 continue
@@ -137,16 +150,34 @@ public enum TypedContentEditor {
                 doc.remove(field.name)
                 continue
             }
+            // No key is a picture that nobody has described yet, and so is an empty one.
+            if field.kind.describedImageField != nil, newValue.isWithoutWords {
+                doc.remove(field.name)
+                continue
+            }
             if let encoded = encode(newValue, kind: field.kind) { doc.set(encoded, for: field.name) }
         }
         return doc.serialized()
+    }
+
+    /// The descriptions in the order of the new pictures, for a caller that changes the pictures and
+    /// says nothing about the descriptions. Without this, a picture would get the words of another one.
+    /// `nil` for every other field, and when the pictures stay.
+    private static func movedDescriptions(_ field: ContentTypeField, values: Values, current: Values) -> FieldValue? {
+        guard let images = field.kind.describedImageField, let new = values[images], let old = current[images], new != old else { return nil }
+        switch (new, old, current[field.name]) {
+        case (.list(let new), .list(let old), .list(let words)):
+            let byImage = Dictionary(zip(old, words), uniquingKeysWith: { first, _ in first })
+            return .list(new.map { byImage[$0] ?? "" })
+        default: return .text("")
+        }
     }
 
     // MARK: Decode (frontmatter → field value)
 
     private static func decode(_ value: FrontmatterValue, kind: ContentTypeField.Kind) -> FieldValue {
         switch kind {
-        case .string, .language, .text, .url, .image, .markdown, .enum:
+        case .string, .language, .text, .url, .image, .imageDescription, .markdown, .enum:
             if case .string(let s) = value { return .text(s) }
             return .text("")
         case .bool:
@@ -167,7 +198,7 @@ public enum TypedContentEditor {
         case .number:
             if case .string(let s) = value { return .number(Double(s)) }
             return .number(nil)
-        case .stringArray, .imageArray:
+        case .stringArray, .imageArray, .imageDescriptionArray:
             if case .array(let a) = value { return .list(a) }
             return .list([])
         case .objectArray(let memberFields):

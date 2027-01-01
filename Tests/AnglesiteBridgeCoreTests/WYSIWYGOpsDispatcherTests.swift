@@ -160,6 +160,43 @@ struct WYSIWYGOpsDispatcherTests {
         guard case .rejected = result else { Issue.record("expected .rejected, got \(result)"); return }
     }
 
+    @Test("dispatch decodes how the selected text looks, and that none is selected")
+    func decodesTextLayout() async {
+        let state = ["blockId": "n3", "align": "justify", "direction": "rtl"]
+        let some = await WYSIWYGOpsDispatcher.dispatch(body: ["type": "text-layout", "revision": 7, "state": state], via: nil)
+        guard case .textLayout(let update) = some else { Issue.record("expected .textLayout, got \(some)"); return }
+        #expect(update == .init(revision: 7, state: .init(blockId: "n3", alignment: .justify, direction: .rightToLeft)))
+
+        let none = await WYSIWYGOpsDispatcher.dispatch(body: ["type": "text-layout", "revision": 8, "state": NSNull()], via: nil)
+        guard case .textLayout(let update) = none else { Issue.record("expected .textLayout, got \(none)"); return }
+        #expect(update == .init(revision: 8, state: nil))
+    }
+
+    @Test("dispatch decodes a request for the Equation sheet, for a block and for the text being edited")
+    func decodesEditFormula() async {
+        let block = await WYSIWYGOpsDispatcher.dispatch(body: ["type": "edit-formula", "blockId": "n3"], via: nil)
+        guard case .editFormula(blockId: "n3") = block else { Issue.record("expected .editFormula, got \(block)"); return }
+        let text = await WYSIWYGOpsDispatcher.dispatch(body: ["type": "edit-formula", "blockId": NSNull()], via: nil)
+        guard case .editFormula(blockId: nil) = text else { Issue.record("expected .editFormula, got \(text)"); return }
+    }
+
+    @Test("the page's reply for a formula has its source, or none for a new one")
+    func decodesFormulaContext() {
+        #expect(WYSIWYGFormulaEdit.Context(jsReply: ["source": "<math></math>", "isAlone": false]) == .init(source: "<math></math>", isAlone: false))
+        #expect(WYSIWYGFormulaEdit.Context(jsReply: ["source": NSNull(), "isAlone": true]) == .init(source: nil, isAlone: true))
+        #expect(WYSIWYGFormulaEdit.Context(jsReply: NSNull()) == nil)
+    }
+
+    @Test("dispatch rejects a text-layout message it can't read", arguments: ["revision", "blockId", "align", "direction"])
+    func rejectsBadTextLayout(missing: String) async {
+        var state = ["blockId": "n3", "align": "left", "direction": "ltr"]
+        state[missing] = nil
+        var body: [String: Any] = ["type": "text-layout", "revision": 1, "state": state]
+        if missing == "revision" { body["revision"] = nil }
+        let result = await WYSIWYGOpsDispatcher.dispatch(body: body, via: nil)
+        guard case .rejected = result else { Issue.record("expected .rejected, got \(result)"); return }
+    }
+
     @Test("dispatch decodes a text-editing-changed message, and rejects one without a Bool or a revision (#2316)")
     func decodesTextEditingChanged() async {
         for editing in [true, false] {
