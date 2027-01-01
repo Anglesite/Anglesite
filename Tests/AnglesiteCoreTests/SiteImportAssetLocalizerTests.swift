@@ -271,11 +271,14 @@ import UniformTypeIdentifiers
         let width = 4000, height = 3000
         var pixels = Data(count: width * height * 4)
         pixels.withUnsafeMutableBytes { arc4random_buf($0.baseAddress!, $0.count) }
+        let provider = try #require(CGDataProvider(data: pixels as CFData))
         let image = try #require(CGImage(
             width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
-            provider: try #require(CGDataProvider(data: pixels as CFData)), decode: nil, shouldInterpolate: false, intent: .defaultIntent))
-        let photo = ImageOptimizerTests.encode(image, type: .jpeg, properties: ImageOptimizerTests.taggedProperties())
+            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+        var properties = ImageOptimizerTests.taggedProperties()
+        properties[kCGImageDestinationLossyCompressionQuality] = 1.0
+        let photo = ImageOptimizerTests.encode(image, type: .jpeg, properties: properties)
         #expect(photo.count > 10_000_000)
         try photo.write(to: snapshotDirectory.appendingPathComponent("assets/photo.jpg"))
 
