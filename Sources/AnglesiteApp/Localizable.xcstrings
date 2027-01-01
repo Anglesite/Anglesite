@@ -2774,6 +2774,9 @@
     "Element" : {
 
     },
+    "Errors" : {
+
+    },
     "Export…" : {
 
     },
@@ -5360,6 +5363,9 @@
     "Increase List Level" : {
 
     },
+    "Info" : {
+
+    },
     "Inline Frame" : {
 
     },
@@ -5906,6 +5912,12 @@
 
     },
     "Lock" : {
+
+    },
+    "Log" : {
+
+    },
+    "Logs" : {
 
     },
     "Logs and analytics become available after the first publish that includes a worker." : {
@@ -8950,12 +8962,6 @@
     "Squares" : {
 
     },
-    "Standard error" : {
-
-    },
-    "Standard output" : {
-
-    },
     "Start" : {
 
     },
@@ -9052,9 +9058,6 @@
 
     },
     "Stopping…" : {
-
-    },
-    "Stream" : {
 
     },
     "Strikethrough" : {
@@ -10509,6 +10512,9 @@
     },
     "Warm and lively" : {
       "comment" : "Theme chooser: the heading over themes with much color and with people."
+    },
+    "Warning" : {
+
     },
     "Warning: %@" : {
 

@@ -188,11 +188,11 @@ actor GuestProcessSupervisor {
             case .onCrash(let maxAttempts, let baseBackoff):
                 attempt += 1
                 guard attempt <= maxAttempts else {
-                    onOutput("[\(id)] gave up restarting after \(attempt - 1) attempt(s)", .stderr)
+                    onOutput(ConsoleLevel.error.marking("[\(id)] gave up restarting after \(attempt - 1) attempt(s)"), .stderr)
                     setState(.failed(reason: "retries exhausted after \(attempt - 1) attempt(s), last exit code \(exitCode.map(String.init) ?? "unknown")"))
                     return
                 }
-                onOutput("[\(id)] crashed (exit \(exitCode.map(String.init) ?? "unknown")), restarting (attempt \(attempt)/\(maxAttempts))", .stderr)
+                onOutput(ConsoleLevel.warn.marking("[\(id)] crashed (exit \(exitCode.map(String.init) ?? "unknown")), restarting (attempt \(attempt)/\(maxAttempts))"), .stderr)
                 setState(.restarting(attempt: attempt))
                 let backoffSeconds = baseBackoff * pow(2.0, Double(attempt - 1))
                 try? await Task.sleep(nanoseconds: UInt64(backoffSeconds * 1_000_000_000))

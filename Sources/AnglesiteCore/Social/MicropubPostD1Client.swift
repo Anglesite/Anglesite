@@ -115,7 +115,7 @@ public struct MicropubPostD1Client: Sendable {
                   let raw = try? JSONSerialization.jsonObject(with: propertiesData) as? [String: [Any]]
             else {
                 await LogCenter.shared.append(
-                    source: "MicropubPostD1Client", stream: .stderr,
+                    source: "MicropubPostD1Client", level: .warn,
                     text: "Skipping Micropub post \(row.url): properties column is not valid JSON. "
                         + "It will be re-attempted on the next pull.")
                 continue

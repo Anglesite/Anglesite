@@ -126,7 +126,7 @@ public actor AuditCommand {
                 // itself (e.g. a spawn failure) would otherwise be invisible in the drawer.
                 await logCenter.append(
                     source: source,
-                    stream: .stderr,
+                    level: .warn,
                     text: "\(runner.category.rawValue) audit skipped — \(error)"
                 )
                 skipped.append(.init(category: runner.category, reason: "\(error)"))

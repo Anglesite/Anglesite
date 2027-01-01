@@ -277,7 +277,7 @@ public actor BackupCommand {
     ) async -> Result {
         guard !Task.isCancelled, await snapshots.detect(siteDirectory, branch, true) else { return failure }
         await LogCenter.shared.append(
-            source: source, stream: .stdout, text: "the backup copy holds current files only; backing up the same way")
+            source: source, level: .info, text: "the backup copy holds current files only; backing up the same way")
         return await snapshotBackup(
             siteID: siteID, branch: branch, remoteURL: remoteURL, in: siteDirectory, source: source,
             gated: true, onProgress: onProgress)

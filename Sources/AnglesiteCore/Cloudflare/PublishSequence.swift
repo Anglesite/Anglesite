@@ -276,19 +276,19 @@ public struct PublishSequence: Sendable {
         let source = "deploy:\(siteID)"
         if !plan.removedIDs.isEmpty {
             await logCenter.append(
-                source: source, stream: .stdout,
+                source: source, level: .info,
                 text: "Deactivating workers: \(plan.removedIDs.sorted().joined(separator: ", "))")
         }
         if let notice = DeployCoordinator.activeWorkerIDsFallbackNotice(source: plan.activeWorkerIDsSource) {
-            await logCenter.append(source: source, stream: .stdout, text: notice)
+            await logCenter.append(source: source, level: .info, text: notice)
         }
         if let warning = WorkerActivation.missingDescriptorWarning(unresolvedIDs: plan.unresolvedIDs) {
-            await logCenter.append(source: source, stream: .stderr, text: warning)
+            await logCenter.append(source: source, level: .warn, text: warning)
         }
         // Advice only (#359). A status that can't be fetched is an empty one.
         if let advisory = WorkerActivation.conformanceAdvisory(
             activeIDs: plan.effectiveActiveIDs, conformance: await conformance()) {
-            await logCenter.append(source: source, stream: .stdout, text: advisory)
+            await logCenter.append(source: source, level: .info, text: advisory)
         }
     }
 
@@ -296,7 +296,7 @@ public struct PublishSequence: Sendable {
     static let otherHostReason = "Anglesite can't publish to GitHub Pages yet. Nothing was published, and your edits are saved. To publish this site, choose Cloudflare in its Settings, under Website ▸ Other Hosts."
 
     private func refuse(_ reason: String, siteID: String) async -> Outcome {
-        await logCenter.append(source: "deploy:\(siteID)", stream: .stderr, text: reason)
+        await logCenter.append(source: "deploy:\(siteID)", level: .error, text: reason)
         return .refused(reason: reason)
     }
 

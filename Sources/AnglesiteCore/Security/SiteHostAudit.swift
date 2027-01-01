@@ -84,7 +84,7 @@ public enum SiteHostAudit {
             return finding.map { WrongHost(host: check.host, finding: $0) }
         } catch {
             await LogCenter.shared.append(
-                source: "domain-check", stream: .stderr, text: "couldn't check where \(check.host) leads: \(error)")
+                source: "domain-check", level: .warn, text: "couldn't check where \(check.host) leads: \(error)")
             return nil
         }
     }

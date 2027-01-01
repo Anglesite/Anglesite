@@ -245,7 +245,7 @@ public actor LinkArchiveKeeper {
         do {
             guard try SavedLinksStore(sourceDirectory: sourceDirectory).save(links) else { return }
         } catch {
-            await log("couldn't write \(SavedLinksStore.relativePath): \(error)", .stderr)
+            await log("couldn't write \(SavedLinksStore.relativePath): \(error)", .warn)
             return
         }
         await SettingsCommitter.run(
@@ -289,7 +289,7 @@ public actor LinkArchiveKeeper {
 
     private func rest(after error: WebArchiveError) async {
         state.archiveRestsUntil = now().addingTimeInterval(Self.archiveRest)
-        await log("\(error), so the next request waits an hour", .stderr)
+        await log("\(error), so the next request waits an hour", .warn)
         await persist()
     }
 
@@ -305,12 +305,12 @@ public actor LinkArchiveKeeper {
         do {
             try state.save(to: configDirectory)
         } catch {
-            await log("couldn't keep the list of links: \(error)", .stderr)
+            await log("couldn't keep the list of links: \(error)", .warn)
         }
     }
 
-    private func log(_ text: String, _ stream: LogCenter.Stream = .stdout) async {
-        await logCenter.append(source: logSource, stream: stream, text: text)
+    private func log(_ text: String, _ level: ConsoleLevel = .info) async {
+        await logCenter.append(source: logSource, level: level, text: text)
     }
 
     /// `YYYY-MM-DD`, in UTC, as the archive counts days.

@@ -243,7 +243,7 @@ enum SiteActions {
             }.value
         } catch {
             await LogCenter.shared.append(
-                source: "new-site", stream: .stderr, text: "couldn't read the kinds of site: \(error)")
+                source: "new-site", level: .warn, text: "couldn't read the kinds of site: \(error)")
             return nil
         }
     }
