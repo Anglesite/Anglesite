@@ -1688,6 +1688,10 @@ jobs:
       # local hook — absent in any clone that skipped setup-dev-env.sh, and already bypassed
       # more than once (#970). Enforce it here so the last byte stops flip-flopping.
       - run: scripts/check-xcstrings-newline.sh
+      # Another generated file of the app. It is here because this lane has python3 and runs for every
+      # change in Sources/ and scripts/.
+      - name: Check the tables of the Encoding standard
+        run: scripts/generate-web-encoding-tables.py --check
 
   test-userdefaults-suite-lint:
     name: Tests lint (no direct UserDefaults(suiteName:) literals)

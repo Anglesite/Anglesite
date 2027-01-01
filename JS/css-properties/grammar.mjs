@@ -16,6 +16,16 @@ const KINDS = new Map([
   ["string", ["string"]],
 ]);
 
+/** The values that each property has. They say nothing about one of them. */
+const CSS_WIDE = new Set(["inherit", "initial", "unset", "revert", "revert-layer", "revert-rule"]);
+
+/** The lower bound of `<number [0,∞]>`. It is text when it has a unit, such as `0s`, and then only zero is the same in all units. */
+function minimumOf({ opts }) {
+  const min = opts?.min ?? -Infinity;
+  if (typeof min === "number") return min;
+  return Number.parseFloat(min) === 0 ? 0 : -Infinity;
+}
+
 /**
  * What one single value of a property can be, from the property's value definition syntax.
  *
@@ -27,7 +37,7 @@ const KINDS = new Map([
  * @param {(kind: "type" | "property", name: string) => string | undefined} definitionOf Gives the
  *   syntax of a type (`<box-size>`) or of another property (`<'width'>`).
  * @returns {{ keywords: string[], kinds: string[], min?: number }} `min` is there when no number may
- *   be below it.
+ *   be below it. The keywords are without the ones that each property has, such as `inherit`.
  */
 export function singleValues(syntax, definitionOf) {
   const keywords = new Set();
@@ -47,7 +57,7 @@ export function singleValues(syntax, definitionOf) {
   const visit = (node) => {
     switch (node.type) {
       case "Keyword":
-        keywords.add(node.name);
+        if (!CSS_WIDE.has(node.name)) keywords.add(node.name);
         break;
       case "Property":
         resolve("property", node.name);
@@ -56,7 +66,7 @@ export function singleValues(syntax, definitionOf) {
         const known = KINDS.get(node.name);
         if (!known) return resolve("type", node.name);
         for (const kind of known) kinds.add(kind);
-        if (!["color", "image", "url", "string"].includes(node.name)) minimums.push(node.opts?.min ?? -Infinity);
+        if (!["color", "image", "url", "string"].includes(node.name)) minimums.push(minimumOf(node));
         break;
       }
       case "Multiplier":

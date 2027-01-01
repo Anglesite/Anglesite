@@ -1,13 +1,11 @@
-#!/usr/bin/env node
-// Makes Resources/CSSProperties/properties.json, the app's list of CSS properties.
-//
-//   npm run generate   writes the file
-//   npm run check      fails when the file is not what the script makes (CI)
-import { readFileSync, writeFileSync } from "node:fs";
+// Makes the app's list of CSS properties from the data of the W3C. cli.mjs writes the file.
 import { singleValues } from "./grammar.mjs";
 
-const OUTPUT = new URL("../../Resources/CSSProperties/properties.json", import.meta.url);
-const json = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+/**
+ * Types that webref has from a draft, where browsers have another one.
+ * `<paint>` in fill-stroke-3 has no color. This is https://www.w3.org/TR/SVG2/painting.html#SpecifyingPaint.
+ */
+export const TYPES = { paint: "none | <color> | <url> [ none | <color> ]? | context-fill | context-stroke" };
 
 /** The module that defines a property: `css-box` for `https://drafts.csswg.org/css-box-4/#propdef-padding`. */
 export function moduleOf(href) {
@@ -30,25 +28,35 @@ export function baselineStatuses(features) {
 }
 
 /**
- * - `standard`: in the CSS Snapshot, or in all current browsers for 30 months (Baseline "widely available").
+ * - `standard`: in all current browsers, and either in the CSS Snapshot or there for 30 months (Baseline
+ *   "widely available").
  * - `new`: in all current browsers, but not for that long.
- * - `draft`: the rest.
+ * - `draft`: the rest. The Snapshot has properties that no browser knows, such as `voice-family`, and
+ *   old ones that have a better property now, such as `clip`.
  */
 export function levelOf(name, snapshot, baseline) {
-  if (snapshot.has(name) || baseline.get(name) === "high") return "standard";
-  return baseline.get(name) === "low" ? "new" : "draft";
+  const status = baseline.get(name);
+  if (status === "high" || (status === "low" && snapshot.has(name))) return "standard";
+  return status === "low" ? "new" : "draft";
 }
 
 export function buildCatalog({ css, features, snapshot, modules }) {
   const inSnapshot = new Set(snapshot.properties);
   const baseline = baselineStatuses(features);
-  const types = new Map(css.types.map((type) => [type.name, type.syntax]));
+  const types = new Map([...css.types.map((type) => [type.name, type.syntax]), ...Object.entries(TYPES)]);
   const syntaxes = new Map(css.properties.map((property) => [property.name, property.syntax]));
+  const byName = new Map(css.properties.map((property) => [property.name, property]));
+  // For a shorthand, webref says "see individual properties".
+  const isInherited = ({ inherited, longhands }) =>
+    /^see individual/i.test(inherited ?? "")
+      ? Boolean(longhands?.length) && longhands.every((longhand) => isInherited(byName.get(longhand) ?? {}))
+      : /^yes/i.test(inherited ?? "");
   const definitionOf = (kind, name) => (kind === "type" ? types : syntaxes).get(name);
 
   const properties = css.properties
     .toSorted((a, b) => (a.name < b.name ? -1 : 1))
-    .map(({ name, href, syntax, initial, inherited, longhands, legacyAliasOf }) => {
+    .map((property) => {
+      const { name, href, syntax, initial, longhands, legacyAliasOf } = property;
       const module = moduleOf(href);
       if (!modules[module]) throw new Error(`modules.json has no title for "${module}", which defines ${name}. Add the title of ${href}`);
       if (legacyAliasOf) return { name, module, href, aliasOf: legacyAliasOf };
@@ -59,9 +67,9 @@ export function buildCatalog({ css, features, snapshot, modules }) {
         href,
         level: levelOf(name, inSnapshot, baseline),
         ...(syntax ? { syntax } : {}),
-        // Some shorthands have a sentence here, such as "see individual properties".
-        ...(initial && !/^(see individual|not defined)/i.test(initial) ? { initial } : {}),
-        ...(/^yes/i.test(inherited ?? "") ? { inherited: true } : {}),
+        // Some have a sentence here. A test finds the next one.
+        ...(initial && !/^(see individual|not defined|depends on|n\/a|TBD)/i.test(initial) ? { initial } : {}),
+        ...(isInherited(property) ? { inherited: true } : {}),
         ...(longhands?.length ? { longhands } : {}),
         ...(keywords.length ? { keywords } : {}),
         ...(kinds.length ? { kinds } : {}),
@@ -84,23 +92,4 @@ ${lines(properties.map((property) => JSON.stringify(property)))}
   ]
 }
 `;
-}
-
-if (import.meta.main) {
-  const text = serialize(
-    buildCatalog({
-      css: json("node_modules/@webref/css/css.json"),
-      features: json("node_modules/web-features/data.json").features,
-      snapshot: json("snapshot.json"),
-      modules: json("modules.json"),
-    }),
-  );
-  if (process.argv.includes("--check")) {
-    if (readFileSync(OUTPUT, "utf8") !== text) {
-      console.error("Resources/CSSProperties/properties.json is stale. Run `npm run generate` in JS/css-properties and commit the file.");
-      process.exit(1);
-    }
-  } else {
-    writeFileSync(OUTPUT, text);
-  }
 }

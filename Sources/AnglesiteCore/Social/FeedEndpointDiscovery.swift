@@ -17,9 +17,7 @@ enum FeedEndpointDiscovery {
         request.setValue("text/html", forHTTPHeaderField: "Accept")
         let (data, http) = try await transport(request)
         let finalURL = http.url ?? target
-        guard let html = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else { return nil }
-
-        return feedURLs(in: html, base: finalURL, types: feedTypes).first
+        return feedURLs(in: WebText.html(data, response: http), base: finalURL, types: feedTypes).first
     }
 
     /// The feeds that a page declares, in document order: `rel="alternate"` with one of `types`
