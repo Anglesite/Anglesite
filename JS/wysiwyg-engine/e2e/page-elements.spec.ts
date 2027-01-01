@@ -50,5 +50,6 @@ test("Insert ▸ Line Break starts a new line in the same paragraph", async ({ p
   await page.keyboard.type("again");
   await expect.poll(() => page.locator("#canvas > p").evaluate((p) => (p as HTMLElement).innerText)).toBe("Edit me\nagain");
   await expect.poll(() => page.evaluate(() =>
-    Object.values(window.__engine.modelSync.current.blocks).some((b) => b.richText?.some((run) => run.kind === "break")))).toBe(true);
+    // The caret is in a word with a format, so the break is too.
+    JSON.stringify(window.__engine.modelSync.current.blocks).includes(`"kind":"break"`))).toBe(true);
 });
