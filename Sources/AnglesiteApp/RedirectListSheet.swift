@@ -2,14 +2,14 @@ import SwiftUI
 import AnglesiteCore
 
 /// Takes many redirects at the same time, as the lines that Squarespace has in URL mappings (#1615).
-/// What can't come in stays in the field, so that the owner can correct it.
+/// A line that can't be read stays in the field, so that the owner can correct it.
 struct RedirectListSheet: View {
     /// Adds the lines. See ``PlistEditorModel/addRedirects(fromList:)``.
-    let onAdd: (String) -> (added: Int, leftOut: Int, unreadLines: [String])
+    let onAdd: (String) -> (added: Int, leftOut: [String], unreadLines: [String])
 
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
-    @State private var result: (added: Int, leftOut: Int, unreadLines: [String])?
+    @State private var result: (added: Int, leftOut: [String], unreadLines: [String])?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -28,11 +28,18 @@ struct RedirectListSheet: View {
             if let result {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("^[\(result.added) redirect](inflect: true) added.")
-                    if result.leftOut > 0 {
-                        Text("Not added, because your site has a page or a redirect at that address: \(result.leftOut)")
+                    if !result.leftOut.isEmpty {
+                        Text("Not added, because your site uses the old address already, or the line leads back to it:")
+                        ScrollView {
+                            Text(verbatim: result.leftOut.joined(separator: "\n"))
+                                .font(.callout.monospaced())
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .frame(maxHeight: 90)
                     }
                     if !result.unreadLines.isEmpty {
-                        Text("The lines above aren't a redirect. Correct them and add them again, or leave them out.")
+                        Text("The lines in the field aren't a redirect. Correct them and add them again, or leave them out.")
                     }
                 }
                 .font(.callout)

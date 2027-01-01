@@ -39,7 +39,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readConfig } from "./config";
-import { isPattern, readRedirects } from "./redirects";
+import { addressesOf, isPattern, readRedirects } from "./redirects";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -113,7 +113,6 @@ export class NoBuiltPagesError extends Error {
 export class OutputIndex {
   private readonly files: Set<string>;
   private readonly exactRedirects = new Set<string>();
-  private readonly prefixRedirects: string[] = [];
   private readonly patternRedirects: RegExp[] = [];
   private readonly runtimeRoutes: RuntimeRoute[];
 
@@ -121,13 +120,8 @@ export class OutputIndex {
     this.files = new Set(files);
     this.runtimeRoutes = runtimeRoutes;
     for (const source of redirectSources) {
-      if (source.endsWith("*")) {
-        this.prefixRedirects.push(source.slice(0, -1));
-      } else if (isPattern(source)) {
-        const parts = source.replace(/\/$/, "").split(/\*|:[A-Za-z]\w*/);
-        this.patternRedirects.push(
-          new RegExp(`^${parts.map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^/]+")}/?$`),
-        );
+      if (isPattern(source)) {
+        this.patternRedirects.push(addressesOf(source));
       } else {
         this.exactRedirects.add(source);
         this.exactRedirects.add(source.endsWith("/") ? source.slice(0, -1) : `${source}/`);
@@ -157,9 +151,7 @@ export class OutputIndex {
   isRedirected(path: string): boolean {
     const decoded = safeDecode(path);
     if (this.exactRedirects.has(decoded)) return true;
-    return (
-      this.prefixRedirects.some((prefix) => decoded.startsWith(prefix)) || this.patternRedirects.some((pattern) => pattern.test(decoded))
-    );
+    return this.patternRedirects.some((pattern) => pattern.test(decoded));
   }
 
   /**
