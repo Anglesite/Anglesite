@@ -41,6 +41,26 @@ struct NewSiteWordsTests {
         #expect(!model.choices.isEmpty && !model.isReadingWords)
     }
 
+    @Test("the newsroom's name doesn't go to the model, which doesn't know it", arguments: ["EmDash", "emda", "Newsroom"])
+    func newsroomName(_ text: String) async throws {
+        let model = try Self.model(choose: Self.answers("bakery"))
+        model.query = text
+        let choice = model.choice
+        #expect(!model.isReadingWords)
+        #expect(await model.findKinds() == nil)
+        #expect(model.choice == choice && model.choices.last == .newsroom)
+        #expect(model.canCreate == (text == "Newsroom"))
+    }
+
+    @Test("the model reads a description of a news site, and the newsroom stays a card to press")
+    func newsDescription() async throws {
+        let model = try Self.model(choose: Self.answers("writer"))
+        model.query = "I run a news site"
+        #expect(await model.findKinds()?.id == "writer")
+        #expect(model.choice == .kind("writer") && model.choices.last == .newsroom)
+        #expect(model.draft.siteKind == .anglesite)
+    }
+
     @Test("the model is offered only the kinds that have pages")
     func onlyOffered() async throws {
         let model = try Self.model(kindsWithPages: ["bakery", "cafe"]) { _, options, _ in
