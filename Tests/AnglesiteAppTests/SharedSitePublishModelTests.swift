@@ -15,6 +15,7 @@ struct SharedSitePublishModelTests {
     private struct Team {
         let root: URL
         let source: URL
+        let config: URL
         let publisher: SharedSitePublisher
         private let teammate: URL
 
@@ -33,6 +34,7 @@ struct SharedSitePublishModelTests {
             let package = try await SharedSiteJoiner().join(
                 shared.absoluteString, name: "Team", author: .init(name: "Ana", email: ""), into: root.appendingPathComponent("Sites"), onStep: { _ in })
             source = package.sourceURL
+            config = package.configURL
             let updater = SharedSiteUpdater(copy: SharedCopy(directory: source), configDirectory: package.configURL, templateDirectory: nil)
             publisher = SharedSitePublisher(updater: updater, check: { .passed(warnings: []) }, restoreAppFiles: {})
             try Data("June\n".utf8).write(to: source.appendingPathComponent(page))
@@ -53,8 +55,10 @@ struct SharedSitePublishModelTests {
     }
 
     /// Presses Publish, and waits for the question.
-    private func ask(_ model: SharedSitePublishModel, _ team: Team) async throws -> SharedSiteQuestion {
-        model.start(team.publisher, didChange: { _ in })
+    private func ask(
+        _ model: SharedSitePublishModel, _ team: Team, watch: @escaping @Sendable () async -> SharedSiteLiveWatch? = { nil }
+    ) async throws -> SharedSiteQuestion {
+        model.start(team.publisher, didChange: { _ in }, watch: watch)
         await model.open()
         #expect(model.phase == .ready && model.sheetPresented)
         model.publish()
@@ -86,5 +90,25 @@ struct SharedSitePublishModelTests {
         #expect(await model.useChoices(edits: true))
         #expect(!model.sheetPresented && !model.isRunning && team.text == "June\n")
         #expect(try await !team.publisher.review().isEmpty)
+    }
+
+    @Test("a publish that the host can't build says so once, and the toolbar keeps it")
+    func notLive() async throws {
+        let team = try await Team(), model = SharedSitePublishModel()
+        defer { try? FileManager.default.removeItem(at: team.root) }
+        let report = URL(string: "https://dash.cloudflare.com/x")
+        let question = try await ask(model, team, watch: { [source = team.source, config = team.config] in
+            SharedSiteLiveWatch(
+                copy: SharedCopy(directory: source), configDirectory: config, result: { _ in .failed(report: report) },
+                sleep: { _ in throw CancellationError() })
+        })
+        #expect(model.live == nil, "nothing was published from here yet")
+        model.choices[question.id] = .ours
+        #expect(await model.useChoices())
+        try await waitUntil("the result of the build") { model.live != nil }
+        #expect(model.live == .failed(report: report) && model.liveReport == report)
+        #expect(model.liveFailurePresented && !model.sheetPresented)
+        model.stop()
+        #expect(model.live == nil && !model.liveFailurePresented)
     }
 }

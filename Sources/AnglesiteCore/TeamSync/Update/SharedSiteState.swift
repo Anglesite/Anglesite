@@ -20,6 +20,8 @@ struct SharedSiteState: Codable, Sendable, Equatable {
 
     /// Who publishes from this computer.
     var author: SharedCopyAuthor?
+    /// The last version that was published from this computer, until it is known to be live.
+    var sent: String?
 
     private static let filename = "shared-site.json"
 

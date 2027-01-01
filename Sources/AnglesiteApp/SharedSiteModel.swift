@@ -62,7 +62,13 @@ final class SharedSiteModel {
                 await SourcePublishGate.live.check(
                     siteID: site.id, sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory,
                     source: "team:\(site.id)", includeHistory: false)
-            }), didChange: didChange)
+            }), didChange: didChange, watch: {
+                // Cloudflare writes its result on GitHub, so a shared copy in another place has none.
+                guard let repository = await RepoBootstrap.live().remote(of: site.sourceDirectory), repository.host == .github else { return nil }
+                let builds = SharedSiteBuilds(repository: repository, token: { try? KeychainStore().readGitHubToken() })
+                return SharedSiteLiveWatch(
+                    sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory, result: { try await builds.result(of: $0) })
+            })
         let watcher = PlatformFileWatcher.make()
         try? watcher.start(root: site.sourceDirectory) { [weak self, root = site.sourceDirectory] batch in
             guard InvisiblePublishCoordinator.isPublishRelevant(batch, sourceDirectory: root) else { return }

@@ -34,29 +34,46 @@ final class SharedSitePublishModel {
     var message = ""
     var sheetPresented = false
     var findingsPresented = false
+    /// Whether visitors see what this person published last. `nil` when there is nothing to follow.
+    private(set) var live: SharedSiteLiveState?
+    /// The sheet that says that the last publish isn't live.
+    var liveFailurePresented = false
 
     var isRunning: Bool { if case .running = phase { true } else { false } }
 
     @ObservationIgnored private var publisher: SharedSitePublisher?
     @ObservationIgnored private var didChange: @MainActor @Sendable (SharedSiteUpdater.Update) async -> Void = { _ in }
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
+    @ObservationIgnored private var makeWatch: @Sendable () async -> SharedSiteLiveWatch? = { nil }
+    @ObservationIgnored private var liveTask: Task<Void, Never>?
 
     /// Starts for the site of the window.
     ///
     /// - Parameters:
     ///   - publisher: Publishes this site.
     ///   - didChange: Shows the files that a teammate's publish changed.
-    func start(_ publisher: SharedSitePublisher, didChange: @escaping @MainActor @Sendable (SharedSiteUpdater.Update) async -> Void) {
+    ///   - watch: Follows a publish until it is live; `nil` when the site's host can't be asked.
+    func start(
+        _ publisher: SharedSitePublisher, didChange: @escaping @MainActor @Sendable (SharedSiteUpdater.Update) async -> Void,
+        watch: @escaping @Sendable () async -> SharedSiteLiveWatch? = { nil }
+    ) {
         stop()
         self.publisher = publisher
         self.didChange = didChange
+        makeWatch = watch
         refresh(after: .zero)
+        // The app can have been closed before the last publish was live.
+        follow()
     }
 
     /// A publish that runs now still ends as it should.
     func stop() {
         refreshTask?.cancel()
         refreshTask = nil
+        liveTask?.cancel()
+        liveTask = nil
+        live = nil
+        liveFailurePresented = false
         publisher = nil
         review = SharedSitePublisher.Review([])
         phase = .ready
@@ -120,6 +137,8 @@ final class SharedSitePublishModel {
             phase = .ready
             message = ""
             sheetPresented = false
+            live = nil
+            follow()
             NSAccessibility.post(
                 element: NSApp as Any, notification: .announcementRequested,
                 userInfo: [
@@ -193,6 +212,35 @@ final class SharedSitePublishModel {
 
     /// The sheet closed. What the safety check found has a sheet of its own.
     func sheetDidClose() { findingsPresented = findings != nil }
+
+    // MARK: Live or not live
+
+    /// What the host says about the build that failed.
+    var liveReport: URL? { if case .failed(let report) = live { report } else { nil } }
+
+    private func follow() {
+        liveTask?.cancel()
+        liveTask = Task { [weak self, makeWatch] in
+            guard let watch = await makeWatch() else { return }
+            await watch.run { state in await self?.show(state) }
+        }
+    }
+
+    private func show(_ state: SharedSiteLiveState) {
+        guard publisher != nil, !Task.isCancelled else { return }
+        let before = live
+        live = state
+        switch state {
+        case .building, .live: liveFailurePresented = false
+        case .failed(let report):
+            // Once for each publish. The toolbar says it after that.
+            if case .failed = before { return }
+            liveFailurePresented = !sheetPresented && !findingsPresented
+            Task { await LogCenter.shared.append(source: "team", level: .error, text: "the last publish isn't live: \(report?.absoluteString ?? "no report")") }
+        case .unknown(let reason):
+            Task { await LogCenter.shared.append(source: "team", level: .warn, text: "can't see if the last publish is live: \(reason)") }
+        }
+    }
 
     /// For the history, when the person writes nothing.
     private var defaultMessage: String {

@@ -2868,10 +2868,19 @@
     "Close this sheet, then open it again to see whether automatic renewal is on." : {
 
     },
+    "Cloudflare builds the site with your changes. This takes some minutes." : {
+
+    },
+    "Cloudflare couldn't build the site with your changes, so visitors still see the version before. Nothing is lost: your team has your changes." : {
+
+    },
     "Collapsed" : {
 
     },
     "Correct the line, then save again." : {
+
+    },
+    "Correct the page that you changed last, then publish again. If you don't see what is wrong, send the report to the person who has the Cloudflare account." : {
 
     },
     "Couldn't check for changes" : {
@@ -2952,6 +2961,9 @@
     "Everything you changed is published already." : {
 
     },
+    "Everything you changed is published. Anglesite can't see if visitors have it already." : {
+
+    },
     "Expanded" : {
 
     },
@@ -3004,6 +3016,9 @@
 
     },
     "GitHub token" : {
+
+    },
+    "Going live…" : {
 
     },
     "Heading Group" : {
@@ -6649,6 +6664,9 @@
     "No theme fits these words. Try a mood, a place or a color." : {
       "comment" : "Theme chooser: shown when a description gives no theme."
     },
+    "Not live" : {
+
+    },
     "Not on the site yet" : {
 
     },
@@ -7158,6 +7176,9 @@
 
     },
     "Open the link in that email, then choose Check Again. Forwarding starts after that." : {
+
+    },
+    "Open the Report" : {
 
     },
     "Open Website Anyway" : {
@@ -10767,6 +10788,9 @@
     "Visitors can only reach it if they already know its address." : {
 
     },
+    "Visitors don't see your last publish yet. Click to see why." : {
+
+    },
     "Visitors get a link to %@." : {
 
     },
@@ -10783,6 +10807,9 @@
 
     },
     "Visitors see this version now." : {
+
+    },
+    "Visitors see your last publish" : {
 
     },
     "Visitors see your latest changes." : {
@@ -11152,6 +11179,9 @@
 
     },
     "Your changes are published" : {
+
+    },
+    "Your changes aren't live" : {
 
     },
     "Your Cloudflare sign-in doesn't allow the check for robots. Sign in again in Settings ▸ Hosting before you publish. Until then the form works without the check." : {

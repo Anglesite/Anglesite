@@ -172,12 +172,13 @@ public struct SharedSitePublisher: Sendable {
         throw SharedCopyFailure(reason: "teammates published each time in the same moment")
     }
 
-    /// Writes down that the site has its own publish in it.
+    /// Writes down that the site has its own publish in it, and that it isn't known to be live.
     private func note(_ version: SharedCopyVersion, after newest: SharedCopyVersion?) async throws {
         try await SiteHistoryQueue.run(in: updater.copy.directory) {
+            guard var state = try SharedSiteState.load(from: updater.configDirectory) else { return }
+            state.sent = version.id
             // A check for changes that ran at the same time knows more.
-            guard var state = try SharedSiteState.load(from: updater.configDirectory), state.version == newest?.id else { return }
-            state.version = version.id
+            if state.version == newest?.id { state.version = version.id }
             try state.save(to: updater.configDirectory)
         }
     }

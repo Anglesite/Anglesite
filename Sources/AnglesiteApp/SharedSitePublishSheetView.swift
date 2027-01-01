@@ -122,33 +122,85 @@ struct SharedSitePublishSheetView: View {
 /// The toolbar's publish status on a site that several people edit.
 struct SharedSitePublishStatusView: View {
     let hasChanges: Bool
+    let live: SharedSiteLiveState?
     let onPublish: () -> Void
+    /// Says what to do about a publish that isn't live.
+    let onShowFailure: () -> Void
+
+    private var isFailed: Bool { if case .failed = live { true } else { false } }
 
     var body: some View {
-        Button(action: onPublish) {
+        Button(action: isFailed ? onShowFailure : onPublish) {
             HStack(spacing: 5) {
-                Image(systemName: hasChanges ? "circle.dotted" : "checkmark.circle")
-                    .foregroundStyle(.secondary)
+                Image(systemName: symbol)
+                    .foregroundStyle(isFailed ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
                     .accessibilityHidden(true)
                 Text(title).font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(hasChanges
-            ? "You have changes that only you can see. Click to publish them."
-            : "Everything you changed is published")
+        .help(explanation)
         .accessibilityLabel(Text("Publish status"))
         .accessibilityValue(Text(title))
     }
 
+    private var symbol: String {
+        if isFailed { return "exclamationmark.triangle" }
+        if hasChanges { return "circle.dotted" }
+        return live == .building ? "arrow.up.circle" : "checkmark.circle"
+    }
+
     private var title: String {
-        hasChanges ? String(localized: "Changes not published") : String(localized: "No changes to publish")
+        if isFailed { return String(localized: "Not live") }
+        if hasChanges { return String(localized: "Changes not published") }
+        return switch live {
+        case .building: String(localized: "Going live…")
+        case .live: String(localized: "Live")
+        case .failed, .unknown, nil: String(localized: "No changes to publish")
+        }
+    }
+
+    private var explanation: LocalizedStringKey {
+        if isFailed { return "Visitors don't see your last publish yet. Click to see why." }
+        if hasChanges { return "You have changes that only you can see. Click to publish them." }
+        return switch live {
+        case .building: "Cloudflare builds the site with your changes. This takes some minutes."
+        case .live: "Visitors see your last publish"
+        case .unknown: "Everything you changed is published. Anglesite can't see if visitors have it already."
+        case .failed, nil: "Everything you changed is published"
+        }
     }
 }
 
-/// The two sheets of a publish on a site that several people edit: the question, and what the safety
-/// check found.
+/// Tells the person who published that visitors don't see it, and what they can do.
+struct SharedSiteNotLiveSheetView: View {
+    let report: URL?
+    let onClose: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Your changes aren't live").font(.title3.bold())
+            Text("Cloudflare couldn't build the site with your changes, so visitors still see the version before. Nothing is lost: your team has your changes.")
+                .fixedSize(horizontal: false, vertical: true)
+            Text("Correct the page that you changed last, then publish again. If you don't see what is wrong, send the report to the person who has the Cloudflare account.")
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                if let report {
+                    Link("Open the Report", destination: report)
+                    ShareLink(item: report) { Text("Share…") }
+                }
+                Spacer()
+                Button("OK", action: onClose).keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 420)
+    }
+}
+
+/// The sheets of a publish on a site that several people edit: the question, what the safety check
+/// found, and that the publish isn't live.
 struct SharedSitePublishSheets: ViewModifier {
     let model: SiteWindowModel
 
@@ -162,6 +214,9 @@ struct SharedSitePublishSheets: ViewModifier {
                 SharedSitePublishSheetView(model: publish) { path in
                     model.pendingBlockedFinding = BlockedFindingTarget(page: SiteContentChunker.route(forRelativePath: path), reveal: nil)
                 }
+            }
+            .sheet(isPresented: $publish.liveFailurePresented) {
+                SharedSiteNotLiveSheetView(report: publish.liveReport) { publish.liveFailurePresented = false }
             }
             .sheet(isPresented: $publish.findingsPresented, onDismiss: { model.showPendingBlockedFindingPage() }) {
                 if let findings = publish.findings {

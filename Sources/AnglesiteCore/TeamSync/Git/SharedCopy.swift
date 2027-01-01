@@ -168,6 +168,9 @@ public struct SharedCopy: Sendable {
         try await engine.version(of: "HEAD", in: directory)
     }
 
+    /// The newest version of the shared copy that is on this computer. It uses no network.
+    func newestHere() async throws -> SharedCopyVersion? { try await engine.version(of: Self.trackingRef, in: directory) }
+
     /// Gets what is new in the shared copy. The site's own files stay as they are.
     ///
     /// - Returns: The newest version there; `nil` when the shared copy is empty.

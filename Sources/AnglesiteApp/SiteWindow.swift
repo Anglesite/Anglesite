@@ -635,7 +635,10 @@ struct SiteWindow: View {
             .accessibilityIdentifier(AXID.toolbar(.saveStatus))
 
         case .publishStatus where model.team.status != nil:
-            SharedSitePublishStatusView(hasChanges: !model.team.publish.review.isEmpty) { model.publishing.deploySite() }
+            let publish = model.team.publish
+            SharedSitePublishStatusView(
+                hasChanges: !publish.review.isEmpty, live: publish.live,
+                onPublish: { model.publishing.deploySite() }, onShowFailure: { publish.liveFailurePresented = true })
                 .accessibilityIdentifier(AXID.toolbar(.publishStatus))
 
         case .publishStatus:
