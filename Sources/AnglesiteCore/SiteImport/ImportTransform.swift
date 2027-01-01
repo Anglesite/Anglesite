@@ -107,6 +107,9 @@ public enum ImportTransform {
     ///   - assets: Downloaded asset records for every image `resolved`'s items reference (see
     ///     ``WXRAssetDownloader``).
     ///   - assetsDirectory: The directory `assets`' `relativePath`s are relative to.
+    ///   - siteURL: The address of the old site, which says where a file keeps its address.
+    ///   - downloadProblems: The pictures and files that couldn't be downloaded. The report has their
+    ///     reasons, in place of a second problem for each.
     ///   - sourceDirectory: The destination site's `Source/` directory. Must already exist.
     ///   - configDirectory: The destination site's `Config/` directory.
     ///   - now: The deterministic fallback clock (see the `snapshot:` overload's doc comment).
@@ -118,13 +121,15 @@ public enum ImportTransform {
     @discardableResult
     public static func run(
         resolved: ResolvedContent, assets: [CapturedAsset], assetsDirectory: URL,
+        siteURL: String = "", downloadProblems: [ImportProblem] = [],
         sourceDirectory: URL, configDirectory: URL,
         now: Date, onStep: @Sendable (ImportStep) -> Void
     ) throws -> ImportReport {
         try preflight(sourceDirectory: sourceDirectory)
-        let assetSnapshot = ImportSnapshot(siteURL: "", probes: SiteProbes(), pages: [],
+        let assetSnapshot = ImportSnapshot(siteURL: siteURL, probes: SiteProbes(), pages: [],
                                            assets: assets, conversions: [:])
-        return try runResolved(resolved, assetSnapshot: assetSnapshot, snapshotDirectory: assetsDirectory,
+        return try runResolved(resolved, assetSnapshot: assetSnapshot, downloadProblems: downloadProblems,
+                               snapshotDirectory: assetsDirectory,
                                sourceDirectory: sourceDirectory, configDirectory: configDirectory,
                                now: now, onStep: onStep)
     }
@@ -143,7 +148,8 @@ public enum ImportTransform {
     /// ``AssetLocalizer`` inside `writeContent`.
     @discardableResult
     private static func runResolved(
-        _ resolved: ResolvedContent, assetSnapshot: ImportSnapshot, snapshotDirectory: URL,
+        _ resolved: ResolvedContent, assetSnapshot: ImportSnapshot, downloadProblems: [ImportProblem] = [],
+        snapshotDirectory: URL,
         sourceDirectory: URL, configDirectory: URL,
         now: Date, onStep: @Sendable (ImportStep) -> Void
     ) throws -> ImportReport {
@@ -151,8 +157,8 @@ public enum ImportTransform {
         let all = ContentClassifier.classify(resolved, now: now)
         let classified = all.filter { !$0.isLeftOut }
 
-        var writeProblems: [ImportProblem] = []
-        let (writtenPaths, installedImagePaths) = writeContent(
+        var writeProblems = downloadProblems
+        let written = writeContent(
             classified, snapshot: assetSnapshot, snapshotDirectory: snapshotDirectory,
             sourceDirectory: sourceDirectory, now: now,
             writeProblems: &writeProblems, onStep: onStep)
@@ -169,11 +175,13 @@ public enum ImportTransform {
                         writeProblems: &writeProblems, onStep: onStep)
 
         let plan = ImportPlanBuilder.plan(resolved: resolved, classified: classified, seeds: seeds)
-        var report = ImportReport(plan: plan, writtenPaths: writtenPaths,
-                                  installedImagePaths: installedImagePaths,
+        var report = ImportReport(plan: plan, writtenPaths: written.paths,
+                                  installedImagePaths: written.images,
                                   redirects: redirectEntries, writeProblems: writeProblems)
+        if !written.files.isEmpty { report.installedFilePaths = written.files }
+        if written.picturesMadeSmaller > 0 { report.picturesMadeSmaller = written.picturesMadeSmaller }
         let drafts = classified.filter {
-            $0.item.hadPassword && writtenPaths.contains(ImportEmitter.emission(for: $0, now: now).relativePath)
+            $0.item.hadPassword && written.paths.contains(ImportEmitter.emission(for: $0, now: now).relativePath)
         }
         if !drafts.isEmpty { report.passwordDrafts = drafts.map(name(of:)) }
         let leftOut = all.filter(\.isLeftOut)
@@ -208,19 +216,23 @@ public enum ImportTransform {
     ///   - now: The deterministic fallback clock for undated frontmatter.
     ///   - writeProblems: Accumulates one ``ImportProblem`` per localization or write failure.
     ///   - onStep: Called with `.warning` for each problem as it's recorded.
-    /// - Returns: The site-relative paths of every content file actually written, and the
-    ///   site-relative paths of every image actually installed, both in processing order.
+    /// - Returns: The site-relative paths of every content file, image and other file that was written,
+    ///   in processing order, and how many pictures were made smaller.
     private static func writeContent(
         _ classified: [ClassifiedItem], snapshot: ImportSnapshot, snapshotDirectory: URL,
         sourceDirectory: URL, now: Date, writeProblems: inout [ImportProblem],
         onStep: @Sendable (ImportStep) -> Void
-    ) -> (writtenPaths: [String], installedImagePaths: [String]) {
+    ) -> (paths: [String], images: [String], files: [String], picturesMadeSmaller: Int) {
         onStep(.writingContent(fileCount: classified.count))
         let totalImageCount = classified.reduce(0) { $0 + $1.item.images.count }
         onStep(.localizingAssets(imageCount: totalImageCount))
 
         var writtenPaths: [String] = []
         var installedImagePaths: [String] = []
+        var installedFilePaths: [String] = []
+        var picturesMadeSmaller = 0
+        // What failed already has its reason.
+        let reported = Set(writeProblems.map(\.sourceURL))
 
         for classifiedItem in classified {
             let slug = itemSlug(for: classifiedItem.destination)
@@ -229,13 +241,18 @@ public enum ImportTransform {
                 itemSlug: slug, snapshot: snapshot, snapshotDirectory: snapshotDirectory,
                 siteDirectory: sourceDirectory)
             installedImagePaths.append(contentsOf: localized.installedPaths)
-            for problem in localized.problems {
+            picturesMadeSmaller += localized.madeSmaller
+            let withFiles = AssetLocalizer.localizeFiles(
+                markdown: localized.markdown, files: classifiedItem.item.files, siteURL: snapshot.siteURL,
+                snapshot: snapshot, snapshotDirectory: snapshotDirectory, siteDirectory: sourceDirectory)
+            for path in withFiles.installedPaths where !installedFilePaths.contains(path) { installedFilePaths.append(path) }
+            for problem in localized.problems + withFiles.problems where !reported.contains(problem.sourceURL) {
                 writeProblems.append(problem)
                 onStep(.warning(problem.message))
             }
 
             var localizedItem = classifiedItem.item
-            localizedItem.markdown = localized.markdown
+            localizedItem.markdown = withFiles.markdown
             // The body isn't the only place an image URL reaches the emitted file: `photos` builds
             // its required `image:` from the item's `.photo` hint and `bookmarks` its optional one
             // from `images.first`. Both go through frontmatter, which `AssetLocalizer` never sees,
@@ -267,7 +284,7 @@ public enum ImportTransform {
             }
         }
 
-        return (writtenPaths, installedImagePaths)
+        return (writtenPaths, installedImagePaths, installedFilePaths, picturesMadeSmaller)
     }
 
     /// Merges `entries` into `sourceDirectory/redirects.json`.

@@ -54,4 +54,8 @@ describe("the text of an entry in an export file", () => {
     expect(images).toEqual(["https://e.example/b.jpg"]);
     expect(markdown).toBe("A\n\n![B](https://e.example/b.jpg)");
   });
+
+  it("keeps an address with a space in it whole", () => {
+    expect(convert(`<p><a href=" /s/Spring Menu.pdf">Menu</a></p>`).markdown).toBe("[Menu](/s/Spring%20Menu.pdf)");
+  });
 });

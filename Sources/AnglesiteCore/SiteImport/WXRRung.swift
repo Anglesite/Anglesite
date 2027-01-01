@@ -33,7 +33,7 @@ public enum WXRRung {
     /// An entry with a password has the status `"publish"` too, so its item says so
     /// (``ImportItem/hadPassword``). The text of such a page isn't read, because the page stays out of
     /// the new site. Such a post has no ``ImportItem/images``: the site's pictures are public files, also
-    /// when only a draft shows them.
+    /// when only a draft shows them. The same is true for its ``ImportItem/files``.
     ///
     /// - Parameters:
     ///   - entries: The parsed WXR entries (``WXRParser/parse(_:)``).
@@ -105,10 +105,12 @@ public enum WXRRung {
                     excerpt = convertedExcerpt.markdown.isEmpty ? nil : convertedExcerpt.markdown
                 }
 
+                let linked = ImportedFile.links(in: markdown, images: images, siteURL: file.channel.link)
                 items.append(ImportItem(
-                    sourceURL: sourceURL, title: entry.title, published: entry.published, markdown: markdown,
-                    excerpt: excerpt, images: entry.hasPassword ? [] : images, tags: entry.tags, rung: .wxr,
-                    hint: entry.postType == "post" ? .wpPost : .wpPage, hadPassword: entry.hasPassword, author: entry.author))
+                    sourceURL: sourceURL, title: entry.title, published: entry.published, markdown: linked.text,
+                    excerpt: excerpt, images: entry.hasPassword ? [] : linked.images, tags: entry.tags, rung: .wxr,
+                    hint: entry.postType == "post" ? .wpPost : .wpPage, hadPassword: entry.hasPassword,
+                    files: entry.hasPassword ? [] : linked.files, author: entry.author))
             }
         }
 
