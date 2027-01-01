@@ -5,9 +5,9 @@
 # -Work gets the made-up site (about 5 GB) and the disk of the containers.
 param(
   [Parameter(Mandatory)][string]$Work,
-  [int]$Posts = 60,
-  [int]$Photos = 20,
-  [int]$PhotoBytes = 100000
+  [int]$Posts = 1900,
+  [int]$Photos = 2000,
+  [int]$PhotoBytes = 1073741
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path "$PSScriptRoot/../..").Path

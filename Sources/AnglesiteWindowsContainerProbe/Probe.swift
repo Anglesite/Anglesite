@@ -21,7 +21,6 @@ struct ProbeError: Error, CustomStringConvertible {
 
 @main
 enum AnglesiteWindowsContainerProbe {
-    static func hangs() { Sleep(INFINITE) }
     static func main() async {
         setvbuf(stdout, nil, _IONBF, 0)
         let arguments = Array(CommandLine.arguments.dropFirst())
@@ -32,8 +31,6 @@ enum AnglesiteWindowsContainerProbe {
                     template: URL(filePath: arguments[1]), at: URL(filePath: arguments[2]),
                     posts: Int(arguments[3])!, photos: Int(arguments[4])!, photoBytes: Int(arguments[5])!)
             case "open" where arguments.count == 3:
-                print("first"); try await Task.sleep(for: .seconds(8)); print("second")
-                if arguments[2].hasSuffix("storage") { hangs() }
                 try await Probe(site: URL(filePath: arguments[1]), storage: URL(filePath: arguments[2])).run()
             default:
                 throw ProbeError("the arguments are in scripts/windows-container-probe/README.md")
