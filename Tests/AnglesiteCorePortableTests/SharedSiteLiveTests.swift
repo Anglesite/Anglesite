@@ -7,8 +7,9 @@ import FoundationNetworking
 #endif
 @testable import AnglesiteCore
 
+extension TeamGitTests {
 /// Whether a person's publish is on the public site.
-@Suite("SharedSiteLive", .serialized)
+@Suite("SharedSiteLive")
 struct SharedSiteLiveTests {
     private static let version = SharedCopyVersion(String(repeating: "a", count: 40))!
     private static let repository = RemoteRepo(url: URL(string: "https://github.com/club/site")!, owner: "club", name: "site")
@@ -129,4 +130,5 @@ struct SharedSiteLiveTests {
         ).run { state in refused.withLock { $0.append(state) } }
         #expect(refused.withLock { $0.count } == 1)
     }
+}
 }
