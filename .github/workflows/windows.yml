@@ -11,7 +11,7 @@ name: Windows
 
 on:
   push:
-    branches: [main, claude/569-windows-services] # TEMPORARY second branch
+    branches: [main]
     paths: &paths
       - 'Package.swift'
       - 'Package.resolved'
