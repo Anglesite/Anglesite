@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 import WebKit
+import AnglesiteBridgeCore
 import AnglesiteCore
 import AnglesiteIntents
 

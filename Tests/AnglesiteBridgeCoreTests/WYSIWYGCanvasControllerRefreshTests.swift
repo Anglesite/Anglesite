@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import AnglesiteAppCore
+@testable import AnglesiteBridgeCore
 @testable import AnglesiteCore
 
 /// `WYSIWYGCanvasController.refreshFromSource()` (#2215): outside changes to the page reach an

@@ -17,24 +17,10 @@ enum WYSIWYGSlashMenuItems {
         case "dl": String(localized: "Description List", comment: "Format menu and block menus: the HTML element for a list of terms, each with its description.")
         case "hr": String(localized: "Horizontal Rule")
         case "table": String(localized: "Table")
-        case equationID: String(localized: "Equation", comment: "Metadata inspector: the kind of the selected element, a math formula.")
+        case WYSIWYGTextType.equation: String(localized: "Equation", comment: "Metadata inspector: the kind of the selected element, a math formula.")
         default: tag
         }
     }
-
-    /// The text types of the Format menu, in its order. A separator goes between the two groups.
-    static let textTypes = ["p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "pre", "address"]
-    static let listTypes = ["ul", "ol", "dl"]
-
-    /// What the choice of `tag` makes of a text that is `current` now. As in other Mac text editors, the
-    /// choice of a list or a quote that is checked ends it.
-    static func result(ofChoosing tag: String, current: String?) -> String {
-        tag == current && (tag == "blockquote" || listTypes.contains(tag)) ? "p" : tag
-    }
-
-    /// The item that opens the Equation sheet. The sheet makes the formula, so the item has no block of its
-    /// own to add.
-    static let equationID = "math"
 
     /// The blocks of a text. A post, which is Markdown, has these only, and no equation where its format shows
     /// HTML tags as text.
@@ -82,8 +68,8 @@ enum WYSIWYGSlashMenuItems {
                 "table", String(localized: "rows, columns", comment: "Block editor / menu: other words that find Table. Give the words an owner may type in your language, with commas."),
                 symbolName: "tablecells", block: table),
             item(
-                equationID, String(localized: "math, formula, LaTeX", comment: "Block editor / menu: other words that find Equation. Give the words an owner may type in your language, with commas."),
-                symbolName: "x.squareroot", block: .init(kind: .element, componentName: equationID)),
+                WYSIWYGTextType.equation, String(localized: "math, formula, LaTeX", comment: "Block editor / menu: other words that find Equation. Give the words an owner may type in your language, with commas."),
+                symbolName: "x.squareroot", block: .init(kind: .element, componentName: WYSIWYGTextType.equation)),
         ]
     }
 

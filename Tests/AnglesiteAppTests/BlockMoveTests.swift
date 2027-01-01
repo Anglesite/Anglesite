@@ -2,6 +2,7 @@ import Testing
 import AppKit
 import Foundation
 @testable import AnglesiteAppCore
+@testable import AnglesiteBridgeCore
 @testable import AnglesiteCore
 
 /// Move Up / Move Down and keyboard palette insert (#2293): the non-drag alternatives WCAG 2.2
