@@ -3,45 +3,50 @@ import Foundation
 import Testing
 @testable import AnglesiteCore
 
+/// Each of these has one type only, so that the compiler can check the long tables below quickly. With
+/// `Data([…])` in each row it gives up on the Windows build.
+private func bytes(_ values: UInt8...) -> Data { Data(values) }
+private func text(_ string: String) -> Data { Data(string.utf8) }
+
 @Suite("The type of a file by its first bytes")
 struct SniffedFileTypeTests {
     @Test("finds each type of the standard", arguments: [
-        (Data([0, 0, 1, 0]), SniffedFileType.icon), (Data([0, 0, 2, 0]), .icon),
-        (Data("BM".utf8), .bmp),
-        (Data("GIF87a".utf8), .gif), (MediaFixture.gif, .gif),
+        (bytes(0, 0, 1, 0), .icon), (bytes(0, 0, 2, 0), .icon),
+        (text("BM"), .bmp),
+        (text("GIF87a"), .gif), (MediaFixture.gif, .gif),
         (MediaFixture.webp, .webp), (MediaFixture.png, .png), (MediaFixture.jpeg, .jpeg),
-        (Data("FORM\0\0\0\0AIFF".utf8), .aiff), (Data("ID3".utf8), .mp3), (Data("OggS\0".utf8), .ogg),
-        (Data("MThd\0\0\0\u{6}".utf8), .midi), (Data("RIFF\0\0\0\0AVI ".utf8), .avi),
-        (Data("RIFF\0\0\0\0WAVE".utf8), .wave),
+        (text("FORM\0\0\0\0AIFF"), .aiff), (text("ID3"), .mp3), (text("OggS\0"), .ogg),
+        (text("MThd\0\0\0\u{6}"), .midi), (text("RIFF\0\0\0\0AVI "), .avi),
+        (text("RIFF\0\0\0\0WAVE"), .wave),
         (MediaFixture.mp4, .mp4), (MediaFixture.box("mp42", "isom"), .mp4), (MediaFixture.webm, .webm),
-        (Data("%PDF-1.7".utf8), .pdf), (Data([0x50, 0x4B, 3, 4]), .zip),
-    ])
+        (text("%PDF-1.7"), .pdf), (bytes(0x50, 0x4B, 3, 4), .zip),
+    ] as [(Data, SniffedFileType)])
     func standard(bytes: Data, type: SniffedFileType) {
         #expect(SniffedFileType(sniffing: bytes) == type)
         #expect(SniffedFileType(sniffing: bytes + Data(count: 3000)) == type)
     }
 
     @Test("finds the types that the app adds", arguments: [
-        (MediaFixture.avif, SniffedFileType.avif), (MediaFixture.box("isom", "avif"), .avif),
+        (MediaFixture.avif, .avif), (MediaFixture.box("isom", "avif"), .avif),
         (MediaFixture.box("mif1", "avif"), .avif),
         (MediaFixture.heic, .heic), (MediaFixture.box("heic", "mp41"), .heic), (MediaFixture.box("msf1", "hevc"), .heic),
-        (Data([0x49, 0x49, 0x2A, 0]), .tiff), (Data([0x4D, 0x4D, 0, 0x2A]), .tiff),
-        (Data("fLaC".utf8), .flac), (Data([0xFF, 0xF1, 0x50, 0x80]), .aac), (Data([0xFF, 0xF9, 0x50, 0x80]), .aac),
+        (bytes(0x49, 0x49, 0x2A, 0), .tiff), (bytes(0x4D, 0x4D, 0, 0x2A), .tiff),
+        (text("fLaC"), .flac), (bytes(0xFF, 0xF1, 0x50, 0x80), .aac), (bytes(0xFF, 0xF9, 0x50, 0x80), .aac),
         (MediaFixture.box("M4A ", "isom"), .m4a), (MediaFixture.quickTime, .quickTime),
-        (Data([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]), .oldOffice),
-    ])
+        (bytes(0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1), .oldOffice),
+    ] as [(Data, SniffedFileType)])
     func additions(bytes: Data, type: SniffedFileType) {
         #expect(SniffedFileType(sniffing: bytes) == type)
     }
 
     @Test("finds no type in other bytes", arguments: [
-        Data(), Data([0xFF, 0xD8]), Data("GIF8".utf8), Data("RIFF\0\0\0\0WEBP".utf8), Data("RIFF\0\0\0\0".utf8),
-        MediaFixture.webPage, Data("<svg onload='x'/>".utf8), Data([0xFF, 0xFE, 0x68, 0]),
+        Data(), bytes(0xFF, 0xD8), text("GIF8"), text("RIFF\0\0\0\0WEBP"), text("RIFF\0\0\0\0"),
+        MediaFixture.webPage, text("<svg onload='x'/>"), bytes(0xFF, 0xFE, 0x68, 0),
         // No brand that says what it is, and a box that is longer than the file.
-        MediaFixture.box("isom", "iso2"), Data([0, 0, 0xFF, 0]) + Data("ftypmp42\0\0\0\0mp42".utf8),
+        MediaFixture.box("isom", "iso2"), bytes(0, 0, 0xFF, 0) + text("ftypmp42\0\0\0\0mp42"),
         // Matroska, which has the same start as WebM.
-        Data([0x1A, 0x45, 0xDF, 0xA3, 0x8B, 0x42, 0x82, 0x88]) + Data("matroska".utf8),
-    ])
+        bytes(0x1A, 0x45, 0xDF, 0xA3, 0x8B, 0x42, 0x82, 0x88) + text("matroska"),
+    ] as [Data])
     func none(bytes: Data) {
         #expect(SniffedFileType(sniffing: bytes) == nil)
     }
@@ -65,13 +70,13 @@ struct SniffedFileTypeTests {
 
     @Test("a picture's type is what it is, and only an unlisted kind keeps the type of its name", arguments: [
         (MediaFixture.jpeg, "image/png", "image/jpeg"), (MediaFixture.png, nil, "image/png"),
-        (Data("<svg/>".utf8), "image/svg+xml", "image/svg+xml"), (Data([1]), "IMAGE/JXL", "image/jxl"),
-        (Data([0x49, 0x49, 0x2A, 0]), "image/x-adobe-dng", "image/x-adobe-dng"),
-        (Data([0x49, 0x49, 0x2A, 0]), "image/jpeg", "image/tiff"),
-        (MediaFixture.webPage, "image/png", nil), (Data("<svg/>".utf8), "image/png", nil),
+        (text("<svg/>"), "image/svg+xml", "image/svg+xml"), (bytes(1), "IMAGE/JXL", "image/jxl"),
+        (bytes(0x49, 0x49, 0x2A, 0), "image/x-adobe-dng", "image/x-adobe-dng"),
+        (bytes(0x49, 0x49, 0x2A, 0), "image/jpeg", "image/tiff"),
+        (MediaFixture.webPage, "image/png", nil), (text("<svg/>"), "image/png", nil),
         (MediaFixture.webPage, "image/heif", nil), (MediaFixture.webPage, "image/vnd.microsoft.icon", nil),
         (MediaFixture.webPage, "image/jpg", nil), (MediaFixture.heic, "image/heif", "image/heic"),
-        (Data("%PDF-1.7".utf8), "image/svg+xml", nil), (Data([1]), "application/octet-stream", nil), (Data([1]), nil, nil),
+        (text("%PDF-1.7"), "image/svg+xml", nil), (bytes(1), "application/octet-stream", nil), (bytes(1), nil, nil),
     ] as [(Data, String?, String?)])
     func pictures(bytes: Data, claimed: String?, type: String?) {
         #expect(SniffedFileType.imageType(of: bytes, claimed: claimed) == type)
