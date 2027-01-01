@@ -34,7 +34,8 @@ struct JoinSiteModelTests {
 
     private func makeModel(
         _ record: Record, sites: [GitHubSharedSites.Site] = [Self.club, Self.other], here: [String: SiteStore.Site] = [:],
-        load: (@Sendable (String) async throws -> GitHubSharedSites.Answer)? = nil, join: JoinSiteModel.Join? = nil
+        load: (@Sendable (String) async throws -> GitHubSharedSites.Answer)? = nil, join: JoinSiteModel.Join? = nil,
+        askForFolder: @escaping @MainActor (URL) -> URL? = { $0 }
     ) -> JoinSiteModel {
         JoinSiteModel(
             folder: FileManager.default.temporaryDirectory, gitHubApp: nil, verifier: Verifier(),
@@ -44,7 +45,7 @@ struct JoinSiteModelTests {
                 await onStep(.downloading(received: 500))
                 return AnglesitePackage(url: folder.appendingPathComponent("our-club.anglesite"))
             },
-            register: { Self.site($0.url.deletingPathExtension().lastPathComponent) })
+            register: { Self.site($0.url.deletingPathExtension().lastPathComponent) }, askForFolder: askForFolder)
     }
 
     private func waitForSites(_ model: JoinSiteModel) async throws {
@@ -117,5 +118,14 @@ struct JoinSiteModelTests {
         try await waitUntil("the failure") { failed.failure != nil }
         #expect(failed.failure?.detail == "a:b.txt")
         #expect(record.opened.isEmpty && failed.step == .sites)
+    }
+
+    @Test("the folder that the person chooses is the site's folder, and a cancel keeps the old one")
+    func folder() {
+        let chosen = URL(fileURLWithPath: "/Volumes/Work/Sites", isDirectory: true)
+        let model = makeModel(Record(), askForFolder: { _ in chosen })
+        #expect(model.chooseFolder() && model.folder == chosen)
+        let cancelled = makeModel(Record(), askForFolder: { _ in nil })
+        #expect(!cancelled.chooseFolder() && cancelled.folder == FileManager.default.temporaryDirectory)
     }
 }
