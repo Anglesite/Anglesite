@@ -68,7 +68,8 @@ public struct WindowsCredentialStore: SecretStore {
                 for part in Self.parts(more, of: name) { try? Self.remove(part) }
                 throw error
             }
-            for part in Self.parts(old, of: name) { try Self.remove(part) }
+            // The new value is there, so a part of the old one that stays is no failed write.
+            for part in Self.parts(old, of: name) { try? Self.remove(part) }
         }
     }
 
@@ -76,8 +77,10 @@ public struct WindowsCredentialStore: SecretStore {
         try Self.lock.withLock {
             let name = name(of: account)
             guard let old = try Self.entry(name)?.more else { return }
-            try Self.remove(name)
+            // The account's own entry goes last, because only it has the names of the others: after a
+            // failure, another call can then finish the work.
             for part in Self.parts(old, of: name) { try Self.remove(part) }
+            try Self.remove(name)
         }
     }
 

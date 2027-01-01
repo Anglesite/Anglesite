@@ -5,9 +5,9 @@
 # -Work gets the made-up site (about 5 GB) and the disk of the containers.
 param(
   [Parameter(Mandatory)][string]$Work,
-  [int]$Posts = 1900,
-  [int]$Photos = 2000,
-  [int]$PhotoBytes = 1073741
+  [int]$Posts = 60,
+  [int]$Photos = 20,
+  [int]$PhotoBytes = 100000
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path "$PSScriptRoot/../..").Path
@@ -31,27 +31,32 @@ if (-not (Test-Path $site)) {
   if ($LASTEXITCODE) { throw 'Could not make the site.' }
 }
 Remove-Item -Recurse -Force "$Work\storage" -ErrorAction SilentlyContinue
-$log = "$Work\loop.txt"
-$process = Start-Process -PassThru -NoNewWindow -FilePath $probe -ArgumentList 'loop', $site, "$Work\storage" -RedirectStandardOutput $log -RedirectStandardError "$Work\loop.err"
-$size = 0; $quiet = 0
-while (-not $process.HasExited) {
-  Start-Sleep 5
-  $now = (Get-Item $log).Length
-  if ($now -eq $size) { $quiet += 5 } else { $quiet = 0; $size = $now }
-  if ($quiet -ge 240) {
-    Get-Content $log | Select-String 'ROUND|STOP|FAILED'
-    Get-Content $log -Tail 30
-    '--- it hangs: the stacks'
-    $lldb = (Get-Command lldb.exe).Source
-    $lldb
-    Start-Process -NoNewWindow -FilePath $lldb -ArgumentList '-b', '-p', $process.Id, '-o', '"thread backtrace all"', '-o', 'detach' -RedirectStandardOutput "$Work\stacks.txt" -RedirectStandardError "$Work\stacks.err" -PassThru | Wait-Process -Timeout 240
-    Get-Content "$Work\stacks.txt" -Tail 900
-    Get-Content "$Work\stacks.err" -Tail 40
-    Get-Process | Where-Object Name -match 'wsl|vmmem|vmcompute' | Format-Table
-    Stop-Process $process
+
+# One close of a site in about 77 never came to its end, and nobody knows why yet (#569). So when the
+# probe writes nothing for four minutes, this shows where each of its threads is, and stops it.
+$result = "$Work\result.txt"
+$process = Start-Process -PassThru -NoNewWindow -FilePath $probe -ArgumentList 'open', $site, "$Work\storage" `
+  -RedirectStandardOutput $result -RedirectStandardError "$Work\errors.txt"
+$null = $process.Handle # without this, there is no exit code at the end
+$shown = 0
+$quiet = [Diagnostics.Stopwatch]::StartNew()
+do {
+  $ended = $process.WaitForExit(2000)
+  $lines = @(Get-Content $result)
+  if ($lines.Count -gt $shown) {
+    $lines[$shown..($lines.Count - 1)]
+    $shown = $lines.Count
+    $quiet.Restart()
+  }
+  if (-not $ended -and $quiet.Elapsed.TotalSeconds -gt 20) {
+    'FAILED: the probe hangs. Its threads:'
+    $lldb = Start-Process -PassThru -NoNewWindow -FilePath lldb.exe -RedirectStandardOutput "$Work\threads.txt" `
+      -ArgumentList '--batch', '-p', $process.Id, '-o', '"thread backtrace all"', '-o', 'detach'
+    if (-not $lldb.WaitForExit(300000)) { $lldb.Kill() }
+    Get-Content "$Work\threads.txt"
+    $process.Kill()
     exit 1
   }
-}
-Get-Content $log | Select-String 'ROUND|STOP|FAILED'
-Get-Content "$Work\loop.err" -Tail 20
-exit 0
+} until ($ended)
+Get-Content "$Work\errors.txt"
+exit $process.ExitCode

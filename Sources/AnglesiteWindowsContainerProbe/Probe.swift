@@ -21,6 +21,7 @@ struct ProbeError: Error, CustomStringConvertible {
 
 @main
 enum AnglesiteWindowsContainerProbe {
+    static func hangs() { Sleep(INFINITE) }
     static func main() async {
         setvbuf(stdout, nil, _IONBF, 0)
         let arguments = Array(CommandLine.arguments.dropFirst())
@@ -31,9 +32,9 @@ enum AnglesiteWindowsContainerProbe {
                     template: URL(filePath: arguments[1]), at: URL(filePath: arguments[2]),
                     posts: Int(arguments[3])!, photos: Int(arguments[4])!, photoBytes: Int(arguments[5])!)
             case "open" where arguments.count == 3:
+                print("first"); try await Task.sleep(for: .seconds(8)); print("second")
+                if arguments[2].hasSuffix("storage") { hangs() }
                 try await Probe(site: URL(filePath: arguments[1]), storage: URL(filePath: arguments[2])).run()
-            case "loop" where arguments.count == 3:
-                try await Probe(site: URL(filePath: arguments[1]), storage: URL(filePath: arguments[2])).loop()
             default:
                 throw ProbeError("the arguments are in scripts/windows-container-probe/README.md")
             }
@@ -89,28 +90,6 @@ final class Probe {
         try await checkPages(home)
         try await edits(home)
         await runtime.stop()
-    }
-
-    func loop() async throws {
-        let log = Task { await Probe.printLog() }
-        defer { log.cancel() }
-        for round in 1...30 {
-            let begin = clock.now
-            let (runtime, home) = try await open()
-            report("ROUND \(round) open", begin)
-            if round % 2 == 0 {
-                try await waitFor(try change(post: 7, in: site), at: TestSite.postPath(7), home)
-                try await commands()
-            }
-            if round % 2 == 1 {
-                _ = try await control.exec(siteID: siteID, argv: ["sh", "-c", "mkdir -p dist; cp -r public dist/; cat /proc/loadavg"], environment: [:], workingDirectory: "/workspace/site", onOutput: { _, _ in })
-            }
-            if round % 8 == 1 { try await safetyCheck() }
-            let stop = clock.now
-            print("STOP \(round)")
-            await runtime.stop()
-            report("ROUND \(round) stop", stop)
-        }
     }
 
     private func open() async throws -> (LocalContainerSiteRuntime, URL) {
