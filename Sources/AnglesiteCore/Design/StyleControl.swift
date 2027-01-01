@@ -87,6 +87,15 @@ extension CSSProperty {
         return units
     }
 
+    /// The units that a menu offers. A length is in `rem` and not in `px`, so that it follows the text
+    /// size that a visitor sets. Only the lines around and between boxes have `px`, and there it is first.
+    /// A value that is in `px` already keeps its number control, because ``units`` has it.
+    public var offeredUnits: [String] {
+        let isLine = module == "css-borders" || name.hasPrefix("outline") || name.hasPrefix("column-rule")
+        let others = units.filter { $0 != "px" }
+        return isLine && units.contains("px") ? ["px"] + others : others
+    }
+
     /// How much one click of a stepper changes a number with `unit`.
     public func step(unit: String) -> Double {
         switch unit {

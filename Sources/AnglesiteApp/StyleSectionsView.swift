@@ -245,9 +245,10 @@ private struct StyleRowView: View {
             if row.property.kinds.contains(.color) {
                 Button("Other Color…") { commit("#808080") }
             }
-            if !row.property.units.isEmpty {
+            let units = row.property.offeredUnits
+            if !units.isEmpty {
                 Section("Number") {
-                    ForEach(row.property.units, id: \.self) { unit in
+                    ForEach(units, id: \.self) { unit in
                         Button { commit(StyleControl.format(startNumber(for: unit)) + unit) } label: {
                             unit.isEmpty ? Text("No unit") : Text(verbatim: unit)
                         }
@@ -311,8 +312,8 @@ private struct StyleRowView: View {
         if case .measure(let number, let current) = row.control, current == unit || number == 0 { return number }
         return switch unit {
         case "%", "vw", "vh", "dvh", "cqi": 100
-        // A line is thin: the edge, the outline and the lines under text.
-        case "px": row.id.hasPrefix("border") && !row.id.contains("radius") || row.id.hasPrefix("outline") || row.id.contains("thickness") ? 1 : 16
+        // A line is thin, and a round corner is not.
+        case "px": row.id.contains("radius") ? 16 : 1
         case "ch": 60
         case "deg": 0
         case "ms": 200
