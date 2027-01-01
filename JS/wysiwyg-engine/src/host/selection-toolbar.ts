@@ -1,4 +1,4 @@
-import { findAncestorTag, hasFormat, toTopLevelViewport } from "../rich-text.js";
+import { FORMAT_KINDS, findAncestorTag, hasFormat, toTopLevelViewport } from "../rich-text.js";
 import type { FormatKind, RichTextEditor, ViewportRect } from "../rich-text.js";
 import type { HostTransport, WritingHelpReply } from "../types.js";
 
@@ -121,7 +121,7 @@ export class SelectionToolbar {
       this.#richText.applyTextReplacement(open.range, text);
     } else if (action === "discard") {
       this.#update({ kind: "buttons" }, open.range);
-    } else if (action === "strong" || action === "em" || action === "code") {
+    } else if (isFormat(action)) {
       this.#richText.toggleFormat(action);
       this.refresh();
     } else {
@@ -155,7 +155,7 @@ export class SelectionToolbar {
   #formats(range: Range): TextBarState["formats"] {
     const root = this.#richText.activeElement;
     if (!root) return [];
-    return (["strong", "em", "code", "link"] as const).filter((format) => (format === "link"
+    return ([...FORMAT_KINDS, "link"] as const).filter((format) => (format === "link"
       ? findAncestorTag(range.commonAncestorContainer, "a", root) !== null : hasFormat(range, format, root)));
   }
 
@@ -164,6 +164,10 @@ export class SelectionToolbar {
     this.#open = null;
     this.#show(null);
   }
+}
+
+function isFormat(action: TextBarAction): action is FormatKind {
+  return (FORMAT_KINDS as readonly string[]).includes(action);
 }
 
 function sameRange(a: Range, b: Range): boolean {

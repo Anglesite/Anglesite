@@ -1,20 +1,26 @@
-import type { RichTextRun } from "./types.js";
+import type { FormatKind, RichTextRun } from "./types.js";
 import type { BlockId } from "./types.js";
 import type { WysiwygEngine, EngineEvent } from "./engine.js";
 import { findBlockElement } from "./selection.js";
 
-const INLINE_TAG_TO_RUN_KIND: Record<string, RichTextRun["kind"]> = {
-  strong: "strong",
+export type { FormatKind } from "./types.js";
+
+/** Every format, in the order that the page's file has them in when a text has more than one, outermost
+ *  first (`MARKS` in the sidecar's `text-run-edit.mjs`). */
+export const FORMAT_KINDS: readonly FormatKind[] = [
+  "ins", "del", "strong", "em", "u", "s", "mark", "small", "q", "cite", "dfn", "abbr", "code", "kbd", "samp", "var", "sup", "sub",
+];
+
+const INLINE_TAG_TO_RUN_KIND: Partial<Record<string, RichTextRun["kind"]>> = {
+  ...Object.fromEntries(FORMAT_KINDS.map((kind) => [kind, kind])),
   b: "strong",
-  em: "em",
   i: "em",
   a: "link",
-  code: "code",
 };
 
 /**
  * Serializes a contenteditable element's live DOM into the honest-runs vocabulary (spec §4): only
- * strong/em/link/code and line breaks ever survive as anything but text. Anything else the browser's
+ * links, the elements in `FORMAT_KINDS` and line breaks ever survive as anything but text. Anything else the browser's
  * contenteditable implementation might inject — a stray `<div>` from a paste, a styled `<span>` —
  * is not represented; its text content flattens into the surrounding run. This is the structural
  * backstop for roundtrip honesty, independent of how careful the editing UI upstream is.
@@ -365,15 +371,18 @@ export function unwrapElement(el: HTMLElement): void {
   parent.removeChild(el);
 }
 
-export type FormatKind = "strong" | "em" | "code";
+/** The tags that give a text `kind`. This editor writes the first. */
+function tagsOf(kind: FormatKind): string[] {
+  return kind === "strong" ? ["strong", "b"] : kind === "em" ? ["em", "i"] : [kind];
+}
 
-/** The tags of each format, the one that this editor writes first. */
-const FORMAT_TAGS: Record<FormatKind, string[]> = { strong: ["strong", "b"], em: ["em", "i"], code: ["code"] };
+/** Two formats that no text has at the same time: one takes the place of the other. */
+const INSTEAD_OF: Partial<Record<FormatKind, FormatKind>> = { sup: "sub", sub: "sup", ins: "del", del: "ins" };
 
 /** The nearest element around `node` that gives it `kind`, inside `root`. */
 function formatAround(node: Node, kind: FormatKind, root: Element): HTMLElement | null {
   for (let el = node.parentElement; el && el !== root; el = el.parentElement) {
-    if (FORMAT_TAGS[kind].includes(el.tagName.toLowerCase())) return el;
+    if (tagsOf(kind).includes(el.tagName.toLowerCase())) return el;
   }
   return null;
 }
@@ -447,11 +456,16 @@ export function toggleInlineFormat(root: HTMLElement, kind: FormatKind, doc: Doc
   if (!root.contains(range.commonAncestorContainer)) return;
 
   if (!hasFormat(range, kind, root)) {
-    const wrapper = wrapRange(range, FORMAT_TAGS[kind][0]!, doc);
-    for (const nested of Array.from(wrapper.querySelectorAll<HTMLElement>(FORMAT_TAGS[kind].join()))) unwrapElement(nested);
+    const wrapper = wrapRange(range, kind, doc);
+    for (const nested of Array.from(wrapper.querySelectorAll<HTMLElement>(tagsOf(kind).join()))) unwrapElement(nested);
     joinWithNeighbors(wrapper);
     return;
   }
+  takeOff(range, kind, root);
+}
+
+/** Takes `kind` off the text in `range`, where it has it. */
+function takeOff(range: Range, kind: FormatKind, root: HTMLElement): void {
   const { startContainer, startOffset, endContainer, endOffset } = range;
   for (let text of textIn(range, root)) {
     if (text === endContainer && endOffset < text.length) text.splitText(endOffset);
@@ -1018,6 +1032,12 @@ export class RichTextEditor {
     const isInText = range !== null && el.contains(range.commonAncestorContainer);
     const [start, end] = isInText
       ? [textOffset(el, range.startContainer, range.startOffset), textOffset(el, range.endContainer, range.endOffset)] : [0, 0];
+    const other = INSTEAD_OF[kind];
+    if (other && end > start && !hasFormat(range!, kind, el)) {
+      takeOff(range!, other, el);
+      const same = rangeFromTextOffsets(el, start, end);
+      if (same) this.#restoreSelection(el, same);
+    }
     toggleInlineFormat(el, kind, el.ownerDocument);
     // Taking a format off moves its text, which loses the selection. Keep it, for the next format.
     const kept = end > start ? rangeFromTextOffsets(el, start, end) : null;
@@ -1136,7 +1156,7 @@ export class RichTextEditor {
    * Unified entry point the native host's Format menu calls (#1225 Task 10) — a thin dispatcher
    * onto `toggleFormat`/`setLink` above, so the Swift bridge (`WYSIWYGCanvasController.applyFormat`)
    * can post one JS method name regardless of which command was requested instead of needing a
-   * method-per-command mapping on the native side. `strong`/`em` reuse `toggleFormat`'s existing
+   * method-per-command mapping on the native side. The formats reuse `toggleFormat`'s existing
    * Range-based wrap/unwrap (already covered above and by the Playwright e2e goldens for real
    * Selection support); `link` reuses `setLink`. `href` defaults to `""` when omitted, matching
    * `MarkdownEditorController.perform(.link)`'s empty-URL convention — the selection gets wrapped

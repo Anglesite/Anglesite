@@ -301,7 +301,7 @@ public enum ImportTransform {
     /// leaves the file untouched. A merge or write failure is handled the same way.
     ///
     /// - Parameters:
-    ///   - entries: The redirects computed for this run (``RedirectsEmitter/entries(for:)``).
+    ///   - entries: The redirects computed for this run (``RedirectsEmitter/entries(for:keeping:)``).
     ///   - sourceDirectory: The destination site's `Source/` directory.
     ///   - writeProblems: Accumulates one ``ImportProblem`` if the file is unreadable, or if the
     ///     merge or write fails.
