@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import AnglesiteApp
+@testable import AnglesiteAppCore
 
 /// A web view can't load a page here, so `JS/wysiwyg-engine/e2e/page-check.spec.ts` runs the scripts
 /// in a browser. This is how the app finds them.
