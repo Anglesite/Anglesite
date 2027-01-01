@@ -5,8 +5,6 @@ name: Windows container
 # container's own code changes, and by hand.
 
 on:
-  push: # TEMPORARY
-    branches: [claude/569-windows-container]
   pull_request:
     branches: [main]
     paths:

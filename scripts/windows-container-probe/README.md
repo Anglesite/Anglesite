@@ -14,7 +14,22 @@ This program opens a large site on Windows in the same way as the app will ([#56
 
 ## Results
 
-@@RESULTS@@
+On GitHub's `windows-2025` machine (4 processors, 16 GB), January 1, 2027:
+
+| Step | Result |
+| --- | --- |
+| Get the container image (only once) | 22 s |
+| First open, without the image | 71 s |
+| Second open, with a commit that came in between | 14 s |
+| An edit on the page, middle of 9 | 2.0 s and 2.1 s |
+| An edit on the page, slowest | 2.2 s |
+| A teammate's commit on the page, after the pull | 4.3 s |
+| Build the site | 134 s |
+| Safety check | passes a good site in 3 s, stops a made-up key |
+| Memory in use in Linux | 1.2 GB |
+| Disk | 8.7 GB |
+
+The goal for an edit is 2 seconds. Most of that time is Astro's own: the app needs about 0.5 seconds to see a change and to copy it into the container.
 
 ## Run it
 
