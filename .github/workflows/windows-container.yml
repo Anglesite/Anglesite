@@ -1,4 +1,4 @@
-name: Windows container
+name: Windows proof spike (TEMPORARY)
 
 # Opens a large site in our container on Windows, as the app does (#569), and measures it:
 # scripts/windows-container-probe/README.md. A run takes about 25 minutes, so it starts only when the
@@ -6,7 +6,7 @@ name: Windows container
 
 on:
   push: # TEMPORARY
-    branches: [claude/569-windows-container]
+    branches: [claude/windows-proof-spike]
   pull_request:
     branches: [main]
     paths:
