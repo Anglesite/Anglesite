@@ -12,6 +12,10 @@ import Synchronization
 struct LibGit2SharedCopyEngine: SharedCopyEngine {
     var tokenProvider: InProcessGit.TokenProvider = InProcessGit.defaultTokenProvider
 
+    var withoutUserInteraction: any SharedCopyEngine {
+        LibGit2SharedCopyEngine(tokenProvider: { try PlatformSecretStore.make().withoutUserInteraction.readGitHubToken() })
+    }
+
     func clone(from address: String, to directory: URL) async throws {
         guard let url = URL(string: address) else { throw SharedCopyFailure(reason: "\(address) isn't an address") }
         await log("getting a first copy of \(address)…")
