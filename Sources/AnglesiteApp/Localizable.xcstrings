@@ -494,7 +494,19 @@
     "A place where a long word can go on in the next line, only when the line is full." : {
       "comment" : "Insert menu: the help tag of Line Break Opportunity."
     },
+    "Add a caption at the time where the video is now" : {
+
+    },
     "Add a Page with This Form" : {
+
+    },
+    "Add a sound when visitors need it to understand the video, such as [applause]." : {
+
+    },
+    "Add Caption Here" : {
+
+    },
+    "Add Captions" : {
 
     },
     "Add Field" : {
@@ -525,6 +537,9 @@
       "comment" : "Format menu: the HTML element i, for words of another kind, such as a term or another language."
     },
     "Anglesite can't read the forms of this site, so it doesn't change them." : {
+
+    },
+    "Anglesite can't read these captions. If you write new ones here, they take the place of the file." : {
 
     },
     "Anglesite couldn't save the last change." : {
@@ -2665,6 +2680,9 @@
     "By Content Type" : {
 
     },
+    "Caption at %@" : {
+
+    },
     "Card" : {
 
     },
@@ -2702,6 +2720,9 @@
 
     },
     "Choices, one on each line" : {
+
+    },
+    "Choose a Language" : {
 
     },
     "Choose a mailbox at another address. Mail can't be forwarded to the same domain." : {
@@ -2767,6 +2788,9 @@
     "Delete this form?" : {
 
     },
+    "Discard these captions?" : {
+
+    },
     "Disconnect %@" : {
 
     },
@@ -2777,6 +2801,18 @@
 
     },
     "Draft" : {
+
+    },
+    "Draft Captions" : {
+
+    },
+    "Draft Captions…" : {
+
+    },
+    "Edit Captions" : {
+
+    },
+    "Edit Captions…" : {
 
     },
     "Element" : {
@@ -2828,6 +2864,12 @@
       "comment" : "Ruby Annotation window: what goes in the empty field."
     },
     "I agree." : {
+
+    },
+    "I checked the captions against the video" : {
+
+    },
+    "If people speak in this video, add captions for visitors who can't hear it." : {
 
     },
     "If you pay Cloudflare for usage, it can email you when those charges pass an amount you choose. The email comes about a day later and doesn't stop your sites." : {
@@ -5674,6 +5716,9 @@
     "Language & Region…" : {
 
     },
+    "Language of the speech" : {
+
+    },
     "Language of “%@”" : {
 
     },
@@ -5879,6 +5924,9 @@
     "List Item" : {
 
     },
+    "Listening to the video…" : {
+
+    },
     "Lists the pages whose own text still has straight quotes or plain dashes, with a button to fix each one. This is the only time Anglesite changes what you typed, and only when you press the button." : {
 
     },
@@ -6009,6 +6057,9 @@
 
     },
     "Make a new password?" : {
+
+    },
+    "Make Draft" : {
 
     },
     "Make New Password…" : {
@@ -7118,6 +7169,15 @@
     "Pictures can't be pasted with text. To add one, drag its file onto the page." : {
       "comment" : "Block editor notice, also read by VoiceOver: the owner pasted something with pictures in it. Its text is on the page now."
     },
+    "Play from %@" : {
+
+    },
+    "Play the video and correct the words. A computer can hear names, prices and places wrong." : {
+
+    },
+    "Play the video from here" : {
+
+    },
     "PNG (image)" : {
 
     },
@@ -7683,6 +7743,12 @@
     "Remove Logo" : {
       "comment" : "Theme chooser: button that forgets the owner's logo."
     },
+    "Remove the caption at %@" : {
+
+    },
+    "Remove this caption" : {
+
+    },
     "Renew %@ automatically every year?" : {
 
     },
@@ -8115,6 +8181,9 @@
 
     },
     "Same as main color" : {
+
+    },
+    "Save Captions" : {
 
     },
     "Say it in your own words, such as “I tune pianos”" : {
@@ -9245,7 +9314,13 @@
     "The dark color did not change." : {
 
     },
+    "The draft isn't part of your site. You check it first, and then you add it." : {
+
+    },
     "The file has personal details of your visitors. Anglesite doesn't delete it later." : {
+
+    },
+    "The first time you use a language, your Mac downloads it from Apple." : {
 
     },
     "The help then has examples for your kind of website. Your pages don't change." : {
@@ -9314,6 +9389,9 @@
     "This isn't an address or an embed code. Copy it again from the service." : {
 
     },
+    "This Mac can't write captions. Choose a captions file instead." : {
+
+    },
     "This page is no longer in your site." : {
 
     },
@@ -9339,6 +9417,9 @@
 
     },
     "This site's header is your own, so the menu shows beside what is in it." : {
+
+    },
+    "This video has no sound, so it needs no captions." : {
 
     },
     "Time" : {
@@ -10860,7 +10941,22 @@
     "Your Cloudflare sign-in doesn't allow the check for robots. Sign in again in Settings ▸ Hosting before you publish. Until then the form works without the check." : {
 
     },
+    "Your corrections go away. Your site doesn't change." : {
+
+    },
     "Your email" : {
+
+    },
+    "Your Mac can't read this kind of video. Choose a captions file for it, or use an MP4 or MOV video." : {
+
+    },
+    "Your Mac couldn't write these captions. Your site is unchanged." : {
+
+    },
+    "Your Mac heard no words in this video. If people speak in it, choose the language that they speak." : {
+
+    },
+    "Your Mac listens to the video and writes the captions. The sound isn't sent to a service, and it's free." : {
 
     },
     "Your name" : {

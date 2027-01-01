@@ -84,6 +84,25 @@ public enum WYSIWYGMediaHolding {
         return changes
     }
 
+    /// The name for new captions of the video at `videoPath`, such as `tour.vtt` for `/video/tour.mp4`.
+    ///
+    /// No file on the site or in holding has the name. Otherwise the new captions would take the place
+    /// of older ones that Undo puts back.
+    public static func newCaptionsFileName(
+        forVideo videoPath: String, siteDirectory: URL, fileManager: FileManager = .default
+    ) -> String {
+        let (base, _) = WYSIWYGMediaAssetImporter.tidiedName((videoPath as NSString).lastPathComponent, fallback: "captions")
+        let folder = WYSIWYGMediaFileKind.captions.publicSubdirectory
+        let places = [siteDirectory.appendingPathComponent("public"), holdingDirectory(siteDirectory: siteDirectory)]
+            .compactMap { $0?.appendingPathComponent(folder) }
+        var counter = 1
+        while true {
+            let name = counter == 1 ? "\(base).vtt" : "\(base)-\(counter).vtt"
+            if !places.contains(where: { fileManager.fileExists(atPath: $0.appendingPathComponent(name).path) }) { return name }
+            counter += 1
+        }
+    }
+
     /// `Foo.anglesite/Config/media-holding/` for the package whose `Source/` is `siteDirectory`,
     /// or `nil` when `siteDirectory` isn't a package's `Source/`.
     static func holdingDirectory(siteDirectory: URL) -> URL? {

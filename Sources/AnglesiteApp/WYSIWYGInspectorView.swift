@@ -37,6 +37,9 @@ struct WYSIWYGInspectorView: View {
             guard case .success(let url) = result else { return }
             Task { await model.chooseFile(at: url, for: descriptor) }
         }
+        .sheet(item: Bindable(model.captions).subject) { subject in
+            VideoCaptionsSheet(model: model.captions, subject: subject)
+        }
         // Tab/Shift-Tab from the canvas (#1616): `KeyboardNavigation` posts the request across
         // the bridge into `model.controller.inspectorFocusRequest`; landing on the first/last
         // descriptor and clearing the request back to `nil` happens here, the one place that
@@ -291,6 +294,23 @@ struct WYSIWYGInspectorView: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
+            if descriptor.fileKind == .captions { captionsControl() }
+        }
+    }
+
+    /// The button that makes captions from the speech in the video, or opens the ones it has.
+    @ViewBuilder
+    private func captionsControl() -> some View {
+        let captions = model.captions
+        if captions.captionsFile != nil {
+            Button("Edit Captions…") { Task { await captions.edit() } }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        } else if captions.videoFile != nil {
+            Text("If people speak in this video, add captions for visitors who can't hear it.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+            Button("Draft Captions…") { Task { await captions.draft() } }
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 
