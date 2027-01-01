@@ -137,7 +137,7 @@ public struct SharedCopy: Sendable {
     ///   - address: The address of the shared copy.
     ///   - directory: Where the site's `Source/` goes. It must not exist, or be empty.
     /// - Returns: The new copy.
-    /// - Throws: ``SharedCopyFailure``. Nothing is left in `directory` then.
+    /// - Throws: ``SharedCopyFailure``, or `CancellationError`. Nothing is left in `directory` then.
     public static func make(from address: String, at directory: URL) async throws -> SharedCopy {
         try await make(from: address, at: directory, engine: SharedCopyEngines.live)
     }
@@ -151,6 +151,7 @@ public struct SharedCopy: Sendable {
         }
         do {
             try await engine.clone(from: address, to: directory)
+            try Task.checkCancellation()
             let copy = SharedCopy(directory: directory, engine: engine)
             guard try await copy.saved() == engine.version(of: trackingRef, in: directory) else {
                 throw SharedCopyFailure(reason: "the main branch of the shared copy isn't named \(branch)")

@@ -132,6 +132,20 @@ struct SharedCopyTests {
         #expect(try String(contentsOf: target.appendingPathComponent("a.txt"), encoding: .utf8) == "mine")
     }
 
+    @Test("a first copy that is cancelled ends with the cancel, and leaves nothing", arguments: Engine.allCases)
+    func firstCopyCancelled(engine: Engine) async throws {
+        let team = try Team(engine)
+        defer { team.remove() }
+        let join = Task {
+            // The cancel is there before the download starts.
+            while !Task.isCancelled { await Task.yield() }
+            return try await team.copy(for: "ana")
+        }
+        join.cancel()
+        await #expect(throws: CancellationError.self) { try await join.value }
+        #expect(!FileManager.default.fileExists(atPath: team.folder.appendingPathComponent("ana").path))
+    }
+
     @Test("a send makes one version with the person's name, and another person gets it", arguments: Engine.allCases)
     func sendAndGet(engine: Engine) async throws {
         let team = try Team(engine)
@@ -423,12 +437,17 @@ struct SharedCopyTests {
     }
 
     /// An engine with an accident in one step.
-    private struct Accident: SharedCopyEngine {
+    struct Accident: SharedCopyEngine {
         let engine: any SharedCopyEngine
+        /// In place of the first copy; gets the folder for it.
+        var clone: (@Sendable (URL) async throws -> Void)?
         var afterPush: @Sendable () async throws -> Void = {}
         var canRecord = true
 
-        func clone(from address: String, to directory: URL) async throws { try await engine.clone(from: address, to: directory) }
+        func clone(from address: String, to directory: URL) async throws {
+            if let clone { return try await clone(directory) }
+            try await engine.clone(from: address, to: directory)
+        }
         func fetch(in directory: URL) async throws { try await engine.fetch(in: directory) }
         func version(of reference: String, in directory: URL) async throws -> SharedCopyVersion? {
             try await engine.version(of: reference, in: directory)

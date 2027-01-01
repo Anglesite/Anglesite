@@ -121,6 +121,16 @@
     "%@ isn't on your Cloudflare account. Add its domain to Cloudflare, then publish again." : {
 
     },
+    "%@ of about %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ of about %2$@"
+          }
+        }
+      }
+    },
     "%@ Replaces “%@”." : {
 
     },
@@ -533,6 +543,9 @@
     "A place where a long word can go on in the next line, only when the line is full." : {
       "comment" : "Insert menu: the help tag of Line Break Opportunity."
     },
+    "A site that a team edits can't be in iCloud Drive. Choose another folder." : {
+
+    },
     "A teammate" : {
 
     },
@@ -581,7 +594,16 @@
     "Anglesite can't read the forms of this site, so it doesn't change them." : {
 
     },
+    "Anglesite couldn't download the site. Check your internet connection and the free space on this Mac, then try again." : {
+
+    },
+    "Anglesite couldn't get your sites from GitHub." : {
+
+    },
     "Anglesite couldn't publish your changes. They are saved on this Mac. Check your internet connection, then try again." : {
+
+    },
+    "Anglesite couldn't reach GitHub." : {
 
     },
     "Anglesite couldn't save the last change." : {
@@ -1192,6 +1214,9 @@
 
     },
     "Anglesite never sends links from hidden pages, private addresses or links to shared files." : {
+
+    },
+    "Anglesite uses this access to get your team's site, and to publish your changes with your name. The sign-in stays on this Mac. To remove it, use Sign Out in Settings ▸ Hosting." : {
 
     },
     "Anglesite Website" : {
@@ -2749,6 +2774,9 @@
     "Changes wait" : {
 
     },
+    "Change…" : {
+
+    },
     "Check box" : {
 
     },
@@ -2779,6 +2807,9 @@
     "Checking the address…" : {
 
     },
+    "Checking the files…" : {
+
+    },
     "Checking your site…" : {
 
     },
@@ -2793,6 +2824,12 @@
     },
     "Choose a picture of your logo, or drop it here. The themes get its colors. It isn't added to the website." : {
       "comment" : "Theme chooser: tooltip of Match a Logo."
+    },
+    "Choose File ▸ Open Site…, then choose “%@”." : {
+
+    },
+    "Choose the folder for the site. It can't be in iCloud Drive." : {
+
     },
     "Choose the page in your site that says the same in another language." : {
 
@@ -2825,6 +2862,12 @@
 
     },
     "Couldn't Save the File" : {
+
+    },
+    "Create a Token on GitHub" : {
+
+    },
+    "Create a token on GitHub, then paste it here. It is a long password that only Anglesite uses. Anglesite keeps it on this Mac." : {
 
     },
     "Date" : {
@@ -2867,6 +2910,9 @@
 
     },
     "Don't ask for this here. A form isn't made for passwords, card or ID numbers, or health details." : {
+
+    },
+    "Downloading “%@”…" : {
 
     },
     "Draft" : {
@@ -2929,7 +2975,16 @@
     "Forms…" : {
 
     },
+    "Getting your sites from GitHub…" : {
+
+    },
     "Getting your team's changes…" : {
+
+    },
+    "GitHub doesn't accept the sign-in any more. Sign in again." : {
+
+    },
+    "GitHub token" : {
 
     },
     "Heading Group" : {
@@ -5638,6 +5693,12 @@
     "Join" : {
 
     },
+    "Join a Site" : {
+
+    },
+    "Join a Site…" : {
+
+    },
     "Joining a webring: previous, random, next…" : {
       "comment" : "Joke: rings of linked home pages."
     },
@@ -6880,6 +6941,9 @@
     },
     "numbered list, steps" : {
       "comment" : "Block editor / menu: other words that find Ordered List. Give the words an owner may type in your language, with commas."
+    },
+    "On this Mac" : {
+
     },
     "One choice" : {
 
@@ -8351,6 +8415,9 @@
     "Sign in once for every part of Anglesite that uses Cloudflare. This doesn't publish anything." : {
 
     },
+    "Signed in to GitHub as %@" : {
+
+    },
     "Signing your own guestbook…" : {
       "comment" : "Joke: guestbooks on early home pages."
     },
@@ -8361,6 +8428,9 @@
 
     },
     "Soft" : {
+
+    },
+    "Some files in this site have names that don't work on every computer. Ask the person who made the site to rename them." : {
 
     },
     "Something went wrong with that change, so the page was loaded again. Check the last thing you typed." : {
@@ -9404,6 +9474,12 @@
     "The page %@ is in your site now." : {
 
     },
+    "The site goes in the folder %@" : {
+
+    },
+    "The site is on this Mac, but Anglesite couldn't open it." : {
+
+    },
     "The table was pasted as lines of text." : {
       "comment" : "Block editor notice, also read by VoiceOver: the owner pasted a table, and each of its rows is a line of text now."
     },
@@ -9422,6 +9498,9 @@
     "These rules aren't a simple list, so you can change them only in DESIGN.md." : {
 
     },
+    "This account has no site that it can edit. Ask the person who made the site to add %@ to it on GitHub, then try again." : {
+
+    },
     "This address starts with http. Your site can only show one that starts with https." : {
 
     },
@@ -9435,6 +9514,9 @@
 
     },
     "This form has no fields, so the site doesn't show it." : {
+
+    },
+    "This isn't a site that Anglesite can open. Ask the person who made it." : {
 
     },
     "This looks like the logo of a well-known brand, so Anglesite doesn't match a theme to it. Choose any theme below." : {
@@ -10377,6 +10459,9 @@
     "Use a New Name" : {
 
     },
+    "Use Another Account…" : {
+
+    },
     "Use exactly this address, with the slash at the end, when you add your site to a profile on another service. Some services compare it letter by letter to check that the site is yours." : {
 
     },
@@ -10992,6 +11077,9 @@
     "You closed the sign-in page before finishing. Sign in when you're ready." : {
 
     },
+    "You get a full copy on this computer. The first download can take some minutes. After that, only changes download." : {
+
+    },
     "You have changes that only you can see. Click to publish them." : {
 
     },
@@ -11420,6 +11508,9 @@
 
     },
     "Your team has changes for this site. They come in when you stop typing." : {
+
+    },
+    "Your team keeps the site on GitHub. Sign in with the GitHub account that your team added to the site." : {
 
     },
     "Your team sees this with your name." : {

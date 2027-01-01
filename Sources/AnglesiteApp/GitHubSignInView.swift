@@ -11,6 +11,7 @@ import AnglesiteCore
 /// large type, so it can be compared with GitHub's page or typed on another device.
 struct GitHubSignInView: View {
     let model: GitHubSignInModel
+    var explanation = GitHubSignInView.accessExplanation
     let onCancel: () -> Void
 
     /// Why Anglesite asks and what it does with access. Shown before GitHub's page opens, like
@@ -58,7 +59,7 @@ struct GitHubSignInView: View {
     private var content: some View {
         switch model.state {
         case .idle:
-            Text(Self.accessExplanation)
+            Text(explanation)
         case .requestingCode:
             progress("Opening GitHub…")
         case .waitingForApproval(let userCode, _):
@@ -84,7 +85,7 @@ struct GitHubSignInView: View {
                 .foregroundStyle(.green)
         case .failed(let message, let detail):
             VStack(alignment: .leading, spacing: 10) {
-                Text(Self.accessExplanation)
+                Text(explanation)
                 Text(message)
                     .foregroundStyle(.red)
                 if let detail { FailureDetailsView(detail: detail) }

@@ -2,6 +2,7 @@
 import Clibgit2
 import Foundation
 import SwiftGit2
+import Synchronization
 
 /// ``SharedCopy``'s steps with libgit2, for the app on a Mac. Its sandbox can't start the `git`
 /// program (#640).
@@ -15,13 +16,63 @@ struct LibGit2SharedCopyEngine: SharedCopyEngine {
         guard let url = URL(string: address) else { throw SharedCopyFailure(reason: "\(address) isn't an address") }
         await log("getting a first copy of \(address)…")
         let secret = await artifactsSecret(for: address, scope: .read)
-        try await work { [tokenProvider] in
-            // First, because it sets the limits for a connection that stops answering (#2406).
-            SwiftGit2Bootstrap.ensureInitialized
-            let credentials = try Self.credentials(for: address, tokenProvider: tokenProvider, artifacts: secret)
-            _ = try Repository.clone(from: url, to: directory, credentials: credentials)
-                .mapError { SharedCopyFailure(reason: InProcessGit.pushFailureDetail($0, remoteURL: address)) }.get()
+        let stop = Stop()
+        try await withTaskCancellationHandler {
+            try await work { [tokenProvider] in
+                // First, because it sets the limits for a connection that stops answering (#2406).
+                SwiftGit2Bootstrap.ensureInitialized
+                let credentials = try Self.credentials(for: address, tokenProvider: tokenProvider, artifacts: secret)
+                try Self.clone(from: url, to: directory, download: Download(credentials: credentials, stop: stop))
+            }
+        } onCancel: {
+            stop.isOn.withLock { $0 = true }
         }
+    }
+
+    /// Ends a download from another thread.
+    private final class Stop: Sendable {
+        let isOn = Mutex(false)
+    }
+
+    /// What the callbacks of one first copy need.
+    private final class Download {
+        let credentials: Credentials
+        let stop: Stop
+        var attempts = 0
+
+        init(credentials: Credentials, stop: Stop) {
+            self.credentials = credentials
+            self.stop = stop
+        }
+
+        var isStopped: Bool { stop.isOn.withLock { $0 } }
+    }
+
+    /// `Repository.clone`, with a stop: a first copy can be some gigabytes, and a person who cancels
+    /// must not wait for the rest of it.
+    private static func clone(from url: URL, to directory: URL, download: Download) throws {
+        var options = git_clone_options()
+        try check(git_clone_options_init(&options, UInt32(GIT_CLONE_OPTIONS_VERSION)), "git_clone_options_init")
+        options.fetch_opts.callbacks.payload = Unmanaged.passUnretained(download).toOpaque()
+        options.fetch_opts.callbacks.transfer_progress = { _, payload in
+            guard let payload else { return 0 }
+            return Unmanaged<Download>.fromOpaque(payload).takeUnretainedValue().isStopped ? GIT_EUSER.rawValue : 0
+        }
+        options.fetch_opts.callbacks.credentials = { credential, _, _, _, payload in
+            guard let payload else { return GIT_EUSER.rawValue }
+            let download = Unmanaged<Download>.fromOpaque(payload).takeUnretainedValue()
+            // The same answer again doesn't help: the server refused it.
+            download.attempts += 1
+            guard download.attempts == 1 else { return GIT_EAUTH.rawValue }
+            guard case .plaintext(let user, let password) = download.credentials else { return git_cred_default_new(credential) }
+            return git_cred_userpass_plaintext_new(credential, user, password)
+        }
+        var repository: OpaquePointer?
+        let result = withExtendedLifetime(download) { git_clone(&repository, url.absoluteString, directory.path, &options) }
+        defer { git_repository_free(repository) }
+        if result != GIT_OK.rawValue, download.isStopped { throw CancellationError() }
+        if result == GIT_EAUTH.rawValue { throw SharedCopyFailure(reason: "the server didn't accept the sign-in") }
+        try check(result, "git_clone")
     }
 
     func fetch(in directory: URL) async throws {
@@ -219,7 +270,7 @@ struct LibGit2SharedCopyEngine: SharedCopyEngine {
     /// Runs blocking libgit2 work off the cooperative pool, and writes what failed to the log.
     private func work<T: Sendable>(_ body: @escaping @Sendable () throws -> T) async throws -> T {
         let result = await InProcessGit.offPool { Result { try body() } }
-        if case .failure(let error) = result {
+        if case .failure(let error) = result, !(error is CancellationError) {
             await LogCenter.shared.append(
                 source: SharedCopyEngines.logSource, stream: .stderr, text: (error as? SharedCopyFailure)?.reason ?? "\(error)")
         }
