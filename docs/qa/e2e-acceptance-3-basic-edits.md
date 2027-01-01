@@ -146,6 +146,21 @@ Expected:
 - With the Y2K Futurism theme and a wide window, the links are above the page, beside the menu, and the menu's column is as high as the page. Old Web and Silicon Dreams have the same page plan.
 - After a publish, view the source of the About page and of `/sitemap.xml`: each has an `hreflang` link for `en`, `es` and `x-default`.
 
+### 15. Draft a translation and check it (#2947)
+
+Needs a Mac that can translate (System Settings ▸ General ▸ Language & Region ▸ Translation Languages). Give **About** a paragraph with a link, a bold word and a price. Then choose **Page ▸ Draft a Translation…**, choose French and click **Make Draft**.
+
+Expected:
+
+- The list of languages has no English, and no Spanish while case 14's page is connected. If macOS asks to download French, **Cancel** there brings the sheet back with no error, and **Make Draft** works again.
+- Each text is beside its original. In the paragraph, the link and the bold word have marks such as `⟦1 …⟧`, around the right French words.
+- Change the price: a warning says that the numbers aren't the same. Delete a mark: the text has a warning, and **Add Page** stays off.
+- **Add Page** is also off until **I read the whole translation and checked it** is on.
+- **Check Later**, then quit Anglesite and open the site again: the inspector has a French row with **Check…**, which has the corrections. Until now `git status` in `Source/` shows nothing, a publish has no `/fr/about/`, and only `Config/translation-drafts.json` has the text.
+- **Add Page** selects the new page, and the preview shows it with its layout, picture and links. One commit has the page and `src/data/translations.json`. ⌘Z takes both away.
+- With a post: **Add Draft Post** makes a draft. It's in the preview, and after a publish it isn't on the site, in `/blog/`, in `/blog/rss.xml` or in `/sitemap.xml`, and no follower gets it. **Publish Post** makes it public.
+- With Arabic, the fields go from right to left.
+
 ## Exit state for Part 4
 
 "QA Bakery" previewing with several commits of real content history and a clean-enough working tree (commit or revert stray overlay edits if you want a tidy pre-publish state — the app itself does not require it).

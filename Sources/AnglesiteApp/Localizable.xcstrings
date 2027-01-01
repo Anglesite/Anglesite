@@ -501,7 +501,13 @@
     "A BCP 47 language tag, e.g. \"en\", \"fr-CA\", \"es\". Screen readers and search engines use this to pronounce and index your content correctly." : {
 
     },
+    "A draft to check. Visitors don't see it." : {
+
+    },
     "Add a Page with This Form" : {
+
+    },
+    "Add Draft Post" : {
 
     },
     "Add Field" : {
@@ -511,6 +517,9 @@
 
     },
     "A folder in the menu has no title." : {
+
+    },
+    "Add Page" : {
 
     },
     "After sending, say" : {
@@ -529,6 +538,9 @@
 
     },
     "Anglesite can't read the forms of this site, so it doesn't change them." : {
+
+    },
+    "Anglesite couldn't keep this draft." : {
 
     },
     "Anglesite couldn't save the last change." : {
@@ -1142,6 +1154,9 @@
 
     },
     "Anglesite didn't find that account on this site." : {
+
+    },
+    "Anglesite found no text on this page that it can translate." : {
 
     },
     "Anglesite never sends links from hidden pages, private addresses or links to shared files." : {
@@ -2681,6 +2696,9 @@
     "Changes go live when you publish the site." : {
 
     },
+    "Check…" : {
+
+    },
     "Check box" : {
 
     },
@@ -2691,6 +2709,9 @@
 
     },
     "Changes the look of the element you selected." : {
+
+    },
+    "Check Later" : {
 
     },
     "Check that the Cloudflare account allows Artifacts, or use GitHub under Other Options." : {
@@ -2706,6 +2727,9 @@
 
     },
     "Choices, one on each line" : {
+
+    },
+    "Choose a Language" : {
 
     },
     "Choose a mailbox at another address. Mail can't be forwarded to the same domain." : {
@@ -2738,6 +2762,9 @@
     "Close this sheet, then open it again to see whether automatic renewal is on." : {
 
     },
+    "Compare each text with the original, and correct it where it's wrong. A translation by a computer can have mistakes, also in names, prices and hours." : {
+
+    },
     "Correct the line, then save again." : {
 
     },
@@ -2759,6 +2786,15 @@
     "Delete this form?" : {
 
     },
+    "Discard Draft" : {
+
+    },
+    "Discard Draft…" : {
+
+    },
+    "Discard this draft?" : {
+
+    },
     "Disconnect %@" : {
 
     },
@@ -2769,6 +2805,12 @@
 
     },
     "Draft" : {
+
+    },
+    "Draft a Translation" : {
+
+    },
+    "Draft a Translation…" : {
 
     },
     "Element" : {
@@ -2805,6 +2847,9 @@
 
     },
     "I agree." : {
+
+    },
+    "I read the whole translation and checked it" : {
 
     },
     "If you pay Cloudflare for usage, it can email you when those charges pass an amount you choose. The email comes about a day later and doesn't stop your sites." : {
@@ -5423,6 +5468,12 @@
     "It also runs JavaScript in the visitor's browser, which can take longer on an older phone." : {
 
     },
+    "It becomes a draft post. Visitors see it after you publish that post." : {
+
+    },
+    "It becomes a page of your site. Visitors see it after the next publish." : {
+
+    },
     "It can take a few minutes to start. Send a message from another mailbox to test it." : {
 
     },
@@ -5979,6 +6030,9 @@
     "Make a new password?" : {
 
     },
+    "Make Draft" : {
+
+    },
     "Make New Password…" : {
 
     },
@@ -5988,7 +6042,10 @@
     "Make Shorter" : {
       "comment" : "Block editor: suggests a shorter version of the selected text."
     },
-    "Make the page in the other language first, with Page ▸ New Page." : {
+    "Make the page in the other language first, with Page ▸ New Page or Page ▸ Draft a Translation." : {
+
+    },
+    "Marks such as ⟦1 words⟧ hold a link, a style or code. Keep each mark, around the words that it belongs to." : {
 
     },
     "Match a Logo…" : {
@@ -8169,6 +8226,9 @@
     "Soft" : {
 
     },
+    "Some of this page's text is in its code, so it isn't here and stays as it is. Look for it in the preview after you add the page." : {
+
+    },
     "Something went wrong with that change, so the page was loaded again. Check the last thing you typed." : {
       "comment" : "Block editor notice, also read by VoiceOver: a new paragraph, or two joined paragraphs, maybe didn't reach the site's files, and the page shows its saved version again."
     },
@@ -9174,6 +9234,9 @@
     "The address must be in your Cloudflare account. If Anglesite can't read it, sign in to Cloudflare again in Settings ▸ Hosting." : {
 
     },
+    "The address of the new page on your site" : {
+
+    },
     "The cake is not a lie…" : {
       "comment" : "Joke: a warning on a wall in a video game, turned round."
     },
@@ -9187,6 +9250,9 @@
 
     },
     "The dark color did not change." : {
+
+    },
+    "The draft isn't part of your site. You check it first, and then you add it." : {
 
     },
     "The file has personal details of your visitors. Anglesite doesn't delete it later." : {
@@ -9213,13 +9279,28 @@
     "The messages are still here. Choose another place and try again." : {
 
     },
+    "The numbers aren't the same as in the original." : {
+
+    },
     "The page %@ is in your site now." : {
+
+    },
+    "The page changed after this draft was made. Close the draft and open it again to translate the new text." : {
+
+    },
+    "The page changed after this draft was made. Only the new text is translated. Your corrections stay." : {
 
     },
     "The table was pasted as lines of text." : {
       "comment" : "Block editor notice, also read by VoiceOver: the owner pasted a table, and each of its rows is a line of text now."
     },
     "The title is too long. This collection takes %lld characters at most." : {
+
+    },
+    "The translation and your corrections go away. Your site doesn't change." : {
+
+    },
+    "The words around the marks were translated one by one. Look at their order." : {
 
     },
     "Theme: %@" : {
@@ -9258,6 +9339,9 @@
     "This isn't an address or an embed code. Copy it again from the service." : {
 
     },
+    "This page is connected to a page in %@ already." : {
+
+    },
     "This page is no longer in your site." : {
 
     },
@@ -9285,6 +9369,9 @@
     "This site's header is your own, so the menu shows beside what is in it." : {
 
     },
+    "This text is empty, or a mark is missing. Each mark of the original must be here one time." : {
+
+    },
     "title, section" : {
       "comment" : "Block editor / menu: other words that find Heading 2. Give the words an owner may type in your language, with commas."
     },
@@ -9306,8 +9393,20 @@
     "To put the form on a page, choose Insert ▸ Form in the page editor." : {
 
     },
+    "Translate to" : {
+
+    },
+    "Translating…" : {
+
+    },
     "Translating to 1337 5p34k…" : {
       "comment" : "Joke: “leet speak”, which writes letters as digits."
+    },
+    "Translation" : {
+
+    },
+    "Translation of “%@”" : {
+
     },
     "Translations" : {
 
@@ -10795,6 +10894,12 @@
     "Your email" : {
 
     },
+    "Your Mac couldn't translate this page. Your site is unchanged." : {
+
+    },
+    "Your Mac translates the page. The text isn't sent to a service, and it's free." : {
+
+    },
     "Your name" : {
 
     },
@@ -10817,6 +10922,9 @@
 
     },
     "Your site has a layout of its own, so its pages don't show links to other languages. Search engines still find them in the site map." : {
+
+    },
+    "Your site has a page at this address already. Choose another one." : {
 
     },
     "You've used today's free Workers AI amount." : {
