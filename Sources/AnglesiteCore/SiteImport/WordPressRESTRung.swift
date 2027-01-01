@@ -4,10 +4,15 @@ import Foundation
 public enum WordPressRESTRung {
     private struct WPEntry: Decodable {
         struct Rendered: Decodable { var rendered: String }
+        struct Content: Decodable {
+            var rendered: String
+            /// Whether the entry has a password. Without the password, WordPress gives an empty text.
+            var protected: Bool?
+        }
         var link: String
         var date_gmt: String
         var title: Rendered
-        var content: Rendered
+        var content: Content
         var excerpt: Rendered
     }
 
@@ -17,6 +22,10 @@ public enum WordPressRESTRung {
     /// the crawled page record for the same URL (`extraction.images`) — the list ``AssetLocalizer``
     /// needs to install the captured bytes into `public/images/` and rewrite the entry's remote
     /// image URLs. An entry with no matching crawled page contributes no images.
+    ///
+    /// For an entry with a password, the crawled page is only the form that asks for it. So its item
+    /// takes nothing from that page, and ``ImportItem/hadPassword`` keeps it from becoming an open one.
+    /// It is still an item, or ``ImportSourceResolver`` would take the crawled page in its place.
     ///
     /// - Parameter snapshot: The import snapshot containing WordPress REST JSON and HTML conversions.
     /// - Returns: A tuple containing extracted items and any problems encountered during extraction.
@@ -38,9 +47,10 @@ public enum WordPressRESTRung {
                 continue
             }
             for entry in entries {
-                let page = snapshot.page(forURL: entry.link)
+                let hadPassword = entry.content.protected == true
+                let page = hadPassword ? nil : snapshot.page(forURL: entry.link)
                 let markdown = snapshot.markdown(forHTML: entry.content.rendered)
-                    ?? page?.extraction.markdown
+                    ?? (hadPassword ? "" : page?.extraction.markdown)
                 guard let markdown else {
                     problems.append(ImportProblem(sourceURL: entry.link,
                                                   message: "No Markdown conversion for this entry"))
@@ -53,7 +63,7 @@ public enum WordPressRESTRung {
                     markdown: markdown,
                     excerpt: snapshot.markdown(forHTML: entry.excerpt.rendered),
                     images: page?.extraction.images ?? [],
-                    rung: .wpREST, hint: hint))
+                    rung: .wpREST, hint: hint, hadPassword: hadPassword))
             }
         }
         return (items, problems)

@@ -152,18 +152,21 @@ public struct ImportedMenu: Sendable, Equatable {
     ///
     /// A link with other links under it becomes a folder. A folder opens and has no page of its own, so its
     /// first link opens the page that the title opened before. Deeper levels go into the same folder.
+    /// An item that had a password is a draft or isn't in the new site, so no link opens it.
     ///
     /// - Parameters:
     ///   - classified: The posts and pages of the import, with their places in the new site.
     ///   - routes: The other pages of the new site.
     public func resolved(for classified: [ClassifiedItem], routes: Set<String> = []) -> Result {
         let served = Dictionary(
-            classified.map { (Self.key($0.item.sourceURL), RedirectsEmitter.servedPath(for: $0.destination)) },
+            classified.filter { !$0.item.hadPassword }.map { (Self.key($0.item.sourceURL), RedirectsEmitter.servedPath(for: $0.destination)) },
             uniquingKeysWith: { first, _ in first })
+        // The template can have a page of its own at the same address, such as About.
+        let closed = Set(classified.filter(\.item.hadPassword).map { Self.key($0.item.sourceURL) })
         var leftOut: [String] = []
 
         func entry(_ link: Link) -> SiteMenu.Item? {
-            switch address(of: link.url, served: served, routes: routes) {
+            switch address(of: link.url, served: served, closed: closed, routes: routes) {
             case .some(let path) where !link.label.isEmpty: return SiteMenu.Item(label: link.label, path: path)
             case .some: return nil
             case .none:
@@ -216,7 +219,9 @@ public struct ImportedMenu: Sendable, Equatable {
     }
 
     /// The address on the new site, or `nil` for a page that isn't there or an address that a menu can't open.
-    private func address(of url: String?, served: [String: String], routes: Set<String>) -> String? {
+    private func address(
+        of url: String?, served: [String: String], closed: Set<String>, routes: Set<String>
+    ) -> String? {
         guard let url = url?.trimmingCharacters(in: .whitespacesAndNewlines), !Self.opensNothing(url),
               let address = SiteMenu.address(from: url) else { return nil }
         if address.hasPrefix("#") { return address }
@@ -226,6 +231,7 @@ public struct ImportedMenu: Sendable, Equatable {
         let key = Self.key(address)
         if let path = served[key] { return path + end }
         if key == Self.key(siteURL) || key.isEmpty { return "/" + end }
+        guard !closed.contains(key) else { return nil }
         return routes.contains(key + "/") ? key + "/" + end : nil
     }
 
