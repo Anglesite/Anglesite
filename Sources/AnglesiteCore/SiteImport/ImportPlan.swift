@@ -126,6 +126,13 @@ public struct ImportReport: Codable, Sendable, Equatable {
     /// The same for each item that had a password and isn't in the new site (``ClassifiedItem/isLeftOut``).
     public var passwordItemsLeftOut: [String]?
 
+    /// The title of each page that is switched off on the old site and that the owner left there
+    /// (``SwitchedOffPage``). `nil` when there are none, and in a report from before this field.
+    public var switchedOffPagesLeftOut: [String]?
+
+    /// `true` when the old site can have such pages, and nothing said which ones they are.
+    public var switchedOffPagesUnknown: Bool?
+
     /// Creates an import report.
     /// - Parameters:
     ///   - plan: The plan the report was generated from.

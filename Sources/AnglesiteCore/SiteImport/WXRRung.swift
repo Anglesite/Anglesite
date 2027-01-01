@@ -55,10 +55,11 @@ public enum WXRRung {
     ///
     /// - Parameters:
     ///   - files: What ``WXRParser/parse(_:)`` read from each file.
+    ///   - leavingOut: The addresses (``SwitchedOffPage/id``) that the owner doesn't want.
     ///   - convert: Converts a body's rendered HTML to Markdown + referenced image URLs.
     /// - Returns: The items and the problems of all files.
     public static func items(
-        from files: [(channel: WXRChannel, entries: [WXREntry])], convert: any ImportHTMLConverter
+        from files: [(channel: WXRChannel, entries: [WXREntry])], leavingOut: Set<String> = [], convert: any ImportHTMLConverter
     ) async -> (items: [ImportItem], problems: [ImportProblem]) {
         var items: [ImportItem] = []
         var problems: [ImportProblem] = []
@@ -70,8 +71,8 @@ public enum WXRRung {
                 uniquingKeysWith: { first, _ in first })
             for entry in file.entries {
                 guard entry.status == "publish", entry.postType == "post" || entry.postType == "page" else { continue }
-                let sourceURL = ImportSnapshot.normalizeURL(absolute(entry.link, siteURL: file.channel.link))
-                guard seen.insert(sourceURL).inserted else { continue }
+                let sourceURL = address(of: entry, in: file.channel)
+                guard !leavingOut.contains(sourceURL), seen.insert(sourceURL).inserted else { continue }
 
                 if entry.hasPassword, entry.postType == "page" {
                     items.append(ImportItem(
@@ -116,6 +117,11 @@ public enum WXRRung {
 
         markHomePage(in: &items, siteName: files.lazy.compactMap(\.channel.title).first)
         return (items, problems)
+    }
+
+    /// The complete address of an entry, as ``ImportItem/sourceURL`` has it.
+    static func address(of entry: WXREntry, in channel: WXRChannel) -> String {
+        ImportSnapshot.normalizeURL(absolute(entry.link, siteURL: channel.link))
     }
 
     /// Marks the page that is the home page. Its title becomes the name of the site if it says only

@@ -1,7 +1,7 @@
 import Foundation
 import AnglesiteCore
 
-/// The alert before File ▸ Import Site… for a site whose building blocks are older than Anglesite
+/// The alert before File ▸ Import Existing Site… for a site whose building blocks are older than Anglesite
 /// supports (#2690). Updates are otherwise applied without a question (#1962), because the app
 /// knows the right answer for a site it made. An imported site has code that the app doesn't know,
 /// and a new major version can break it, so the owner decides before anything is made (owner
