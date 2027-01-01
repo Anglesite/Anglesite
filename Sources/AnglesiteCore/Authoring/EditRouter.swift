@@ -186,7 +186,7 @@ public struct LoggingEditRouter: EditRouter {
         let target = message.selector.map { "\($0)" } ?? message.component.map { "\($0)" } ?? "?"
         await logCenter.append(
             source: "bridge",
-            stream: .stdout,
+            level: .debug,
             text: "(stub) would apply \(message.op) on \(target) at \(message.path) [id=\(message.id)]"
         )
         return EditReply(

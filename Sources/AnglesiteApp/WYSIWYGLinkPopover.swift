@@ -64,11 +64,11 @@ final class WYSIWYGLinkPopoverPresenter: NSObject, NSPopoverDelegate {
             NSSound.beep()
             return
         }
-        let onCommit: (String?) -> Void = { [weak self] value in Task { await self?.commit(value, of: kind) } }
+        let onCommit: (WYSIWYGValueEdit.Value?) -> Void = { [weak self] value in Task { await self?.commit(value, of: kind) } }
         let onCancel: () -> Void = { [weak self] in self?.cancel() }
         switch kind {
         case .time:
-            show(WYSIWYGDatePopoverView(context: context, onCommit: onCommit, onCancel: onCancel), over: context.rect, in: webView)
+            show(WYSIWYGDatePopoverView(context: context, onCommit: { onCommit($0.map { .text($0) }) }, onCancel: onCancel), over: context.rect, in: webView)
         case .ruby:
             show(WYSIWYGRubyPopoverView(context: context, onCommit: onCommit, onCancel: onCancel), over: context.rect, in: webView)
         }
@@ -118,11 +118,11 @@ final class WYSIWYGLinkPopoverPresenter: NSObject, NSPopoverDelegate {
         }
     }
 
-    private func commit(_ value: String?, of kind: WYSIWYGValueEdit.Kind) async {
+    private func commit(_ value: WYSIWYGValueEdit.Value?, of kind: WYSIWYGValueEdit.Kind) async {
         guard let webView, !isCommitting else { return }
         isCommitting = true
         defer { isCommitting = false }
-        let arguments: [String: Any] = ["kind": kind.rawValue, "value": value.map { $0 as Any } ?? NSNull()]
+        let arguments: [String: Any] = ["kind": kind.rawValue, "value": value?.jsValue ?? NSNull()]
         let reply = await Self.call(WYSIWYGValueEdit.commitScript, arguments: arguments, in: webView)
         finish((reply as? String).flatMap(WYSIWYGLinkEdit.CommitResult.init(rawValue:)) ?? .stale)
     }

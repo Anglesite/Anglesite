@@ -472,7 +472,7 @@ public enum DeadAssetScanner {
         if !skippedOversizedFiles.isEmpty {
             Task {
                 await LogCenter.shared.append(
-                    source: "dead-assets:scan", stream: .stderr,
+                    source: "dead-assets:scan", level: .warn,
                     text: "DeadAssetScanner: skipped \(skippedOversizedFiles.count) file(s) over the 512,000 byte reference-scan limit — any reference they contain won't be counted: \(skippedOversizedFiles.joined(separator: ", "))")
             }
         }

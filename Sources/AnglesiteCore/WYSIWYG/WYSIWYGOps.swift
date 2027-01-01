@@ -63,7 +63,14 @@ public struct RichTextRun: Codable, Equatable, Sendable {
 
         /// All that this app can show and write back, for the sidecar. It locks a text with any other
         /// element, which an edit here would lose.
-        static let known: [String] = (marks + [.time, .ruby, .wordBreak]).map(\.rawValue)
+        static let known: [String] = (marks + [.time, .ruby, .wordBreak]).map(\.rawValue) + ["ruby-pairs"]
+    }
+    /// Where the text of a `.ruby` starts, when its run alone doesn't say. Matches TS `RichTextRun.start`.
+    public enum RubyStart: String, Codable, Sendable {
+        /// In the same `<ruby>` as the run before it: the next part of the text, with its own reading.
+        case pair
+        /// In a new `<ruby>`, right after one with the same reading.
+        case ruby
     }
     public var kind: Kind
     public var text: String
@@ -71,13 +78,21 @@ public struct RichTextRun: Codable, Equatable, Sendable {
     /// The date of a `.time` in the form that computers read, empty where it has none, or the reading of
     /// a `.ruby`. The reading isn't part of `text`.
     public var value: String?
+    public var start: RubyStart?
+    /// The two `<rp>` around the reading of a `.ruby`, for a reader that can't show it over the text.
+    public var brackets: [String]?
     public var children: [RichTextRun]?
 
-    public init(kind: Kind, text: String, href: String? = nil, value: String? = nil, children: [RichTextRun]? = nil) {
+    public init(
+        kind: Kind, text: String, href: String? = nil, value: String? = nil, start: RubyStart? = nil, brackets: [String]? = nil,
+        children: [RichTextRun]? = nil
+    ) {
         self.kind = kind
         self.text = text
         self.href = href
         self.value = value
+        self.start = start
+        self.brackets = brackets
         self.children = children
     }
 

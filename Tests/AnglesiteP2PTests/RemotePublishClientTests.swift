@@ -50,12 +50,12 @@ struct RemotePublishClientTests {
 
         let finished = RemotePublishUpdate.finished(.published(address: URL(string: "https://example.com")!))
         try await send(.deployEvent(id: "another publish", update: .step(phase: "building")), from: pair.b)
-        try await send(.deployEvent(id: id, update: .log(text: "line", isError: false)), from: pair.b)
+        try await send(.deployEvent(id: id, update: .log(text: "line", level: .log)), from: pair.b)
         try await send(.deployEvent(id: id, update: finished), from: pair.b)
 
         var all: [RemotePublishUpdate] = []
         for await update in updates { all.append(update) }
-        #expect(all == [.log(text: "line", isError: false), finished])
+        #expect(all == [.log(text: "line", level: .log), finished])
     }
 
     @Test("a lost connection ends the updates without an outcome")

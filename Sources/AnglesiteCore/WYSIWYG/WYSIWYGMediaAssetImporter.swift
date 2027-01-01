@@ -249,14 +249,14 @@ public enum WYSIWYGMediaAssetImporter {
             let path = "/\(kind.publicSubdirectory)/\(name)"
             if fileManager.fileExists(atPath: destination.path) {
                 if fileManager.contentsEqual(atPath: destination.path, andPath: file.path) {
-                    log("\(originalName) is already on the site as \(path) — reusing it", stream: .stdout, to: logCenter)
+                    log("\(originalName) is already on the site as \(path) — reusing it", level: .info, to: logCenter)
                     return path
                 }
                 counter += 1
                 continue
             }
             try fileManager.copyItem(at: file, to: destination)
-            log("added \(originalName) to the site as \(path)", stream: .stdout, to: logCenter)
+            log("added \(originalName) to the site as \(path)", level: .info, to: logCenter)
             return path
         }
     }
@@ -287,7 +287,7 @@ public enum WYSIWYGMediaAssetImporter {
             log("couldn't convert \(originalName) to a web video: \(error.localizedDescription) — not added", to: logCenter)
             throw ImportError.videoNotConverted(fileName: originalName)
         }
-        log("converted \(originalName) to a web video with location data removed", stream: .stdout, to: logCenter)
+        log("converted \(originalName) to a web video with location data removed", level: .info, to: logCenter)
         return output
         #else
         log("\(originalName) can't have its location data removed on this platform — not added", to: logCenter)
@@ -320,7 +320,7 @@ public enum WYSIWYGMediaAssetImporter {
         return (base.isEmpty ? fallback : base, fileExtension)
     }
 
-    private static func log(_ text: String, stream: LogCenter.Stream = .stderr, to logCenter: LogCenter) {
-        Task { await logCenter.append(source: logSource, stream: stream, text: text) }
+    private static func log(_ text: String, level: ConsoleLevel = .error, to logCenter: LogCenter) {
+        Task { await logCenter.append(source: logSource, level: level, text: text) }
     }
 }

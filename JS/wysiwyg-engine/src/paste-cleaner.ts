@@ -1,4 +1,4 @@
-import { FORMAT_KINDS, codeLines } from "./rich-text.js";
+import { FORMAT_KINDS, appendReading, codeLines, rubyParts } from "./rich-text.js";
 import type { FormatKind } from "./types.js";
 
 /** What a paste can bring that a page's text can't hold. The note after the paste names it. */
@@ -10,7 +10,7 @@ export interface CleanPaste {
   lost: ReadonlySet<Lost>;
 }
 
-const SKIPPED = "script, style, meta, link, title, head, template, noscript, input, select, textarea, option, rt, rp, [hidden]";
+const SKIPPED = "script, style, meta, link, title, head, template, noscript, input, select, textarea, option, rt, rp, rtc, [hidden]";
 const PICTURES = "img, picture, svg, canvas";
 const MEDIA = "video, audio, iframe, object, embed";
 const BLOCKS =
@@ -76,6 +76,7 @@ class PasteCleaner {
       return;
     }
     if (el.localName === "br") return this.#lineBreak(place);
+    if (el.localName === "ruby" && this.#ruby(el, marks, place)) return;
     if (!el.matches(BLOCKS)) return this.#children(el, this.#marksOf(el, marks), place);
 
     const tag = el.localName;
@@ -141,19 +142,45 @@ class PasteCleaner {
     let text = raw.replace(/[ \t\n\r\f]+/g, " ").replace(/\u00a0(?= )|(?<= )\u00a0/g, "");
     if (!place.text || endsLine(place.text) || place.text.textContent?.endsWith(" ")) text = text.replace(/^ /, "");
     if (text === "" || (!place.text && text.trim() === "")) return;
+    this.#inline(this.#doc.createTextNode(text), marks, this.#textOf(place));
+  }
+
+  /** A text with its readings. Returns `false` where it has none. */
+  #ruby(el: HTMLElement, marks: Marks, place: Place): boolean {
+    const ruby = this.#doc.createElement("ruby");
+    for (const { nodes, value, brackets } of rubyParts(el)) {
+      const part = this.#doc.createElement("p");
+      const source = el.ownerDocument.createElement("span");
+      source.append(...nodes);
+      this.#children(source, { formats: new Set(), href: null }, { holder: null, text: part });
+      if (part.textContent === "") continue;
+      ruby.append(...Array.from(part.childNodes));
+      appendReading(ruby, value.replace(/\s+/g, " ").trim(), brackets);
+    }
+    if (!ruby.hasChildNodes()) return false;
+    this.#inline(ruby, marks, this.#textOf(place));
+    return true;
+  }
+
+  /** The block that the next text goes in. */
+  #textOf(place: Place): HTMLElement {
     if (!place.text) {
       place.text = this.#doc.createElement("p");
       place.holder?.append(place.text);
     }
+    return place.text;
+  }
+
+  #inline(content: Node, marks: Marks, block: HTMLElement): void {
+    let node = content;
     const tags = [...(marks.href !== null ? ["a"] : []), ...FORMAT_KINDS.filter((kind) => marks.formats.has(kind))];
-    let node: Node = this.#doc.createTextNode(text);
     for (const tag of tags.reverse()) {
       const format = this.#doc.createElement(tag);
       if (tag === "a") format.setAttribute("href", marks.href!);
       format.append(node);
       node = format;
     }
-    append(place.text, node);
+    append(block, node);
   }
 
   #code(el: HTMLElement, holder: ParentNode): void {
@@ -318,7 +345,7 @@ function append(parent: Node, node: Node): void {
   const last = parent.lastChild;
   if (last?.nodeType === 3 && node.nodeType === 3) {
     last.textContent += node.textContent ?? "";
-  } else if (last instanceof Element && node instanceof Element && last.localName === node.localName && last.getAttribute("href") === node.getAttribute("href")) {
+  } else if (last instanceof Element && node instanceof Element && node.localName !== "ruby" && last.localName === node.localName && last.getAttribute("href") === node.getAttribute("href")) {
     for (const child of Array.from(node.childNodes)) append(last, child);
   } else {
     parent.appendChild(node);

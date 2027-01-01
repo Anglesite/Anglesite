@@ -100,12 +100,12 @@ public enum WYSIWYGImageAssetIngestor {
             if let drawing = try SiteDrawing.add(bytes, siteDirectory: siteDirectory, fileManager: fileManager) {
                 if !drawing.removed.isEmpty {
                     log("took out of the SVG what isn't safe in a website: \(drawing.removed.map { "\($0)" }.joined(separator: ", "))",
-                        stream: .stdout, to: logCenter)
+                        level: .info, to: logCenter)
                 }
                 return drawing.assetPath
             }
-            log("dropped \(bytes.count) bytes are no image that the editor knows (jpeg/png/gif/webp/avif/heic/tiff/bmp/svg) — ignoring drop",
-                stream: .stderr, to: logCenter)
+            log("dropped \(bytes.count) bytes matched no known image signature (jpeg/png/gif/webp/avif/heic/tiff/bmp) and aren't an SVG — ignoring drop",
+                level: .warn, to: logCenter)
             return nil
         }
         #if canImport(Darwin)
@@ -117,7 +117,7 @@ public enum WYSIWYGImageAssetIngestor {
         guard format.isWebFormat else {
             log(
                 "dropped \(format.rawValue.uppercased()) image can't be shown in browsers and can't be converted on this platform — ignoring drop",
-                stream: .stderr, to: logCenter)
+                level: .error, to: logCenter)
             return nil
         }
         let (output, fileExtension) = (bytes, format.fileExtension)
@@ -146,28 +146,28 @@ public enum WYSIWYGImageAssetIngestor {
             log(
                 "image optimisation is off for this site — keeping the dropped image as it is"
                     + (format.isWebFormat ? "" : " (\(kind) images don't show in most browsers)"),
-                stream: format.isWebFormat ? .stdout : .stderr, to: logCenter)
+                level: format.isWebFormat ? .info : .warn, to: logCenter)
             return original
         }
         switch ImageOptimizer.optimise(bytes) {
         case .optimised(let optimised):
             let before = ByteCountFormatter.string(fromByteCount: Int64(bytes.count), countStyle: .file)
             let after = ByteCountFormatter.string(fromByteCount: Int64(optimised.data.count), countStyle: .file)
-            log("optimised dropped image: \(before) → \(after) (\(optimised.summary))", stream: .stdout, to: logCenter)
+            log("optimised dropped image: \(before) → \(after) (\(optimised.summary))", level: .info, to: logCenter)
             return (optimised.data, optimised.fileExtension)
         case .unchanged:
             return original
         case .failed(let reason):
             guard format.isWebFormat else {
                 log("couldn't convert dropped \(kind) image (\(reason)), and browsers can't show it as it is — ignoring drop",
-                    stream: .stderr, to: logCenter)
+                    level: .error, to: logCenter)
                 return nil
             }
-            log("couldn't optimise dropped image (\(reason)) — keeping the original", stream: .stderr, to: logCenter)
+            log("couldn't optimise dropped image (\(reason)) — keeping the original", level: .warn, to: logCenter)
             return original
         case .locationNotRemoved(let reason):
             log("dropped image carries location data that couldn't be removed (\(reason)) — ignoring drop so the location isn't published",
-                stream: .stderr, to: logCenter)
+                level: .error, to: logCenter)
             return nil
         }
     }
@@ -183,8 +183,8 @@ public enum WYSIWYGImageAssetIngestor {
     #endif
 
     /// Fire-and-forget log line — `ingest` stays synchronous (see its doc comment).
-    private static func log(_ text: String, stream: LogCenter.Stream, to logCenter: LogCenter) {
-        Task { await logCenter.append(source: logSource, stream: stream, text: text) }
+    private static func log(_ text: String, level: ConsoleLevel, to logCenter: LogCenter) {
+        Task { await logCenter.append(source: logSource, level: level, text: text) }
     }
 
     /// Resolves an `ingest(bytes:siteDirectory:)`-returned root-relative asset path (e.g.

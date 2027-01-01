@@ -70,7 +70,7 @@ public actor CustomDomainAttachCommand {
             // since a stale/under-scoped token would otherwise degrade to this same outcome
             // forever with no way to tell it apart from "not delegated yet."
             await LogCenter.shared.append(
-                source: source, stream: .stderr,
+                source: source, level: .warn,
                 text: "couldn't check whether \(hostname) is attached as a Custom Domain: \(error)")
             return .notConnected(hostname: hostname)
         }
@@ -114,7 +114,7 @@ public actor CustomDomainAttachCommand {
             }
         } catch {
             await LogCenter.shared.append(
-                source: source, stream: .stderr,
+                source: source, level: .warn,
                 text: "couldn't check whether \(host) still leads to this site: \(error)")
         }
         return false

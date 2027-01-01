@@ -142,7 +142,7 @@ public enum ExistingSiteMigration {
                 } catch {
                     report.failedPaths.append(action.relativePath)
                     await logCenter.append(
-                        source: source, stream: .stderr,
+                        source: source, level: .warn,
                         text: "Existing-site migration couldn't refresh \(action.relativePath) (\(error)) — it will be retried on the next open."
                     )
                 }
@@ -163,7 +163,7 @@ public enum ExistingSiteMigration {
                     baseline.files[divergence.relativePath] = nil
                     try? baseline.save(to: configDirectory)
                     await logCenter.append(
-                        source: source, stream: .stderr,
+                        source: source, level: .warn,
                         text: "Existing-site migration left \(divergence.relativePath) as it is, because its text couldn't be saved in the site's history first — it will be retried on the next open."
                     )
                     continue
@@ -177,7 +177,7 @@ public enum ExistingSiteMigration {
                 } catch {
                     report.failedPaths.append(divergence.relativePath)
                     await logCenter.append(
-                        source: source, stream: .stderr,
+                        source: source, level: .warn,
                         text: "Existing-site migration couldn't restore \(divergence.relativePath) (\(error)) — it will be retried on the next open."
                     )
                 }
@@ -192,7 +192,7 @@ public enum ExistingSiteMigration {
                 } catch {
                     report.failedPaths.append(relativePath)
                     await logCenter.append(
-                        source: source, stream: .stderr,
+                        source: source, level: .warn,
                         text: "Existing-site migration couldn't remove \(relativePath), which the template no longer includes (\(error)) — it will be retried on the next open."
                     )
                 }
@@ -200,7 +200,7 @@ public enum ExistingSiteMigration {
             report.releasedPaths = plan.releasedCustomized
             if !plan.releasedCustomized.isEmpty {
                 await logCenter.append(
-                    source: source, stream: .stdout,
+                    source: source, level: .info,
                     text: "Existing-site migration left \(plan.releasedCustomized.joined(separator: ", ")) in place: the template no longer includes it, and this copy had been changed, so it is the site's own now."
                 )
             }
@@ -242,13 +242,13 @@ public enum ExistingSiteMigration {
                 report.typographyTurnedOn = true
             case .leftAsWritten:
                 await logCenter.append(
-                    source: source, stream: .stdout,
+                    source: source, level: .info,
                     text: "Existing-site migration left astro.config.ts as it is: it isn't the template's older file, so Markdown pages keep Astro's English-only SmartyPants. To typeset them by each page's language, import remarkTypography from ./scripts/remark-typography.ts and use unified({ smartypants: false, remarkPlugins: [remarkTypography, …] }), with remarkTypography first."
                 )
             case .writeFailed:
                 report.failedPaths.append(MarkdownTypographyMigration.configPath)
                 await logCenter.append(
-                    source: source, stream: .stderr,
+                    source: source, level: .warn,
                     text: "Existing-site migration couldn't turn on typography in astro.config.ts — it will be retried on the next open."
                 )
             case .alreadyDecided, .waiting, .noConfig:
@@ -264,14 +264,14 @@ public enum ExistingSiteMigration {
                 }
                 if !outcome.without.isEmpty {
                     await logCenter.append(
-                        source: source, stream: .stdout,
+                        source: source, level: .info,
                         text: "Existing-site migration left these collections in \(EntrySettingsMigration.configPath) as they are, because they aren't written as the template's: \(outcome.without.joined(separator: ", ")). Without these fields, a `lang`, `typography` or `draft` key in one of their entries can stop the site's build. To use it there, add the field to the collection."
                     )
                 }
             } catch {
                 report.failedPaths.append(EntrySettingsMigration.configPath)
                 await logCenter.append(
-                    source: source, stream: .stderr,
+                    source: source, level: .warn,
                     text: "Existing-site migration couldn't add the entry settings to \(EntrySettingsMigration.configPath) (\(error)) — it will be retried on the next open."
                 )
             }
@@ -287,7 +287,7 @@ public enum ExistingSiteMigration {
         } catch {
             report.failedPaths.append(ProfileLinksLayoutMigration.layoutPath)
             await logCenter.append(
-                source: source, stream: .stderr,
+                source: source, level: .warn,
                 text: "Existing-site migration couldn't add the profile links to \(ProfileLinksLayoutMigration.layoutPath) (\(error)) — it will be retried on the next open."
             )
         }
@@ -301,13 +301,13 @@ public enum ExistingSiteMigration {
             report.failedPaths += layouts.failed
             if !layouts.left.isEmpty {
                 await logCenter.append(
-                    source: source, stream: .stdout,
+                    source: source, level: .info,
                     text: "Existing-site migration left \(layouts.left.joined(separator: ", ")) as written, because it isn't laid out as the template's. The site.standard.document link of these pages names the wrong record until the layout gives BaseLayout the entry's date as documentDate."
                 )
             }
             if !layouts.failed.isEmpty {
                 await logCenter.append(
-                    source: source, stream: .stderr,
+                    source: source, level: .warn,
                     text: "Existing-site migration couldn't add the entry's date to \(layouts.failed.joined(separator: ", ")) — it will be retried on the next open."
                 )
             }
@@ -319,7 +319,7 @@ public enum ExistingSiteMigration {
         report.failedPaths += effects.failed
         for path in effects.failed {
             await logCenter.append(
-                source: source, stream: .stderr,
+                source: source, level: .warn,
                 text: "Existing-site migration couldn't update \(path) — it will be retried on the next open."
             )
         }
@@ -346,19 +346,19 @@ public enum ExistingSiteMigration {
         )
         if !report.committed {
             await logCenter.append(
-                source: source, stream: .stderr,
+                source: source, level: .warn,
                 text: "Existing-site migration wrote files but couldn't commit them — they'll be retried on the next open."
             )
         }
         if !report.restoredPaths.isEmpty {
             await logCenter.append(
-                source: source, stream: .stdout,
+                source: source, level: .info,
                 text: "Existing-site migration restored \(report.restoredPaths.count) app-owned file(s) that had been changed: \(report.restoredPaths.joined(separator: ", "))."
             )
         }
         if report.securityTxtPreserved {
             await logCenter.append(
-                source: source, stream: .stdout,
+                source: source, level: .info,
                 text: "Existing-site migration left public/.well-known/security.txt as hand-authored (SECURITY_TXT_MODE=manual)."
             )
         }
@@ -432,7 +432,7 @@ public enum ExistingSiteMigration {
             try? baseline.save(to: configDirectory)
             if let keptReason {
                 await logCenter.append(
-                    source: source, stream: .stdout,
+                    source: source, level: .info,
                     text: "Existing-site migration kept the site's worker/ and its packages as they are: \(keptReason).")
             }
         }
@@ -454,7 +454,7 @@ public enum ExistingSiteMigration {
         } catch {
             report.failedPaths.append("package.json")
             await logCenter.append(
-                source: source, stream: .stderr,
+                source: source, level: .warn,
                 text: "Existing-site migration couldn't update the site's packages (\(error)) — it will be retried on the next open.")
         }
     }

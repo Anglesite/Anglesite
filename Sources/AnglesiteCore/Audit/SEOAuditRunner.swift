@@ -44,7 +44,7 @@ public struct SEOAuditRunner: AuditRunner {
         let report = try Self.parse(json: Data(result.output[jsonStart...].utf8))
         await logCenter.append(
             source: source,
-            stream: .stdout,
+            level: .info,
             text: "search and sharing check: \(report.pagesScanned) page\(report.pagesScanned == 1 ? "" : "s"), "
                 + "\(report.problems.count) problem\(report.problems.count == 1 ? "" : "s")")
         return Self.findings(from: report)

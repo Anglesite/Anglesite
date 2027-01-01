@@ -131,7 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !NSWorkspace.shared.open(url) {
             Task {
                 await LogCenter.shared.append(
-                    source: "dock-menu", stream: .stderr,
+                    source: "dock-menu", level: .error,
                     text: "open \(url.lastPathComponent) failed: NSWorkspace declined the open"
                 )
             }
@@ -206,7 +206,7 @@ struct AnglesiteApp: App {
                             let site = try await SiteActions.registerPackage(at: url)
                             openWindow(value: site.id)
                         } catch {
-                            await LogCenter.shared.append(source: "open-url", stream: .stderr, text: "open \(url.lastPathComponent) failed: \(error.localizedDescription)")  // owner-error-text: not shown (Debug pane)
+                            await LogCenter.shared.append(source: "open-url", level: .error, text: "open \(url.lastPathComponent) failed: \(error.localizedDescription)")  // owner-error-text: not shown (Debug pane)
                             // A Finder open that fails must not be silent (#2292).
                             FailureAlert.present(SiteActions.ImportError(folderName: url.lastPathComponent, underlying: error))
                         }

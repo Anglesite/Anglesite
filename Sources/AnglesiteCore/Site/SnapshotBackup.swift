@@ -111,7 +111,7 @@ public enum SnapshotBackup {
             }
         },
         prepare: { root, branch, source in
-            await LogCenter.shared.append(source: source, stream: .stdout, text: "checking the backup copy…")
+            await LogCenter.shared.append(source: source, level: .info, text: "checking the backup copy…")
             let artifacts = await InProcessGit.artifactsSecret(in: root, scope: .read)
             let result = await InProcessGit.offPool {
                 libgit2Prepare(root, branch: branch, tokenProvider: InProcessGit.defaultTokenProvider, artifacts: artifacts)
@@ -120,7 +120,7 @@ public enum SnapshotBackup {
             return result
         },
         push: { root, branch, subject, source in
-            await LogCenter.shared.append(source: source, stream: .stdout, text: "backing up the current files only (snapshot)…")
+            await LogCenter.shared.append(source: source, level: .info, text: "backing up the current files only (snapshot)…")
             let artifacts = await InProcessGit.artifactsSecret(in: root, scope: .write)
             let result = await InProcessGit.offPool {
                 libgit2Push(
@@ -285,13 +285,13 @@ public enum SnapshotBackup {
             return isSnapshotMessage(log)
         },
         prepare: { root, branch, source in
-            await LogCenter.shared.append(source: source, stream: .stdout, text: "checking the backup copy…")
+            await LogCenter.shared.append(source: source, level: .info, text: "checking the backup copy…")
             let result = await subprocessPrepare(root, branch: branch, source: source)
             await log(result, source: source)
             return result
         },
         push: { root, branch, subject, source in
-            await LogCenter.shared.append(source: source, stream: .stdout, text: "backing up the current files only (snapshot)…")
+            await LogCenter.shared.append(source: source, level: .info, text: "backing up the current files only (snapshot)…")
             let result = await subprocessPush(root, branch: branch, subject: subject, source: source)
             await log(result, branch: branch, source: source)
             return result
@@ -356,16 +356,16 @@ public enum SnapshotBackup {
 
     private static func log(_ result: Prepared, source: String) async {
         guard case .failed(let reason) = result else { return }
-        await LogCenter.shared.append(source: source, stream: .stderr, text: "snapshot backup failed: \(reason)")
+        await LogCenter.shared.append(source: source, level: .error, text: "snapshot backup failed: \(reason)")
     }
 
     private static func log(_ result: Pushed, branch: String, source: String) async {
         switch result {
         case .pushed(let sha):
             await LogCenter.shared.append(
-                source: source, stream: .stdout, text: "snapshot \(sha.prefix(7)) pushed to \(branch) (current files only)")
+                source: source, level: .info, text: "snapshot \(sha.prefix(7)) pushed to \(branch) (current files only)")
         case .failed(let reason):
-            await LogCenter.shared.append(source: source, stream: .stderr, text: "snapshot backup failed: \(reason)")
+            await LogCenter.shared.append(source: source, level: .error, text: "snapshot backup failed: \(reason)")
         }
     }
 }

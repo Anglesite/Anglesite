@@ -133,7 +133,7 @@ public actor RootfsTemplateStore {
                 try FileManager.default.removeItem(at: file)
                 removed += 1
             } catch {
-                onOutput("[boot] stale rootfs-template cleanup failed for \(file.lastPathComponent): \(error)", .stderr)
+                onOutput(ConsoleLevel.warn.marking("[boot] stale rootfs-template cleanup failed for \(file.lastPathComponent): \(error)"), .stderr)
             }
         }
         if removed > 0 {
