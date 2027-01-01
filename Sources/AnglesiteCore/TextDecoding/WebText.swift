@@ -117,7 +117,15 @@ enum WebText {
 ///
 /// A browser does this for the first 1024 bytes only, but it starts again when its parser finds the
 /// element later. So this scan goes on to the end of the page's head.
+///
+/// It also skips the text of a script, a title and similar elements. A tag in there is no element, and
+/// the scan goes much further than a browser's.
 struct HTMLEncodingScan {
+    private static let textElements: [(start: StaticString, end: StaticString)] = [
+        ("<script", "</script"), ("<style", "</style"), ("<title", "</title"),
+        ("<textarea", "</textarea"), ("<noscript", "</noscript"), ("<noframes", "</noframes"),
+        ("<noembed", "</noembed"), ("<iframe", "</iframe"), ("<xmp", "</xmp"),
+    ]
     private let bytes: [UInt8]
     private var position = 0
 
@@ -138,9 +146,18 @@ struct HTMLEncodingScan {
                 if let encoding = metaEncoding() { return encoding }
                 position += 1
             } else if isTagStart {
+                let textElement = Self.textElements.first { element in
+                    guard starts(with: element.start),
+                          let next = byte(at: position + element.start.utf8CodeUnitCount)
+                    else { return false }
+                    return Self.isSpaceOrSlash(next) || next == UInt8(ascii: ">")
+                }
                 while let next = byte(at: position), !Self.isSpace(next), next != UInt8(ascii: ">") { position += 1 }
                 while attribute() != nil {}
                 position += 1
+                if let textElement {
+                    while position < bytes.count, !starts(with: textElement.end) { position += 1 }
+                }
             } else if starts(with: "<!") || starts(with: "</") || starts(with: "<?") {
                 while let next = byte(at: position), next != UInt8(ascii: ">") { position += 1 }
                 position += 1

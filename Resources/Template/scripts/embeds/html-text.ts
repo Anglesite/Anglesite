@@ -31,14 +31,21 @@ function markedEncoding(bytes: Uint8Array): string | undefined {
   return undefined;
 }
 
-/** The encoding that the page names in its head, or in the XML declaration at its start. */
+/** A start tag after which everything up to its end tag is text. */
+const TEXT_ELEMENT = /^<(script|style|title|textarea|noscript|noframes|noembed|iframe|xmp)[\t\n\f\r />]/;
+
+/**
+ * The encoding that the page names in its head, or in the XML declaration at its start. A tag in a
+ * script or in other text is not an element.
+ */
 function pageEncoding(bytes: Uint8Array): string | undefined {
   // One character for each byte: the names are ASCII in every encoding that can have them here.
   const page = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("latin1");
+  const lowercase = page.toLowerCase();
   let position = page.indexOf("<");
   while (position >= 0) {
     // Long enough for every start that this looks for.
-    const start = page.slice(position, position + 7).toLowerCase();
+    const start = lowercase.slice(position, position + 10);
     let end: number;
     if (start.startsWith("<!--")) {
       // The two hyphens of the start can also be the ones of the end, as in `<!-->`.
@@ -52,7 +59,9 @@ function pageEncoding(bytes: Uint8Array): string | undefined {
         const encoding = metaEncoding(tag.attributes);
         if (encoding !== undefined) return encoding;
       }
-      end = tag.end;
+      const text = start.match(TEXT_ELEMENT)?.[1];
+      end = text === undefined ? tag.end : lowercase.indexOf(`</${text}`, tag.end);
+      if (end < 0) break;
     } else {
       end = /^<[!/?]/.test(start) ? page.indexOf(">", position) : position;
       if (end < 0) break;

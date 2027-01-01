@@ -26,6 +26,8 @@ struct WebTextTests {
         #"<meta name="description" content="charset=utf-8"><meta charset="windows-1252">"#,
         #"<meta charset="nonsense"><meta charset="windows-1252">"#,
         #"<link title="<meta charset=utf-8>"><meta charset="windows-1252">"#,
+        #"<script>'<meta charset=utf-8>'</script><meta charset="windows-1252">"#,
+        #"<TEXTAREA rows=2><meta charset=utf-8></textarea><meta charset="windows-1252">"#,
         #"<?xml version="1.0" encoding="iso-8859-1"?><html>"#,
     ])
     func metaElement(head: String) {
