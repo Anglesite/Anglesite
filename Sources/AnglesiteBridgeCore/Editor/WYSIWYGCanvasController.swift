@@ -1230,6 +1230,7 @@ public final class WYSIWYGCanvasController {
     /// - Parameters:
     ///   - blockId: The formula, when it is a block of its own.
     ///   - place: Where a new one goes, for a drop from the block palette.
+    ///   - logCenter: Gets the reason when the page refuses the formula.
     public func editEquation(
         _ blockId: BlockId? = nil, at place: BlockModel.Place? = nil, logCenter: LogCenter = .shared
     ) async {
@@ -1259,7 +1260,6 @@ public final class WYSIWYGCanvasController {
         }
         guard let new else {
             return page.run(WYSIWYGLinkEdit.cancelScript)
-            return
         }
         let result = try? await page.call(
             WYSIWYGFormulaEdit.commitScript, arguments: ["source": new], in: .page)
