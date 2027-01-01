@@ -203,6 +203,36 @@ struct ImportCompletePostsTests {
         #expect(items[2].images == ["https://old.example/7.jpg"])
     }
 
+    @Test("The same page is once in the import, also when the files write its address in two ways", arguments: [
+        "http://old.example", "https://www.old.example",
+    ])
+    func twoFilesWithTwoAddresses(other: String) async throws {
+        let pages = { (site: String) in
+            Self.file(Self.item(site + "/", type: "page", title: "Home") + Self.item(site + "/about", type: "page", title: "About"), link: site)
+        }
+        let items = try await Self.items(pages("https://old.example"), pages(other))
+        #expect(items.map(\.sourceURL) == ["https://old.example/", "https://old.example/about"])
+    }
+
+    @Test("A site in a folder of its domain has its home page there")
+    func homePageInAFolder() async throws {
+        let items = try await Self.items(Self.file(
+            Self.item("https://old.example/site/home", type: "page") + Self.item("https://old.example/site/", type: "page", title: "Welcome"),
+            link: "https://old.example/site"))
+        #expect(items.map(\.isHomePage) == [false, true])
+        #expect(Self.emission(items[1]).relativePath == "src/pages/index.md")
+    }
+
+    @Test("Two pictures with the same name from two months are two pictures")
+    func mainPictureWithTheSameName() async throws {
+        let items = try await Self.items(Self.file(
+            Self.item("https://old.example/a", text: #"<img src="https://old.example/u/2020/01/header.jpg">"#, more: Self.meta("_thumbnail_id", "7"))
+                + Self.item("https://old.example/b", text: #"<img src="https://cdn.example/old/u/2024/02/header-300x200.jpg">"#, more: Self.meta("_thumbnail_id", "7"))
+                + Self.picture(id: 7, "https://old.example/u/2024/02/header.jpg")))
+        #expect(items[0].images == ["https://old.example/u/2024/02/header.jpg", "https://old.example/u/2020/01/header.jpg"])
+        #expect(items[1].images == ["https://cdn.example/old/u/2024/02/header-300x200.jpg"])
+    }
+
     @Test("A page gets its title as a heading, and a post has no second one")
     func headings() {
         let page = ImportItem(sourceURL: "https://old.example/2024", title: "2024 *best*", markdown: "## One", rung: .wxr, hint: .wpPage)

@@ -71,7 +71,7 @@ public enum WXRRung {
             for entry in file.entries {
                 guard entry.status == "publish", entry.postType == "post" || entry.postType == "page" else { continue }
                 let sourceURL = ImportSnapshot.normalizeURL(absolute(entry.link, siteURL: file.channel.link))
-                guard seen.insert(sourceURL).inserted else { continue }
+                guard seen.insert(addressKey(sourceURL)).inserted else { continue }
 
                 if entry.hasPassword, entry.postType == "page" {
                     items.append(ImportItem(
@@ -114,13 +114,25 @@ public enum WXRRung {
             }
         }
 
-        markHomePage(in: &items, siteName: files.lazy.compactMap(\.channel.title).first)
+        let channel = files.lazy.map(\.channel)
+        markHomePage(in: &items, siteURL: channel.compactMap(\.link).first, siteName: channel.compactMap(\.title).first)
         return (items, problems)
+    }
+
+    /// What tells the addresses of one site apart. The files of a site can write the same address with and
+    /// without `www.`, and with `http` and `https`.
+    static func addressKey(_ address: String) -> String {
+        guard let url = URLComponents(string: address.trimmingCharacters(in: .whitespacesAndNewlines)) else { return address }
+        let host = url.host?.lowercased() ?? ""
+        let path = url.path.hasSuffix("/") ? String(url.path.dropLast()) : url.path
+        return (host.hasPrefix("www.") ? String(host.dropFirst(4)) : host) + path + (url.query.map { "?" + $0 } ?? "")
     }
 
     /// Marks the page that is the home page. Its title becomes the name of the site if it says only
     /// that this is the home page, because search engines show it.
-    private static func markHomePage(in items: inout [ImportItem], siteName: String?) {
+    private static func markHomePage(in items: inout [ImportItem], siteURL: String?, siteName: String?) {
+        // A site can also be in a folder of its domain.
+        let home = siteURL.map(addressKey)
         func page(at path: String) -> Int? {
             items.firstIndex { item in
                 guard item.hint == .wpPage, let address = URLComponents(string: item.sourceURL), address.query == nil
@@ -128,7 +140,7 @@ public enum WXRRung {
                 return address.path.lowercased() == path
             }
         }
-        guard let index = page(at: "/") ?? page(at: "") ?? page(at: "/home"), !items[index].hadPassword else { return }
+        guard let index = items.firstIndex(where: { $0.hint == .wpPage && addressKey($0.sourceURL) == home }) ?? page(at: "/") ?? page(at: "") ?? page(at: "/home"), !items[index].hadPassword else { return }
         items[index].isHomePage = true
         let title = items[index].title?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
         if ["", "home", "home page", "homepage"].contains(title), let siteName, !siteName.isEmpty { items[index].title = siteName }
@@ -142,9 +154,10 @@ public enum WXRRung {
         return URL(string: link, relativeTo: base)?.absoluteString ?? link
     }
 
-    /// The name of a picture's file, without the size that WordPress adds to the name of a smaller copy.
+    /// The name of a picture's file with its two folders, without the size that WordPress adds to the name of
+    /// a smaller copy. WordPress has a folder for each month, so two pictures can have the same name.
     private static func pictureName(_ url: String) -> String {
-        let name = (URLComponents(string: url)?.path as NSString?)?.lastPathComponent ?? url
+        let name = (URLComponents(string: url)?.path ?? url).split(separator: "/").suffix(3).joined(separator: "/")
         return name.replacing(#/-(\d+x\d+|scaled)(?=\.[A-Za-z]+$)/#, with: "").lowercased()
     }
 
