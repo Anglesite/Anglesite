@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { posix } from "node:path";
 import { experimental_AstroContainer as AstroContainer } from "astro/container";
 import { validateMarkupHtml } from "../../scripts/markup-validate";
@@ -50,7 +50,7 @@ interface ManifestModule {
 
 const manifest = JSON.parse(readFileSync("blocks.manifest.json", "utf8")) as { modules: ManifestModule[] };
 
-const BLOCKS = ["Callout", "Accordion", "Steps", "Tabs", "Tab", "Gallery", "GalleryImage", "MermaidDiagram", "AudioPlayer", "VideoPlayer", "Card", "CardGrid", "Badge", "FileTree", "SiteForm", "Embed"] as const;
+const BLOCKS = ["Callout", "Accordion", "Steps", "Tabs", "Tab", "Gallery", "GalleryImage", "MermaidDiagram", "Drawing", "AudioPlayer", "VideoPlayer", "Card", "CardGrid", "Badge", "FileTree", "SiteForm", "Embed"] as const;
 /** Blocks that enhance themselves with a script; every other block ships no JavaScript. */
 const SCRIPTED: ReadonlySet<Block> = new Set(["Tabs", "Gallery", "SiteForm", "Embed"]);
 /** The module each scripted block's `<script>` runs (tested in content-blocks.dom.spec.ts). */
@@ -63,7 +63,7 @@ const ENHANCERS = {
 /** The owner-facing manifest name, where it isn't the component name. */
 const DISPLAY_NAMES: Partial<Record<Block, string>> = { GalleryImage: "Gallery Image", MermaidDiagram: "Diagram", AudioPlayer: "Audio Player", VideoPlayer: "Video Player", CardGrid: "Card Grid", FileTree: "File Tree", SiteForm: "Form" };
 /** Blocks that take no child content. */
-const SLOTLESS: ReadonlySet<Block> = new Set(["GalleryImage", "MermaidDiagram", "FileTree", "SiteForm", "Embed"]);
+const SLOTLESS: ReadonlySet<Block> = new Set(["GalleryImage", "MermaidDiagram", "Drawing", "FileTree", "SiteForm", "Embed"]);
 type Block = (typeof BLOCKS)[number];
 
 const source = (block: Block) => readFileSync(`src/components/${block}.astro`, "utf8");
@@ -605,6 +605,54 @@ describe("Gallery", () => {
     expect(findings(named)).toEqual([]);
     const unnamed = await container.renderToString(gallery, { props: {}, slots: { default: items.join("") } });
     expect(unnamed).not.toMatch(/role="group"|aria-label=/);
+  });
+});
+
+describe("Drawing", () => {
+  const FILE = "public/images/block-test.svg";
+  const draw = async (svg: string, props: Record<string, unknown>) => {
+    mkdirSync("public/images", { recursive: true });
+    writeFileSync(FILE, svg);
+    try {
+      return await render("Drawing", { src: "/images/block-test.svg", ...props }, "");
+    } finally {
+      rmSync(FILE);
+    }
+  };
+  const THEMED = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 4"><path class="f-primary" fill="#2563eb" d="M0 0L8 4"/></svg>';
+
+  it("puts the drawing into the page as a named image, in the theme's colors", async () => {
+    const html = await draw(THEMED, { description: "A hill", caption: "Our hill" });
+    expect(html).toMatch(/<div class="drawing-image"[^>]* role="img"[^>]* aria-label="A hill"[^>]*><svg /);
+    expect(html).toContain('fill="var(--color-primary, #2563eb)"');
+    expect(html).toMatch(/<figcaption[^>]*>Our hill<\/figcaption>/);
+    expect(findings(html)).toEqual([]);
+  });
+
+  it("leaves it unnamed without a description, and hides one that is only decoration", async () => {
+    expect(await draw(THEMED, { description: " " })).not.toMatch(/aria-label|aria-hidden/);
+    const html = await draw(THEMED, { description: "A hill", decorative: true });
+    expect(html).toContain('aria-hidden="true"');
+    expect(html).not.toMatch(/role="img"|aria-label/);
+  });
+
+  it("shows a file that can't go into a page as a picture", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const html = await draw("<svg><script>alert(1)</script></svg>", { description: "A hill" });
+    expect(html).toMatch(/<img class="drawing-image" src="\/images\/block-test.svg" alt="A hill"/);
+    expect(html).not.toContain("alert");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("(<script>)"));
+    expect(await draw("<svg><script/></svg>", {})).not.toContain("alt=");
+    expect(await draw("<svg><script/></svg>", { decorative: true })).toMatch(/alt(?:="")?[ >]/);
+    warn.mockRestore();
+  });
+
+  it("shows nothing for an address that isn't a file of the site", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    for (const src of ["", "javascript:alert(1)", "//example.com/a.svg", "https://example.com/a.svg"]) {
+      expect(await render("Drawing", { src, description: "x" }, ""), src).not.toMatch(/<figure|<img/);
+    }
+    vi.restoreAllMocks();
   });
 });
 

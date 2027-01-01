@@ -1,0 +1,70 @@
+---
+/**
+ * Content block: a drawing, an SVG file from the site's `public/` folder. It goes into the page as
+ * markup (`src/lib/drawing.ts`), so its theme colors follow the site's theme in light and dark, and its
+ * words can be found in a search.
+ *
+ * A file that can't go into a page (it has styles of its own, or something that isn't a shape or text)
+ * is shown with `<img>`, where a browser runs nothing in it. The build logs the page and the reason.
+ *
+ * `description` is what the drawing shows, for people who can't see it, the same rule as a picture's alt
+ * text: without it the drawing has no name, and the accessibility checks flag it. `decorative` is for a
+ * drawing that says nothing, such as a line between two parts of a page.
+ */
+import { readDrawing } from "../lib/drawing";
+
+interface Props {
+  /** The drawing: a path on this site (`/images/stand.svg`). */
+  src: string;
+  /** What the drawing shows, for people who can't see it. */
+  description?: string;
+  /** The drawing is only decoration, and a screen reader says nothing about it. */
+  decorative?: boolean;
+  /** A line shown under the drawing. */
+  caption?: string;
+}
+
+const { src: requestedSrc, description, decorative = false, caption } = Astro.props;
+const src = typeof requestedSrc === "string" ? requestedSrc.trim() : "";
+const result = readDrawing(src);
+if (src !== "" && "error" in result) {
+  console.warn(`[Drawing] ${Astro.url.pathname}: ${src} is shown as a picture, without the theme's colors (${result.error}).`);
+}
+/** As in `GalleryImage`: a file of this site, and never another address. */
+const isSitePath = /^\/(?!\/)[^\\\u0000-\u001f\u007f]*$/.test(src);
+const name = decorative ? undefined : description?.trim() || undefined;
+const note = caption?.trim();
+---
+{!isSitePath && import.meta.env.DEV && <p class="drawing-notice">This drawing shows once you choose its file.</p>}
+{isSitePath && (
+  <figure class="drawing">
+    {"svg" in result ? (
+      <div class="drawing-image" role={decorative ? undefined : "img"} aria-hidden={decorative ? "true" : undefined} aria-label={name} set:html={result.svg} />
+    ) : (
+      <img class="drawing-image" src={src} alt={decorative ? "" : name} />
+    )}
+    {note && <figcaption class="drawing-caption">{note}</figcaption>}
+  </figure>
+)}
+
+<style>
+  .drawing {
+    margin-block: calc(var(--spacing-unit) * 6);
+  }
+
+  img.drawing-image,
+  .drawing-image :global(svg) {
+    display: block;
+    max-inline-size: 100%;
+    block-size: auto;
+    margin-inline: auto;
+  }
+
+  .drawing-caption,
+  .drawing-notice {
+    margin-block-start: calc(var(--spacing-unit) * 2);
+    color: var(--color-text-muted);
+    font-size: 0.9em;
+    text-align: center;
+  }
+</style>
