@@ -182,7 +182,8 @@ These issues target macOS 27 APIs available with Xcode 27 / Swift 6.4 (all lande
 - **Site-window AppKit shell (#1699)** — replaces `NavigationSplitView`/`.inspector()` chrome after the macOS 27 split-storm crash; stages 0–3, slices 1–2 landed.
 - **Anywhere runtime (#1208)** — WebRTC P2P access to the Mac-hosted runtime via the embedded `AnglesiteRemote` login item; P0–P2.
 - **Software factory (#1256)** — automated intake → repro → fix pipeline, Phases A–E (`docs/specs/2026-08-04-software-factory-design.md`). Gates v1.0 (D8).
-- **Deploy-target seam + GitHub Pages (#1015)** and **Website import (#1615)** — both shipped; both amend the pivot's V1 scope (D3).
+- **Deploy-target seam + GitHub Pages (#1015)** — shipped; amends the pivot's V1 scope (D3).
+- **Website import (#1615)** — in part; amends the pivot's V1 scope (D3). The conversion and **File ▸ Import WordPress Export (WXR)…** are on `main`. An import from a web address does not exist yet: there is no window for the address and no capture of a live site. Design and the order of the work: [`docs/superpowers/specs/2026-12-31-website-import-capture-design.md`](superpowers/specs/2026-12-31-website-import-capture-design.md).
 - **Gate integrity (D5, #1958/#1959)**, **`wrangler.toml` → `Config/` (D6, #1960)**, **catalog pinning (D7, #1961)**, and the **owner-surface cleanup (D1, #1962–#1964)** — follow-ups from the review, see the decision record §4.
 
 ---
