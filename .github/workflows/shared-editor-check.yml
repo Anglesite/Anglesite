@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        v: [old, new]
+        v: [base, new]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: matrix.v == 'never'
@@ -31,9 +31,9 @@ jobs:
       # The installer comes from swift.org and must have Apple's signature. It puts the toolchain
       # in the machine's or the user's environment, which this job's later steps do not read, so
       # copy those values to the files that GitHub reads.
-      - if: matrix.v == 'old'
+      - if: matrix.v == 'base'
         shell: bash
-        run: git fetch -q --depth 1 origin claude/569-shared-editor && git checkout -q FETCH_HEAD -- Tests/AnglesiteBridgeCoreTests
+        run: git fetch -q --depth 1 origin claude/drawing-svg-files && rm -rf Tests/AnglesiteBridgeCoreTests && git checkout -q FETCH_HEAD -- Tests/AnglesiteBridgeCoreTests
       - name: Install Swift
         run: |
           $release = "swift-$env:SWIFT_VERSION-RELEASE"
@@ -74,43 +74,29 @@ jobs:
           scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\swift.log" -Minutes 10 -Tries 3 `
             -Arguments 'build', '-c', 'debug', '--build-tests'
 
-      # Some portable tests start /bin/sh and /usr/bin/env. Windows reads those paths from the root
-      # of the current drive, so point both at the runner's Git for Windows.
-      - name: Give the tests a /bin and a /usr
+      - name: Run the XCTest pass alone, and look at the hung program
+        timeout-minutes: 10
         run: |
-          $git = 'C:\Program Files\Git'
-          foreach ($drive in @((Split-Path -Qualifier $PWD), 'C:') | Select-Object -Unique) {
-            if (-not (Test-Path "$drive\usr")) { New-Item -ItemType Junction -Path "$drive\usr" -Target "$git\usr" }
-            if (-not (Test-Path "$drive\bin")) { New-Item -ItemType Junction -Path "$drive\bin" -Target "$git\usr\bin" }
+          $ErrorActionPreference = 'Continue'
+          $exe = Get-ChildItem .build -Recurse -Filter '*AnglesiteBridgeCoreTests*' | Where-Object { $_.Extension -in '.exe', '.xctest', '.dll' }
+          $exe | ForEach-Object { "$($_.FullName) $($_.Length)" }
+          $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'; "cdb: $(Test-Path $cdb)"
+          foreach ($a in @('--disable-swift-testing'), @('--disable-xctest')) {
+            "=== swift test $a"
+            $p = Start-Process swift -ArgumentList (@('test', '-v', '-c', 'debug', '--skip-build', '--filter', 'AnglesiteBridgeCoreTests') + $a) -PassThru -NoNewWindow -RedirectStandardOutput o.txt -RedirectStandardError e.txt
+            if (-not $p.WaitForExit(60000)) {
+              "HUNG"
+              foreach ($q in Get-Process | Where-Object { $_.ProcessName -like '*AnglesiteBridge*' }) {
+                "--- $($q.Id) $($q.ProcessName) window='$($q.MainWindowTitle)' threads=$($q.Threads.Count) cpu=$($q.CPU)"
+                (Get-CimInstance Win32_Process -Filter "ProcessId=$($q.Id)").CommandLine
+                if (Test-Path $cdb) { & $cdb -p $q.Id -c '~*k 60; qd' 2>&1 | Select-Object -Last 220 }
+                "--- lldb"
+                $l = Start-Process lldb -ArgumentList "-b -p $($q.Id) -o `"thread backtrace all`" -o detach" -PassThru -NoNewWindow -RedirectStandardOutput l.txt -RedirectStandardError le.txt
+                if (-not $l.WaitForExit(90000)) { $l.Kill() }
+                Get-Content l.txt, le.txt | Select-Object -Last 200
+                Stop-Process -Id $q.Id -Force
+              }
+              if (-not $p.HasExited) { $p.Kill($true) }
+            } else { "exit $($p.ExitCode)" }
+            Get-Content o.txt, e.txt | Where-Object { $_ -notmatch 'warning' } | Select-Object -Last 25 | ForEach-Object { $_.Substring(0, [Math]::Min(400, $_.Length)) }
           }
-
-      # The same split as the other lanes (#1344): the suites with wall-clock limits run alone.
-      - name: Read the list of timing-sensitive suites
-        shell: bash
-        run: |
-          source scripts/lib/timing-sensitive-tests.sh
-          echo "TIMING_SENSITIVE_TEST_FILTER=$TIMING_SENSITIVE_TEST_FILTER" >> "$GITHUB_ENV"
-      - shell: bash
-        run: |
-          cat > hang.py <<'E'
-          import json,sys
-          open_={}
-          n=0
-          for l in open(sys.argv[1],encoding='utf-8',errors='replace'):
-              try: e=json.loads(l)
-              except Exception: continue
-              p=e.get('payload',{})
-              k=p.get('kind'); t=p.get('testID')
-              if k=='testStarted': open_[t]=1
-              if k in('testEnded','testSkipped'): open_.pop(t,None); n+=1
-              if k=='issueRecorded': print('ISSUE',t,json.dumps(p.get('messages',''))[:300])
-          print('ended',n); print('OPEN:',*open_,sep='\n  ')
-          
-          E
-          source scripts/lib/timing-sensitive-tests.sh
-          (timeout 540 swift test -c debug --skip-build --skip "$TIMING_SENSITIVE_TEST_FILTER" --event-stream-output-path ev.jsonl --event-stream-version 0 > t.log 2>&1; echo "exit $?") || true
-          tasklist | grep -iE "swift|test|anglesite" || true
-          ls -la ev*.jsonl
-          for f in ev*.jsonl; do python hang.py $f || true; done
-          grep -aE "Test run with|error:" t.log | head -20; tail -5 t.log
-          taskkill //F //FI "IMAGENAME eq *test*" //T || true
