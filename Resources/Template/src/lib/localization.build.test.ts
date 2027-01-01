@@ -45,6 +45,12 @@ test("site language: the site default, a per-entry override and connected transl
       "utf8",
     );
 
+    await writeFile(
+      join(fixtureDir, "src/pages/shalom.md"),
+      '---\nlayout: ../layouts/BaseLayout.astro\ntitle: "שלום"\nlang: "he"\n---\n\nשלום. `npm test;`\n\n```\nnpm test;\n```\n',
+      "utf8",
+    );
+
     // #2947: an .astro page can't state its language, so the connection to its translation does.
     await mkdir(join(fixtureDir, "src/pages/es"), { recursive: true });
     await writeFile(
@@ -93,6 +99,17 @@ test("site language: the site default, a per-entry override and connected transl
         htmlLangOf(html), "de",
         "a plain Markdown page using the layout: frontmatter mechanism must render its lang override " +
           "(frontmatter is passed as Astro.props.frontmatter, not spread at the top level)",
+      );
+      assert.match(html, /<html lang="de">/, "a page that goes from left to right needs no dir");
+    }
+    {
+      const html = await readFile(join(fixtureDir, "dist/shalom/index.html"), "utf8");
+      assert.match(html, /<html lang="he" dir="rtl">/, "a page in Hebrew must go from right to left");
+      const files = [...html.matchAll(/<link rel="stylesheet" href="(\/[^"]+\.css)"/g)].map((link) => link[1]);
+      const css = [html, ...await Promise.all(files.map((file) => readFile(join(fixtureDir, "dist", file), "utf8")))].join("\n");
+      assert.match(
+        css, /\[dir="?rtl"?\] :is\(pre, ?code, ?kbd, ?samp\) ?\{\s*direction: ?ltr;\s*unicode-bidi: ?isolate/,
+        "code on a page in Hebrew must still go from left to right",
       );
     }
     {

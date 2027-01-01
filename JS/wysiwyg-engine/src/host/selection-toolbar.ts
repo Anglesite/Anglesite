@@ -1,5 +1,5 @@
-import { FORMAT_KINDS, findAncestorTag, hasFormat, toTopLevelViewport } from "../rich-text.js";
-import type { FormatKind, RichTextEditor, ViewportRect } from "../rich-text.js";
+import { FORMAT_KINDS, findAncestorTag, hasFormat, toTopLevelViewport, valueElement } from "../rich-text.js";
+import type { FormatKind, RichTextEditor, ValueKind, ViewportRect } from "../rich-text.js";
 import type { HostTransport, WritingHelpReply } from "../types.js";
 
 /** Extends `HostTransport` with the writing-help round trip (#1227 PR 2, Task 3) —
@@ -36,7 +36,7 @@ export interface TextBarState {
   /** Where the selected text is, in the page's viewport. */
   rect: ViewportRect;
   /** The formats that all of the selected text has. */
-  formats: (FormatKind | "link")[];
+  formats: (FormatKind | ValueKind | "link")[];
   phase: TextBarPhase;
 }
 
@@ -155,8 +155,10 @@ export class SelectionToolbar {
   #formats(range: Range): TextBarState["formats"] {
     const root = this.#richText.activeElement;
     if (!root) return [];
-    return ([...FORMAT_KINDS, "link"] as const).filter((format) => (format === "link"
-      ? findAncestorTag(range.commonAncestorContainer, "a", root) !== null : hasFormat(range, format, root)));
+    return ([...FORMAT_KINDS, "time", "ruby", "link"] as const).filter((format) => {
+      if (format === "link") return findAncestorTag(range.commonAncestorContainer, "a", root) !== null;
+      return format === "time" || format === "ruby" ? valueElement(range, format, root) !== null : hasFormat(range, format, root);
+    });
   }
 
   #close(): void {

@@ -158,14 +158,17 @@ export function renameOpIds(op: Op, ids: ReadonlyMap<BlockId, BlockId>): Op {
   }
 }
 
+/** Elements with nothing in them that a browser shows from their attributes. */
+const SHOWS_ITSELF = new Set(["hr", "input", "progress", "meter"]);
+
 /** Whether the page itself can show what `op` makes: it holds only text that the owner typed, or
- *  blocks that are on the page already, or a line. Only Astro can render a component or a picture. */
+ *  blocks that are on the page already, or a line or a bar. Only Astro can render a component or a picture. */
 export function showsInPlace(op: Op): boolean {
   if (op.kind === "editText") return true;
   const inPlace = (block: NewBlock): boolean =>
     block.existing === true ||
     (block.kind !== "astro" && block.kind !== "custom-element") &&
-    (block.children ? block.children.every(inPlace) : block.kind === "text" || block.componentName === "hr");
+    (block.children ? block.children.every(inPlace) : block.kind === "text" || SHOWS_ITSELF.has(block.componentName));
   return op.kind === "replaceBlocks" && op.inserted.every(inPlace);
 }
 

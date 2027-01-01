@@ -80,7 +80,12 @@ function wireSelection(engine: WysiwygEngine): () => void {
     const blockId = engine.hitTest({ x: event.clientX, y: event.clientY });
     engine.selection.select(blockId);
   };
+  // A button that opens a dialog would open it over the page that is being edited.
+  const keepDialogsInPage = (event: MouseEvent) => {
+    if ((event.target as Element | null)?.closest?.("button[command], button[popovertarget]")) event.preventDefault();
+  };
   document.addEventListener("click", onClick);
+  document.addEventListener("click", keepDialogsInPage);
 
   const unsubscribe = engine.onEvent((event) => {
     if (event.type !== "selection-changed") return;
@@ -89,6 +94,7 @@ function wireSelection(engine: WysiwygEngine): () => void {
 
   return () => {
     document.removeEventListener("click", onClick);
+    document.removeEventListener("click", keepDialogsInPage);
     unsubscribe();
   };
 }
@@ -501,15 +507,18 @@ function wireTypingFailure(engine: WysiwygEngine, richText: RichTextEditor, relo
   });
 }
 
-/** An empty paragraph has no height, so the owner couldn't click it. Only the editor shows it. */
-function showEmptyText(): void {
-  const id = "__anglesite-wysiwyg-empty-text";
+/** An empty paragraph has no height, so the owner couldn't click it. What a visitor has to open, such as
+ *  a dialog, has no place on the page. Only the editor shows them. */
+function showWhatIsHidden(): void {
+  const id = "__anglesite-wysiwyg-hidden-blocks";
   if (document.getElementById(id)) return;
   const style = document.createElement("style");
   style.id = id;
   style.textContent =
-    `[${BLOCK_ID_ATTR}]:is(p, h1, h2, h3, h4, h5, h6, li, dt, dd, th, td, pre):empty::before,
-    [${BLOCK_ID_ATTR}]:is(pre) > code:only-child:empty::before { content: "\\200b"; }`;
+    `[${BLOCK_ID_ATTR}]:is(p, h1, h2, h3, h4, h5, h6, li, dt, dd, th, td, pre, address, button, figcaption, label, summary):empty::before,
+    [${BLOCK_ID_ATTR}]:is(pre) > code:only-child:empty::before { content: "\\200b"; }
+    dialog[${BLOCK_ID_ATTR}] { display: block; position: static; }
+    details[${BLOCK_ID_ATTR}]::details-content { content-visibility: visible; display: block; block-size: auto; opacity: 1; }`;
   document.head.appendChild(style);
 }
 
@@ -654,7 +663,7 @@ window.__anglesiteWysiwygMount = {
       showToast(Array.from(lost, (kind) => t(`paste.${kind}`)).join(" "), PASTE_NOTICE_MS));
     disposeTypingFailure = wireTypingFailure(
       engine, window.__anglesiteWysiwygRichTextEditor, () => window.location.reload());
-    showEmptyText();
+    showWhatIsHidden();
     if (isPageOutOfStep) {
       postLog("an edit was on its way when Edit Page went off, so the page loads again", true);
       window.location.reload(); // the host mounts again on the new page

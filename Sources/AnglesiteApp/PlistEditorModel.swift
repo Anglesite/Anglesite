@@ -891,6 +891,19 @@ final class PlistEditorModel {
         }
     }
 
+    /// Adds a list of redirects that the owner pasted, such as the URL mappings of Squarespace (#1615).
+    /// They go to disk with the next save, as a redirect from the table does.
+    ///
+    /// - Returns: How many came in, the lines that didn't because the site uses their address already or
+    ///   they lead back to it, and the lines that can't be read.
+    func addRedirects(fromList text: String) -> (added: Int, leftOut: [String], unreadLines: [String]) {
+        let list = RedirectList(text)
+        let result = list.adding(to: redirectEntries, sourceDirectory: sourceDirectory)
+        let added = result.entries.count - redirectEntries.count
+        redirectEntries = result.entries
+        return (added, result.leftOut, list.unreadLines)
+    }
+
     @discardableResult
     func saveRedirects() async -> Bool {
         guard isRedirectsDirty else { return true }

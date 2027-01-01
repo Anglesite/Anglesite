@@ -525,7 +525,11 @@ let mintAccessTokenIPCounter = 150;
  * An app's sign-in up to the owner's approval: the code it receives, and the form that trades it for
  * a token at `/token`.
  */
-async function approvedTokenRequest(scope: string, appEnv: WorkerEnv = testEnv): Promise<{ page: string; form: URLSearchParams }> {
+async function approvedTokenRequest(
+  scope: string,
+  appEnv: WorkerEnv = testEnv,
+  resource?: string,
+): Promise<{ page: string; form: URLSearchParams }> {
   const send = (request: Request) => worker.fetch(request, appEnv, createExecutionContext());
   const verifier = `anglesite-mint-verifier-${crypto.randomUUID()}-with-more-than-forty-three-characters`;
   const challenge = await pkceChallenge(verifier);
@@ -538,6 +542,7 @@ async function approvedTokenRequest(scope: string, appEnv: WorkerEnv = testEnv):
     code_challenge: challenge,
     code_challenge_method: "S256",
     scope,
+    ...(resource === undefined ? {} : { resource }),
   }).toString();
 
   const page = await (await send(new Request(authorize))).text();
@@ -574,13 +579,13 @@ async function approvedTokenRequest(scope: string, appEnv: WorkerEnv = testEnv):
  * to make an authorized resource request (Task 9's Micropub tests) must reuse this same key pair
  * to prove possession, not generate a fresh one.
  */
-async function mintAccessToken(scope: string): Promise<{ token: string; keyPair: CryptoKeyPair }> {
+async function mintAccessToken(scope: string, resource?: string): Promise<{ token: string; keyPair: CryptoKeyPair }> {
   const keyPair = await crypto.subtle.generateKey(
     { name: "ECDSA", namedCurve: "P-256" },
     true,
     ["sign", "verify"],
   ) as CryptoKeyPair;
-  const { form } = await approvedTokenRequest(scope);
+  const { form } = await approvedTokenRequest(scope, testEnv, resource);
 
   const tokenURL = "https://owner.example/token";
   const tokenResponse = await fetchWorker(new Request(tokenURL, {
@@ -1274,7 +1279,7 @@ test("Solid-OIDC consent round trip: normalizes redirect_uri and defaults scope 
 
   const authorizeUrl = new URL("https://owner.example/oidc/authorize");
   authorizeUrl.search = new URLSearchParams({
-    client_id: "https://client.example/app",
+    client_id: "http://localhost:3000/app",
     redirect_uri: "http://localhost:3000",
     response_type: "code",
     state: "round-trip-state",
@@ -1314,6 +1319,24 @@ test("Solid-OIDC consent round trip: normalizes redirect_uri and defaults scope 
   expect(finalLocation.origin + finalLocation.pathname).toBe("http://localhost:3000/");
   expect(finalLocation.searchParams.get("code")).toBeTruthy();
   expect(finalLocation.searchParams.get("state")).toBe("round-trip-state");
+});
+
+test("handleSolidOidc: an app can't send the owner to an address that isn't its own", async () => {
+  const authorizeUrl = new URL("https://owner.example/oidc/authorize");
+  authorizeUrl.search = new URLSearchParams({
+    client_id: "http://localhost:3000/app",
+    redirect_uri: "https://elsewhere.example/callback",
+    response_type: "code",
+    code_challenge: await pkceChallenge("anglesite-oidc-redirect-verifier-with-more-than-forty-three-characters"),
+    code_challenge_method: "S256",
+  }).toString();
+  const response = await handleSolidOidc(
+    new Request(authorizeUrl),
+    { ...testEnv, OIDC_SIGNING_KEY: JSON.stringify(await generateSigningJwk()) },
+    createExecutionContext(),
+  );
+  expect(response.status).toBe(400);
+  await expect(response.json()).resolves.toMatchObject({ error: "invalid_request" });
 });
 
 test("handleSolidOidc: 503s when OIDC_SIGNING_KEY is a parseable object missing required JWK members", async () => {
@@ -3151,7 +3174,7 @@ test("microsub: a valid token creates a channel and follows a feed (200)", async
 });
 
 test("microsub: the timeline for a freshly created channel is empty with no paging cursor", async () => {
-  const { token, keyPair } = await mintAccessToken("channels");
+  const { token, keyPair } = await mintAccessToken("read channels");
   const uid = await createMicrosubChannel("Timeline", token, keyPair);
 
   const timelineURL = `https://owner.example/microsub?action=timeline&channel=${uid}`;
@@ -3166,7 +3189,7 @@ test("microsub: the timeline for a freshly created channel is empty with no pagi
 });
 
 test("microsub: an unknown channel is rejected (404)", async () => {
-  const { token, keyPair } = await mintAccessToken("channels");
+  const { token, keyPair } = await mintAccessToken("read");
   const timelineURL = "https://owner.example/microsub?action=timeline&channel=does-not-exist";
   const response = await fetchWorker(new Request(timelineURL, {
     headers: {
@@ -3175,6 +3198,49 @@ test("microsub: an unknown channel is rejected (404)", async () => {
     },
   }));
   expect(response.status).toBe(404);
+});
+
+test("microsub: reading needs the `read` scope", async () => {
+  const { token, keyPair } = await mintAccessToken("channels");
+  const timelineURL = "https://owner.example/microsub?action=timeline&channel=notifications";
+  const response = await fetchWorker(new Request(timelineURL, {
+    headers: {
+      authorization: `DPoP ${token}`,
+      DPoP: await dpopProof(timelineURL, "GET", keyPair, token),
+    },
+  }));
+  expect(response.status).toBe(403);
+  await expect(response.json()).resolves.toMatchObject({ error: "insufficient_scope" });
+});
+
+// RFC 8707: an app can ask for a token that works at one address only.
+test.each([
+  { resource: undefined, micropub: 200, mcp: 200 },
+  { resource: "https://owner.example/", micropub: 200, mcp: 200 },
+  { resource: "https://owner.example/micropub", micropub: 200, mcp: 401 },
+  { resource: "https://owner.example/mcp", micropub: 401, mcp: 200 },
+])("a token for resource $resource: Micropub answers $micropub, and /mcp $mcp", async ({ resource, micropub, mcp }) => {
+  const { token, keyPair } = await mintAccessToken("create", resource);
+  const signed = async (url: string, method: string, init: RequestInit = {}) =>
+    new Request(url, {
+      ...init,
+      method,
+      headers: {
+        ...(init.body ? { "content-type": "application/json" } : {}),
+        authorization: `DPoP ${token}`,
+        DPoP: await dpopProof(url, method, keyPair, token),
+      },
+    });
+  const posts = await fetchWorker(await signed("https://owner.example/micropub?q=source", "GET"));
+  expect(posts.status).toBe(micropub);
+  const tools = await createHandleMcp({ enabled: true, feedPaths: [] })(
+    await signed("https://owner.example/mcp", "POST", {
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    }),
+    testEnv,
+    createExecutionContext(),
+  );
+  expect(tools.status).toBe(mcp);
 });
 
 // --- Apps without DPoP (#2686) --------------------------------------------------------------
