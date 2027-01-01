@@ -152,6 +152,34 @@ struct PageModelEditableTextTests {
         #expect(RichTextRun.plain("No formula", keepingFormulasOf: [RichTextRun(kind: .text, text: "Old")]) == RichTextRun.plain("No formula"))
     }
 
+    @Test("each part of a ruby text keeps its reading on the page, in the file and in a copy")
+    func rubyParts() throws {
+        let runs: [PageModel.TextRun] = [
+            .init(text: "取", marks: ["strong"], ruby: "と", rp: ["(", ")"]), .init(text: "り", ruby: "", rubyStart: .pair),
+            .init(text: "日", ruby: "に"), .init(text: "二", marks: ["em"], ruby: "に", rubyStart: .ruby), .init(text: "本", ruby: "に"),
+        ]
+        let model = PageModelBlockAdapter.adapt(page([node("n1", .element, tag: "p", runs: runs)]))
+        let block = try #require(model.blocks["n1"])
+        let text = try #require(block.richText)
+        let wire = try JSONEncoder().encode(JSONValue.array(text.flatMap { ComponentStructureEditBuilder.wireRuns($0) }))
+        #expect(try JSONDecoder().decode([PageModel.TextRun].self, from: wire) == runs)
+        #expect(try JSONDecoder().decode([RichTextRun].self, from: JSONEncoder().encode(text)) == text)
+        #expect(WYSIWYGBlockClipboardWriter.render(block).html
+            == "<p><ruby><strong>取</strong><rp>(</rp><rt>と</rt><rp>)</rp>り<rt></rt></ruby><ruby>日<rt>に</rt></ruby><ruby><em>二</em>本<rt>に</rt></ruby></p>")
+        #expect(RichTextRun.Kind.known.contains("ruby-pairs"))
+    }
+
+    @Test("a part with two formats in it, as the page editor sends it, starts once")
+    func rubyPartWithFormats() {
+        let part = RichTextRun(kind: .ruby, text: "父母", value: "ふぼ", start: .pair, children: [
+            .init(kind: .strong, text: "父"), .init(kind: .text, text: "母"),
+        ])
+        #expect(ComponentStructureEditBuilder.wireRuns(part) == [
+            .object(["text": .string("父"), "marks": .array([.string("strong")]), "ruby": .string("ふぼ"), "rubyStart": .string("pair")]),
+            .object(["text": .string("母"), "marks": .array([]), "ruby": .string("ふぼ")]),
+        ])
+    }
+
     @Test func manifestBlockWithRunsKeepsItsOwnKind() {
         let badge = node(
             "n1", .component, tag: "Badge",
