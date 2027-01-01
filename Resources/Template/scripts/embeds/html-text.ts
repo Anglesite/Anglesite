@@ -31,8 +31,10 @@ function markedEncoding(bytes: Uint8Array): string | undefined {
   return undefined;
 }
 
-/** A start tag after which everything up to its end tag is text. */
-const TEXT_ELEMENT = /^<(script|style|title|textarea|noscript|noframes|noembed|iframe|xmp)[\t\n\f\r />]/;
+/** The elements with only text up to their end tag. */
+const TEXT_ELEMENTS: ReadonlySet<string> = new Set([
+  "script", "style", "title", "textarea", "noscript", "noframes", "noembed", "iframe", "xmp",
+]);
 
 /**
  * The encoding that the page names in its head, or in the XML declaration at its start. A tag in a
@@ -45,7 +47,7 @@ function pageEncoding(bytes: Uint8Array): string | undefined {
   let position = page.indexOf("<");
   while (position >= 0) {
     // Long enough for every start that this looks for.
-    const start = lowercase.slice(position, position + 10);
+    const start = lowercase.slice(position, position + 7);
     let end: number;
     if (start.startsWith("<!--")) {
       // The two hyphens of the start can also be the ones of the end, as in `<!-->`.
@@ -59,8 +61,7 @@ function pageEncoding(bytes: Uint8Array): string | undefined {
         const encoding = metaEncoding(tag.attributes);
         if (encoding !== undefined) return encoding;
       }
-      const text = start.match(TEXT_ELEMENT)?.[1];
-      end = text === undefined ? tag.end : lowercase.indexOf(`</${text}`, tag.end);
+      end = TEXT_ELEMENTS.has(tag.name) ? lowercase.indexOf(`</${tag.name}`, tag.end) : tag.end;
       if (end < 0) break;
     } else {
       end = /^<[!/?]/.test(start) ? page.indexOf(">", position) : position;
@@ -82,10 +83,10 @@ const SPACE = /[\t\n\f\r ]/;
 const SPACE_OR_SLASH = /[\t\n\f\r /]/;
 
 /**
- * The attributes of the tag whose name starts at `start`, and the position of the `>` at its end. A
- * `>` in a quoted value is not the end. Each character is read once, also when the tag never ends.
+ * The tag whose name starts at `start`: the name, the attributes, and the position of the `>` at its
+ * end. A `>` in a quoted value is not the end. Each character is read once, also when the tag never ends.
  */
-function attributes(page: string, start: number): { attributes: Map<string, string>; end: number } {
+function attributes(page: string, start: number): { name: string; attributes: Map<string, string>; end: number } {
   const found = new Map<string, string>();
   let position = start;
   /** Moves on while there is a character and it passes `test`, and returns those characters. */
@@ -94,10 +95,10 @@ function attributes(page: string, start: number): { attributes: Map<string, stri
     while (position < page.length && test(page.charAt(position))) position += 1;
     return page.slice(from, position);
   };
-  take((character) => !SPACE_OR_SLASH.test(character) && character !== ">");
+  const tagName = take((character) => !SPACE_OR_SLASH.test(character) && character !== ">").toLowerCase();
   for (;;) {
     take((character) => SPACE_OR_SLASH.test(character));
-    if (position >= page.length || page.charAt(position) === ">") return { attributes: found, end: position };
+    if (position >= page.length || page.charAt(position) === ">") return { name: tagName, attributes: found, end: position };
     const first = position;
     const name = take((character) =>
       !SPACE_OR_SLASH.test(character) && character !== ">" && (character !== "=" || position === first)).toLowerCase();
@@ -111,7 +112,7 @@ function attributes(page: string, start: number): { attributes: Map<string, stri
         position += 1;
         value = take((character) => character !== quote);
         // The page ended inside the value, so this isn't an attribute.
-        if (position >= page.length) return { attributes: found, end: position };
+        if (position >= page.length) return { name: tagName, attributes: found, end: position };
         position += 1;
       } else {
         value = take((character) => !SPACE.test(character) && character !== ">");
