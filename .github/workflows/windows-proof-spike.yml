@@ -1,0 +1,48 @@
+# TEMPORARY, never merge: finds out if a GitHub machine can run WSL containers (#569).
+name: Windows proof spike (temporary)
+on:
+  push:
+    branches: [claude/windows-proof-spike]
+permissions:
+  contents: read
+jobs:
+  feasibility:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2022, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Machine
+        run: |
+          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors, VirtualizationFirmwareEnabled, VMMonitorModeExtensions | Format-List
+          Get-CimInstance Win32_ComputerSystem | Select-Object TotalPhysicalMemory, HypervisorPresent | Format-List
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version | Format-List
+          Get-Volume | Format-Table
+          Get-WindowsOptionalFeature -Online | Where-Object { $_.FeatureName -match 'VirtualMachinePlatform|Subsystem-Linux|Hyper-V|HypervisorPlatform' } | Format-Table FeatureName, State
+          $env:WSL_UTF8 = 1; wsl --version
+      - name: Update WSL
+        timeout-minutes: 8
+        run: |
+          $env:WSL_UTF8 = 1
+          $t = Get-Date
+          wsl --update
+          "update exit $LASTEXITCODE, $([int]((Get-Date) - $t).TotalSeconds) s"
+          wsl --version
+          Get-ChildItem 'C:\Program Files\WSL' -ErrorAction SilentlyContinue | Select-Object Name, Length
+          exit 0
+      - name: Run a container
+        timeout-minutes: 15
+        run: |
+          $env:WSL_UTF8 = 1
+          $wslc = 'C:\Program Files\WSL\wslc.exe'
+          & $wslc version
+          $t = Get-Date
+          & $wslc run --rm hello-world
+          "hello exit $LASTEXITCODE, $([int]((Get-Date) - $t).TotalSeconds) s"
+          $image = (Get-Content container/CANONICAL_IMAGE_DIGEST -ErrorAction SilentlyContinue | Where-Object { $_ -match '@sha256' } | Select-Object -First 1)
+          "image $image"
