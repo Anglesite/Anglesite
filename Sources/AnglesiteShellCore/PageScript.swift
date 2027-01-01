@@ -88,6 +88,9 @@ public enum PageScript {
     static let undoInText = "return window.__anglesiteTextUndo?.undo() ?? false"
     static let redoInText = "return window.__anglesiteTextUndo?.redo() ?? false"
 
+    /// What ``keys(send:)`` sends for a menu starts with this. The menu's title comes after it.
+    public static let menuPrefix = "menu:"
+
     /// Sends the keys of the app's commands to the app, because a web view keeps all keys while the focus
     /// is in it. While a text is being edited, the browser keeps the keys that it knows itself.
     ///
@@ -100,9 +103,13 @@ public enum PageScript {
         let edit = EditCommand.all.filter { $0.keyUse != .browser }.flatMap { command in
             command.shortcuts.map { $0.inPage.merging(["command": command.id, "inText": command.keyUse != .block]) { $1 } }
         }
+        // Windows shows a menu for Alt and its letter only while the focus is outside the web view.
+        let menus = ShellMenu.bar.map { menu -> Key in
+            ["keys": [Int(menu.accessKey.asciiValue ?? 0)], "ctrl": false, "shift": false, "alt": true, "command": menuPrefix + menu.title, "inText": true]
+        }
         return """
             (() => {
-              const commands = \(json(shell + edit));
+              const commands = \(json(shell + edit + menus));
               const isText = (element) => element?.isContentEditable || element?.matches?.('input, textarea, select');
               window.addEventListener('keydown', (event) => {
                 // AltGr types a character, and Windows reports it as Ctrl and Alt.

@@ -25,7 +25,7 @@ final class FloatingPanel {
     func show(_ side: Side, _ rect: WYSIWYGLinkEdit.ViewportRect, in page: FrameworkElement) {
         guard rect.y + rect.height > 0, rect.y < page.actualHeight else { return hide() }
         // Windows can change its colors while the app runs.
-        view.background = brush("AcrylicInAppFillColorDefaultBrush")
+        view.background = brush("SolidBackgroundFillColorTertiaryBrush")
         view.borderBrush = brush("SurfaceStrokeColorFlyoutBrush")
         view.visibility = .visible
         view.margin = Thickness()

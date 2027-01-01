@@ -1,5 +1,6 @@
 import AnglesiteCore
 import AnglesiteShellCore
+import Foundation
 import WinUI
 
 /// The menu bar of a window, made from ``ShellMenu/bar``, and the same menus in the command bar.
@@ -22,6 +23,10 @@ final class MenuBarView {
     /// The menus whose items come from the site, by what is in them.
     private var lists: [String: MenuFlyoutSubItem] = [:]
     private var shown: [String: [String]] = [:]
+    /// The menus of the bar, by their titles.
+    private var bar: [String: MenuBarItem] = [:]
+    /// The items of each menu.
+    private var menus: [[MenuFlyoutItemBase]] = []
 
     init() {
         for menu in ShellMenu.bar {
@@ -30,7 +35,13 @@ final class MenuBarView {
             top.accessKey = String(menu.accessKey)
             for item in make(menu) { top.items.append(item) }
             view.items.append(top)
+            bar[menu.title] = top
         }
+    }
+
+    /// Opens a menu of the bar, for keys that came while the page had the focus.
+    func open(_ title: String) {
+        if let menu = bar[title] { try? MenuBarItemAutomationPeer(menu).expand() }
     }
 
     /// Makes the items that can do nothing now gray.
@@ -39,9 +50,9 @@ final class MenuBarView {
     }
 
     /// Makes the items of the Edit, Insert and Format menus gray, and marks them, as the editor says.
-    func update(_ editor: PageEditor?) {
+    func update(_ editor: PageEditor?, _ undoManager: UndoManager) {
         for (command, item) in edits {
-            let isEnabled = editor?.isEnabled(command) ?? false
+            let isEnabled = editor?.isEnabled(command) ?? (command == .undo && undoManager.canUndo || command == .redo && undoManager.canRedo)
             if item.isEnabled != isEnabled { item.isEnabled = isEnabled }
             if let item = item as? ToggleMenuFlyoutItem { item.isChecked = isEnabled && editor?.isChecked(command) == true }
         }
@@ -95,11 +106,41 @@ final class MenuBarView {
         }
     }
 
+    /// Chooses an item of an open menu by its letter. Windows does that itself only while it shows the
+    /// letters, and it hides them when the menu opens with Alt and a letter.
+    private func listen(to items: [MenuFlyoutItemBase]) {
+        let index = menus.count
+        menus.append(items)
+        for item in items {
+            item.keyDown.addHandler { [weak self] _, args in
+                guard let args, !args.handled, !args.keyStatus.isMenuKeyDown,
+                      let letter = UnicodeScalar(UInt32(bitPattern: args.key.rawValue)) else { return }
+                ui {
+                    guard let self, let chosen = self.menus[index].first(where: { $0.accessKey == String(letter) }) else { return }
+                    args.handled = true
+                    guard chosen.isEnabled else { return }
+                    if let chosen = chosen as? MenuFlyoutItem {
+                        try? MenuFlyoutItemAutomationPeer(chosen).invoke()
+                    } else {
+                        // The arrow key opens a menu in the menu.
+                        _ = try? chosen.focus(.keyboard)
+                    }
+                }
+            }
+        }
+    }
+
     private func make(_ menu: ShellMenu) -> [MenuFlyoutItemBase] {
+        let items = items(of: menu)
+        listen(to: items)
+        return items
+    }
+
+    private func items(of menu: ShellMenu) -> [MenuFlyoutItemBase] {
         menu.items.flatMap { item -> [MenuFlyoutItemBase] in
             switch item {
             case .command(let command):
-                return [make(command, as: command == .showPages || command == .editPage ? ToggleMenuFlyoutItem() : MenuFlyoutItem())]
+                return [make(command, as: [.showPages, .showSettings, .editPage].contains(command) ? ToggleMenuFlyoutItem() : MenuFlyoutItem())]
             case .choice(let commands):
                 // The same choice in another menu is a group of its own.
                 let group = "\(menu.title) \(items[commands[0]]?.count ?? 0)"

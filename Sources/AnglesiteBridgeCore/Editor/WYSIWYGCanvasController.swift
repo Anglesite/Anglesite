@@ -508,6 +508,10 @@ public final class WYSIWYGCanvasController {
         } else {
             result = await transport.sendOp(envelope)
         }
+        if case .rejected(let reason, let message, _) = result {
+            await LogCenter.shared.append(
+                source: "wysiwyg", level: .warn, text: "edit refused: \(reason.rawValue) — \(message ?? "no detail")")
+        }
         if case .applied(let newModel) = result {
             // The page's engine renames its own selection when it gets the answer, but the dev server
             // can reload the page before that (#2831).
