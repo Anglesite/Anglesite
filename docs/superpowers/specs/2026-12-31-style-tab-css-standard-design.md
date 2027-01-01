@@ -2,6 +2,7 @@
 
 **Date:** 2026-12-31
 **Status:** current
+**Issue:** #3024
 **Related:** [Component editor](2026-07-05-component-editor-design.md) §4.3 (this replaces its Styles panel),
 [theme style files](2026-12-27-theme-style-files-design.md) §3,
 [product direction](../../specs/2026-09-08-product-direction-review-decisions.md) D1
