@@ -82,11 +82,9 @@ struct SharedCopyTests {
         }
 
         func waitUntilReady(_ address: String) async throws {
-            for _ in 0..<100 {
-                if (try? SharedCopyTests.git(["ls-remote", address, "main"], FileManager.default.temporaryDirectory))?.isEmpty == false { return }
-                try await Task.sleep(for: .milliseconds(50))
+            try await waitUntil("the test's server answers") {
+                (try? SharedCopyTests.git(["ls-remote", address, "main"], FileManager.default.temporaryDirectory))?.isEmpty == false
             }
-            throw SharedCopyFailure(reason: "the test's server doesn't answer")
         }
 
         func stop() {
@@ -360,12 +358,15 @@ struct SharedCopyTests {
         defer { team.remove() }
         let ana = try await team.copy(for: "ana")
         // A connection that doesn't answer. Git starts this command for an SSH address.
-        _ = try Self.git(["config", "core.sshCommand", "exec sleep 2; :"], ana.directory)
+        let started = team.folder.appendingPathComponent("started"), ends = team.folder.appendingPathComponent("ends")
+        let command = "touch '\(started.path)'; until [ -e '\(ends.path)' ]; do sleep 0.1; done; :"
+        _ = try Self.git(["config", "core.sshCommand", command], ana.directory)
         _ = try Self.git(["config", "ssh.variant", "ssh"], ana.directory)
         _ = try Self.git(["remote", "set-url", "origin", "ssh://example.invalid/shared.git"], ana.directory)
         let get = Task { try await ana.get() }
-        try await Task.sleep(for: .milliseconds(300))
+        try await waitUntil("the connection starts") { FileManager.default.fileExists(atPath: started.path) }
         get.cancel()
+        try Data().write(to: ends)
         await #expect(throws: CancellationError.self) { try await get.value }
     }
 
