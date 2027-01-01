@@ -67,6 +67,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "2015 Deque Systems, Inc."
 SPDX-License-Identifier = "MPL-2.0 AND MIT"
 
+# The tables of the WHATWG Encoding standard, generated from https://github.com/whatwg/encoding.
+[[annotations]]
+path = ["Sources/AnglesiteCore/TextDecoding/WebEncodingTables.swift", "scripts/lib/whatwg-encoding-license.txt"]
+precedence = "override"
+SPDX-FileCopyrightText = "WHATWG (Apple, Google, Mozilla, Microsoft)"
+SPDX-License-Identifier = "BSD-3-Clause"
+
 # Syne Mono, the font of the one-line terminal on the loading screen, unchanged from Google Fonts
 # (ofl/synemono), and of the Cyberpunk theme, as WOFF2 with nothing else changed. The license asks for its text beside the font, so SyneMono-OFL.txt ships with it.
 [[annotations]]
