@@ -96,18 +96,34 @@ public enum RedirectsEmitter {
     }
 
     /// Puts one pattern in place of each large group of redirects that it fits.
+    ///
+    /// The first pattern that fits an address wins, and a redirect of its own wins over all patterns. So an
+    /// address keeps its own one when the pattern would open another post.
     private static func withPatterns(_ entries: [RedirectEntry], inUse: Set<String>) -> [RedirectEntry] {
         var groups: [RedirectEntry: [String]] = [:]
         for entry in entries {
             if let pattern = pattern(for: entry) { groups[pattern, default: []].append(entry.source) }
         }
-        // Each pattern takes two of Cloudflare's 100, with and without the last slash.
-        let chosen = groups
-            .filter { pattern, sources in sources.count > 1 && !inUse.contains { matches($0, pattern: pattern.source) } }
-            .sorted { ($1.value.count, $0.key.source) < ($0.value.count, $1.key.source) }
-            .prefix(40)
-        let covered = Set(chosen.flatMap(\.value))
-        return entries.filter { !covered.contains($0.source) } + chosen.map(\.key)
+        let largest = groups.filter { $0.value.count > 1 }.sorted {
+            ($1.value.count, $0.key.source, $0.key.destination) < ($0.value.count, $1.key.source, $1.key.destination)
+        }
+        var chosen: [RedirectEntry] = [], covered = Set<String>(), exceptions = Set<String>()
+        for (pattern, sources) in largest {
+            // Each pattern takes two of Cloudflare's 100, with and without the last slash.
+            guard chosen.count < 40 else { break }
+            let own = Set(sources.filter { source in !chosen.contains { matches(source, pattern: $0.source) } })
+            guard own.count > 1, !inUse.contains(where: { matches($0, pattern: pattern.source) }) else { continue }
+            let others = entries.lazy.map(\.source).filter {
+                !own.contains($0) && !covered.contains($0) && matches($0, pattern: pattern.source)
+            }
+            let all = exceptions.union(others)
+            // An exception takes two lines of the 2,000, and no one may be left out.
+            guard own.count > all.count - exceptions.count, all.count * 2 <= limitOfSingleRedirects else { continue }
+            exceptions = all
+            covered.formUnion(own)
+            chosen.append(pattern)
+        }
+        return entries.filter { !covered.contains($0.source) } + chosen
     }
 
     /// The pattern for all posts of the same year. The start stays as it is, up to the year, so that the
@@ -133,8 +149,11 @@ public enum RedirectsEmitter {
     }
 
     /// The path without the characters that have a meaning in a redirect, or that one can't contain.
+    ///
+    /// Browsers send a `:` as it is, and Cloudflare reads one before a letter as a name in a pattern. So an
+    /// old address such as `/caf:menu/` has no exact redirect: only its encoded form opens the new page.
     private static func writable(_ path: String) -> String {
-        path.replacing(#/[*:\[\]?#%\s]/#) { sign in
+        path.replacing(#/[*\[\]?#%\s]|:(?=[A-Za-z])/#) { sign in
             sign.output.utf8.map { String(format: "%%%02X", $0) }.joined()
         }
     }

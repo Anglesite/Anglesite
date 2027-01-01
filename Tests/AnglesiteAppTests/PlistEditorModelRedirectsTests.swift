@@ -53,7 +53,7 @@ struct PlistEditorModelRedirectsTests {
         await model.load()
         model.redirectEntries = [.init(source: "/shop", destination: "/store")]
         let result = model.addRedirects(fromList: "/old -> /new 301\n/shop -> /elsewhere 301\nno arrow")
-        #expect(result.added == 1 && result.leftOut == 1 && result.unreadLines == ["no arrow"])
+        #expect(result.added == 1 && result.leftOut == ["/shop -> /elsewhere 301"] && result.unreadLines == ["no arrow"])
         #expect(model.redirectEntries == [.init(source: "/shop", destination: "/store"), .init(source: "/old", destination: "/new")])
         #expect(await model.saveRedirects())
     }

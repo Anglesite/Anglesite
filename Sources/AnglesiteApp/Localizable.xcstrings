@@ -11460,7 +11460,7 @@
     "name" : {
 
     },
-    "Not added, because your site has a page or a redirect at that address: %lld" : {
+    "Not added, because your site uses the old address already, or the line leads back to it:" : {
 
     },
     "Nothing was imported." : {
@@ -11502,7 +11502,7 @@
     "That isn't the address of a website." : {
 
     },
-    "The lines above aren't a redirect. Correct them and add them again, or leave them out." : {
+    "The lines in the field aren't a redirect. Correct them and add them again, or leave them out." : {
 
     },
     "These files are from different websites." : {
