@@ -1,77 +1,85 @@
-name: Edit time (TEMPORARY)
-
-# Opens a large site in our container on Windows, as the app does (#569), and measures it:
-# scripts/windows-container-probe/README.md. A run takes about 25 minutes, so it starts only when the
-# container's own code changes, and by hand.
-
-on:
-  push:
-    branches: [claude/windows-proof-spike]
-
+name: Windows keys (TEMPORARY)
 permissions:
   contents: read
-
+  actions: read
 concurrency:
-  group: temporary-edit-time
+  group: temporary-keys
   cancel-in-progress: true
-
 env:
-  SWIFT_VERSION: '6.4.4'
-
+  SWIFT_VERSION: 6.4.4
+  ANGLESITE_WINDOWS_SHELL: '1'
 jobs:
-  probe:
-    name: Container probe
-    # The only standard Windows runner that has the WSL app and can run a virtual machine.
-    runs-on: windows-2025
+  windows-window:
+    name: Windows (app, ${{ matrix.arch }})
     strategy:
       fail-fast: false
       matrix:
-        part: [1]
+        include:
+        - arch: x64
+          os: windows-2025
+          platform: windows10
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     defaults:
       run:
         shell: pwsh
     steps:
-      - name: Set git for long paths and unchanged line ends
-        run: |
-          git config --system core.longpaths true
-          git config --system core.autocrlf false
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # The same as in windows.yml, which has the reasons.
-      - name: Install Swift
-        run: |
-          $release = "swift-$env:SWIFT_VERSION-RELEASE"
-          $url = "https://download.swift.org/$($release.ToLower())/windows10/$release/$release-windows10.exe"
-          $installer = "$env:RUNNER_TEMP\swift-installer.exe"
-          curl.exe -fsSL --retry 3 -o $installer $url
-          if ($LASTEXITCODE) { throw "Could not download $url" }
-          $signature = Get-AuthenticodeSignature $installer
-          "$($signature.Status): $($signature.SignerCertificate.Subject)"
-          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '^CN=Apple Inc\.,') {
-            throw 'The Swift installer is not signed by Apple.'
+    - name: Set git for long paths and unchanged line ends
+      run: |
+        git config --system core.longpaths true
+        git config --system core.autocrlf false
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      with:
+        name: program
+        path: .build/program
+        run-id: '53200151214'
+        github-token: ${{ github.token }}
+    - name: Get ready
+      run: |
+        .build/program/install-runtime.ps1
+        packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Garden.anglesite" -Name "Garden Club"
+    - name: Try
+      timeout-minutes: 8
+      run: |
+        $layout = "$env:RUNNER_TEMP\Garden.anglesite\Source\src\layouts\BaseLayout.astro"
+        $text = Get-Content -Raw $layout
+        $script = @'
+        <script is:inline>
+        for (const kind of ['keydown', 'keyup', 'keypress', 'beforeinput', 'mousedown', 'focus', 'blur'])
+          window.addEventListener(kind, (e) => {
+            const was = e.defaultPrevented;
+            setTimeout(() => fetch(`/diag-${kind}-${e.code ?? e.data ?? ''}-${e.key ? encodeURIComponent(e.key) : ''}-c${+!!e.ctrlKey}s${+!!e.shiftKey}a${+!!e.altKey}r${+!!e.repeat}-g${+!!e.getModifierState?.('AltGraph')}-was${+was}now${+e.defaultPrevented}-focus${+document.hasFocus()}-${document.activeElement?.tagName}-${document.activeElement?.isContentEditable}`), 0);
+          }, true);
+        </script>
+        '@
+        if ($text -notmatch '</head>') { throw 'no head' }
+        Set-Content $layout ($text -replace '</head>', "$script`n</head>") -NoNewline
+        git -C "$env:RUNNER_TEMP\Garden.anglesite\Source" -c user.name=Test -c user.email=test@example.invalid commit -qam keys
+        packaging/windows/window-test.ps1 -Arguments "$env:RUNNER_TEMP\Garden.anglesite" -Steps {
+          function Mark($what) { [Anglesite.Win32] | Out-Null; "DIAG | $what | reloads $(Measure-Line 'command: reload') next $(Measure-Line 'command: nextArea') lines $(@(Get-Content $log).Count)" }
+          Wait-Line 'the editor is on src/pages/index.astro' 200
+          Focus-Item 'About'; Press-Keys '{ENTER}'
+          Wait-Line 'the editor is on src/pages/about.astro' 60
+          Start-Sleep 2; Mark 'about'
+          foreach ($key in '{F6}', '{F5}', '{DOWN}', '{DOWN}', '{ENTER}', '^{END}', 'x', '^b', '{ESC}', '^d', '{F5}', '^f', '{F6}') {
+            Press-Keys $key; Start-Sleep 1; Mark $key
           }
-          $process = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList '/quiet'
-          if ($process.ExitCode) { throw "The Swift installer failed with exit code $($process.ExitCode)." }
-          foreach ($scope in 'Machine', 'User') {
-            foreach ($entry in [Environment]::GetEnvironmentVariables($scope).GetEnumerator()) {
-              if ($entry.Key -eq 'Path') {
-                $entry.Value -split ';' | Where-Object { $_ -match 'Swift' } | Out-File -Append $env:GITHUB_PATH
-              } elseif ($entry.Key -match '^(SDKROOT|SWIFT)') {
-                "$($entry.Key)=$($entry.Value)" | Out-File -Append $env:GITHUB_ENV
-              }
-            }
-          }
-
-      # Drive D has 220 GB free, and drive C only 25.
-      - name: Open a large site two times
-        run: scripts/windows-container-probe/run.ps1 -Work D:\probe
-
-      - name: Show the results
-        if: always()
-        run: |
-          if (-not (Test-Path D:\probe\result.txt)) { exit 0 }
-          '| Step | Result |', '| --- | --- |' | Out-File -Append $env:GITHUB_STEP_SUMMARY
-          Select-String -Path D:\probe\result.txt -Pattern '^RESULT (.*)$' |
-            ForEach-Object { $_.Matches[0].Groups[1].Value } | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          Save-Picture "$env:RUNNER_TEMP\d1.png"
+        }
+    - name: Print the pictures
+      if: always()
+      run: |
+        Add-Type -AssemblyName System.Drawing
+        foreach ($f in Get-ChildItem $env:RUNNER_TEMP\*.png) {
+          $p = [Drawing.Image]::FromFile($f.FullName); $j = "$($f.FullName).jpg"
+          $c = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+          $e = [Drawing.Imaging.EncoderParameters]::new(1); $e.Param[0] = [Drawing.Imaging.EncoderParameter]::new([Drawing.Imaging.Encoder]::Quality, [long]60)
+          $p.Save($j, $c, $e)
+          $t = [Convert]::ToBase64String([IO.File]::ReadAllBytes($j))
+          for ($i = 0; $i -lt $t.Length; $i += 4000) { "P|$($f.BaseName)|" + $t.Substring($i, [Math]::Min(4000, $t.Length - $i)) }
+        }
+'on':
+  push:
+    branches:
+    - claude/windows-proof-spike

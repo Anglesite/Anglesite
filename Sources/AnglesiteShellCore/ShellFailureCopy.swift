@@ -11,10 +11,7 @@ import AnglesiteCore
 /// agree about what a failure means.
 public enum ShellFailureCopy {
     /// A failure as the shell shows it: `summary` on the status page, `detail` in the log.
-    public struct Failure: Equatable, Sendable {
-        public let summary: String
-        public let detail: String?
-    }
+    public typealias Failure = OwnerFailure
 
     /// What runs the container on this system, by the name that the owner can look for.
     #if os(Windows)
@@ -42,6 +39,20 @@ public enum ShellFailureCopy {
                 next: "Choose a folder that ends in .anglesite, then try again.")
         }
         return Failure(summary: summary, detail: OwnerPhrasing.technicalDetail(for: error))
+    }
+
+    /// The page refused a new block (`WYSIWYGShell.refusedBlock`).
+    public static func refusedBlock(reason: OpRejectionReason, message: String?) -> Failure {
+        let detail = "\(reason.rawValue): \(message ?? "no detail")"
+        // An edit that was set aside comes with its own words for the owner.
+        if reason == .setAside, let message, !message.isEmpty { return Failure(summary: message, detail: detail) }
+        // After a host error, the block can be on the page.
+        let isUnchanged = reason == .versionMismatch || reason == .invalidTarget
+        return Failure(
+            summary: OwnerPhrasing.compose(
+                happened: "Anglesite couldn't add the block here.", safe: isUnchanged ? "Your page is unchanged." : nil,
+                next: "Try again."),
+            detail: detail)
     }
 
     /// The preview didn't start: `message` is the runtime's `SiteRuntimeState.failed` text.
