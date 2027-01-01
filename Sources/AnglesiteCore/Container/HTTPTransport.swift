@@ -180,10 +180,6 @@ public actor HTTPTransport: MCPTransport {
         }
     }
 
-    /// One line of SSE parsing shared by both platform read loops: accumulates `data:` payload
-    /// lines, and on a blank line (event terminator) reports the decoded event so the caller can
-    /// yield it and stop reading (one POSTed request yields exactly one response message).
-    /// `event:`/`id:`/`retry:`/comment lines are ignored.
     #if !canImport(Darwin)
     /// Sends the message to a container on this computer, where `URLSession` can wait for ever
     /// (``LocalHTTP``). The time limits of the calls are those of ``MCPClient``.
@@ -220,6 +216,10 @@ public actor HTTPTransport: MCPTransport {
     }
     #endif
 
+    /// One line of SSE parsing shared by both platform read loops: accumulates `data:` payload
+    /// lines, and on a blank line (event terminator) reports the decoded event so the caller can
+    /// yield it and stop reading (one POSTed request yields exactly one response message).
+    /// `event:`/`id:`/`retry:`/comment lines are ignored.
     private enum SSELineResult {
         case continueReading
         case complete(JSONValue?)

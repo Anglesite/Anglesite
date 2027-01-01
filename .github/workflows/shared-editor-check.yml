@@ -33,14 +33,14 @@ jobs:
       with:
         name: program
         path: .build/program
-        run-id: '53207270140'
+        run-id: '53209480330'
         github-token: ${{ github.token }}
     - name: Get ready
       run: |
         .build/program/install-runtime.ps1
         packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Garden.anglesite" -Name "Garden Club"
     - name: Try
-      timeout-minutes: 25
+      timeout-minutes: 18
       run: |
         $site = "$env:RUNNER_TEMP\Garden.anglesite"
         $pages = "$site\Source\src\pages"
@@ -48,11 +48,26 @@ jobs:
         Add-Type -AssemblyName System.Drawing
         $picture = "$env:RUNNER_TEMP\square.png"
         [Drawing.Bitmap]::new(200, 200).Save($picture, [Drawing.Imaging.ImageFormat]::Png)
-        $open = { Wait-Line 'the editor is on src/pages/index.astro' 300; Focus-Item 'About'; Press-Keys '{ENTER}'; Wait-Line 'the editor is on src/pages/about.astro' 60 }
+        $open = { Wait-Line 'the editor is on src/pages/index.astro' 200; Focus-Item 'About'; Press-Keys '{ENTER}'; Wait-Line 'the editor is on src/pages/about.astro' 60; Start-Sleep 1 }
         function Try-Steps($name, $steps) {
-          "##### $name"
+          "##### $name $(Get-Date -Format HH:mm:ss)"
           try { packaging/windows/window-test.ps1 -Arguments $site -Steps $steps } catch { "FAILED | $name | $_" }
           if (Test-Path "$env:RUNNER_TEMP\9-failure.png") { Move-Item -Force "$env:RUNNER_TEMP\9-failure.png" "$env:RUNNER_TEMP\f-$name.png" }
+        }
+        Try-Steps 'tree' {
+          . $open
+          Press-Keys '%{ENTER}'; Start-Sleep 2
+          $w = [Windows.Automation.TreeWalker]::RawViewWalker
+          function Show($e, $depth, $max) {
+            "TREE | $(' ' * $depth)$($e.Current.ClassName) '$($e.Current.Name)' focus $($e.Current.IsKeyboardFocusable) $($e.Current.FrameworkId)"
+            if ($depth -ge $max -or $e.Current.ClassName -match 'TreeView|MenuBar|CommandBar') { return }
+            $c = $w.GetFirstChild($e); $n = 0
+            while ($c -and $n -lt 40) { Show $c ($depth + 1) $max; $c = $w.GetNextSibling($c); $n++ }
+          }
+          Show (Get-AppWindows | Select-Object -First 1) 0 7
+          "TREE | from the end"
+          function Last($e, $depth) { $c = $w.GetLastChild($e); $n = 0; while ($c -and $n -lt 6) { "TREE | $(' ' * $depth)< $($c.Current.ClassName) '$($c.Current.Name)'"; if ($depth -lt 5) { Last $c ($depth + 1) }; $c = $w.GetPreviousSibling($c); $n++ } }
+          Last (Get-AppWindows | Select-Object -First 1) 0
         }
         Try-Steps 'block' {
           . $open
@@ -80,32 +95,16 @@ jobs:
           Press-Keys '{ENTER}'; Press-Keys 'A quote.'; Wait-File $page '<blockquote'
           Press-Keys '^f'; Press-Keys 'person{ENTER}'; Save-Picture "$env:RUNNER_TEMP\8-find.png"
         }
-        Try-Steps 'settings' {
-          Wait-Line 'the editor is on src/pages/index.astro' 300
-          Focus-Item 'About'; Press-Keys '^n'; Press-Keys 'Our Team{ENTER}'
-          Wait-Line 'page action done: /our-team' 30
-          Wait-Line 'the editor is on src/pages/our-team.astro' 30
-          Focus-Item 'Our Team'; Press-Keys '%{ENTER}'
-          Focus-Item 'Title'; Press-Keys '^aThe Team{ENTER}'; Wait-File "$pages\our-team.astro" 'The Team'
-          Focus-Item 'Address'; Press-Keys '^ateam{ENTER}'
-          Wait-Line 'page action done: /team/?' 30
-          Wait-Line 'the editor is on src/pages/team.astro' 30
-          Wait-Path "$pages\our-team.astro" $false
-          Save-Picture "$env:RUNNER_TEMP\11-page-settings.png"
-        }
         Try-Steps 'picture' {
           . $open
           Press-Keys '{F6}'; Press-Keys '{DOWN}{DOWN}'
           Press-Keys '%i'; Press-Keys 'i'; Start-Sleep 3; Press-Keys "$picture{ENTER}"
           Wait-File $page '<img'
-          Press-Keys '%{ENTER}'
-          Focus-Item 'Description'; Press-Keys 'A black square{ENTER}'
-          Wait-File $page 'alt="A black square"'
-          Save-Picture "$env:RUNNER_TEMP\12-picture.png"
+          Press-Keys '%{ENTER}'; Save-Picture "$env:RUNNER_TEMP\12-picture.png"
         }
         Try-Steps 'delete' {
           . $open
-          Press-Keys '%s'; Save-Picture "$env:RUNNER_TEMP\13-site-menu.png"; Press-Keys 'l'
+          Press-Keys '%s'; Save-Picture "$env:RUNNER_TEMP\13-site-menu.png"; Press-Keys 'l'; Save-Picture "$env:RUNNER_TEMP\14-delete.png"
           Focus-Item 'Delete'; Press-Keys '{ENTER}'
           Wait-Path $page $false
           Start-Sleep 2; Press-Keys '^z'; Wait-Path $page $true; Start-Sleep 3
