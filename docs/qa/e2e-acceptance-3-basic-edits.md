@@ -111,7 +111,7 @@ Expected: confirmation dialog → row and file removed, committed `anglesite: de
 
 ### 10. Component Editor: styles write round-trip (#491 + slice 2)
 
-Open a component `.astro`; verify **Design/Source** toggle, outline → canvas → inspector selection sync, and props knobs. In the **Styles** panel edit a color value (color-picker scrub), add a declaration, and add a rule.
+Open a component `.astro`; verify **Design/Source** toggle, outline → canvas → inspector selection sync, and props knobs. In the **Style** tab, click an element in the canvas. Open **Color** and change the color with the color well: the canvas follows while you drag. Under **Find a property**, find `letter-spacing` and set it. Type `12 apples` as the width with **Edit as CSS**: the tab refuses it. Under **All Rules**, add a rule.
 
 Expected: each write lands in the component's scoped `<style>` in `Source/` and the canvas reflects it; edits carry `baseVersion` — editing the file externally mid-session produces the "changed outside Anglesite" banner + auto-reload, not a silent overwrite. An unparseable component degrades to Source with a diagnostic banner.
 

@@ -56,6 +56,9 @@
     "%@ (component)" : {
 
     },
+    "%@ (new rule)" : {
+
+    },
     "%@ already has its own rule in your Cloudflare account. Choose another address, or change that rule in Cloudflare." : {
 
     },
@@ -521,6 +524,18 @@
     "A new handle can take a few minutes. Wait, then publish again." : {
 
     },
+    "About %@" : {
+
+    },
+    "Align items" : {
+      "comment" : "Style tab: the CSS property align-items"
+    },
+    "Alignment" : {
+      "comment" : "Style tab: the CSS property text-align"
+    },
+    "All Rules" : {
+
+    },
     "Alternate Voice" : {
       "comment" : "Format menu: the HTML element i, for words of another kind, such as a term or another language."
     },
@@ -778,9 +793,6 @@
 
     },
     "Add Contact…" : {
-
-    },
-    "Add Declaration" : {
 
     },
     "Add Email Settings" : {
@@ -2444,6 +2456,9 @@
     "Back up ${site}" : {
 
     },
+    "Background" : {
+      "comment" : "Style tab: the CSS property background"
+    },
     "Backup" : {
 
     },
@@ -2486,6 +2501,9 @@
     },
     "Best viewed in any browser…" : {
       "comment" : "Joke: “Best viewed in…” badges on early web pages."
+    },
+    "Blend" : {
+      "comment" : "Style tab: the CSS property mix-blend-mode"
     },
     "Block AI Training Crawlers" : {
 
@@ -2535,6 +2553,9 @@
     "Blank website" : {
 
     },
+    "Blur, contrast and other effects" : {
+      "comment" : "Style tab: the section for the CSS module filter-effects"
+    },
     "Body" : {
 
     },
@@ -2546,6 +2567,9 @@
     },
     "Bookmarks" : {
 
+    },
+    "Border" : {
+      "comment" : "Style tab: the CSS property border"
     },
     "Bot blocklist managed by" : {
 
@@ -2615,6 +2639,9 @@
     },
     "bulleted list, bullets, points" : {
       "comment" : "Block editor / menu: other words that find Unordered List. Give the words an owner may type in your language, with commas."
+    },
+    "Bullets and numbers" : {
+      "comment" : "Style tab: the section for the CSS module css-lists"
     },
     "Bumps to %@" : {
 
@@ -2734,11 +2761,32 @@
     "Close this sheet, then open it again to see whether automatic renewal is on." : {
 
     },
+    "Collapsed" : {
+
+    },
+    "Columns" : {
+      "comment" : "Style tab: the CSS property grid-template-columns"
+    },
+    "Content that does not fit" : {
+      "comment" : "Style tab: the CSS property overflow"
+    },
     "Correct the line, then save again." : {
 
     },
     "Couldn't Save the File" : {
 
+    },
+    "CSS" : {
+
+    },
+    "CSS does not accept this value, so the file did not change." : {
+
+    },
+    "CSS has no property with this name." : {
+
+    },
+    "Cut to a shape" : {
+      "comment" : "Style tab: the section for the CSS module css-masking"
     },
     "Date" : {
 
@@ -2767,11 +2815,23 @@
     "Delete this form?" : {
 
     },
+    "Different sides" : {
+
+    },
+    "Direction" : {
+      "comment" : "Style tab: the CSS property flex-direction"
+    },
     "Disconnect %@" : {
 
     },
     "Disconnect this translation. The page itself stays in your site." : {
 
+    },
+    "Distance from edges" : {
+      "comment" : "Style tab: the CSS property inset"
+    },
+    "Distribute items" : {
+      "comment" : "Style tab: the CSS property justify-content"
     },
     "Don't ask for this here. A form isn't made for passwords, card or ID numbers, or health details." : {
 
@@ -2779,7 +2839,13 @@
     "Draft" : {
 
     },
+    "Edit as CSS" : {
+
+    },
     "Element" : {
+
+    },
+    "Expanded" : {
 
     },
     "Export…" : {
@@ -2791,8 +2857,17 @@
     "Fields" : {
 
     },
+    "Filter" : {
+      "comment" : "Style tab: the CSS property filter"
+    },
+    "Find a property" : {
+
+    },
     "First choice" : {
 
+    },
+    "Flexibility" : {
+      "comment" : "Style tab: the CSS property flex"
     },
     "Folder" : {
 
@@ -2818,11 +2893,23 @@
     "Forms…" : {
 
     },
+    "From this site" : {
+
+    },
     "Heading Group" : {
       "comment" : "Insert menu and Metadata inspector: the HTML element for a heading and the line under it."
     },
+    "Height" : {
+      "comment" : "Style tab: the CSS property height"
+    },
     "Hint" : {
 
+    },
+    "How it mixes with what is behind it" : {
+      "comment" : "Style tab: the section for the CSS module compositing"
+    },
+    "How the element and the things in it are placed" : {
+      "comment" : "Style tab: the section for the CSS module css-display"
     },
     "How to say it" : {
       "comment" : "Ruby Annotation window: what goes in the empty field."
@@ -5383,6 +5470,9 @@
     "Inline Quotation" : {
 
     },
+    "Inner space" : {
+      "comment" : "Style tab: the CSS property padding"
+    },
     "Input" : {
 
     },
@@ -5511,6 +5601,9 @@
     },
     "It's still in the chat." : {
 
+    },
+    "Italic" : {
+      "comment" : "Style tab: the CSS property font-style"
     },
     "Its address: %@" : {
 
@@ -5768,6 +5861,12 @@
     "Lets you choose, per site, whether Anglesite's own AI-bot blocklist or Cloudflare's Bot Preference Sync (a Cloudflare dashboard setting) manages named-bot blocking in robots.txt. Off by default while this option is experimental." : {
 
     },
+    "Letter case" : {
+      "comment" : "Style tab: the CSS property text-transform"
+    },
+    "Letter spacing" : {
+      "comment" : "Style tab: the CSS property letter-spacing"
+    },
     "Level" : {
       "comment" : "Insert menu: the label of a new meter on the page, a bar that shows an amount such as free seats. The owner can change it."
     },
@@ -5797,6 +5896,15 @@
     },
     "Line Break Opportunity" : {
       "comment" : "Insert menu: the HTML element wbr, a place where a long word can break."
+    },
+    "Line height" : {
+      "comment" : "Style tab: the CSS property line-height"
+    },
+    "Line wrap" : {
+      "comment" : "Style tab: the CSS property flex-wrap"
+    },
+    "Lines under and through text" : {
+      "comment" : "Style tab: the section for the CSS module css-text-decor"
     },
     "Lining up the invisible spacer GIFs…" : {
       "comment" : "Joke: early web pages used invisible pictures for layout."
@@ -6029,6 +6137,12 @@
     "Match photos to the theme" : {
       "comment" : "Design Settings: a switch. On, the theme changes the colors of photos."
     },
+    "Maximum height" : {
+      "comment" : "Style tab: the CSS property max-height"
+    },
+    "Maximum width" : {
+      "comment" : "Style tab: the CSS property max-width"
+    },
     "MCP port" : {
 
     },
@@ -6037,6 +6151,12 @@
     },
     "Meter" : {
       "comment" : "Insert menu and Metadata inspector: the HTML element for an amount in a known range, such as free seats."
+    },
+    "Minimum height" : {
+      "comment" : "Style tab: the CSS property min-height"
+    },
+    "Minimum width" : {
+      "comment" : "Style tab: the CSS property min-width"
     },
     "Moods" : {
       "comment" : "Theme chooser: the heading over themes that give a feeling more than a time, such as Goth."
@@ -6238,6 +6358,9 @@
           }
         }
       }
+    },
+    "Movement" : {
+      "comment" : "Style tab: the section for the CSS module css-animations"
     },
     "Moving from Mastodon? Add your old account here, then publish your site. After that, start the move in your old account's settings. Your followers move to your site. Your old posts stay where they are." : {
 
@@ -6608,6 +6731,9 @@
     "No traffic recorded in the last 7 days." : {
 
     },
+    "No unit" : {
+
+    },
     "No unused files found" : {
 
     },
@@ -6755,6 +6881,9 @@
     "Notify when site operations finish" : {
 
     },
+    "Number" : {
+
+    },
     "Number ranges, such as 1–5" : {
 
     },
@@ -6850,6 +6979,9 @@
     },
     "Only your contacts can read this post. On your site, they sign in first. Your public pages don't show it." : {
 
+    },
+    "Opacity" : {
+      "comment" : "Style tab: the CSS property opacity"
     },
     "Open" : {
 
@@ -7061,6 +7193,9 @@
     "Other Analytics" : {
 
     },
+    "Other Color…" : {
+
+    },
     "Other Hosts" : {
 
     },
@@ -7084,6 +7219,12 @@
     },
     "Other…" : {
 
+    },
+    "Out of the normal flow of the page" : {
+      "comment" : "Style tab: the section for the CSS module css-position"
+    },
+    "Outer space" : {
+      "comment" : "Style tab: the CSS property margin"
     },
     "Override the site license for one kind of content. Bookmarks, replies, likes, and reviews assert nothing by default — those entries are about someone else's work." : {
 
@@ -7111,6 +7252,9 @@
     },
     "Phone number" : {
 
+    },
+    "Picture fit" : {
+      "comment" : "Style tab: the CSS property object-fit"
     },
     "picture, photo" : {
       "comment" : "Block editor / menu: other words that find Image. Give the words an owner may type in your language, with commas."
@@ -7245,6 +7389,9 @@
     "Pick a color scheme" : {
 
     },
+    "Pictures in their frame" : {
+      "comment" : "Style tab: the section for the CSS module css-images"
+    },
     "Pill buttons" : {
 
     },
@@ -7269,8 +7416,14 @@
     "Point at a checkout of the plugin (e.g. `../anglesite`) to iterate without rebuilding the app." : {
 
     },
+    "Pointer" : {
+      "comment" : "Style tab: the CSS property cursor"
+    },
     "Polar" : {
 
+    },
+    "Position" : {
+      "comment" : "Style tab: the CSS property position"
     },
     "Post" : {
 
@@ -7403,6 +7556,9 @@
     },
     "Promote the Variant" : {
 
+    },
+    "Proportions" : {
+      "comment" : "Style tab: the CSS property aspect-ratio"
     },
     "Props" : {
 
@@ -7969,6 +8125,9 @@
     "Rescan Now" : {
 
     },
+    "Reset" : {
+
+    },
     "Reset Conversation" : {
 
     },
@@ -8075,8 +8234,14 @@
     "Right to Left" : {
 
     },
+    "Rotation" : {
+      "comment" : "Style tab: the CSS property rotate"
+    },
     "Rounded" : {
 
+    },
+    "Rounded corners" : {
+      "comment" : "Style tab: the CSS property border-radius"
     },
     "Route" : {
 
@@ -8086,6 +8251,9 @@
     },
     "Routine upkeep is overdue" : {
 
+    },
+    "Rows" : {
+      "comment" : "Style tab: the CSS property grid-template-rows"
     },
     "rows, columns" : {
       "comment" : "Block editor / menu: other words that find Table. Give the words an owner may type in your language, with commas."
@@ -8120,6 +8288,9 @@
     "Say it in your own words, such as “I tune pianos”" : {
       "comment" : "New Site: the field under “What is your website for?”. It finds a kind of website by name or by a description."
     },
+    "Scale" : {
+      "comment" : "Style tab: the CSS property scale"
+    },
     "Search or describe a theme, such as “an old library in green”" : {
       "comment" : "Theme chooser: the field over the pictures of the themes. It finds a theme by name or by a description."
     },
@@ -8136,6 +8307,9 @@
 
     },
     "Select a field to change it." : {
+
+    },
+    "Select an element in the canvas to change its style." : {
 
     },
     "Send the selected element with your next message" : {
@@ -8177,8 +8351,14 @@
     "Setting up forwarding…" : {
 
     },
+    "Shadow" : {
+      "comment" : "Style tab: the CSS property box-shadow"
+    },
     "Shadows" : {
 
+    },
+    "Shift" : {
+      "comment" : "Style tab: the CSS property translate"
     },
     "Short text" : {
 
@@ -8193,6 +8373,9 @@
 
     },
     "Show Help" : {
+
+    },
+    "Show in Sections" : {
 
     },
     "Shown under the question" : {
@@ -8222,11 +8405,29 @@
     "Small" : {
 
     },
+    "Smooth changes" : {
+      "comment" : "Style tab: the section for the CSS module css-transitions"
+    },
     "Soft" : {
 
     },
     "Something went wrong with that change, so the page was loaded again. Check the last thing you typed." : {
       "comment" : "Block editor notice, also read by VoiceOver: a new paragraph, or two joined paragraphs, maybe didn't reach the site's files, and the page shows its saved version again."
+    },
+    "Space between items" : {
+      "comment" : "Style tab: the CSS property gap"
+    },
+    "Space between the things in it" : {
+      "comment" : "Style tab: the section for the CSS module css-gaps"
+    },
+    "Space inside and outside the border" : {
+      "comment" : "Style tab: the section for the CSS module css-box"
+    },
+    "spacing × %lld" : {
+      "comment" : "Style tab: a multiple of the site's spacing unit"
+    },
+    "Stacking order" : {
+      "comment" : "Style tab: the CSS property z-index"
     },
     "Standard" : {
 
@@ -9206,6 +9407,15 @@
     "Teaching the baby to dance…" : {
       "comment" : "Joke: an animation of a dancing baby, 1996."
     },
+    "Text color" : {
+      "comment" : "Style tab: the CSS property color"
+    },
+    "Text color and opacity" : {
+      "comment" : "Style tab: the section for the CSS module css-color"
+    },
+    "Text in columns" : {
+      "comment" : "Style tab: the section for the CSS module css-multicol"
+    },
     "Text on cards" : {
 
     },
@@ -9217,6 +9427,12 @@
     },
     "Text size" : {
 
+    },
+    "Text that the style adds" : {
+      "comment" : "Style tab: the section for the CSS module css-content"
+    },
+    "Text wrap" : {
+      "comment" : "Style tab: the CSS property text-wrap"
     },
     "text, body" : {
       "comment" : "Block editor / menu: other words that find Paragraph. Give the words an owner may type in your language, with commas."
@@ -9245,11 +9461,23 @@
     "The dark color did not change." : {
 
     },
+    "The edge, its corners and its shadow" : {
+      "comment" : "Style tab: the section for the CSS module css-borders"
+    },
     "The file has personal details of your visitors. Anglesite doesn't delete it later." : {
 
     },
+    "The height of a line" : {
+      "comment" : "Style tab: the section for the CSS module css-inline"
+    },
     "The help then has examples for your kind of website. Your pages don't change." : {
 
+    },
+    "The letters" : {
+      "comment" : "Style tab: the section for the CSS module css-fonts"
+    },
+    "The lines of text" : {
+      "comment" : "Style tab: the section for the CSS module css-text"
     },
     "The link to %@ has no title." : {
 
@@ -9272,6 +9500,9 @@
     "The page %@ is in your site now." : {
 
     },
+    "The pointer and the outline" : {
+      "comment" : "Style tab: the section for the CSS module css-ui"
+    },
     "The table was pasted as lines of text." : {
       "comment" : "Block editor notice, also read by VoiceOver: the owner pasted a table, and each of its rows is a line of text now."
     },
@@ -9289,6 +9520,12 @@
     },
     "These rules aren't a simple list, so you can change them only in DESIGN.md." : {
 
+    },
+    "Things in a row or a column" : {
+      "comment" : "Style tab: the section for the CSS module css-flexbox"
+    },
+    "Things in columns and rows" : {
+      "comment" : "Style tab: the section for the CSS module css-grid"
     },
     "This address starts with http. Your site can only show one that starts with https." : {
 
@@ -10179,6 +10416,9 @@
     "Turn this on and off again." : {
 
     },
+    "Turn, scale and shift" : {
+      "comment" : "Style tab: the section for the CSS module css-transforms"
+    },
     "Turns every assistant feature on or off: chat, image descriptions, copy review, writing help, and suggested page descriptions. When off, Anglesite sends nothing to Apple Intelligence. The assistant only ever suggests; nothing changes on your site until you accept." : {
 
     },
@@ -10620,6 +10860,9 @@
     "Weeks: %lld" : {
 
     },
+    "Weight" : {
+      "comment" : "Style tab: the CSS property font-weight"
+    },
     "Welcome to …" : {
 
     },
@@ -10637,6 +10880,9 @@
     },
     "What counts as a win?" : {
 
+    },
+    "What is behind the content" : {
+      "comment" : "Style tab: the section for the CSS module css-backgrounds"
     },
     "What kind of website are you creating?" : {
 
@@ -10668,6 +10914,9 @@
     "When someone shares a page, it will appear without a picture." : {
 
     },
+    "When the content does not fit" : {
+      "comment" : "Style tab: the section for the CSS module css-overflow"
+    },
     "When the visitor presses a button" : {
 
     },
@@ -10691,6 +10940,9 @@
     },
     "Where Keep a Copy puts a site's private copy. A site that already has a copy stays where it is." : {
 
+    },
+    "Where the things in it go" : {
+      "comment" : "Style tab: the section for the CSS module css-align"
     },
     "Where to post: %@" : {
 
@@ -10722,6 +10974,12 @@
     "Wide" : {
 
     },
+    "Width" : {
+      "comment" : "Style tab: the CSS property width"
+    },
+    "Width and height" : {
+      "comment" : "Style tab: the section for the CSS module css-sizing"
+    },
     "Will activate on next publish." : {
 
     },
@@ -10735,6 +10993,9 @@
 
     },
     "Without it, more of your mail goes to spam folders." : {
+
+    },
+    "Words" : {
 
     },
     "Words of another kind, such as a term, a thought or another language. It looks the same as Emphasis, which changes how you say the sentence." : {

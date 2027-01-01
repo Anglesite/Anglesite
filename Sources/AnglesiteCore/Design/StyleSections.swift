@@ -106,8 +106,14 @@ public struct StyleSections: Sendable {
     }
 
     /// The module that a property shows under. The logical ones, such as `margin-inline`, go with the
-    /// physical ones: both set the same margin, and a person looks for it in one place.
+    /// physical ones: both set the same margin, and a person looks for it in one place. CSS 2 still
+    /// defines some that a module has in its next level.
     static func section(of property: CSSProperty) -> String {
+        switch property.name {
+        case "visibility": return "css-display"
+        case "z-index": return "css-position"
+        default: break
+        }
         guard property.module == "css-logical" else { return property.module }
         if property.name.hasPrefix("border") { return "css-borders" }
         if property.name.hasPrefix("inset") { return "css-position" }
@@ -144,6 +150,13 @@ public struct StyleTarget: Identifiable, Equatable, Sendable {
     /// Two rules can have one selector, so this has a number too.
     public let id: String
 
+    /// A rule that a person picked from the list of all rules, whatever it applies to.
+    public static func rule(at index: Int, in model: ComponentModel) -> StyleTarget? {
+        guard model.styles.indices.contains(index) else { return nil }
+        let selector = model.styles[index].selector
+        return StyleTarget(selector: selector, ruleIndex: index, browserSelector: selector, id: "#\(index)")
+    }
+
     /// The rules of the component that apply to the selected element without a condition, the strongest
     /// first. Then a new rule for each class that has none, or for the tag of an element with no class.
     public static func targets(in model: ComponentModel, for report: MatchedStylesReport) -> [StyleTarget] {
@@ -165,9 +178,18 @@ public struct StyleTarget: Identifiable, Equatable, Sendable {
             guard let index = model.styleIndex(of: rule), !targets.contains(where: { $0.ruleIndex == index }) else { continue }
             add(model.styles[index].selector, index, rule.selector)
         }
+        // The report can be older than the model: the rule that the last change made is only in the source.
+        func inSource(_ selector: String) -> Int? {
+            model.styles.lastIndex { rule in
+                rule.selector == selector && rule.media == nil && rule.parents == nil
+                    && rule.atRules?.allSatisfy { $0.name == "layer" } != false
+            }
+        }
         let classes = element.classes.filter { !$0.hasPrefix("astro-") }.map { ".\($0)" }
-        for selector in classes where !targets.contains(where: { $0.selector == selector }) { add(selector, nil, selector) }
-        if targets.isEmpty { add(element.tag, nil, element.tag) }
+        for selector in classes where !targets.contains(where: { $0.selector == selector }) {
+            add(selector, inSource(selector), selector)
+        }
+        if targets.isEmpty { add(element.tag, inSource(element.tag), element.tag) }
         return targets
     }
 }

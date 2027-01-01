@@ -54,6 +54,22 @@ struct StyleControlTests {
     }
 }
 
+@Suite("What the preview's browser has of CSS")
+struct StyleSupportTests {
+    @Test("a property or a word that the browser does not have is not offered")
+    func support() throws {
+        let catalog = try CSSPropertyCatalog.template()
+        let style = try #require(catalog["border-width"]), display = try #require(catalog["display"])
+        #expect(StyleSupport().keywords(of: style).contains("hairline"))
+        let support = try #require(StyleSupport(reply: ["border-width hairline", "display"]))
+        #expect(support.keywords(of: style) == ["thin", "medium", "thick"])
+        #expect(support.has(style))
+        #expect(!support.has(display))
+        #expect(StyleSupport(reply: nil) == nil)
+        #expect(StyleSupport.script(for: catalog).contains(#""border-width":["hairline","thin","medium","thick"]"#))
+    }
+}
+
 @Suite("The sections of the Style tab")
 struct StyleSectionsTests {
     private let catalog: CSSPropertyCatalog
@@ -149,6 +165,11 @@ struct StyleSectionsTests {
         #expect(targets.map(\.ruleIndex) == [3, 0, 2, nil])
         #expect(targets[0].browserSelector == ".card[data-astro-cid-x]")
         #expect(StyleTarget.targets(in: model, for: try self.report([], [["tag": "h2", "matches": []]])).map(\.selector) == ["h2"])
+        // The source has the rule, and the browser not yet.
+        let old = StyleTarget.targets(in: model, for: try self.report([], [["classes": ["card"], "matches": []]]))
+        #expect(old.map(\.ruleIndex) == [3])
+        #expect(StyleTarget.rule(at: 1, in: model)?.selector == ".card:hover")
+        #expect(StyleTarget.rule(at: 4, in: model) == nil)
     }
 
     @Test("custom properties come with the value that the element has")

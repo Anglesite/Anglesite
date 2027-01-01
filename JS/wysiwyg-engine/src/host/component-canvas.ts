@@ -69,7 +69,10 @@ export function installComponentCanvas(): void {
     highlight(line: number, column: number): void {
       clearRing();
       const el = findByLoc(line, column);
-      if (el) drawRing(el);
+      if (!el) return;
+      drawRing(el);
+      // A click already said it. A selection in the outline, or after a reload, has not.
+      if (el !== reportedElement) reportStyles(el);
     },
     clear: clearRing,
     scrub,
