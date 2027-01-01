@@ -664,3 +664,11 @@ path = [
 precedence = "override"
 SPDX-FileCopyrightText = "The author that Resources/Template/integrations/site-kinds/pictures/credits.json names"
 SPDX-License-Identifier = "LicenseRef-Public-Domain"
+
+# The data of the Style tab's list of CSS properties: the definitions from the W3C's webref, and the
+# Baseline status from web-features. JS/css-properties makes the file.
+[[annotations]]
+path = "Resources/CSSProperties/**"
+precedence = "override"
+SPDX-FileCopyrightText = ["2020 World Wide Web Consortium", "The web-features authors (https://github.com/web-platform-dx/web-features)"]
+SPDX-License-Identifier = "MIT AND Apache-2.0"
