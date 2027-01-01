@@ -60,8 +60,8 @@ public enum WYSIWYGTextLayout {
     public static let alignScript = "return await window.__anglesiteWysiwygTextLayout?.align(align, id) ?? false"
     /// Takes a ``Direction`` raw value as `direction`, and the block as `id`. Returns whether it was saved.
     public static let directScript = "return await window.__anglesiteWysiwygTextLayout?.direct(direction, id) ?? false"
-    /// Returns a ``CopiedTextStyle`` as JSON, or nothing with no text selected.
+    /// Returns a `CopiedTextStyle` as JSON, or nothing with no text selected.
     public static let copyStyleScript = "return JSON.stringify(window.__anglesiteWysiwygTextLayout?.copyStyle() ?? null)"
-    /// Takes a ``CopiedTextStyle`` as JSON in `style`. Returns whether it was saved.
+    /// Takes a `CopiedTextStyle` as JSON in `style`. Returns whether it was saved.
     public static let pasteStyleScript = "return await window.__anglesiteWysiwygTextLayout?.pasteStyle(JSON.parse(style)) ?? false"
 }
