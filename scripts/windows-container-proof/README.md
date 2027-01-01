@@ -12,13 +12,21 @@ It calls Microsoft's API for [WSL containers](https://learn.microsoft.com/window
 4. It changes nine posts on Windows, and measures the time until each change is on its page.
 5. It stops the virtual machine, and opens the site a second time. The copy of the site is still on the container's disk.
 
-## Limits
+## Results
 
-| Step | Limit |
-| --- | --- |
-| First open, without the download of the image | 5 minutes |
-| Later opens | 30 seconds |
-| An edit on the page | 2 seconds |
+Three runs on GitHub's `windows-2025` machine (4 processors, 16 GB of memory), January 1, 2027:
+
+| Step | Limit | Result |
+| --- | --- | --- |
+| Get the container image, one time | | 29 to 35 seconds |
+| First open | 5 minutes | 86 to 134 seconds |
+| Later opens | 30 seconds | 10 to 16 seconds |
+| An edit on the page, the middle one | 2 seconds | 1.4 to 2.1 seconds |
+| An edit on the page, the slowest one | | 2.4 seconds |
+| Memory that Windows gave away | | up to 3.7 GB |
+| Space for the container | | 6.8 GB |
+
+The edit is near its limit. The change is in the container after 0.1 seconds, and the rest of the time is Astro's own. Astro waits 0.5 seconds before it saves changed posts. The run with the edits above 2 seconds asked Astro for the page 30 times a second, which slowed it. The run after it asked 10 times a second, and its slowest edit was 1.5 seconds.
 
 ## Run it
 

@@ -4,8 +4,11 @@ name: Windows container proof
 # when the proof itself changes, and by hand.
 
 on:
-  push:
-    branches: [claude/569-windows-container-proof]
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/windows-container-proof/**'
+      - '.github/workflows/windows-container-proof.yml'
   workflow_dispatch:
 
 permissions:
