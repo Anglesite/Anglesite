@@ -1,3 +1,5 @@
+#if os(Windows)
+import AnglesiteCore
 import Foundation
 
 /// Makes a made-up site with the size of a large real one: the app's template, with many posts and
@@ -22,7 +24,7 @@ enum TestSite {
     static func postFile(_ number: Int) -> String { "src/content/blog/post-\(String(format: "%04d", number)).md" }
     static func postPath(_ number: Int) -> String { "/blog/post-\(String(format: "%04d", number))/" }
 
-    static func make(template: URL, at site: URL, posts: Int, photos: Int, photoBytes: Int) throws {
+    static func make(template: URL, at site: URL, posts: Int, photos: Int, photoBytes: Int) async throws {
         try FileManager.default.copyItem(at: template, to: site)
         let images = site.appending(path: "public/images/photos", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: images, withIntermediateDirectories: true)
@@ -59,19 +61,20 @@ enum TestSite {
             try Data(post.utf8).write(to: site.appending(path: postFile(number)))
         }
 
-        try git(["init", "-q", "-b", "main"], in: site)
-        try git(["add", "-A"], in: site)
-        try git(["-c", "user.name=Proof", "-c", "user.email=proof@example.invalid", "commit", "-q", "-m", "Made-up site"], in: site)
+        try await git(["init", "-q", "-b", "main"], in: site)
+        try await git(["add", "-A"], in: site)
+        try await git(["commit", "-q", "-m", "A made-up site"], in: site)
     }
 
-    private static func git(_ arguments: [String], in site: URL) throws {
-        let process = Process()
-        process.executableURL = URL(filePath: ProcessInfo.processInfo.environment["GIT_EXE"] ?? #"C:\Program Files\Git\cmd\git.exe"#)
-        process.arguments = arguments
-        process.currentDirectoryURL = site
-        try process.run()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { throw ProofError(description: "git \(arguments[0]) failed") }
+    /// Runs the app's own git, with the settings that the app gives it.
+    static func git(_ arguments: [String], in folder: URL) async throws {
+        let result = try await ProcessSupervisor.shared.run(
+            source: "probe:git", executable: URL(fileURLWithPath: "/usr/bin/git"),
+            arguments: ["-c", "user.name=Probe", "-c", "user.email=probe@example.invalid"] + arguments,
+            currentDirectoryURL: folder)
+        guard result.exitCode == 0 else {
+            throw ProbeError("git \(arguments.joined(separator: " ")) failed: \(result.stderr)")
+        }
     }
 }
 
@@ -87,3 +90,4 @@ struct SplitMix64: RandomNumberGenerator {
         return z ^ (z >> 31)
     }
 }
+#endif
