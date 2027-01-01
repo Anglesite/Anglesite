@@ -7,7 +7,7 @@ import Testing
 @Suite("SharedSiteUpdater", .serialized)
 struct SharedSiteUpdaterTests {
     /// This person's site, and a teammate who publishes with Git.
-    private struct Site {
+    struct Site {
         let folder: URL
         let source: URL
         let config: URL
@@ -62,10 +62,11 @@ struct SharedSiteUpdaterTests {
         func status() throws -> String { try Self.git(["status", "--porcelain"], source) }
         func state() throws -> SharedSiteState { try #require(try SharedSiteState.load(from: config)) }
 
-        func update(isEditing: Bool = false) async throws -> SharedSiteUpdater.Update? {
-            try await SharedSiteUpdater(copy: copy, configDirectory: config, templateDirectory: template, appVersion: appVersion)
-                .update { isEditing }
+        var updater: SharedSiteUpdater {
+            SharedSiteUpdater(copy: copy, configDirectory: config, templateDirectory: template, appVersion: appVersion)
         }
+
+        func update(isEditing: Bool = false) async throws -> SharedSiteUpdater.Update? { try await updater.update { isEditing } }
 
         func remove() { try? FileManager.default.removeItem(at: folder) }
     }

@@ -29,7 +29,19 @@ struct SharedSiteModelTests {
         #expect(model.status != nil)
         // It has no shared copy to read, which is a problem to show and not a crash.
         try await waitUntil("the first check ends") { model.status?.problem != nil }
+
+        await model.publish.open()
+        #expect(model.publish.sheetPresented && model.publish.phase == .nothingToSend)
+        model.publish.publish()
+        #expect(model.publish.isRunning)
+        try await waitUntil("the publish ends") { !model.publish.isRunning }
+        guard case .failed(let failure) = model.publish.phase else {
+            Issue.record("\(model.publish.phase)")
+            return
+        }
+        #expect(failure.detail != nil && model.publish.sheetPresented)
+
         model.stop()
-        #expect(model.status == nil)
+        #expect(model.status == nil && !model.publish.sheetPresented)
     }
 }

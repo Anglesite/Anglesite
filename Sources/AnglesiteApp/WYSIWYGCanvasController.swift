@@ -783,7 +783,7 @@ final class WYSIWYGCanvasController {
     }
 
     /// Ends the edit of a text, and waits until what was typed is saved.
-    private func saveText() async {
+    func saveText() async {
         _ = try? await webView?.callAsyncJavaScript(
             "await window.__anglesiteWysiwygBlockTyping?.save()", arguments: [:], in: nil, contentWorld: .page)
     }

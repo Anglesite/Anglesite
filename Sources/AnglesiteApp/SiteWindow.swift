@@ -634,6 +634,10 @@ struct SiteWindow: View {
             }
             .accessibilityIdentifier(AXID.toolbar(.saveStatus))
 
+        case .publishStatus where model.team.status != nil:
+            SharedSitePublishStatusView(hasChanges: !model.team.publish.review.isEmpty) { model.publishing.deploySite() }
+                .accessibilityIdentifier(AXID.toolbar(.publishStatus))
+
         case .publishStatus:
             PublishStatusView(
                 status: model.publishing.publishStatus,
@@ -1676,6 +1680,7 @@ struct SiteWindow: View {
                 }
             }
         }
+        .modifier(SharedSitePublishSheets(model: model))
         .sheet(isPresented: $bindableModel.publish.tokenPromptPresented) {
             GitHubTokenPromptView(model: model.publish) {
                 model.publish.cancelTokenPrompt()

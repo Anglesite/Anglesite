@@ -32,16 +32,16 @@ public actor SharedSiteSchedule {
         case site
 
         init(paths: [String]) {
-            let pages = paths.filter { path in
-                let type = path.split(separator: ".").last.map { $0.lowercased() } ?? ""
-                return ["src/pages/", "src/content/"].contains { path.hasPrefix($0) }
-                    && ["astro", "md", "mdx", "mdoc", "html"].contains(type) && !path.contains("[")
-            }
-            self = pages.count > 1 ? .pages(pages.count) : pages.first.map { .page(Self.name(of: $0)) } ?? .site
+            let pages = paths.compactMap(Self.pageName)
+            self = pages.count > 1 ? .pages(pages.count) : pages.first.map { .page($0) } ?? .site
         }
 
-        /// `src/pages/our-rides/index.astro` is "Our rides".
-        private static func name(of path: String) -> String {
+        /// The name of a page or a post by its file, such as "Our rides" for
+        /// `src/pages/our-rides/index.astro`. `nil` for a file that isn't one page.
+        static func pageName(of path: String) -> String? {
+            let type = path.split(separator: ".").last.map { $0.lowercased() } ?? ""
+            guard ["src/pages/", "src/content/"].contains(where: { path.hasPrefix($0) }),
+                  ["astro", "md", "mdx", "mdoc", "html"].contains(type), !path.contains("[") else { return nil }
             var parts = path.split(separator: "/").dropFirst(2).map(String.init)
             let file = parts.removeLast()
             let base = String(file.prefix(upTo: file.lastIndex(of: ".") ?? file.endIndex))

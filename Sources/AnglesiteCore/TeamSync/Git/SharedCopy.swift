@@ -36,7 +36,11 @@ public struct SharedCopyChange: Sendable, Hashable {
     /// The form in the newer version, or in the older one for a file that was deleted.
     public let form: Form
 
-    init(path: String, kind: Kind, form: Form = .file) {
+    /// - Parameters:
+    ///   - path: The file's path in `Source/`.
+    ///   - kind: What happened to it.
+    ///   - form: What it is.
+    public init(path: String, kind: Kind, form: Form = .file) {
         self.path = path
         self.kind = kind
         self.form = form
@@ -60,7 +64,7 @@ public struct SharedCopyPublish: Sendable, Hashable, Identifiable {
 }
 
 /// The person whose name a published version has.
-public struct SharedCopyAuthor: Sendable, Hashable {
+public struct SharedCopyAuthor: Codable, Sendable, Hashable {
     public let name: String
     public let email: String
 

@@ -527,10 +527,16 @@
     "A BCP 47 language tag, e.g. \"en\", \"fr-CA\", \"es\". Screen readers and search engines use this to pronounce and index your content correctly." : {
 
     },
+    "A file that your team can't get" : {
+
+    },
     "A place where a long word can go on in the next line, only when the line is full." : {
       "comment" : "Insert menu: the help tag of Line Break Opportunity."
     },
     "A teammate" : {
+
+    },
+    "A teammate has a newer version of Anglesite, and this one can't check the site. Update Anglesite, then publish. Your changes are saved." : {
 
     },
     "A teammate has a newer version of Anglesite. You can go on with your pages. Update Anglesite to get its new functions for this site." : {
@@ -573,6 +579,9 @@
       "comment" : "Format menu: the HTML element i, for words of another kind, such as a term or another language."
     },
     "Anglesite can't read the forms of this site, so it doesn't change them." : {
+
+    },
+    "Anglesite couldn't publish your changes. They are saved on this Mac. Check your internet connection, then try again." : {
 
     },
     "Anglesite couldn't save the last change." : {
@@ -2176,7 +2185,13 @@
     "Anglesite Will Update “%@”" : {
 
     },
+    "Anglesite's own files" : {
+
+    },
     "Anglesite's safety check couldn't run, so nothing was published." : {
+
+    },
+    "Anglesite's safety check couldn't run, so nothing was published. Your changes are saved. When the preview shows, try again." : {
 
     },
     "Anglesite's safety check couldn't run, so nothing was published. Your edits are saved. Try again. If that doesn't help, close the site and open it again." : {
@@ -2704,6 +2719,9 @@
     "By Content Type" : {
 
     },
+    "Can change all pages" : {
+
+    },
     "Card" : {
 
     },
@@ -2713,7 +2731,19 @@
     "Caption" : {
       "comment" : "Metadata inspector: the kind of the selected element, words under a picture or table."
     },
+    "Changed" : {
+
+    },
+    "Changed the site" : {
+
+    },
+    "Changed “%@”" : {
+
+    },
     "Changes go live when you publish the site." : {
+
+    },
+    "Changes not published" : {
 
     },
     "Changes wait" : {
@@ -2747,6 +2777,9 @@
 
     },
     "Checking the address…" : {
+
+    },
+    "Checking your site…" : {
 
     },
     "Choices, one on each line" : {
@@ -2821,6 +2854,12 @@
     "Delete this form?" : {
 
     },
+    "Deleted" : {
+
+    },
+    "Design, menus or settings" : {
+
+    },
     "Disconnect %@" : {
 
     },
@@ -2840,6 +2879,12 @@
 
     },
     "Errors" : {
+
+    },
+    "Everything you changed is published" : {
+
+    },
+    "Everything you changed is published already." : {
 
     },
     "Expanded" : {
@@ -2882,6 +2927,9 @@
 
     },
     "Forms…" : {
+
+    },
+    "Getting your team's changes…" : {
 
     },
     "Heading Group" : {
@@ -5584,6 +5632,9 @@
     "Its link stops working for everyone. Your live site doesn't change." : {
 
     },
+    "Its name or its size doesn't work on every computer of your team, so their copies would stop getting changes." : {
+
+    },
     "Join" : {
 
     },
@@ -5690,6 +5741,9 @@
 
     },
     "Keeps your email working at your own name" : {
+
+    },
+    "Kept up to date by Anglesite" : {
 
     },
     "Key Props" : {
@@ -6323,6 +6377,9 @@
     "Never, I do it myself" : {
 
     },
+    "New dates for the spring classes" : {
+
+    },
     "New Form" : {
 
     },
@@ -6468,6 +6525,9 @@
 
     },
     "No Anglesite sites found" : {
+
+    },
+    "No changes to publish" : {
 
     },
     "No Collection Types" : {
@@ -6908,6 +6968,9 @@
     "Only you can moderate this community." : {
 
     },
+    "Only your changes go public. Your teammates' changes stay with them until they publish." : {
+
+    },
     "Only your contacts can read this post. On your site, they sign in first. Your public pages don't show it." : {
 
     },
@@ -7174,6 +7237,9 @@
     },
     "picture, photo" : {
       "comment" : "Block editor / menu: other words that find Image. Give the words an owner may type in your language, with commas."
+    },
+    "Pictures and files" : {
+
     },
     "Pictures can't be pasted with text. To add one, drag its file onto the page." : {
       "comment" : "Block editor notice, also read by VoiceOver: the owner pasted something with pictures in it. Its text is on the page now."
@@ -7522,6 +7588,9 @@
 
     },
     "Publish to This Site" : {
+
+    },
+    "Publish your changes?" : {
 
     },
     "Publish Your Site First" : {
@@ -10710,6 +10779,9 @@
     "What counts as a win?" : {
 
     },
+    "What did you change?" : {
+
+    },
     "What kind of website are you creating?" : {
 
     },
@@ -10860,6 +10932,9 @@
     "You already have %lld open annotations, the most Anglesite keeps." : {
 
     },
+    "You and a teammate changed the same text in these files. Nothing was published, and both texts are saved. Agree with your teammate on one text." : {
+
+    },
     "You and a teammate changed the same text. Yours stays in your copy, and Anglesite asks which one to keep when you publish." : {
 
     },
@@ -10917,6 +10992,9 @@
     "You closed the sign-in page before finishing. Sign in when you're ready." : {
 
     },
+    "You have changes that only you can see. Click to publish them." : {
+
+    },
     "You haven't shared any drafts." : {
 
     },
@@ -10927,6 +11005,9 @@
 
     },
     "You must wait 30 days before you can move your old account again." : {
+
+    },
+    "Your changes are published" : {
 
     },
     "Your Cloudflare sign-in doesn't allow the check for robots. Sign in again in Settings ▸ Hosting before you publish. Until then the form works without the check." : {
@@ -11339,6 +11420,9 @@
 
     },
     "Your team has changes for this site. They come in when you stop typing." : {
+
+    },
+    "Your team sees this with your name." : {
 
     },
     "Your test didn't start, because Anglesite couldn't publish your site." : {

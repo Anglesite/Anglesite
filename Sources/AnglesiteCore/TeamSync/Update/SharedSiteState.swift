@@ -18,6 +18,9 @@ struct SharedSiteState: Codable, Sendable, Equatable {
     /// they answer.
     var open: [String: Base] = [:]
 
+    /// Who publishes from this computer.
+    var author: SharedCopyAuthor?
+
     private static let filename = "shared-site.json"
 
     private static func store(in configDirectory: URL) -> CodableFileStore<SharedSiteState> {

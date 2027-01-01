@@ -133,7 +133,7 @@ final class SiteWindowModel {
     /// doesn't live in iCloud Drive — see `SyncModel.start(package:)`.
     var sync = SyncModel()
     /// What teammates publish, on a site that several people edit.
-    let team = SharedSiteModel()
+    var team = SharedSiteModel()
     // Chat is now on both targets and backed by the on-device `FoundationModelAssistant`;
     // the panel UI is target-agnostic.
     /// `nil` until the site resolves in `loadAndStart`. The `didSet` hands a pending input-focus
@@ -3170,6 +3170,16 @@ extension SiteWindowModel: SetupWizardHost {
 // MARK: - What publishing needs from the window
 
 extension SiteWindowModel: SitePublishingHost {
+    func opensTeamPublish() -> Bool {
+        guard team.status != nil else { return false }
+        Task {
+            if let canvas = preview.wysiwygCanvas, canvas.isEditingText { await canvas.saveText() }
+            await saveAllEdits()
+            await team.publish.open()
+        }
+        return true
+    }
+
     // These hold the models themselves, not the window: a publish that has begun runs to its end
     // after the window closes (#526).
     var containerControlProvider: DeployModel.ContainerControlProvider {

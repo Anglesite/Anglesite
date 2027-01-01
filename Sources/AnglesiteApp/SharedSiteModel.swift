@@ -14,7 +14,10 @@ import Observation
 final class SharedSiteModel {
     /// What the team did. `nil` for a site that only one person edits, which shows nothing about a team.
     private(set) var status: SharedSiteSchedule.Status?
+    /// Publish, for this person's own changes.
+    var publish = SharedSitePublishModel()
     @ObservationIgnored private var schedule: SharedSiteSchedule?
+    @ObservationIgnored private var watcher: (any SiteFileWatching)?
     @ObservationIgnored private var wakeObserver: (any NSObjectProtocol)?
     /// Which site the answers are for: a window can get another site while a check runs.
     @ObservationIgnored private var generation = 0
@@ -53,6 +56,19 @@ final class SharedSiteModel {
             guard let self, await self.show(status, generation: generation), let update else { return }
             await didChange(update)
         })
+        publish.start(
+            SharedSitePublisher(updater: updater, check: {
+                // Only the current files go out, as one change, so older versions need no check.
+                await SourcePublishGate.live.check(
+                    siteID: site.id, sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory,
+                    source: "team:\(site.id)", includeHistory: false)
+            }), didChange: didChange)
+        let watcher = PlatformFileWatcher.make()
+        try? watcher.start(root: site.sourceDirectory) { [weak self, root = site.sourceDirectory] batch in
+            guard InvisiblePublishCoordinator.isPublishRelevant(batch, sourceDirectory: root) else { return }
+            Task { @MainActor in self?.publish.refresh() }
+        }
+        self.watcher = watcher
         self.schedule = schedule
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
@@ -67,6 +83,9 @@ final class SharedSiteModel {
         generation += 1
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
         wakeObserver = nil
+        watcher?.stop()
+        watcher = nil
+        publish.stop()
         if let schedule { Task { await schedule.stop() } }
         schedule = nil
         status = nil

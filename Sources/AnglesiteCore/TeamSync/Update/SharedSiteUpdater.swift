@@ -23,10 +23,10 @@ public struct SharedSiteUpdater: Sendable {
         public var packagesChanged = false
     }
 
-    private let copy: SharedCopy
-    private let configDirectory: URL
-    private let templateDirectory: URL?
-    private let appVersion: String?
+    let copy: SharedCopy
+    let configDirectory: URL
+    let templateDirectory: URL?
+    let appVersion: String?
     private static let author = SharedCopyAuthor(name: "Anglesite", email: "noreply@anglesite.app")
 
     /// - Parameters:
@@ -54,6 +54,15 @@ public struct SharedSiteUpdater: Sendable {
     public static func isKeptByNewerApp(sourceDirectory: URL, configDirectory: URL, appVersion: String? = AppVersion.current()) -> Bool {
         isShared(configDirectory: configDirectory)
             && isNewer(try? Data(contentsOf: sourceDirectory.appendingPathComponent(settingsFile)), than: appVersion)
+    }
+
+    /// Why the files of this computer alone can't be published, when several people edit the site: a
+    /// publish of them would take the others' work off the site. `nil` for a site of one person.
+    ///
+    /// - Parameter configDirectory: The site's `Config/`.
+    static func refusalOfOwnPublish(configDirectory: URL) -> String? {
+        isShared(configDirectory: configDirectory)
+            ? "Several people edit this site, so its changes go out with Publish in the site's window." : nil
     }
 
     private static let settingsFile = ".site-config"
