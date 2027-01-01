@@ -1,4 +1,4 @@
-// Lifecycle tests for the Linux shell's `ShellModel` (#1968): open → start ordering, the
+// Lifecycle tests for `ShellModel` (#1968): open → start ordering, the
 // stop-before-start gate on a site switch, and `stopCurrent`'s drain/idempotence contract —
 // all against a recording fake `SiteRuntime`, so no podman, container image, or GTK is needed.
 // Every wait is event-driven (a `for await` over the fake's event stream), never a timed sleep.
@@ -7,7 +7,7 @@ import Synchronization
 import Testing
 import AnglesiteCore
 import AnglesiteSiteModel
-@testable import AnglesiteLinuxCore
+@testable import AnglesiteShellCore
 
 /// One lifecycle call the fake runtime received, tagged with the runtime it landed on so a
 /// test can assert cross-runtime ordering (site A's stop before site B's start).
@@ -100,6 +100,21 @@ private actor SlowStartRuntime: SiteRuntime {
     func observe() -> AsyncStream<SiteRuntimeState> { stateMachine.observe() }
 }
 
+/// A `SiteRuntime` whose container doesn't start.
+private actor FailingRuntime: SiteRuntime {
+    let mcpClient = MCPClient(supervisor: ProcessSupervisor())
+    private let stateMachine = SiteRuntimeStateMachine()
+
+    func start(siteID: String, siteDirectory: URL) async {
+        let gen = stateMachine.beginStarting(siteID: siteID)
+        stateMachine.settle(gen: gen, to: .failed(siteID: siteID, message: "\(PreviewFailureText.localStartFailed): exit 125"))
+    }
+
+    func stop() async {}
+
+    func observe() -> AsyncStream<SiteRuntimeState> { stateMachine.observe() }
+}
+
 /// Hands out `FakeSiteRuntime`s numbered in creation order, so event assertions can name
 /// "the first runtime" and "the second runtime" without capturing the instances.
 private final class RuntimeFactory: @unchecked Sendable {
@@ -112,6 +127,9 @@ private final class RuntimeFactory: @unchecked Sendable {
     func holdNextStop(until gate: Task<Void, Never>) {
         lock.withLock { pendingStopGate = gate }
     }
+
+    /// How many runtimes the model asked for.
+    var count: Int { lock.withLock { created } }
 
     func make() -> any SiteRuntime {
         lock.withLock {
@@ -344,6 +362,73 @@ struct ShellModelLifecycleTests {
                 == .start(runtime: 1, siteID: betaMarker.siteID.uuidString, siteDirectory: beta.sourceURL))
         }
         #expect(await slow.wasCancelled)
+        await model.stopCurrent()
+    }
+
+    @Test("the window shows the start, the download, and then the preview")
+    func previewStatuses() async throws {
+        let root = try Self.makeTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (package, _) = try Self.makePackage(in: root, named: "Alpha", displayName: "Alpha Site")
+        let factory = RuntimeFactory()
+        let model = ShellModel(makeRuntime: { onImageDownload in
+            onImageDownload(true)
+            onImageDownload(false)
+            return factory.make()
+        })
+        var statuses = model.preview(of: package.url).makeAsyncIterator()
+
+        #expect(await statuses.next() == .starting(name: "Alpha", downloading: false))
+        #expect(await statuses.next() == .starting(name: "Alpha", downloading: true))
+        #expect(await statuses.next() == .starting(name: "Alpha", downloading: false))
+        #expect(await statuses.next() == .starting(name: "Alpha Site", downloading: false))
+        var last = await statuses.next()
+        // The stream of the runtime can begin before or after its start.
+        while case .starting(name: "Alpha Site", downloading: false) = last { last = await statuses.next() }
+        #expect(last == .ready(name: "Alpha Site", url: URL(string: "http://127.0.0.1:4321")!))
+        await model.stopCurrent()
+    }
+
+    @Test("a folder that is no site, and a preview that fails, give the owner's words only")
+    func previewFailures() async throws {
+        let root = try Self.makeTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let model = ShellModel(makeRuntime: { _ in FailingRuntime() })
+
+        let nope = root.appendingPathComponent("Nope.anglesite", isDirectory: true)
+        try FileManager.default.createDirectory(at: nope, withIntermediateDirectories: true)
+        var statuses: [PreviewStatus] = []
+        for await status in model.preview(of: nope) { statuses.append(status) }
+        guard case .failed("Nope", let message) = try #require(statuses.last) else {
+            Issue.record("expected a failure, got \(statuses)")
+            return
+        }
+        #expect(message.hasPrefix("Anglesite couldn't open this site."))
+
+        let (package, _) = try Self.makePackage(in: root, named: "Alpha", displayName: "Alpha Site")
+        let failed = await model.preview(of: package.url).first { if case .failed = $0 { true } else { false } }
+        #expect(failed == .failed(
+            name: "Alpha Site",
+            message: "Anglesite couldn't start the preview. Your site is unchanged. Open the site again."))
+        await model.stopCurrent()
+    }
+
+    // A shell that ends the iteration and then calls `stopCurrent()` must leave nothing that runs.
+    @Test("an open in a cancelled task starts nothing, and leaves the open site")
+    func cancelledOpen() async throws {
+        let root = try Self.makeTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (package, _) = try Self.makePackage(in: root, named: "Alpha", displayName: "Alpha Site")
+        let factory = RuntimeFactory()
+        let model = ShellModel(makeRuntime: { _ in factory.make() })
+        _ = try await model.open(packageURL: package.url)
+
+        let cancelled = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            _ = try await model.open(packageURL: package.url)
+        }
+        await #expect(throws: CancellationError.self) { try await cancelled.value }
+        #expect(factory.count == 1)
         await model.stopCurrent()
     }
 

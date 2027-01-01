@@ -610,32 +610,31 @@ packageTargets.removeAll { !portableTargets.contains($0.name) }
 // Darwin-only and already excluded via includeContainer.)
 packageProducts.removeAll { !portableTargets.contains($0.name) }
 
-#if os(Linux)
-// Linux shell core (#1968, D2 of the 2026-09-08 product-direction decisions): `ShellModel` —
-// the site lifecycle behind the GTK shell — is plain Foundation + AnglesiteCore, so it lives in
-// its own library that needs none of the GTK/libadwaita/WebKitGTK toolchain the executable
-// below is gated on. Linux-only (it composes `PodmanContainerControl`, which compiles out
-// without Glibc), hence defined here rather than in the shared list above. Its test target used
-// to hang off the gated executable, which meant `linux-build-test`'s swift:*-noble image (no
-// GTK) never ran it and only the non-required Flatpak lane did; now every `swift test` on this
-// leg runs AnglesiteLinuxTests, and the Flatpak lane's `--filter AnglesiteLinuxTests` keeps
-// working unchanged.
+// The core of the Linux and Windows shells (#1968, D2 of the 2026-09-08 product-direction decisions;
+// #569): `ShellModel` — the site lifecycle behind a window — and the words for a preview that starts
+// or fails are plain Foundation + AnglesiteCore, so they live in a library that needs none of the
+// GTK/libadwaita/WebKitGTK toolchain the Linux executable below is gated on, and no WinUI. The Mac has
+// its own (`PreviewModel`), hence defined here rather than in the shared list above. Its test target used
+// to hang off the gated Linux executable, which meant `linux-build-test`'s swift:*-noble image (no
+// GTK) never ran it and only the non-required Flatpak lane did; now every `swift test` on the Linux
+// and Windows legs runs AnglesiteShellCoreTests, and so does the Flatpak lane.
 packageTargets.append(
     .target(
-        name: "AnglesiteLinuxCore",
+        name: "AnglesiteShellCore",
         dependencies: ["AnglesiteCore"],
-        path: "Sources/AnglesiteLinuxCore"
+        path: "Sources/AnglesiteShellCore"
     )
 )
 packageTargets.append(
     .testTarget(
-        name: "AnglesiteLinuxTests",
-        dependencies: ["AnglesiteLinuxCore", "AnglesiteCore", "AnglesiteSiteModel"],
-        path: "Tests/AnglesiteLinuxTests"
+        name: "AnglesiteShellCoreTests",
+        dependencies: ["AnglesiteShellCore", "AnglesiteCore", "AnglesiteSiteModel"],
+        path: "Tests/AnglesiteShellCoreTests"
     )
 )
-packageProducts.append(.library(name: "AnglesiteLinuxCore", targets: ["AnglesiteLinuxCore"]))
+packageProducts.append(.library(name: "AnglesiteShellCore", targets: ["AnglesiteShellCore"]))
 
+#if os(Linux)
 // Cross-platform port phase 2 (#567): the Linux shell — GTK4/libadwaita via Adwaita for Swift,
 // with a WebKitGTK preview (design §6). Opt-in via ANGLESITE_LINUX_SHELL=1 rather than
 // default-on: building it needs GTK system headers (libadwaita ≥ 1.7 for adwaita-swift main's
@@ -678,7 +677,7 @@ if ProcessInfo.processInfo.environment["ANGLESITE_LINUX_SHELL"] == "1" {
             dependencies: [
                 "AnglesiteCore",
                 "AnglesiteBridgeCore",
-                "AnglesiteLinuxCore",
+                "AnglesiteShellCore",
                 "CWebKitGTK",
                 .product(name: "Adwaita", package: "adwaita-swift")
             ],
@@ -687,7 +686,7 @@ if ProcessInfo.processInfo.environment["ANGLESITE_LINUX_SHELL"] == "1" {
     )
     packageProducts.append(.executable(name: "anglesite-linux", targets: ["AnglesiteLinux"]))
     // No test target of its own: everything testable in the shell (`ShellModel`) lives in
-    // AnglesiteLinuxCore above, whose AnglesiteLinuxTests runs ungated. What remains here is the
+    // AnglesiteShellCore above, whose AnglesiteShellCoreTests runs ungated. What remains here is the
     // GTK/WebKitGTK adapter code, which only a live GTK box exercises.
 }
 #endif
@@ -723,6 +722,32 @@ if ProcessInfo.processInfo.environment["ANGLESITE_WINDOWS_SHELL"] == "1" {
         )
     )
     packageProducts.append(.executable(name: "anglesite-windows", targets: ["AnglesiteWindows"]))
+}
+
+// The preview's container (#569), on Microsoft's API for WSL containers, with the program that checks
+// it on a real virtual machine. Opt-in, because Microsoft's header and library must be there first:
+// packaging/windows/get-wslc-sdk.ps1 gets them. So the portable build needs no download.
+if ProcessInfo.processInfo.environment["ANGLESITE_WINDOWS_CONTAINER"] == "1" {
+    packageTargets += [
+        .target(
+            name: "CWslc",
+            path: "Sources/CWslc",
+            exclude: ["sdk"],
+            linkerSettings: [.unsafeFlags(["-L\(Context.packageDirectory)/Sources/CWslc/sdk/lib"])]
+        ),
+        .target(
+            name: "AnglesiteWindowsContainer",
+            dependencies: ["AnglesiteCore", "CWslc"],
+            path: "Sources/AnglesiteWindowsContainer"
+        ),
+        .executableTarget(
+            name: "AnglesiteWindowsContainerProbe",
+            dependencies: ["AnglesiteCore", "AnglesiteWindowsContainer"],
+            path: "Sources/AnglesiteWindowsContainerProbe"
+        ),
+    ]
+    packageProducts.append(
+        .executable(name: "anglesite-windows-container-probe", targets: ["AnglesiteWindowsContainerProbe"]))
 }
 #endif
 #endif

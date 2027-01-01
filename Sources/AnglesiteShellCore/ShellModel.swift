@@ -1,11 +1,12 @@
 import Foundation
+import Synchronization
 import AnglesiteCore
 
-/// Owns the site lifecycle behind the Linux shell: open a `.anglesite` package, compose the
-/// Linux runtime stack (`LocalContainerSiteRuntime` over `PodmanContainerControl`, per the
-/// cross-platform port design §7 and #647), and hand the UI everything it needs to render the
-/// preview. One site at a time, matching the one-window MVP — opening
-/// a second package stops the first site's container.
+/// Owns the site lifecycle behind the Linux and Windows shells: open a `.anglesite` package, start
+/// its runtime, and hand the UI everything it needs to render the preview. Each shell says which
+/// runtime (`PodmanContainerControl` on Linux, per the cross-platform port design §7 and #647). One
+/// site at a time, matching the one-window MVP — opening a second package stops the first site's
+/// container.
 ///
 /// An `actor`, not `@MainActor`: `current`/`inFlightStop` are mutated from GTK callbacks *and*
 /// detached tasks, so they need real isolation — and on Linux `MainActor` rides the libdispatch
@@ -13,11 +14,11 @@ import AnglesiteCore
 /// work would starve. Actor isolation runs on the cooperative pool and is prompt regardless of
 /// what the main thread is doing.
 ///
-/// UI-free by design: state reaches the shell through `SiteRuntime.observe()`, which the app
+/// UI-free by design: state reaches the shell through ``preview(of:)``, which the app
 /// layer drains and marshals onto the GTK main loop itself (`Idle`). That is also why this type
-/// lives in `AnglesiteLinuxCore` rather than next to the GTK code (#1968): it needs nothing from
+/// lives in `AnglesiteShellCore` rather than next to the GTK code (#1968): it needs nothing from
 /// GTK/libadwaita/WebKitGTK, so keeping it out of the `ANGLESITE_LINUX_SHELL=1`-gated executable
-/// lets `Tests/AnglesiteLinuxTests` run on the plain `swift:*-noble` Linux CI leg, where the
+/// lets `Tests/AnglesiteShellCoreTests` run on the plain `swift:*-noble` Linux CI leg, where the
 /// GTK toolchain the executable needs isn't installed.
 public actor ShellModel {
     /// What ``open(packageURL:onImageDownload:)`` hands the shell: the site's identity, the runtime
@@ -34,8 +35,7 @@ public actor ShellModel {
         public let router: MCPApplyEditRouter
     }
 
-    /// Builds the runtime each opened site runs in. Production is
-    /// ``makePodmanRuntime()``; tests inject a recording fake so the open/switch/stop ordering
+    /// Builds the runtime each opened site runs in. Production on Linux is ``makePodmanRuntime(onImageDownload:)``; tests inject a recording fake so the open/switch/stop ordering
     /// is checked without podman. The factory's argument is ``open(packageURL:onImageDownload:)``'s
     /// `onImageDownload`, for the runtime to call.
     public typealias RuntimeFactory =
@@ -56,11 +56,14 @@ public actor ShellModel {
 
     /// Creates the model.
     ///
-    /// - Parameter makeRuntime: The per-site runtime factory; defaults to the production
-    ///   podman-backed stack.
-    public init(makeRuntime: @escaping RuntimeFactory = { ShellModel.makePodmanRuntime(onImageDownload: $0) }) {
+    /// - Parameter makeRuntime: The per-site runtime factory.
+    public init(makeRuntime: @escaping RuntimeFactory) {
         self.makeRuntime = makeRuntime
     }
+
+    #if canImport(Glibc)
+    /// Creates the model with the production Linux runtime.
+    public init() { self.init(makeRuntime: { ShellModel.makePodmanRuntime(onImageDownload: $0) }) }
 
     /// The production Linux runtime stack: a `LocalContainerSiteRuntime` driving rootless podman
     /// through `PodmanContainerControl`, with a fresh `MCPClient` per site (the runtime connects
@@ -78,6 +81,71 @@ public actor ShellModel {
             mcpClient: MCPClient(supervisor: .shared)
         )
     }
+    #endif
+
+    /// Opens a package, and says what the window shows from then on: the start, the preview, or why
+    /// there is none. The technical text of a failure goes to the log, and never into a status (#2292).
+    ///
+    /// A shell opens the next site with another call, and ends the iteration of this stream.
+    ///
+    /// - Parameter packageURL: The `.anglesite` package to open.
+    /// - Returns: The statuses, with the first one there at once. The stream goes on while the site is
+    ///   open.
+    public nonisolated func preview(of packageURL: URL) -> AsyncStream<PreviewStatus> {
+        let (stream, continuation) = AsyncStream<PreviewStatus>.makeStream()
+        let folderName = packageURL.deletingPathExtension().lastPathComponent
+        // The download and the runtime report from different tasks, in no fixed order.
+        let start = Mutex<(name: String, downloading: Bool, runs: Bool)>((folderName, false, true))
+        @Sendable func starting(_ change: (inout (name: String, downloading: Bool, runs: Bool)) -> Void) {
+            start.withLock {
+                change(&$0)
+                if $0.runs { continuation.yield(.starting(name: $0.name, downloading: $0.downloading)) }
+            }
+        }
+        starting { _ in }
+        let task = Task {
+            let site: OpenedSite
+            do {
+                site = try await open(packageURL: packageURL) { downloading in starting { $0.downloading = downloading } }
+            } catch is CancellationError {
+                // The shell ended the iteration before the site was open.
+                continuation.finish()
+                return
+            } catch {
+                let failure = ShellFailureCopy.openFailed(error)
+                await Self.log(failure)
+                continuation.yield(.failed(name: folderName, message: failure.summary))
+                continuation.finish()
+                return
+            }
+            let name = site.displayName
+            starting { $0.name = name }
+            for await state in await site.runtime.observe() {
+                switch state {
+                case .idle:
+                    break
+                case .starting:
+                    starting { $0.runs = true }
+                case .ready(_, let url, _):
+                    start.withLock { $0.runs = false }
+                    continuation.yield(.ready(name: name, url: url))
+                case .failed(_, let message):
+                    start.withLock { $0.runs = false }
+                    let failure = ShellFailureCopy.preview(message: message)
+                    await Self.log(failure)
+                    continuation.yield(.failed(name: name, message: failure.summary))
+                }
+            }
+            continuation.finish()
+        }
+        continuation.onTermination = { _ in task.cancel() }
+        return stream
+    }
+
+    private static func log(_ failure: ShellFailureCopy.Failure) async {
+        guard let detail = failure.detail else { return }
+        await LogCenter.shared.append(source: "shell", level: .error, text: detail)
+    }
 
     /// Reads the package marker (site identity, #242), stops any previously-open site, and
     /// kicks off the container boot. Returns as soon as identity is known — `start()` runs
@@ -89,11 +157,15 @@ public actor ShellModel {
     ///   - onImageDownload: Called with `true` while this open waits for the container image to
     ///     download and with `false` when that ends. Not called when nothing needs downloading.
     /// - Returns: The opened site's identity, runtime, and edit router.
-    /// - Throws: `AnglesitePackage.PackageError` when the marker is missing or unreadable — the
-    ///   previously-open site (if any) is left running in that case.
+    /// - Throws: `AnglesitePackage.PackageError` when the marker is missing or unreadable, and
+    ///   `CancellationError` in a cancelled task — the previously-open site (if any) is left running
+    ///   in both cases.
     public func open(
         packageURL: URL, onImageDownload: @escaping @Sendable (Bool) -> Void = { _ in }
     ) throws -> OpenedSite {
+        // A shell that quits or opens another site cancels this open, and then nothing would stop the
+        // runtime that it starts.
+        try Task.checkCancellation()
         let package = AnglesitePackage(url: packageURL)
         let marker = try package.readMarker()
 
@@ -170,7 +242,7 @@ public actor ShellModel {
     /// unpackaged dev build run from the repo root. A missing bundle is non-fatal — the preview
     /// loads without it, matching `WebViewBridge`'s behavior when the bundle wasn't produced. The
     /// ordering/gating itself lives in `engineCandidates(environment:)`, a pure function kept
-    /// separate from this one's file I/O so `Tests/AnglesiteLinuxTests` can exercise it directly.
+    /// separate from this one's file I/O so `Tests/AnglesiteShellCoreTests` can exercise it directly.
     ///
     /// - Parameter environment: The process environment to consult (injectable for tests).
     /// - Returns: The engine source, or `nil` when no candidate file is readable.
