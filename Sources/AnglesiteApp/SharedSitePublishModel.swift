@@ -222,7 +222,7 @@ final class SharedSitePublishModel {
         liveTask?.cancel()
         liveTask = Task { [weak self, makeWatch] in
             guard let watch = await makeWatch() else { return }
-            await watch.run { state in await self?.show(state) }
+            await watch.run { [weak self] state in await self?.show(state) }
         }
     }
 
