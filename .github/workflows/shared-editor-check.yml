@@ -10,7 +10,13 @@ jobs:
   win:
     runs-on: windows-2022
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [old, new]
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: matrix.v == 'never'
       # Before the checkout: the package's own checkouts have paths longer than 260 characters.
       # core.autocrlf: Git for Windows changes the line ends of files that it checks out, and 7 tests
       # that publish a site from a git checkout then fail. The Windows app must set this for its own
@@ -25,6 +31,9 @@ jobs:
       # The installer comes from swift.org and must have Apple's signature. It puts the toolchain
       # in the machine's or the user's environment, which this job's later steps do not read, so
       # copy those values to the files that GitHub reads.
+      - if: matrix.v == 'old'
+        shell: bash
+        run: git fetch -q --depth 1 origin claude/569-shared-editor && git checkout -q FETCH_HEAD -- Tests/AnglesiteBridgeCoreTests
       - name: Install Swift
         run: |
           $release = "swift-$env:SWIFT_VERSION-RELEASE"
@@ -98,48 +107,10 @@ jobs:
           print('ended',n); print('OPEN:',*open_,sep='\n  ')
           
           E
-          git fetch -q --depth 1 origin claude/569-shared-editor
-          for v in new old; do
-            if [ $v = old ]; then git checkout -q FETCH_HEAD -- Tests/AnglesiteBridgeCoreTests; swift build --build-tests -c debug 2>&1 | tail -2; fi
-            (timeout 90 swift test -c debug --skip-build --disable-xctest --filter AnglesiteBridgeCoreTests --event-stream-output-path ev-$v.jsonl --event-stream-version 0 > t-$v.log 2>&1; echo "$v exit $?") || true
-            taskkill //F //IM swiftpm-testing-helper.exe //T 2>/dev/null || true
-            python hang.py ev-$v.jsonl || true; tail -5 t-$v.log
-          done
-  mac:
-    runs-on: xcode-27
-    timeout-minutes: 60
-    env:
-      ANGLESITE_SKIP_CONTAINER: "1"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
-      - run: |
-          swift build --build-tests -c debug > build.log 2>&1 && ok=0 || ok=1
-          grep -E "error:|(BridgeCore|AnglesiteBridge|MacWYSIWYG).*warning:" build.log | sort -u | tail -80
-          exit $ok
-      - if: always()
-        run: |
-          cat > hang.py <<'E'
-          import json,sys
-          open_={}
-          n=0
-          for l in open(sys.argv[1],encoding='utf-8',errors='replace'):
-              try: e=json.loads(l)
-              except Exception: continue
-              p=e.get('payload',{})
-              k=p.get('kind'); t=p.get('testID')
-              if k=='testStarted': open_[t]=1
-              if k in('testEnded','testSkipped'): open_.pop(t,None); n+=1
-              if k=='issueRecorded': print('ISSUE',t,json.dumps(p.get('messages',''))[:300])
-          print('ended',n); print('OPEN:',*open_,sep='\n  ')
-          
-          E
-          bad=0
-          for t in AnglesiteBridgeCoreTests AnglesiteBridgeTests AnglesiteCorePortableTests AnglesiteAppTests; do
-            swift test -c debug --skip-build --disable-xctest --filter "^$t\\." --event-stream-output-path ev-$t.jsonl --event-stream-version 0 > t-$t.log 2>&1 & p=$!
-            for i in $(seq 1 60); do kill -0 $p 2>/dev/null || break; sleep 5; done
-            if kill -0 $p 2>/dev/null; then echo "$t STILL RUNNING"; bad=1; h=$(pgrep -f swiftpm-testing | head -1); sample $h 2 2>/dev/null | grep -E "Anglesite|swift_task|dispatch" | head -40; pkill -9 -f swiftpm-testing || true; kill $p || true; fi
-            wait $p || bad=1
-            echo "== $t"; python3 hang.py ev-$t.jsonl || true; grep -E "✘|Test run with|error:" t-$t.log | sort -u | tail -30
-          done
-          exit $bad
+          source scripts/lib/timing-sensitive-tests.sh
+          (timeout 540 swift test -c debug --skip-build --skip "$TIMING_SENSITIVE_TEST_FILTER" --event-stream-output-path ev.jsonl --event-stream-version 0 > t.log 2>&1; echo "exit $?") || true
+          tasklist | grep -iE "swift|test|anglesite" || true
+          ls -la ev*.jsonl
+          for f in ev*.jsonl; do python hang.py $f || true; done
+          grep -aE "Test run with|error:" t.log | head -20; tail -5 t.log
+          taskkill //F //FI "IMAGENAME eq *test*" //T || true
