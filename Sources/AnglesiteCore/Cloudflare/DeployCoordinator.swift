@@ -269,7 +269,13 @@ public enum DeployCoordinator {
     /// conformance advisory) were visible. `"emdash-provision:<siteID>"` is the same for an EmDash
     /// site (`EmDashDeployTarget`).
     public static func deployLogSources(siteID: String) -> Set<String> {
-        ["deploy:\(siteID)", "deploy:\(siteID):build", "worker-provision:\(siteID)", "emdash-provision:\(siteID)"]
+        Set(["deploy:\(siteID)", "deploy:\(siteID):build"] + setupLogSources(siteID: siteID))
+    }
+
+    /// The sources of ``deployLogSources(siteID:)`` for the setup on Cloudflare. Their names don't start
+    /// with the deploy's, so a step of the deploy names them (`LogCenter.step`).
+    static func setupLogSources(siteID: String) -> [String] {
+        ["worker-provision:\(siteID)", "emdash-provision:\(siteID)"]
     }
 
     /// Worker-name resolution precedence (#740): prefer the site's already-established Worker name

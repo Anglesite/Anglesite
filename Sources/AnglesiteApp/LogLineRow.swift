@@ -42,9 +42,12 @@ extension ConsoleLevel.Severity {
 }
 
 /// One line in a log that an owner can open, such as the publish's. Warnings and errors have a
-/// symbol; the other lines are only text, because nearly all lines are like that.
+/// symbol; the other lines are only text, because nearly all lines are like that. A line in a group
+/// starts further in, as in a terminal.
 struct LogLineRow: View {
     let line: LogCenter.LogLine
+    /// The groups whose name the log shows, from `namedGroups`.
+    let groups: Set<UInt64>
     /// The text to show, when it isn't the line exactly as it was written.
     var text: String?
 
@@ -62,6 +65,7 @@ struct LogLineRow: View {
                 .foregroundStyle(severity == .error ? Color.red : Color.primary)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(.leading, CGFloat(line.depth(in: groups)) * 12)
         .accessibilityElement(children: .combine)
     }
 }

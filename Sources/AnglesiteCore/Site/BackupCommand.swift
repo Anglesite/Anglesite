@@ -109,18 +109,20 @@ public actor BackupCommand {
         siteID: String, siteDirectory: URL, snapshot: Bool = false, onProgress: ProgressHandler? = nil
     ) async -> Result {
         let source = "backup:\(siteID)"
-        let result = await backupSteps(
-            siteID: siteID, siteDirectory: siteDirectory, snapshot: snapshot, source: source, onProgress: onProgress)
-        switch result {
-        case .failed(let reason, _):
-            await LogCenter.shared.append(source: source, level: Task.isCancelled ? .info : .error, text: reason)
-        case .blocked(let failures, _):
-            let kinds = Set(failures.map(\.category.rawValue)).sorted().joined(separator: ", ")
-            await LogCenter.shared.append(
-                source: source, level: .error, text: "the safety check stopped the backup: \(kinds)")
-        case .succeeded, .noChanges: break
+        return await LogCenter.shared.step("backup", source: source) {
+            let result = await backupSteps(
+                siteID: siteID, siteDirectory: siteDirectory, snapshot: snapshot, source: source, onProgress: onProgress)
+            switch result {
+            case .failed(let reason, _):
+                await LogCenter.shared.append(source: source, level: Task.isCancelled ? .info : .error, text: reason)
+            case .blocked(let failures, _):
+                let kinds = Set(failures.map(\.category.rawValue)).sorted().joined(separator: ", ")
+                await LogCenter.shared.append(
+                    source: source, level: .error, text: "the safety check stopped the backup: \(kinds)")
+            case .succeeded, .noChanges: break
+            }
+            return result
         }
-        return result
     }
 
     private func backupSteps(

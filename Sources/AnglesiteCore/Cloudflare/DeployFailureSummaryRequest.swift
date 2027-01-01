@@ -61,7 +61,7 @@ public struct DeployFailureSummaryRequest: Equatable, Sendable {
         guard let step = Self.step(for: reason) else { return nil }
         let sources = step.logSources(siteID: siteID)
         let digest = DeployLogDigest.extract(
-            from: log.filter { sources.contains($0.source) }.map(\.text).joined(separator: "\n"))
+            from: log.filter { sources.contains($0.source) && !$0.isStepMark }.map(\.text).joined(separator: "\n"))
         guard !digest.isEmpty else { return nil }
         self.step = step
         self.reason = String(OwnerPhrasing.detail(reason: reason, exitCode: exitCode).prefix(Self.maxReasonCharacters))
