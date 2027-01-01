@@ -118,6 +118,18 @@ enum WYSIWYGSlashMenuItems {
         ])
     }
 
+    /// The words that the elements of the Insert menu start with.
+    static var elementWords: WYSIWYGPageElement.Words {
+        WYSIWYGPageElement.Words(
+            details: String(localized: "Details"),
+            open: String(localized: "Open"),
+            close: String(localized: "Close"),
+            navigation: String(localized: "Related pages", comment: "Insert menu: the name of a new navigation element, which a screen reader says. The owner can change it."),
+            search: String(localized: "Search"),
+            progress: String(localized: "Progress", comment: "Insert menu: the label of a new progress bar on the page. The owner can change it."),
+            meter: String(localized: "Level", comment: "Insert menu: the label of a new meter on the page, a bar that shows an amount such as free seats. The owner can change it."))
+    }
+
     private static func words(_ list: String) -> [String] {
         list.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }

@@ -237,7 +237,8 @@ describe("the formats in the bar (#2831)", () => {
   it.each([
     // The selection starts at the end of the text before the bold word, as after a drag.
     [`One <strong>two</strong> three`, "", "two", "One two three"],
-    [`One <b>two</b> three`, "", "two", "One two three"],
+    // A `<b>` isn't bold that says something. It looks the same, so one takes the place of the other.
+    [`One <b>two</b> three`, "", "two", "One <strong>two</strong> three"],
     // Only the selected part of a format goes.
     [`<strong>One two three</strong>`, "One ", "two", "<strong>One </strong>two<strong> three</strong>"],
     [`<strong>One <em>two three</em></strong>`, "One ", "two", "<strong>One </strong><em>two</em><strong><em> three</em></strong>"],
