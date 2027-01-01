@@ -32,6 +32,8 @@ enum AnglesiteWindowsContainerProbe {
                     posts: Int(arguments[3])!, photos: Int(arguments[4])!, photoBytes: Int(arguments[5])!)
             case "open" where arguments.count == 3:
                 try await Probe(site: URL(filePath: arguments[1]), storage: URL(filePath: arguments[2])).run()
+            case "loop" where arguments.count == 3:
+                try await Probe(site: URL(filePath: arguments[1]), storage: URL(filePath: arguments[2])).loop()
             default:
                 throw ProbeError("the arguments are in scripts/windows-container-probe/README.md")
             }
@@ -68,14 +70,8 @@ final class Probe {
         report("Get the container image", value: download)
         report("FIRST OPEN, without the image", value: begin.duration(to: clock.now) - download, limit: 300)
         try await checkPages(home)
-        try await guest("git count-objects -v; ls .git/objects/17 | wc -l; git config --global trace2.perfTarget /tmp/perf.log; git config --global trace2.perfBrief false; cat /proc/loadavg; grep -E 'Dirty|Writeback|MemAv' /proc/meminfo; ls -la .git | head -40")
         try await edits(home)
-        try await guest("cat /proc/loadavg; grep -E 'Dirty|Writeback|MemAv' /proc/meminfo; ls /proc/[0-9]*/cmdline | while read f; do tr '\\0' ' ' < $f | cut -c1-150; echo; done 2>/dev/null | grep -v '^$'; wc -l /tmp/perf.log; tail -80 /tmp/perf.log | cut -c1-230; : > /tmp/perf.log")
-        try await teammate(runtime, home, 30)
-        try await guest("date; cat /proc/loadavg; grep -E 'Dirty|Writeback|MemAv' /proc/meminfo; cut -c1-230 /tmp/perf.log; : > /tmp/perf.log")
-        try await teammate(runtime, home, 32)
-        try await guest("date; cat /proc/loadavg; grep -E 'Dirty|Writeback|MemAv' /proc/meminfo; grep -E 'start|exit|region_leave' /tmp/perf.log | cut -c1-230; : > /tmp/perf.log")
-        try await TestSite.git(["count-objects", "-v"], in: site)
+        try await teammate(runtime, home)
         try await commands()
         try await safetyCheck()
         try await memory(freeBefore)
@@ -93,6 +89,25 @@ final class Probe {
         try await checkPages(home)
         try await edits(home)
         await runtime.stop()
+    }
+
+    func loop() async throws {
+        let log = Task { await Probe.printLog() }
+        defer { log.cancel() }
+        for round in 1...40 {
+            let begin = clock.now
+            let (runtime, home) = try await open()
+            report("ROUND \(round) open", begin)
+            if round % 2 == 0 {
+                try await waitFor(try change(post: 7, in: site), at: TestSite.postPath(7), home)
+                try await commands()
+            }
+            if round % 5 == 0 { try await safetyCheck() }
+            let stop = clock.now
+            print("STOP \(round)")
+            await runtime.stop()
+            report("ROUND \(round) stop", stop)
+        }
     }
 
     private func open() async throws -> (LocalContainerSiteRuntime, URL) {
@@ -133,19 +148,12 @@ final class Probe {
     }
 
     /// Gets a teammate's commit on the PC, as a git pull does, while the site is open.
-    private func guest(_ command: String) async throws {
-        let result = try await control.exec(siteID: siteID, argv: ["sh", "-c", command], environment: [:], workingDirectory: "/workspace/site", onOutput: { line, _ in print("  TRACE \(line)") })
-        print("  TRACE exit \(result.exitCode)")
-    }
-
-    private func teammate(_ runtime: LocalContainerSiteRuntime, _ home: URL, _ post: Int) async throws {
-        guard await fetch(TestSite.postPath(post), home)?.status == 200 else { throw ProbeError("post 30 did not open") }
-        let pull = clock.now
-        let mark = try await commit(post: post)
-        report("The pull itself", pull)
+    private func teammate(_ runtime: LocalContainerSiteRuntime, _ home: URL) async throws {
+        guard await fetch(TestSite.postPath(30), home)?.status == 200 else { throw ProbeError("post 30 did not open") }
+        let mark = try await commit(post: 30)
         let begin = clock.now
         try await runtime.syncFromHost()
-        try await waitFor(mark, at: TestSite.postPath(post), home)
+        try await waitFor(mark, at: TestSite.postPath(30), home)
         report("A teammate's change on the page", begin)
     }
 

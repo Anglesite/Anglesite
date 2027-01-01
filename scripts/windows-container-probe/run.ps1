@@ -5,9 +5,9 @@
 # -Work gets the made-up site (about 5 GB) and the disk of the containers.
 param(
   [Parameter(Mandatory)][string]$Work,
-  [int]$Posts = 1900,
-  [int]$Photos = 2000,
-  [int]$PhotoBytes = 1073741
+  [int]$Posts = 60,
+  [int]$Photos = 20,
+  [int]$PhotoBytes = 100000
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path "$PSScriptRoot/../..").Path
@@ -31,5 +31,27 @@ if (-not (Test-Path $site)) {
   if ($LASTEXITCODE) { throw 'Could not make the site.' }
 }
 Remove-Item -Recurse -Force "$Work\storage" -ErrorAction SilentlyContinue
-& $probe open $site "$Work\storage" | Tee-Object "$Work\result.txt"
-exit $LASTEXITCODE
+$log = "$Work\loop.txt"
+$process = Start-Process -PassThru -NoNewWindow -FilePath $probe -ArgumentList 'loop', $site, "$Work\storage" -RedirectStandardOutput $log -RedirectStandardError "$Work\loop.err"
+$size = 0; $quiet = 0
+while (-not $process.HasExited) {
+  Start-Sleep 5
+  $now = (Get-Item $log).Length
+  if ($now -eq $size) { $quiet += 5 } else { $quiet = 0; $size = $now }
+  if ($quiet -ge 150) {
+    Get-Content $log | Select-String 'ROUND|STOP|FAILED'
+    Get-Content $log -Tail 30
+    '--- it hangs: the stacks'
+    $lldb = (Get-Command lldb.exe).Source
+    $lldb
+    Start-Process -NoNewWindow -FilePath $lldb -ArgumentList '-b', '-p', $process.Id, '-o', '"thread backtrace all"', '-o', 'detach' -RedirectStandardOutput "$Work\stacks.txt" -RedirectStandardError "$Work\stacks.err" -PassThru | Wait-Process -Timeout 240
+    Get-Content "$Work\stacks.txt" -Tail 900
+    Get-Content "$Work\stacks.err" -Tail 40
+    Get-Process | Where-Object Name -match 'wsl|vmmem|vmcompute' | Format-Table
+    Stop-Process $process
+    exit 1
+  }
+}
+Get-Content $log | Select-String 'ROUND|STOP|FAILED'
+Get-Content "$Work\loop.err" -Tail 20
+exit 0
