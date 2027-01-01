@@ -28,7 +28,10 @@ public struct PageElementStyle: Equatable, Sendable {
     /// rule has to be stronger still, or the change would not show. It is only when it must, because the
     /// selector is then hard to read. In a site with cascade layers it never must.
     ///
-    /// - Parameter marker: The class that the element has, or gets with this change.
+    /// - Parameters:
+    ///   - property: The name of the CSS property.
+    ///   - marker: The class that the element has, or gets with this change.
+    ///   - cascade: What the element has from all rules. `nil` when the preview did not report it.
     public func target(for property: String, marker: String, cascade: StyleCascade?) -> StyleTarget {
         let element = PageElementStyle(marker: marker, page: page, condition: condition)
         let states = condition.state == nil ? 0 : 1

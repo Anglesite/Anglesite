@@ -144,7 +144,9 @@ public struct StyleSiteValue: Equatable, Hashable, Sendable, Identifiable {
 
     /// The values of the site that fit `property`.
     ///
-    /// - Parameter variables: The custom properties that the element has, with what they give now.
+    /// - Parameters:
+    ///   - property: The property that takes the value.
+    ///   - variables: The custom properties that the element has, with what they give now.
     public static func values(for property: CSSProperty, among variables: [(name: String, value: String)]) -> [StyleSiteValue] {
         func all(where fits: (String, String) -> Bool) -> [StyleSiteValue] {
             variables.filter { fits($0.name, $0.value) }.map { StyleSiteValue(variable: $0.name, current: $0.value, step: nil) }

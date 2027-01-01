@@ -54,6 +54,7 @@ public struct StyleSections: Sendable {
     private let display: String?
 
     /// - Parameters:
+    ///   - catalog: The list of CSS properties.
     ///   - declarations: What the rule has in the source.
     ///   - reported: The same rule as the browser has it, where a shorthand is split. More than one part when
     ///     the source has nested rules between its declarations.
