@@ -730,19 +730,72 @@ final class WYSIWYGCanvasController {
     /// A refused insert shows the same message on the canvas as a refused drop, and is logged. It
     /// can be a site whose `blocks.manifest.json` has no block with this name.
     func insertBlock(_ item: WYSIWYGSlashMenuItem, logCenter: LogCenter = .shared) async {
-        if await insertAtCaret(item.block) {
+        await addBlock(item.block, logCenter: logCenter)
+    }
+
+    private func addBlock(_ block: WYSIWYGSlashMenuItem.Block, logCenter: LogCenter) async {
+        if await insertAtCaret(block) {
             dismissDropFailure()
             return
         }
-        switch await insertBlock(item.block, at: model.placeForNewBlock(after: selectedBlockId)) {
+        let result = await insertBlock(block, at: model.placeForNewBlock(after: selectedBlockId))
+        await reportInsert(of: block.componentName, result, logCenter: logCenter)
+    }
+
+    private func reportInsert(of name: String, _ result: OpResult, logCenter: LogCenter) async {
+        switch result {
         case .applied:
             dismissDropFailure()
         case .rejected(let reason, let message, _):
             await logCenter.append(
                 source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
-                text: "insert of \(item.block.componentName) was refused: \(reason.rawValue) — \(message ?? "no detail")")
+                text: "insert of \(name) was refused: \(reason.rawValue) — \(message ?? "no detail")")
             reportDropFailure(WYSIWYGDropFailure.refused(reason: reason, message: message, subject: .block))
         }
+    }
+
+    /// Whether the Insert menu can add `element` at the selected block (`BlockModel.addition`). A search
+    /// form sends the visitor to the site's search page, so a site without that page has no use for one.
+    func canAdd(_ element: WYSIWYGPageElement) -> Bool {
+        if element == .search {
+            guard let page = mediaSiteDirectory?.appending(path: WYSIWYGPageElement.searchPageSource),
+                  FileManager.default.fileExists(atPath: page.path(percentEncoded: false)) else { return false }
+        }
+        return addition(of: element) != nil
+    }
+
+    private func addition(of element: WYSIWYGPageElement) -> BlockModel.Addition? {
+        model.addition(of: element, selected: selectedBlockId, words: WYSIWYGSlashMenuItems.elementWords)
+    }
+
+    /// Adds `element` from the Insert menu, with all that it needs. Most are new blocks, which go where
+    /// every new block goes. A header, a footer, a figure and a heading group change what is there.
+    func add(_ element: WYSIWYGPageElement, logCenter: LogCenter = .shared) async {
+        switch addition(of: element) {
+        case nil: return
+        case .block(let block)?: return await addBlock(block, logCenter: logCenter)
+        case .change?: break
+        }
+        // What was typed is part of what the change goes around.
+        if isEditingText { await saveText() }
+        guard case .change(let op, let newId)? = addition(of: element) else { return }
+        await reportInsert(of: element.rawValue, await submitAndSelectNew(op, selecting: newId), logCenter: logCenter)
+    }
+
+    /// Ends the edit of a text, and waits until what was typed is saved.
+    private func saveText() async {
+        _ = try? await webView?.callAsyncJavaScript(
+            "await window.__anglesiteWysiwygBlockTyping?.save()", arguments: [:], in: nil, contentWorld: .page)
+    }
+
+    /// Insert ▸ Line Break, which is ⇧Return in the text.
+    func insertLineBreak() {
+        webView?.evaluateJavaScript("window.__anglesiteWysiwygRichTextEditor?.insertLineBreak()")
+    }
+
+    /// Insert ▸ Line Break Opportunity.
+    func insertWordBreak() {
+        webView?.evaluateJavaScript("window.__anglesiteWysiwygRichTextEditor?.insertWordBreak()")
     }
 
     /// The page adds the block itself, so that the edit goes on in it. `false` with no caret in a text.
@@ -779,17 +832,18 @@ final class WYSIWYGCanvasController {
             .insertBlock(parentId: parentId, slot: slot, index: index, newId: newId, block: block), undoActionName: undoActionName)
     }
 
-    private func submitAndSelectNew(_ op: Op, undoActionName: String? = nil) async -> OpResult {
+    /// Selects the new block that `op` adds, or the one inside it with the id `selecting`.
+    private func submitAndSelectNew(_ op: Op, selecting: BlockId? = nil, undoActionName: String? = nil) async -> OpResult {
         let before = model
         let result = await submitReportingReversal(op, undoActionName: undoActionName).result
         if case .applied(let newModel) = result {
-            let newId: BlockId? = switch op {
+            let added: BlockId? = switch op {
             case .insertBlock(_, _, _, let id, _): id
             case .replaceBlocks(_, _, _, let inserted): inserted.first { !$0.existing }?.node.id
             default: nil
             }
             // The sidecar gives the block an id of its own.
-            if let id = newId.map({ newModel.placedId(of: $0, by: op, on: before) ?? $0 }) {
+            if let id = (selecting ?? added).map({ newModel.placedId(of: $0, by: op, on: before) ?? $0 }) {
                 selectedBlockId = id
                 pushSelectionToEngine(id)
             }
@@ -990,6 +1044,14 @@ final class WYSIWYGCanvasController {
         // The page opens it again when the address field closes.
         textBar.close()
         Task { await linkPopover.present(in: webView) }
+    }
+
+    /// Format ▸ Phrase ▸ Date or Time… and Ruby Annotation… (#2831): asks for the value over the selected
+    /// text. Beeps where no text is selected.
+    func presentValueEditor(_ kind: WYSIWYGValueEdit.Kind) {
+        guard let webView else { return }
+        textBar.close()
+        Task { await linkPopover.presentValue(kind, in: webView) }
     }
 
     /// Format ▸ Remove Link — unwraps the link under the caret or selection (#2216).
