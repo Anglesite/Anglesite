@@ -51,7 +51,9 @@ final class SharedSiteModel {
             templateDirectory: TemplateRuntime.resolve().url)
         let generation = generation
         let schedule = SharedSiteSchedule(check: {
-            try await updater.update { await isEditing() }
+            // A window can be open for days, and a sign-in can end after some hours.
+            await GitHubOAuthTokenSource.shared.refreshIfNeeded(for: GitHubAppRegistration.anglesite, in: KeychainStore())
+            return try await updater.update { await isEditing() }
         }, onChange: { [weak self] status, update in
             guard let self, await self.show(status, generation: generation), let update else { return }
             await didChange(update)

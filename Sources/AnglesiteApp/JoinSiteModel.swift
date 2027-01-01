@@ -71,11 +71,7 @@ final class JoinSiteModel {
         }
         self.readToken = readToken ?? {
             let store = KeychainStore()
-            if let gitHubApp {
-                let client = GitHubDeviceFlowClient()
-                _ = await GitHubOAuthTokenSource.shared.refreshIfNeeded(
-                    in: store, refresh: { try await client.refresh(clientID: gitHubApp.clientID, refreshToken: $0) }, verifier: verifier)
-            }
+            await GitHubOAuthTokenSource.shared.refreshIfNeeded(for: gitHubApp, in: store, verifier: verifier)
             return try? store.readGitHubToken()
         }
         self.storeToken = storeToken ?? { try KeychainStore().writeGitHubToken($0) }

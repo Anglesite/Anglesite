@@ -22,6 +22,9 @@ import Foundation
 ///   working. If expiration stays on, the token is still refreshed before each publish
 ///   (``GitHubOAuthTokenSource``), but a backup push or security-alert read more than eight hours
 ///   after the last publish would fail until the next one.
+///   A site that a team edits refreshes it in its regular check. GitHub lets
+///   [only apps registered before January 5, 2027](https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/refreshing-user-access-tokens)
+///   turn expiration off.
 /// - **Where can it be installed:** any account.
 ///
 /// The client ID is public (it appears in the device-flow request and in the authorization page
