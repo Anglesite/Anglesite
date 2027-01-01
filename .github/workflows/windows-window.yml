@@ -5,8 +5,6 @@ name: Windows window
 # docs/ci-troubleshooting.md, "windows-window".
 
 on:
-  push:
-    branches: [claude/569-windows-ui-parts] # TEMPORARY
   pull_request:
     branches: [main]
     paths:
@@ -112,15 +110,6 @@ jobs:
           name: windows-window-pictures-${{ matrix.arch }}
           path: ${{ runner.temp }}/*.png
           if-no-files-found: warn
-
-      - name: TEMPORARY print the pictures
-        if: always()
-        run: |
-          foreach ($name in 'test-page', 'site') {
-            if (-not (Test-Path "$env:RUNNER_TEMP\$name.png")) { continue }
-            $text = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:RUNNER_TEMP\$name.png"))
-            for ($i = 0; $i -lt $text.Length; $i += 4000) { "$name|" + $text.Substring($i, [Math]::Min(4000, $text.Length - $i)) }
-          }
 
       - name: Put the window in one folder
         run: packaging/windows/pack-test-window.ps1 -Output "$env:RUNNER_TEMP\pack"
