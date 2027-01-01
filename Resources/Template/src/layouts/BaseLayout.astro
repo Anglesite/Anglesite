@@ -6,6 +6,7 @@ import SiteHeader from "../components/SiteHeader.astro";
 import { readConfig, siteLang } from "../../scripts/config";
 import LanguageLinks from "../lib/LanguageLinks.astro";
 import { pageTranslations } from "../lib/translations.ts";
+import { pageDirection } from "../lib/text-direction.ts";
 import { readAnglesiteConfig, pickRunningExperiment } from "../../scripts/anglesite-config";
 import { GOAL_BEACON_SCRIPT_PATH } from "../../scripts/experiments-paths.ts";
 import { licensingPolicy, siteLicense } from "../lib/licensing-data.ts";
@@ -148,7 +149,7 @@ const siteName = readConfig("SITE_NAME");
 ---
 
 <!doctype html>
-<html lang={effectiveLang}>
+<html lang={effectiveLang} dir={pageDirection(effectiveLang)}>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />

@@ -45,6 +45,12 @@ test("site language: the site default, a per-entry override and connected transl
       "utf8",
     );
 
+    await writeFile(
+      join(fixtureDir, "src/pages/shalom.md"),
+      '---\nlayout: ../layouts/BaseLayout.astro\ntitle: "שלום"\nlang: "he"\n---\n\nשלום.\n',
+      "utf8",
+    );
+
     // #2947: an .astro page can't state its language, so the connection to its translation does.
     await mkdir(join(fixtureDir, "src/pages/es"), { recursive: true });
     await writeFile(
@@ -94,6 +100,11 @@ test("site language: the site default, a per-entry override and connected transl
         "a plain Markdown page using the layout: frontmatter mechanism must render its lang override " +
           "(frontmatter is passed as Astro.props.frontmatter, not spread at the top level)",
       );
+      assert.match(html, /<html lang="de">/, "a page that goes from left to right needs no dir");
+    }
+    {
+      const html = await readFile(join(fixtureDir, "dist/shalom/index.html"), "utf8");
+      assert.match(html, /<html lang="he" dir="rtl">/, "a page in Hebrew must go from right to left");
     }
     {
       const alternates = [
