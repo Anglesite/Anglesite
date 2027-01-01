@@ -27,60 +27,66 @@ const ATTRIBUTES = new Set([
 const HOLDERS = ".katex-display, .katex, mjx-container, .MathJax_Display, .MathJax, .mwe-math-element";
 /** Those of them around a formula on a line of its own. */
 const BLOCK_HOLDERS = '.katex-display, .MathJax_Display, mjx-container[display="true"], .mwe-math-element:has(.mwe-math-fallback-image-display)';
+const NAMESPACE = "http://www.w3.org/1998/Math/MathML";
 const TEX = "application/x-tex";
 
 export interface ForeignFormula {
   /** The element that the formula takes the place of. */
   element: Element;
-  /** The formula as a `<math>` element on one line, with its LaTeX when the other site has that. */
-  source: string;
+  /** The formula as a new `<math>` element, with its LaTeX when the other site has that. */
+  math: Element;
   /** The LaTeX, or only the letters and numbers, for a place that has only text. */
   words: string;
 }
 
-/** The formula that `el` is or holds. `null` for any other element, and for one that
- *  holds none, or more than one. */
-export function foreignFormula(el: Element): ForeignFormula | null {
-  const isHolder = el.matches(HOLDERS);
-  if (el.localName !== "math" && !isHolder) return null;
-  const math = el.localName === "math" ? el : mathIn(el);
-  return math?.querySelector("mi, mn, mo, ms, mtext") ? read(math, el) : null;
+/** The formula that `el` is or holds, for `doc`. `null` for any other element, and for one that holds none,
+ *  or more than one. */
+export function foreignFormula(el: Element, doc: Document): ForeignFormula | null {
+  const math = el.localName === "math" ? el : el.matches(HOLDERS) ? mathIn(el) : null;
+  return math?.querySelector("mi, mn, mo, ms, mtext") ? read(math, el, doc) : null;
 }
 
 /** Every formula in `root`, in order. One in a piece of code is an example, and stays. */
-export function foreignFormulas(root: ParentNode): ForeignFormula[] {
+export function foreignFormulas(root: ParentNode, doc: Document): ForeignFormula[] {
   const found: ForeignFormula[] = [];
   for (const el of Array.from(root.querySelectorAll(`math, ${HOLDERS}`))) {
     if (el.closest("pre, code") || found.some(({ element }) => element.contains(el))) continue;
-    const formula = foreignFormula(el);
+    const formula = foreignFormula(el, doc);
     if (formula) found.push(formula);
   }
   return found;
 }
 
-function mathIn(holder: Element): Element | null {
-  const all = Array.from(holder.querySelectorAll("math")).filter((math) => !math.parentElement?.closest("math"));
-  if (all.length > 0) return all.length === 1 ? all[0]! : null;
-  // MathJax 2 can have it only in an attribute.
-  const source = holder.getAttribute("data-mathml") ?? holder.querySelector("[data-mathml]")?.getAttribute("data-mathml");
-  const body = source ? new DOMParser().parseFromString(source, "text/html").body : null;
-  return body?.querySelector("math") ?? null;
+/** `math` as the source of a page has it: in an Astro page, a brace starts an expression. The signs that
+ *  nobody can see, such as the one for "of" in sin x, are character references. */
+export function markupOf(math: Element): string {
+  return math.outerHTML.replace(/[{}\u2061-\u2064]/g, (character) => `&#${character.charCodeAt(0)};`);
 }
 
-function read(math: Element, el: Element): ForeignFormula {
+function mathIn(holder: Element): Element | null {
+  const all = Array.from(holder.querySelectorAll("math")).filter((math) => !math.parentElement?.closest("math"));
+  return all.length === 1 ? all[0]! : null;
+}
+
+function read(math: Element, el: Element, doc: Document): ForeignFormula {
   const latex = latexOf(math, el);
-  const content = Array.from(math.childNodes).map((node) => markup(node, latex !== "")).join("");
-  const body = Array.from(math.children).length === 1 && content.startsWith("<mrow>") ? content : `<mrow>${content}</mrow>`;
-  const label = el.localName === "math" ? math.getAttribute("aria-label")?.trim() : "";
-  const isBlock = math.getAttribute("display") === "block" || math.getAttribute("mode") === "display" || el.matches(BLOCK_HOLDERS);
-  const start = `<math${isBlock ? ' display="block"' : ""}${label ? ` aria-label="${escaped(label)}"` : ""}>`;
-  return {
-    element: el,
-    source: latex === ""
-      ? `${start}${body}</math>`
-      : `${start}<semantics>${body}<annotation encoding="${TEX}">${escaped(latex)}</annotation></semantics></math>`,
-    words: latex === "" ? lettersOf(math) : `$${latex}$`,
+  const create = (tag: string, ...content: Node[]): Element => {
+    const created = doc.createElementNS(NAMESPACE, tag);
+    created.append(...content);
+    return created;
   };
+  const content = clean(math, doc, latex !== "");
+  const isOne = content.length === 1 && (content[0] as Element).localName === "mrow";
+  const body = isOne ? content[0]! : create("mrow", ...content);
+  const words = latex === "" ? (body.textContent ?? "").replace(/[\u2061-\u2064]/g, "").trim() : `$${latex}$`;
+  const annotation = create("annotation", doc.createTextNode(latex));
+  annotation.setAttribute("encoding", TEX);
+  const made = create("math", latex === "" ? body : create("semantics", body, annotation));
+  const isBlock = math.getAttribute("display") === "block" || math.getAttribute("mode") === "display" || el.matches(BLOCK_HOLDERS);
+  if (isBlock) made.setAttribute("display", "block");
+  const label = el === math ? math.getAttribute("aria-label")?.trim() : "";
+  if (label) made.setAttribute("aria-label", label);
+  return { element: el, math: made, words };
 }
 
 /** The LaTeX that the formula was written in, on one line. */
@@ -96,34 +102,28 @@ function latexOf(math: Element, el: Element): string {
   return /^\{\\(?:display|text)style (.*)\}$/.exec(line)?.[1]?.trim() ?? line;
 }
 
-function lettersOf(math: Element): string {
-  const copy = math.cloneNode(true) as Element;
-  for (const annotation of Array.from(copy.querySelectorAll("annotation, annotation-xml"))) annotation.remove();
-  return (copy.textContent ?? "").replace(/[\u2061-\u2064]/g, "").replace(/\s+/g, " ").trim();
-}
-
-function markup(node: Node, hasLaTeX: boolean): string {
-  if (node.nodeType === 3 /* Node.TEXT_NODE */) {
-    const text = (node.textContent ?? "").replace(/[ \t\n\r\f]+/g, " ");
-    return text === " " ? "" : escaped(text);
-  }
-  if (node.nodeType !== 1 /* Node.ELEMENT_NODE */) return ""; // such as MathType's own form of it, in a comment
-  const el = node as Element;
-  const tag = el.localName;
-  if (/^(?:annotation(?:-xml)?|script|style)$/.test(tag)) return "";
-  const content = Array.from(el.childNodes).map((child) => markup(child, hasLaTeX)).join("");
-  // `<semantics>` is only there to hold the annotations, and an element of HTML has no place here.
-  if (tag === "semantics" || !MATHML_ELEMENTS.has(tag)) return content;
-  const attributes = Array.from(el.attributes).filter(({ name, value }) => {
-    // KaTeX and MathJax write this on each `(` of `f(x)`. With no LaTeX, the Equation sheet couldn't change
-    // such a bracket. Without it, the bracket is as high as what is in it.
-    if (name === "stretchy" && value === "false" && !hasLaTeX) return false;
-    return ATTRIBUTES.has(name);
+/** What is in `parent`, as new nodes of `doc`, with only MathML in them. */
+function clean(parent: Element, doc: Document, hasLaTeX: boolean): Node[] {
+  return Array.from(parent.childNodes).flatMap((node): Node[] => {
+    if (node.nodeType === 3 /* Node.TEXT_NODE */) {
+      const text = (node.textContent ?? "").replace(/[ \t\n\r\f]+/g, " ");
+      return text === " " ? [] : [doc.createTextNode(text)];
+    }
+    if (node.nodeType !== 1 /* Node.ELEMENT_NODE */) return []; // such as MathType's own form of it, in a comment
+    const el = node as Element;
+    const tag = el.localName;
+    if (/^(?:annotation(?:-xml)?|script|style)$/.test(tag)) return [];
+    const content = clean(el, doc, hasLaTeX);
+    // `<semantics>` is only there to hold the annotations, and an element of HTML has no place here.
+    if (tag === "semantics" || !MATHML_ELEMENTS.has(tag)) return content;
+    const copy = doc.createElementNS(NAMESPACE, tag);
+    copy.append(...content);
+    for (const { name, value } of Array.from(el.attributes)) {
+      // KaTeX and MathJax write this on each `(` of `f(x)`. With no LaTeX, the Equation sheet couldn't change
+      // such a bracket. Without it, the bracket is as high as what is in it.
+      if (name === "stretchy" && value === "false" && !hasLaTeX) continue;
+      if (ATTRIBUTES.has(name)) copy.setAttribute(name, value);
+    }
+    return [copy];
   });
-  return `<${tag}${attributes.map(({ name, value }) => ` ${name}="${escaped(value)}"`).join("")}>${content}</${tag}>`;
-}
-
-/** Text in HTML and in an Astro page, where a brace starts an expression. */
-function escaped(text: string): string {
-  return text.replace(/[&<>"{}\u00a0\u2061-\u2064]/g, (character) => `&#${character.charCodeAt(0)};`);
 }

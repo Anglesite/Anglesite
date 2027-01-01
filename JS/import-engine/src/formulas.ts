@@ -1,4 +1,4 @@
-import { foreignFormulas } from "../../wysiwyg-engine/src/foreign-formula.ts";
+import { foreignFormulas, markupOf } from "../../wysiwyg-engine/src/foreign-formula.ts";
 
 /** What stands for the formulas of a page while Readability and Turndown read the rest of it. */
 export interface TakenFormulas {
@@ -12,8 +12,8 @@ export interface TakenFormulas {
  * Puts a sign in the place of each formula in `root`. Readability would take the MathML of Wikipedia
  * out, because it is hidden there, and Turndown would leave only the letters of a formula.
  */
-export function takeFormulas(root: ParentNode): TakenFormulas {
-  const formulas = foreignFormulas(root);
+export function takeFormulas(root: HTMLElement): TakenFormulas {
+  const formulas = foreignFormulas(root, root.ownerDocument);
   formulas.forEach(({ element }, index) => {
     // MathJax 2 has the LaTeX in a script after the formula.
     const script = element.nextElementSibling;
@@ -26,7 +26,7 @@ export function takeFormulas(root: ParentNode): TakenFormulas {
       return formula ? change(formula) : sign;
     });
   return {
-    inMarkdown: (markdown) => replaced(markdown, ({ source }) => withoutMarks(source)),
+    inMarkdown: (markdown) => replaced(markdown, ({ math }) => withoutMarks(markupOf(math))),
     inText: (text) => replaced(text, ({ words }) => words),
   };
 }

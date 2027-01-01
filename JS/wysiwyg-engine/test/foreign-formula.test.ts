@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import { foreignFormulas } from "../src/foreign-formula.js";
+import { foreignFormulas, markupOf } from "../src/foreign-formula.js";
 import { formulaSource } from "../src/formula.js";
 import { cleanHtml } from "../src/paste-cleaner.js";
 
@@ -23,7 +23,7 @@ const WIKIPEDIA =
 function sources(html: string): string[] {
   const { body } = document.implementation.createHTMLDocument("");
   body.innerHTML = html;
-  return foreignFormulas(body).map(({ source }) => source);
+  return foreignFormulas(body, document).map(({ math }) => markupOf(math));
 }
 
 describe("formulas of other websites", () => {
@@ -37,7 +37,7 @@ describe("formulas of other websites", () => {
     ["MathJax 3", MATHJAX('display="true"', `<math ${MATH} display="block"><msup data-mjx-texclass="ORD"><mi>x</mi><mn>2</mn></msup></math>`),
       '<math display="block"><mrow><msup><mi>x</mi><mn>2</mn></msup></mrow></math>'],
     ["MathJax 2",
-      `<span class="MathJax_Preview"></span><div class="MathJax_Display"><span class="MathJax" data-mathml="&lt;math&gt;&lt;msup&gt;&lt;mi&gt;x&lt;/mi&gt;&lt;mn&gt;2&lt;/mn&gt;&lt;/msup&gt;&lt;/math&gt;"><nobr><span class="math">x2</span></nobr></span></div><script type="math/tex; mode=display">x^2 % power</script>`,
+      `<span class="MathJax_Preview"></span><div class="MathJax_Display"><span class="MathJax" data-mathml="&lt;math&gt;…"><nobr aria-hidden="true"><span class="math">x2</span></nobr><span class="MJX_Assistive_MathML" role="presentation"><math><msup><mi>x</mi><mn>2</mn></msup></math></span></span></div><script type="math/tex; mode=display">x^2 % power</script>`,
       BLOCK],
     ["Wikipedia", WIKIPEDIA,
       '<math><semantics><mrow><mstyle displaystyle="true" scriptlevel="0"><msup><mi>x</mi><mrow><mn>2</mn></mrow></msup></mstyle></mrow><annotation encoding="application/x-tex">x^&#123;2&#125;</annotation></semantics></math>'],
@@ -52,7 +52,7 @@ describe("formulas of other websites", () => {
 
   it("takes nothing that loads or runs, and leaves an example in code", () => {
     expect(sources('<math href="javascript:a()" onclick="a()"><mtext><a href="https://e.example">so</a><img src="x" onerror="a()"><script>a()</script> x &lt;b></mtext><mi style="background:url(x)">{</mi></math>'))
-      .toEqual(["<math><mrow><mtext>so x &#60;b&#62;</mtext><mi>&#123;</mi></mrow></math>"]);
+      .toEqual(["<math><mrow><mtext>so x &lt;b&gt;</mtext><mi>&#123;</mi></mrow></math>"]);
     expect(sources("<pre><math><mi>x</mi></math></pre><code><math><mi>x</mi></math></code>")).toEqual([]);
     expect(sources(`<span class="katex">x</span><math>x</math><span class="MathJax">${SQUARE}${SQUARE}</span>`)).toEqual([SQUARE, SQUARE]);
   });

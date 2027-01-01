@@ -1,5 +1,5 @@
 import type { BlockModel, RichTextRun } from "./types.js";
-import { MATHML_ELEMENTS, foreignFormula } from "./foreign-formula.js";
+import { MATHML_ELEMENTS, foreignFormula, markupOf } from "./foreign-formula.js";
 import { BLOCK_ID_ATTR } from "./hit-test.js";
 
 /**
@@ -29,9 +29,6 @@ const isHolder = (node: Node | null): node is HTMLElement => (node as Element | 
 /** `text` without the characters that only keep a place for the caret. */
 export const withoutFiller = (text: string): string => text.replaceAll(FILLER, "");
 
-/** Text in HTML and in an Astro page, where a brace starts an expression. */
-const escapeBraces = (html: string): string => html.replaceAll("{", "&#123;").replaceAll("}", "&#125;");
-
 /** The `<math>` elements in `root`, and not those in another one. */
 export function formulasIn(root: ParentNode): Element[] {
   return Array.from(root.querySelectorAll("math")).filter((math) => !math.parentElement?.closest("math"));
@@ -48,7 +45,7 @@ export function formulaSource(math: Element): string {
       if (name.startsWith("data-astro-") || name === BLOCK_ID_ATTR) el.removeAttribute(name);
     }
   }
-  return escapeBraces(copy.outerHTML);
+  return markupOf(copy);
 }
 
 /** A `<math>` for `source`, which is one whole `<math>` element. `null` for anything else. */
@@ -61,27 +58,36 @@ export function createFormula(source: string, doc: Document): Element | null {
   return doc.importNode(math as Element, true);
 }
 
-/**
- * The formula in copied HTML: one that this editor put there, as it was, or one of another website. Any page
- * can write the attribute of this editor too, and its text goes into the owner's page, so it must be only
- * MathML that can't run or load anything. `null` when `el` is no formula.
- */
-export function copiedFormula(el: Element, doc: Document): Element | null {
-  const own = el.localName === "math" ? ownFormula(el, doc) : null;
-  if (own) return own;
-  const foreign = foreignFormula(el);
-  return foreign && createFormula(foreign.source, doc);
+/** A tag of MathML with its attributes, or text. */
+const PART = /<(\/?)([a-z]+)((?:\s+[a-z][\w:-]*(?:\s*=\s*(?:"[^"<]*"|'[^'<]*'|[^\s"'<>=`]+))?)*)\s*\/?>|[^<]+/giy;
+/** An attribute that can run or load something. */
+const ACTIVE = /^on|href$|^src$|^style$/i;
+
+/** Whether `source` is one `<math>` element with only MathML in it, and nothing that runs or loads. */
+function isPlainSource(source: string): boolean {
+  if (!/^<math[\s>]/i.test(source) || source.search(/<\/math\s*>/i) !== source.lastIndexOf("</")) return false;
+  PART.lastIndex = 0;
+  let end = 0;
+  for (let part = PART.exec(source); part; part = PART.exec(source)) {
+    end = PART.lastIndex;
+    const [, , tag, attributes] = part;
+    if (tag === undefined) continue;
+    const names = (attributes ?? "").replace(/=\s*(?:"[^"]*"|'[^']*'|\S+)/g, " ").trim().split(/\s+/);
+    if (!MATHML_ELEMENTS.has(tag.toLowerCase()) || names.some((name) => ACTIVE.test(name))) return false;
+  }
+  return end === source.length && source.endsWith(">");
 }
 
-function ownFormula(math: Element, doc: Document): Element | null {
-  const source = math.getAttribute(SOURCE_ATTR);
-  if (source === null) return null;
-  const formula = createFormula(source, doc.implementation.createHTMLDocument(""));
-  if (!formula) return null;
-  const isPlain = [formula, ...Array.from(formula.querySelectorAll("*"))].every((el) =>
-    MATHML_ELEMENTS.has(el.localName) && el.namespaceURI === "http://www.w3.org/1998/Math/MathML" &&
-      Array.from(el.attributes).every(({ name }) => !/^on|href$|^src$|^style$/i.test(name)));
-  return isPlain ? doc.importNode(formula, true) : null;
+/**
+ * The formula in copied HTML: one that this editor put there, as it was, or one of another website. Any page
+ * can write the attribute of this editor too, and its text goes into the owner's page, so that text must be
+ * only MathML that can't run or load anything. It isn't read as HTML here. `null` when `el` is no formula.
+ */
+export function copiedFormula(el: Element, doc: Document): Element | null {
+  const math = foreignFormula(el, doc)?.math ?? null;
+  const source = el.localName === "math" ? el.getAttribute(SOURCE_ATTR) : null;
+  if (math && source !== null && isPlainSource(source)) math.setAttribute(SOURCE_ATTR, source);
+  return math;
 }
 
 /** The sources of the formulas in `runs`, in order. */
