@@ -268,6 +268,17 @@ test("the consent banner and the install prompt go away, and keep room while the
   }
 });
 
+test("the preferences also show when the site's own script doesn't open the dialog", () => {
+  const sheet = new Stylesheet(stylesIn(join(template, "integrations/components/ConsentBanner.astro")));
+  const value = (state: string, property: string) => {
+    const root = parsePage(page(`<dialog class="consent-modal" ${state}></dialog>`))!;
+    return new Cascade(sheet, { width: 390, height: 844, touch: true }).value(root.children[1].children[0], property);
+  };
+  assert.deepEqual([value("", "display"), value("", "position")], ["block", "fixed"]);
+  assert.equal(value("hidden", "display"), "none");
+  assert.notEqual(value("open", "position"), "fixed");
+});
+
 test("each stylesheet keeps a control at 24 pixels or more", () => {
   const sheets = ["src", ...readdirSync(join(template, "packs")).map((pack) => `packs/${pack}/src`)].map((source) => join(template, source, "styles/global.css"));
   const root = parsePage(page('<button>Go</button><input type="email"><select></select>'))!;
