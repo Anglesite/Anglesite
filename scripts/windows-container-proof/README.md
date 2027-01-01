@@ -9,7 +9,7 @@ It calls Microsoft's API for [WSL containers](https://learn.microsoft.com/window
 1. It makes a site from the app's template, with 1,900 made-up posts and 2 GB of made-up photos.
 2. It starts a virtual machine and gets the container image.
 3. It opens the site the first time: it copies the site into the container, starts Astro and the MCP server, and waits for the home page.
-4. It changes five posts on Windows, and measures the time until each change is on its page.
+4. It changes nine posts on Windows, and measures the time until each change is on its page.
 5. It stops the virtual machine, and opens the site a second time. The copy of the site is still on the container's disk.
 
 ## Limits

@@ -159,7 +159,8 @@ final class Measurement {
     /// for the new text on the page.
     private func edits(_ container: Container) throws {
         var times: [Duration] = []
-        for number in [100, 500, 900, 1300, 1700] {
+        var copies: [Duration] = []
+        for number in stride(from: 100, to: 1900, by: 200) {
             let path = TestSite.postPath(number)
             guard fetch(path, seconds: 120)?.status == 200 else { throw ProofError(description: "\(path) did not open") }
             let mark = "edit-\(UInt32.random(in: .min ... .max))"
@@ -174,14 +175,19 @@ final class Measurement {
                 guard begin.duration(to: clock.now) < .seconds(60) else {
                     throw ProofError(description: "the change in \(path) did not show in 60 s")
                 }
-                Thread.sleep(forTimeInterval: 0.02)
+                // Not more often: each request is work for Astro, and slows the change itself.
+                Thread.sleep(forTimeInterval: 0.1)
             }
             times.append(begin.duration(to: clock.now))
+            copies.append(copied)
             print("  edit of post \(number): in the container after \(seconds(copied)), on the page after \(seconds(times.last!))")
         }
         times.sort()
-        report("AN EDIT ON THE PAGE, middle of 5", value: times[2], limit: 2)
-        report("AN EDIT ON THE PAGE, slowest of 5", value: times[4], limit: 2)
+        copies.sort()
+        // The rest of the time is Astro's own, which reads all posts again for each change.
+        report("An edit in the container, middle of \(copies.count)", value: copies[copies.count / 2])
+        report("AN EDIT ON THE PAGE, middle of \(times.count)", value: times[times.count / 2], limit: 2)
+        report("AN EDIT ON THE PAGE, slowest of \(times.count)", value: times.last!, limit: 2)
     }
 
     private func memory(_ container: Container, _ freeBefore: UInt64) throws {
