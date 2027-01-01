@@ -18,9 +18,9 @@ const kind = provider ?? (formEndpoint.startsWith("http") ? "formspree" : "cloud
 {kind === "formspree" && (
   <form action={formEndpoint} method="POST" class="contact-form contact-form--formspree">
     <label for="contact-name">Name</label>
-    <input id="contact-name" type="text" name="name" required />
+    <input id="contact-name" type="text" name="name" autocomplete="name" required />
     <label for="contact-email">Email</label>
-    <input id="contact-email" type="email" name="email" required />
+    <input id="contact-email" type="email" name="email" autocomplete="email" required />
     <label for="contact-message">Message</label>
     <textarea id="contact-message" name="message" required></textarea>
     <button type="submit">{buttonText}</button>

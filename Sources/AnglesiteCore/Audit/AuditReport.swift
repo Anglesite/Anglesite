@@ -102,6 +102,27 @@ public struct AuditReport: Sendable, Equatable {
         }
     }
 
+    /// Something that no runner can find out, for the owner to try. A rule that is only partly
+    /// checked has one, so that an audit without findings never reads as "passed every rule".
+    public struct HandCheck: Sendable, Equatable, Identifiable {
+        /// The number of the rule, such as `"2.4.11"`.
+        public let criterion: String
+        /// The rule in a few plain words.
+        public let name: String
+        /// What to try on the site.
+        public let instruction: String
+
+        /// Memberwise; public so a runner outside this module can have its own.
+        public init(criterion: String, name: String, instruction: String) {
+            self.criterion = criterion
+            self.name = name
+            self.instruction = instruction
+        }
+
+        /// The rule's number, which a list has once.
+        public var id: String { criterion }
+    }
+
     /// All runners' issues, concatenated in runner-declaration order (not sorted here — display
     /// ordering is the UI's decision).
     public let findings: [Finding]
@@ -110,17 +131,21 @@ public struct AuditReport: Sendable, Equatable {
     public let runnersExecuted: [Finding.Category]
     /// Categories whose runner threw; see ``SkippedRunner``.
     public let runnersSkipped: [SkippedRunner]
+    /// What the completed runners leave to the owner; see ``HandCheck``.
+    public let handChecks: [HandCheck]
 
     /// Memberwise; assembled by `AuditCommand.audit(siteID:siteDirectory:onProgress:)` in
     /// production, directly by tests.
     public init(
         findings: [Finding],
         runnersExecuted: [Finding.Category],
-        runnersSkipped: [SkippedRunner]
+        runnersSkipped: [SkippedRunner],
+        handChecks: [HandCheck] = []
     ) {
         self.findings = findings
         self.runnersExecuted = runnersExecuted
         self.runnersSkipped = runnersSkipped
+        self.handChecks = handChecks
     }
 }
 

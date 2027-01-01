@@ -77,7 +77,7 @@ function accountForm(redirectTo: string): string {
 <h2>Or use your Bluesky account</h2>
 <form method="post" action="${ATPROTO_LOGIN_PATH}">
 <input type="hidden" name="return_to" value="${escapeHTML(returnTo)}">
-<label>Your handle <input name="handle" placeholder="alice.bsky.social" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+<label>Your handle <input name="handle" placeholder="alice.bsky.social" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
 <button type="submit">Sign in</button>
 </form>
 <p>Any Atmosphere account works. This site learns only who you are. It gets no access to your account.</p>`;
@@ -92,7 +92,7 @@ function signinForm(redirectTo: string, options: { offersAccount: boolean; error
 ${error ? `<p role="alert">${escapeHTML(error)}</p>` : ""}
 <form method="get" action="/contacts/signin">
 <input type="hidden" name="redirect" value="${escapeHTML(redirectTo)}">
-<label>Your website <input name="me" type="url" placeholder="https://you.example/" required autofocus></label>
+<label>Your website <input name="me" type="url" placeholder="https://you.example/" autocomplete="url" required autofocus></label>
 <button type="submit">Sign in</button>
 </form>${offersAccount ? accountForm(redirectTo) : ""}</main></body></html>`;
   // Chrome applies `form-action` to the redirect after the submit too, and that goes to the
