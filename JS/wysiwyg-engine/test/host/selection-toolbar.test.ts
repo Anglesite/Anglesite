@@ -270,6 +270,36 @@ describe("the formats in the bar (#2831)", () => {
     document.body.innerHTML = "";
   });
 
+  it.each([
+    [`H<sub>2</sub>O`, "2", "sup", `H<sup>2</sup>O`],
+    [`x<sup>10</sup>`, "x10", "sub", `<sub>x10</sub>`],
+    [`<del>one two</del>`, "one", "ins", `<ins>one</ins><del> two</del>`],
+    [`<strong>m<sup>2</sup></strong>`, "2", "sup", `<strong>m2</strong>`],
+    [`Press Esc`, "Esc", "kbd", `Press <kbd>Esc</kbd>`],
+  ] as const)("%s, with '%s' selected, and then %s (#2831)", (html, words, kind, expected) => {
+    document.body.innerHTML = `<p data-anglesite-block-id="t1">${html}</p>`;
+    const editor = makeRichTextEditor();
+    editor.enter("t1");
+    let state: TextBarState | null = null;
+    const toolbar = new SelectionToolbar(editor, new FakeWritingHelpTransport(), (next) => (state = next));
+    const p = document.querySelector("p")!;
+    const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    const texts: Text[] = [];
+    while (walker.nextNode()) texts.push(walker.currentNode as Text);
+    const first = texts.find((text) => words.startsWith(text.data) || text.data.includes(words))!;
+    const last = [...texts].reverse().find((text) => words.endsWith(text.data) || text.data.includes(words))!;
+    const start = Math.max(first.data.indexOf(words), 0);
+    document.getSelection()!.setBaseAndExtent(first, start, last, last === first ? start + words.length : last.length);
+    editor.applyFormat(kind);
+    toolbar.refresh();
+    expect(p.innerHTML).toBe(expected);
+    expect(document.getSelection()!.toString()).toBe(words);
+    expect((state as TextBarState | null)?.formats.includes(kind)).toBe(expected.includes(`<${kind}>`));
+    toolbar.dispose();
+    editor.dispose();
+    document.body.innerHTML = "";
+  });
+
   it("saves bold that goes on and off again, each as an Undo step of its own", async () => {
     document.body.innerHTML = `<p data-anglesite-block-id="t1">Range A Range B</p>`;
     const model = makeModel();

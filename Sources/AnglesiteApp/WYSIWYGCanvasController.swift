@@ -823,9 +823,9 @@ final class WYSIWYGCanvasController {
         webView?.evaluateJavaScript("window.__anglesiteWysiwygEngine?.selection.select(\(Self.jsStringLiteral(blockId)))")
     }
 
-    /// The Format menu's Strong/Emphasis/Remove Link entry point (#1225 Task 10, #2216) — posts into the
+    /// The Format menu's entry point for each format and for Remove Link (#1225 Task 10, #2216) — posts into the
     /// mounted `RichTextEditor` (`JS/wysiwyg-engine/src/rich-text.ts`) via the same global the
-    /// build's `mount.ts` exposes it under. `command` is `"strong"`/`"em"`/`"link"`/`"unlink"`.
+    /// build's `mount.ts` exposes it under. `command` is a `WYSIWYGTextBar.Format` or `"unlink"`.
     /// Add Link… goes through `presentLinkEditor()` instead, which asks for the address first. Fire-and-forget, same as
     /// `ComponentStyleInspectorPane`'s canvas-command calls: the JS side no-ops silently if there's
     /// no active editing session (`RichTextEditor`'s own `#activeElement` guard) or the script

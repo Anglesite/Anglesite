@@ -18,10 +18,9 @@ public enum WYSIWYGBlockClipboardWriter {
         switch run.kind {
         case .text: return text
         case .lineBreak: return "<br>"
-        case .strong: return "<strong>\(text)</strong>"
-        case .em: return "<em>\(text)</em>"
-        case .code: return "<code>\(text)</code>"
         case .link: return "<a href=\"\(escapeHTML(run.href ?? ""))\">\(text)</a>"
+        case .ins, .del, .strong, .em, .u, .s, .mark, .small, .q, .cite, .dfn, .abbr, .code, .kbd, .samp, .var, .sup, .sub:
+            return "<\(run.kind.rawValue)>\(text)</\(run.kind.rawValue)>"
         }
     }
 
