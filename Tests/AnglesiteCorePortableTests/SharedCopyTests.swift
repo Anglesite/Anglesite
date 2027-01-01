@@ -342,12 +342,13 @@ struct SharedCopyTests {
         let team = try Team(engine)
         defer { team.remove() }
         let copy = try await team.copy(for: "ana")
-        let saved = try await Self.edit(copy, "menü/c.md", "C\n")
+        let saved = try await Self.edit(copy, "d/c.md", "C\n")
         func remove(_ id: String) throws {
             try FileManager.default.removeItem(at: copy.directory.appendingPathComponent(".git/objects/\(id.prefix(2))/\(id.dropFirst(2))"))
         }
-        try remove(Self.git(["rev-parse", "HEAD:menü"], copy.directory))
-        await #expect(throws: SharedCopyFailure.self) { try await copy.contents(of: "menü/c.md", at: saved) }
+        // An ASCII name, because `Process` on a Mac changes how the letters of an argument are composed.
+        try remove(Self.git(["rev-parse", "HEAD:d"], copy.directory))
+        await #expect(throws: SharedCopyFailure.self) { try await copy.contents(of: "d/c.md", at: saved) }
         try remove(saved.id)
         await #expect(throws: SharedCopyFailure.self) { try await copy.saved() }
     }
