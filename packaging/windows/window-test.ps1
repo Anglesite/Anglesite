@@ -99,12 +99,17 @@ function Save-Picture([string]$path, [string]$title = '') {
   $bitmap.Save($path, [Drawing.Imaging.ImageFormat]::Png)
 }
 
+function Close-Window([string]$title = '') {
+  Get-AppWindows | Where-Object { $_.Current.Name -like "$title*" } |
+    ForEach-Object { $_.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close() }
+}
+
 $log = "$env:TEMP\anglesite-window.log"
 $app = Start-App $Arguments $log
 try {
   . $Steps
   # Each window closes, and the app ends by itself, with no container left.
-  Get-AppWindows | ForEach-Object { $_.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close() }
+  Close-Window
   if (-not $app.WaitForExit(60000)) { throw 'The app did not end one minute after its last window closed.' }
   if ($app.ExitCode) { throw "The app ended with exit code $($app.ExitCode)." }
   'The app ended.'

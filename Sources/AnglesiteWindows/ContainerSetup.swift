@@ -1,3 +1,4 @@
+import AnglesiteCore
 import AnglesiteShellCore
 import AnglesiteWindowsContainer
 import Foundation
@@ -17,21 +18,31 @@ enum ContainerSetup {
 
     /// Asks for an administrator, runs the installer and waits for it.
     static func turnOn() async -> PreviewSetup.Installation {
-        let code = await Task.detached { WindowsShell.runAsAdministrator(argument) }.value
-        return switch code {
-        case ExitCode.done: .done
-        case ExitCode.needsRestart: .needsRestart
-        case nil: .declined
-        default: .failed
+        switch await Task.detached(operation: { WindowsShell.runAsAdministrator(argument) }).value {
+        case .ended(ExitCode.done): return .done
+        case .ended(ExitCode.needsRestart): return .needsRestart
+        case .ended(let code):
+            await log("Microsoft's installer for WSL failed", code)
+            return .failed
+        case .notStarted(DWORD(ERROR_CANCELLED)): return .declined
+        case .notStarted(let code):
+            await log("Microsoft's installer for WSL did not start", code)
+            return .failed
         }
+    }
+
+    /// The other process has no way to the app's log, so its exit code is the reason.
+    private static func log(_ text: String, _ code: UInt32) async {
+        await LogCenter.shared.append(source: "window", level: .error, text: "\(text): Windows error 0x\(String(code, radix: 16))")
     }
 
     /// The whole work of a process that ``turnOn()`` started.
     static func runAsAdministrator() -> Never {
         do {
             exit(Int32(try WslContainerControl.installMissingParts() ? ExitCode.needsRestart : ExitCode.done))
+        } catch let failure as WslcFailure where failure.code != ExitCode.done {
+            exit(Int32(bitPattern: failure.code))
         } catch {
-            try? FileHandle.standardError.write(contentsOf: Data("\(error)\n".utf8))
             exit(1)
         }
     }

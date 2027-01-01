@@ -97,9 +97,10 @@ struct LocalHTTPTests {
 
     @Test("the client of the container gets its answer from an open stream of events, and from JSON")
     func messages() async throws {
-        let json = #"{"jsonrpc":"2.0","id":1,"result":{}}"#
+        let json = #"{"jsonrpc":"2.0","id":1,"result":{"text":"a\#u{2028}b\#u{2029}c\#u{85}d"}}"#
         for server in [
             try Server(["HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n: hi\n\nevent: message\ndata: \(json)", "\n\n"], closes: false),
+            try Server(["HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\nevent: message\r\ndata: \(json)\r\n\r\n"], closes: false),
             try Server(["HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n\(json)"]),
         ] {
             let transport = HTTPTransport(endpoint: server.url)

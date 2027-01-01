@@ -147,6 +147,12 @@ jobs:
             Wait-Line 'status: Starting Book Shop' 30
             Wait-Line 'preview ready' 300 2
             Save-Picture "$env:RUNNER_TEMP\4-second-site.png" 'Book Shop'
+
+            # The first site again, while its old window still closes.
+            Close-Window 'Garden Club'
+            $third = Start-App "$env:RUNNER_TEMP\Garden.anglesite" "$env:TEMP\third.log"
+            if (-not $third.WaitForExit(30000)) { throw 'The third start did not end.' }
+            Wait-Line 'preview ready' 300 3
           }
 
       # The developers' option that shows a site from another computer. Our own container image takes

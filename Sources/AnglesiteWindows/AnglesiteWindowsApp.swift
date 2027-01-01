@@ -25,6 +25,9 @@ final class Windows {
         didSet { open.forEach { $0.show(recent: recent) } }
     }
 
+    /// Reads the list of sites. Without it, the first site that opens would replace the list.
+    private var loading: Task<Void, Never>?
+
     fileprivate func start() {
         // Until the app has a Debug pane, the log is for a developer who starts it from a terminal. Not
         // `print`, whose text waits in a buffer.
@@ -34,13 +37,22 @@ final class Windows {
                 try? FileHandle.standardError.write(contentsOf: Data("[\(line.source)/\(line.level.rawValue)] \(line.text)\n".utf8))
             }
         }
+        loading = Task {
+            do { try await SiteStore.shared.load() } catch { log("The recent sites did not open: \(error)", level: .warn) }
+        }
         SingleInstance.takeLaterStarts()
         let path = CommandLine.arguments.dropFirst().first
         open(path.map { URL(filePath: $0) }, from: nil)
         Task {
-            do { try await SiteStore.shared.load() } catch { log("The recent sites did not open: \(error)", level: .warn) }
+            await loading?.value
             for await sites in SiteStore.shared.changeStream() { recent = sites }
         }
+    }
+
+    /// Puts a site on the list of recent sites.
+    func record(_ package: AnglesitePackage) async throws -> SiteStore.Site {
+        await loading?.value
+        return try await SiteStore.shared.record(package)
     }
 
     /// Opens a site, or a window without one.
@@ -49,14 +61,17 @@ final class Windows {
     ///   - url: The `.anglesite` package. If a window has it already, that one comes to the front.
     ///   - window: The window that asks. It takes the site if it has none.
     func open(_ url: URL?, from window: MainWindow?) {
-        if let url, let same = open.first(where: { $0.hasSite(at: url) }) { return same.activate() }
-        let free = window ?? open.first
-        if let url, let free, !free.hasSite { return free.open(AnglesitePackage(url: url)) }
+        // A window that closes takes nothing any more, and its container can need some seconds to stop.
+        let usable = open.filter { $0.closing == nil }
+        if let url, let same = usable.first(where: { $0.hasSite(at: url) }) { return same.activate() }
+        let before = url.flatMap { url in open.first { $0.closing != nil && $0.hasSite(at: url) }?.closing }
+        let free = window ?? usable.first
+        if let url, let free, free.closing == nil, !free.hasSite { return free.open(AnglesitePackage(url: url), after: before) }
         let new = MainWindow(app: self, others: open.map(\.frame))
         open.append(new)
         new.show(recent: recent)
         new.activate()
-        new.start(with: url.map { AnglesitePackage(url: $0) })
+        new.start(with: url.map { AnglesitePackage(url: $0) }, after: before)
     }
 
     /// Takes a closed window off the list. WinUI ends the app after the last one.

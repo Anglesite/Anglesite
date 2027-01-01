@@ -34,7 +34,9 @@ final class MainWindow {
     private var watching: [Task<Void, Never>] = []
     private var starting: Task<Void, Never>?
     private var address: URL?
-    private var isClosing = false
+    /// The end of this window, from the moment when it closes. Until then its container can still run.
+    private(set) var closing: Task<Void, Never>?
+    private var showsNoSite = false
     /// The part of the window that got the focus last.
     private var focusedArea: UIElement?
     /// The place to go back to from the full screen.
@@ -168,6 +170,7 @@ final class MainWindow {
     private func show(_ content: StatusView.Content) {
         preview.view.visibility = .collapsed
         status.view.visibility = .visible
+        showsNoSite = false
         status.show(content)
         app.log("status: \(content.heading)")
     }
@@ -178,12 +181,11 @@ final class MainWindow {
 
     /// Hides the window at once, and closes it when its container is down.
     func close() {
-        guard !isClosing else { return }
-        isClosing = true
+        guard closing == nil else { return }
         savePlacement()
         try? window.appWindow.hide()
         end()
-        Task {
+        closing = Task {
             if await !stopsSite(within: .seconds(20)) {
                 app.log("the container did not stop in 20 seconds, so the window closes without it", level: .error)
             }
@@ -228,7 +230,7 @@ final class MainWindow {
     }
 
     private func noteFrame() {
-        guard !isClosing, (window.appWindow.presenter as? OverlappedPresenter)?.state == .restored else { return }
+        guard closing == nil, (window.appWindow.presenter as? OverlappedPresenter)?.state == .restored else { return }
         let (position, size) = (window.appWindow.position, window.appWindow.size)
         frame = .init(x: Int(position.x), y: Int(position.y), width: Int(size.width), height: Int(size.height))
     }
@@ -255,12 +257,13 @@ final class MainWindow {
 
     func show(recent sites: [SiteStore.Site]) {
         menu.show(recent: sites)
-        if site == nil { showNoSite() }
+        // Not over the reason why a site didn't open.
+        if showsNoSite { showNoSite() }
     }
 
     /// The first thing that a new window does.
-    func start(with package: AnglesitePackage?) {
-        if let package { return open(package) }
+    func start(with package: AnglesitePackage?, after before: Task<Void, Never>?) {
+        if let package { return open(package, after: before) }
         if let host = LANTestHost.read() { Task { await show(host) } }
     }
 
@@ -273,17 +276,22 @@ final class MainWindow {
             recent: RecentSites.select(from: app.recent, limit: 5).filter(\.isValid).map { site in
                 .init(title: site.name) { [weak self] in self?.app.open(site.packageURL, from: self) }
             }))
+        showsNoSite = true
     }
 
     /// Opens a site in this window, which has none yet.
-    func open(_ package: AnglesitePackage) {
+    ///
+    /// - Parameters:
+    ///   - package: The site.
+    ///   - before: The end of another window that had the site. Both use the same container.
+    func open(_ package: AnglesitePackage, after before: Task<Void, Never>?) {
         site = Site(package: package, name: package.url.deletingPathExtension().lastPathComponent)
         state.hasSite = true
         window.title = "\(site?.name ?? "") - Anglesite"
         show(starting(.starting(name: site?.name ?? "", step: .boot)))
         watching.append(Task {
             do {
-                let known = try await SiteStore.shared.record(package)
+                let known = try await app.record(package)
                 guard !Task.isCancelled else { return }
                 site = Site(package: package, id: known.id, name: known.name)
                 window.title = "\(known.name) - Anglesite"
@@ -291,6 +299,8 @@ final class MainWindow {
             } catch {
                 return fail(ShellFailureCopy.openFailed(error).summary, "\(error)", canTryAgain: false)
             }
+            await before?.value
+            guard !Task.isCancelled else { return }
             startPreview()
             for await pages in SitePages.updates(of: package) {
                 list.show(pages)
@@ -321,16 +331,17 @@ final class MainWindow {
 
     /// Checks the PC, and starts the preview when it can run one.
     private func startPreview(after installation: PreviewSetup.Installation? = nil) {
-        guard let package = site?.package else { return }
+        // The installer can end after the window is closed.
+        guard let package = site?.package, closing == nil else { return }
         starting?.cancel()
         state.isReady = false
         starting = Task {
             do {
-                if let setup = PreviewSetup(try await ContainerSetup.check(), after: installation) {
-                    if !Task.isCancelled { show(setup) }
-                    return
-                }
+                let check = try await ContainerSetup.check()
+                guard !Task.isCancelled else { return }
+                if let setup = PreviewSetup(check, after: installation) { return show(setup) }
             } catch {
+                guard !Task.isCancelled else { return }
                 return fail("Anglesite couldn't ask Windows about its containers. Your site is unchanged.", "\(error)")
             }
             for await new in model.preview(of: package.url) {
@@ -349,8 +360,10 @@ final class MainWindow {
             address = url
             status.view.visibility = .collapsed
             preview.view.visibility = .visible
+            guard await preview.show(site: url) else {
+                return fail("Windows didn't start WebView2, its part that shows web pages. Restart your PC, and then try again.", nil)
+            }
             state.isReady = true
-            await preview.show(site: url)
             app.log("preview ready")
         }
     }
@@ -415,7 +428,7 @@ final class MainWindow {
     // MARK: Commands
 
     private func perform(_ command: ShellCommand) {
-        guard command.isEnabled(in: state), !isClosing else { return }
+        guard command.isEnabled(in: state), closing == nil else { return }
         app.log("command: \(command.rawValue)")
         switch command {
         case .openSite: Task { await chooseSite() }

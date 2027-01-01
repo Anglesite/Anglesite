@@ -26,16 +26,25 @@ enum WindowsShell {
         try Clipboard.flush()
     }
 
+    /// What came of a program that ran as an administrator.
+    enum Administrated {
+        /// The program's exit code.
+        case ended(UInt32)
+        /// Windows' error. `ERROR_CANCELLED` means that nobody gave the rights.
+        case notStarted(UInt32)
+    }
+
     /// Runs this program again with the rights of an administrator, and waits for its end.
-    ///
-    /// - Returns: The program's exit code, or `nil` when nobody gave the rights.
-    static func runAsAdministrator(_ argument: String) -> UInt32? {
-        guard let process = execute(verb: "runas", file: programPath, parameters: argument, waits: true) else { return nil }
+    static func runAsAdministrator(_ argument: String) -> Administrated {
+        var failure: DWORD = 0
+        guard let process = execute(verb: "runas", file: programPath, parameters: argument, waits: true, failure: &failure) else {
+            return .notStarted(failure)
+        }
         defer { CloseHandle(process) }
         WaitForSingleObject(process, INFINITE)
         var code: DWORD = 1
         GetExitCodeProcess(process, &code)
-        return code
+        return .ended(code)
     }
 
     /// Restarts Windows, which opens this program again with `arguments` after the person signs in. Each
@@ -67,7 +76,9 @@ enum WindowsShell {
     }
 
     /// - Returns: The new process when `waits` is set and it started.
-    private static func execute(verb: String = "open", file: String, parameters: String = "", waits: Bool = false) -> HANDLE? {
+    private static func execute(
+        verb: String = "open", file: String, parameters: String = "", waits: Bool = false, failure: UnsafeMutablePointer<DWORD>? = nil
+    ) -> HANDLE? {
         verb.withCString(encodedAs: UTF16.self) { verb in
             file.withCString(encodedAs: UTF16.self) { file in
                 parameters.withCString(encodedAs: UTF16.self) { parameters in
@@ -78,7 +89,11 @@ enum WindowsShell {
                     info.lpFile = file
                     info.lpParameters = parameters
                     info.nShow = SW_SHOWNORMAL
-                    return ShellExecuteExW(&info) ? info.hProcess : nil
+                    guard ShellExecuteExW(&info) else {
+                        failure?.pointee = GetLastError()
+                        return nil
+                    }
+                    return info.hProcess
                 }
             }
         }

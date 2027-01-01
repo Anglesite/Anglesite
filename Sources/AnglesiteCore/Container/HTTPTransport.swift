@@ -206,9 +206,10 @@ public actor HTTPTransport: MCPTransport {
             return
         }
         var dataLines: [String] = []
-        let lines = String(decoding: answer.body, as: UTF8.self).split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
-        for line in lines + [""] {
-            if case .complete(let value) = accumulateSSELine(String(line), into: &dataLines) {
+        // Only these bytes end a line: JSON can have Unicode's other line ends in a text.
+        for line in answer.body.split(separator: 0x0A, omittingEmptySubsequences: false) + [Data()] {
+            let text = String(decoding: line.last == 0x0D ? line.dropLast() : line, as: UTF8.self)
+            if case .complete(let value) = accumulateSSELine(text, into: &dataLines) {
                 if let value { continuation.yield(value) }
                 return
             }
