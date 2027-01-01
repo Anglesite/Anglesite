@@ -66,7 +66,7 @@ public enum RedirectsEmitter {
     /// first item to claim an old path wins, later items with the same old path are dropped
     /// silently, since a redirect can only point a given source path at one destination.
     ///
-    /// A large blog gets one redirect with a pattern for all posts of a year or a folder, such as
+    /// A large blog gets one redirect with a pattern for all posts of a year, such as
     /// `/blog/2024/:n2/:n3/:slug/`, and single ones only for the posts that the pattern doesn't fit.
     /// - Parameters:
     ///   - classified: The items to compute redirects for, e.g. the same batch passed to
@@ -110,18 +110,18 @@ public enum RedirectsEmitter {
         return entries.filter { !covered.contains($0.source) } + chosen.map(\.key)
     }
 
-    /// The pattern for all posts beside this one. The start stays as it is, up to the year, so that the
-    /// pattern can't take in the pages and the files of the new site.
+    /// The pattern for all posts of the same year. The start stays as it is, up to the year, so that the
+    /// pattern can't hide a page that the owner adds later. An address without a year gets none: a pattern
+    /// such as `/news/:slug/` would take each new page in that folder.
     private static func pattern(for entry: RedirectEntry) -> RedirectEntry? {
         var source = entry.source.split(separator: "/").map(String.init)
         var destination = entry.destination.split(separator: "/").map(String.init)
         guard source.count > 1, destination.count > 1, source.last == destination.last else { return nil }
         source[source.count - 1] = ":slug"
         destination[destination.count - 1] = ":slug"
-        var hasYear = false
-        for index in source.indices.dropLast() where source[index].allSatisfy(\.isNumber) {
-            if hasYear { source[index] = ":n\(index)" }
-            hasYear = true
+        guard let year = source.firstIndex(where: { $0.wholeMatch(of: #/(19|20)\d\d/#) != nil }) else { return nil }
+        for index in source.indices.dropLast() where index > year && source[index].allSatisfy(\.isNumber) {
+            source[index] = ":n\(index)"
         }
         return RedirectEntry(source: "/" + source.joined(separator: "/") + "/",
                              destination: "/" + destination.joined(separator: "/") + "/", code: entry.code)

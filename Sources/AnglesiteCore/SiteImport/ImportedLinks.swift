@@ -5,12 +5,15 @@ import Foundation
 struct ImportedLinks: Sendable {
     private var addresses: [String: String] = [:]
 
-    /// - Parameter classified: The items of the new site. A draft has no address that a link can open.
-    init(_ classified: [ClassifiedItem]) {
+    /// - Parameters:
+    ///   - classified: The items of the new site. A draft has no address that a link can open.
+    ///   - siteURL: The address of the old site. The new one always has a home page too.
+    init(_ classified: [ClassifiedItem], siteURL: String = "") {
         for item in classified where !item.item.hadPassword {
             guard let url = URLComponents(string: item.item.sourceURL), let key = Self.key(url, query: url.query) else { continue }
             addresses[key] = addresses[key] ?? RedirectsEmitter.servedPath(for: item.destination)
         }
+        if let home = URLComponents(string: siteURL).flatMap({ Self.key($0, query: nil) }), addresses[home] == nil { addresses[home] = "/" }
     }
 
     /// The Markdown with the links to these items changed to their new addresses.

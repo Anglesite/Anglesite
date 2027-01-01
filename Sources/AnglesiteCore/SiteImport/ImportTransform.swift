@@ -235,7 +235,7 @@ public enum ImportTransform {
         var picturesMadeSmaller = 0
         // What failed already has its reason.
         let reported = Set(writeProblems.map(\.sourceURL))
-        let newAddresses = ImportedLinks(classified)
+        let newAddresses = ImportedLinks(classified, siteURL: snapshot.siteURL)
 
         for classifiedItem in classified {
             let slug = itemSlug(for: classifiedItem.destination)
