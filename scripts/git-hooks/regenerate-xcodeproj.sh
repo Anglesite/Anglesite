@@ -14,7 +14,7 @@ new_ref="${2:-}"
 
 # Paths whose changes warrant a project regeneration. Keep this list aligned with
 # the `sources:` globs in project.yml.
-watched=(project.yml Sources Resources/Info.plist Resources/Assets.xcassets)
+watched=(project.yml Sources Resources/Info.plist Resources/Assets.xcassets Resources/Assets-iOS.xcassets)
 
 if [[ -n "$old_ref" && -n "$new_ref" && "$old_ref" != "0000000000000000000000000000000000000000" ]]; then
   if git diff --quiet "$old_ref" "$new_ref" -- "${watched[@]}" 2>/dev/null; then

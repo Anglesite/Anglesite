@@ -95,12 +95,25 @@ describe("runsFromElement", () => {
     expect(runsFromElement(root)).toEqual(FORMAT_KINDS.map((kind) => ({ kind, text: kind })));
   });
 
-  it("treats <b> and <i> as strong/em aliases", () => {
-    const root = setBody("<b>bold</b><i>italic</i>");
+  it("reads <b>, <i>, <bdi> and each direction of <bdo> as what they are", () => {
+    const root = setBody(`<b>a</b><i>b</i><bdi>c</bdi><bdo dir="rtl">d</bdo><bdo dir="LTR">e</bdo><bdo>f</bdo>`);
+    expect(runsFromElement(root).map((run) => run.kind)).toEqual(["b", "i", "bdi", "bdo-rtl", "bdo-ltr", "text"]);
+  });
+
+  it("reads a date, a ruby text with its reading apart, and a word break", () => {
+    const root = setBody(
+      `<time datetime="2027-01-01">New <em>Year</em></time> <time>noon</time> <ruby>漢<rp>(</rp><rt>kan</rt><rp>)</rp></ruby> a<wbr>b`);
     expect(runsFromElement(root)).toEqual([
-      { kind: "strong", text: "bold" },
-      { kind: "em", text: "italic" },
+      { kind: "time", text: "New Year", value: "2027-01-01", children: [{ kind: "text", text: "New " }, { kind: "em", text: "Year" }] },
+      { kind: "text", text: " " },
+      { kind: "time", text: "noon", value: "" },
+      { kind: "text", text: " " },
+      { kind: "ruby", text: "漢", value: "kan" },
+      { kind: "text", text: " a" },
+      { kind: "wbr", text: "\u200b" },
+      { kind: "text", text: "b" },
     ]);
+    expect(plainText(runsFromElement(root))).toBe("New Year noon 漢 ab");
   });
 
   it("preserves nested recognized formats via children, instead of flattening them away", () => {
@@ -1040,6 +1053,82 @@ describe("RichTextEditor link edit hold (#2216)", () => {
     expect(editor.isHoldingForLinkEdit).toBe(false);
     expect(document.getSelection()?.toString()).toBe("world");
     expect(el.innerHTML).toBe("Hello world");
+  });
+
+  it("gives a text a date, changes it from a caret in it, and takes it off", async () => {
+    const { engine, editor, el } = setup("Hello <em>world</em>");
+    select(el.querySelector("em")!.firstChild as Text, 0, 5);
+    expect(editor.beginValueEdit("time")).toMatchObject({ value: null, text: "world" });
+    expect(editor.commitValueEdit("time", "2027-01-01")).toBe("applied");
+    expect(el.innerHTML).toBe(`Hello <em><time datetime="2027-01-01">world</time></em>`);
+
+    select(el.querySelector("time")!.firstChild as Text, 2, 2);
+    expect(editor.beginValueEdit("time")).toMatchObject({ value: "2027-01-01", text: "world" });
+    expect(editor.commitValueEdit("time", "")).toBe("applied");
+    expect(el.querySelector("time")!.hasAttribute("datetime")).toBe(false);
+
+    select(el.querySelector("time")!.firstChild as Text, 2, 2);
+    editor.beginValueEdit("time");
+    expect(editor.commitValueEdit("time", null)).toBe("removed");
+    expect(el.innerHTML).toBe("Hello <em>world</em>");
+    await vi.waitFor(() => expect(engine.modelSync.getBlock("t1")?.richText).toEqual([{ kind: "text", text: "Hello " }, { kind: "em", text: "world" }]));
+  });
+
+  it("gives a text a reading, which is no part of the text and no place for the caret", async () => {
+    const { engine, editor, el } = setup("東京 is big");
+    select(el.firstChild as Text, 0, 2);
+    editor.beginValueEdit("ruby");
+    expect(editor.commitValueEdit("ruby", "Tōkyō")).toBe("applied");
+    const ruby = el.querySelector("ruby")!;
+    expect(ruby.textContent).toBe("東京Tōkyō");
+    expect(ruby.contentEditable).toBe("false");
+    await vi.waitFor(() => expect(engine.modelSync.getBlock("t1")?.richText).toEqual(
+      [{ kind: "ruby", text: "東京", value: "Tōkyō" }, { kind: "text", text: " is big" }]));
+
+    ruby.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    expect(editor.beginValueEdit("ruby")).toMatchObject({ value: "Tōkyō", text: "東京" });
+    editor.commitValueEdit("ruby", "Tokyo");
+    expect(el.innerHTML).toContain("<rt>Tokyo</rt>");
+    ruby.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    editor.beginValueEdit("ruby");
+    editor.commitValueEdit("ruby", null);
+    expect(el.innerHTML).toBe("東京 is big");
+  });
+
+  it("gives no date and no reading without words, over a line break, or in code", () => {
+    const { editor, el } = setup("Hello<br>world");
+    select(el.firstChild as Text, 2, 2);
+    expect(editor.beginValueEdit("time")).toBeNull();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    document.getSelection()!.removeAllRanges();
+    document.getSelection()!.addRange(range);
+    expect(editor.beginValueEdit("ruby")).toBeNull();
+    expect(editor.isHoldingForLinkEdit).toBe(false);
+  });
+
+  it("writes the page's own elements for the browser's bold command, and puts in a word break", () => {
+    const { editor, el } = setup();
+    select(el.firstChild as Text, 6, 11);
+    const event = new InputEvent("beforeinput", { inputType: "formatBold", bubbles: true, cancelable: true });
+    el.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(el.innerHTML).toBe("Hello <strong>world</strong>");
+    select(el.querySelector("strong")!.firstChild as Text, 3, 3);
+    editor.insertWordBreak();
+    expect(el.innerHTML).toBe("Hello <strong>wor<wbr>ld</strong>");
+  });
+
+  it("one direction takes the place of the other", () => {
+    const { editor, el } = setup();
+    select(el.firstChild as Text, 6, 11);
+    editor.toggleFormat("bdo-ltr");
+    expect(el.innerHTML).toBe(`Hello <bdo dir="ltr">world</bdo>`);
+    editor.toggleFormat("bdo-rtl");
+    expect(el.innerHTML).toBe(`Hello <bdo dir="rtl">world</bdo>`);
+    editor.toggleFormat("bdo-rtl");
+    expect(el.textContent).toBe("Hello world");
+    expect(el.querySelector("bdo")).toBeNull();
   });
 
   it("reports stale when the held text was re-rendered away while the popover was open", () => {
