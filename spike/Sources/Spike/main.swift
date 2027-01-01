@@ -31,7 +31,7 @@ do { try machine.createDisk("site", gigabytes: 64) } catch { print("second disk:
 do { try machine.deleteContainer(named: "nope") } catch { print("no container:", error) }
 let settings = WslMachine.ContainerSettings(name: "site", image: image, share: (work.appending(path: "site"), "/run/source"), disk: ("site", "/workspace"), ports: [(45321, 4321)])
 var wrong = settings; wrong.disk.name = "nope"; wrong.name = "wrong"
-do { _ = try machine.startContainer(wrong); print("a missing disk is no failure") } catch { print("missing disk:", error) }
+do { try machine.startContainer(wrong).stopAndDelete(); print("a missing disk is no failure") } catch { print("missing disk:", error) }
 let container = try machine.startContainer(settings)
 
 func wait(_ process: GuestProcess, seconds: Double) -> Int32? {
