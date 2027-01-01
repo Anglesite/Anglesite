@@ -67,11 +67,11 @@ enum ImportSummaryCopy {
     }
 
     private static func draftsSentence(_ names: String) -> String {
-        String(localized: "These posts had a password on your old site. They are drafts now, so visitors can't open them: \(names). Their pictures stay on your old site, because anyone can open a picture that is in your new one.")
+        String(localized: "These posts had a password on your old site. They are drafts now, so visitors can't open them: \(names). Their pictures stay on your old site, because anyone can open a picture that is in your new one. Copy them before your old site closes.")
     }
 
     private static func leftOutSentence(_ names: String) -> String {
-        String(localized: "These had a password on your old site and aren't in the new one, because here anyone could open them: \(names). If everyone may read one, add it as a new page.")
+        String(localized: "These had a password on your old site and aren't in the new one: \(names). You can copy what you need from your old site, but everyone can open a page that you add here.")
     }
 
     /// One sentence per kind of problem, each saying what it means for the new site.

@@ -39,8 +39,8 @@ public enum WXRRung {
     ///   - entries: The parsed WXR entries (``WXRParser/parse(_:)``).
     ///   - convert: Converts a body's rendered HTML to Markdown + referenced image URLs.
     /// - Returns: One ``ImportItem`` per published post/page whose body converted to non-empty
-    ///   Markdown or that has a password, and one ``ImportProblem`` per other entry (empty/failed
-    ///   conversion).
+    ///   Markdown or that has a password, and one ``ImportProblem`` per entry whose text was lost
+    ///   (empty/failed conversion).
     public static func items(from entries: [WXREntry], convert: any ImportHTMLConverter) async
         -> (items: [ImportItem], problems: [ImportProblem]) {
         await items(from: [(WXRChannel(title: nil, link: nil), entries)], convert: convert)
@@ -90,10 +90,13 @@ public enum WXRRung {
                         .replacing(#/[\\\[\]]/#) { "\\\($0.output)" }
                     markdown = "![\(words)](\(picture.url))" + (markdown.isEmpty ? "" : "\n\n\(markdown)")
                 }
-                guard !markdown.isEmpty || entry.hasPassword else {
-                    problems.append(ImportProblem(sourceURL: entry.link,
-                                                  message: "Could not convert this entry's content to Markdown"))
-                    continue
+                if markdown.isEmpty {
+                    // With a password, an empty post isn't a problem. It stays an item, so that the summary names it.
+                    if !entry.hasPassword || !entry.contentEncoded.isEmpty {
+                        problems.append(ImportProblem(sourceURL: entry.link,
+                                                      message: "Could not convert this entry's content to Markdown"))
+                    }
+                    guard entry.hasPassword else { continue }
                 }
 
                 var excerpt: String?

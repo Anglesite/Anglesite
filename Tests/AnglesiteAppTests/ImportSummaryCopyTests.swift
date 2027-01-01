@@ -97,7 +97,7 @@ struct ImportSummaryCopyTests {
         let alert = ImportSummaryCopy.alert(for: report)
         #expect(alert.title == String(localized: "Import complete"))
         #expect(alert.text.contains("They are drafts now, so visitors can't open them: Private party and Plan."))
-        #expect(alert.text.contains("aren't in the new one, because here anyone could open them: Board papers."))
+        #expect(alert.text.contains("aren't in the new one: Board papers."))
         #expect(alert.detail == nil)
     }
 
