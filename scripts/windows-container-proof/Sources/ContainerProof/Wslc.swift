@@ -47,7 +47,10 @@ final class ProcessOutput: @unchecked Sendable {
     func append(_ bytes: UnsafePointer<BYTE>, _ count: UInt32) {
         let chunk = Data(bytes: bytes, count: Int(count))
         lock.withLock { data.append(chunk) }
-        if let echo { print("  [\(echo)] " + String(decoding: chunk, as: UTF8.self).trimmingCharacters(in: .newlines)) }
+        guard let echo else { return }
+        for line in String(decoding: chunk, as: UTF8.self).split(whereSeparator: \.isNewline) where !line.contains("[200]") {
+            print("  [\(echo)] \(line)")
+        }
     }
 
     func end(_ exitCode: Int32) {

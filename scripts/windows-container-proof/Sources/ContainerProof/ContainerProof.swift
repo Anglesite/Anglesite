@@ -3,7 +3,8 @@ import Foundation
 import FoundationNetworking
 import WinSDK
 
-/// Paths and commands in the container. They are the same as in `PodmanContainerControl`.
+/// Paths and commands in the container. They are the same as in `PodmanContainerControl`, with two
+/// changes that a second open needs, because there the copy of the site is not new.
 enum Guest {
     static let share = "/run/anglesite-source"
     static let workspace = "/workspace"
@@ -11,7 +12,14 @@ enum Guest {
     static let preview: UInt16 = 4321
     static let editor: UInt16 = 4399
     static let hosts = #"printf '127.0.0.1\tlocalhost\n::1\tlocalhost\n' > /etc/hosts"#
-    static let astro = "/usr/local/bin/anglesite-hydrate \(site) && cd \(site) && npx astro dev --port \(preview) --host 0.0.0.0"
+    /// `anglesite-hydrate` installs all packages again when they are there already: it starts esbuild with
+    /// Node, and esbuild's own install has put a Linux program in that file. So call it only when the
+    /// lockfile changed.
+    private static let packages = "cd \(site) && { cmp -s package-lock.json node_modules/.proof-lock "
+        + "|| { /usr/local/bin/anglesite-hydrate \(site) && cp package-lock.json node_modules/.proof-lock; }; }"
+    /// `--ignore-lock`: a virtual machine that stops leaves Astro's lock file, and Astro then finds
+    /// another process with the same number and does not start.
+    static let astro = "\(packages) && npx astro dev --ignore-lock --port \(preview) --host 0.0.0.0"
     static let mcp = "ANGLESITE_MCP_TRANSPORT=http ANGLESITE_MCP_HOST=0.0.0.0 ANGLESITE_MCP_PORT=\(editor) "
         + "ANGLESITE_PROJECT_ROOT=\(site) node /usr/local/lib/anglesite-mcp/server/index.mjs"
 }
@@ -177,14 +185,23 @@ final class Measurement {
     }
 
     private func memory(_ container: Container, _ freeBefore: UInt64) throws {
-        let used = try container.run("free -m | awk '/^Mem/{print $3}'").trimmingCharacters(in: .whitespacesAndNewlines)
+        let used = try container.run("awk '/^MemTotal/{t=$2} /^MemAvailable/{a=$2} END{print int((t-a)/1024)}' /proc/meminfo")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         report("Memory in use in Linux", "\(used) MB")
         report("Memory that Windows gave away", "\(Int64(freeBefore) - Int64(freeMemoryMB())) MB")
     }
 
     private func storageMB() throws -> Int {
-        let files = FileManager.default.enumerator(at: storage, includingPropertiesForKeys: [.fileSizeKey])
-        return (files?.compactMap { try? ($0 as? URL)?.resourceValues(forKeys: [.fileSizeKey]).fileSize }.reduce(0, +) ?? 0) >> 20
+        var total = 0
+        for case let file as URL in FileManager.default.enumerator(at: storage, includingPropertiesForKeys: nil)! {
+            // The size in the folder's list can be an old one while a disk file grows, so open the file.
+            let attributes = try FileManager.default.attributesOfItem(atPath: file.path)
+            guard attributes[.type] as? FileAttributeType == .typeRegular else { continue }
+            let size = (attributes[.size] as? Int ?? 0) >> 20
+            print("  \(file.lastPathComponent): \(size) MB")
+            total += size
+        }
+        return total
     }
 
     private func freeMemoryMB() -> UInt64 {
