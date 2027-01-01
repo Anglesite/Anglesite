@@ -33,7 +33,7 @@ struct LANTestHost: Sendable {
         guard let sitemap = configuration.previewURL?.appending(path: "sitemap.xml") else { return [] }
         let (data, _) = try await URLSession.shared.data(from: sitemap)
         return String(decoding: data, as: UTF8.self)
-            .matches(of: /<loc>([^<]+)<\/loc>/)
+            .matches(of: #/<loc>([^<]+)</loc>/#)
             .compactMap { URL(string: String($0.1))?.path(percentEncoded: false) }
     }
 }

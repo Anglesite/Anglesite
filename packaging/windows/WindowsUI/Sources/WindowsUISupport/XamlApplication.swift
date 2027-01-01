@@ -18,6 +18,7 @@ open class XamlApplication: Application, IXamlMetadataProvider {
 
     public func getXamlType(_ type: TypeName) throws -> AnyIXamlType! { try controls.getXamlType(type) }
     public func getXamlType(_ fullName: String) throws -> AnyIXamlType! { try controls.getXamlType(fullName) }
+    public func getXmlnsDefinitions() throws -> [XmlnsDefinition] { try controls.getXmlnsDefinitions() }
 
     override open func queryInterface(_ iid: WindowsFoundation.IID) -> IUnknownRef? {
         guard iid == __ABI_Microsoft_UI_Xaml_Markup.IXamlMetadataProviderWrapper.IID else { return super.queryInterface(iid) }

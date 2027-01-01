@@ -71,7 +71,8 @@ final class MainWindow {
             row.height = GridLength(value: 1, gridUnitType: height)
             rows.rowDefinitions.append(row)
         }
-        for (index, part) in [commands, messages, columns].enumerated() {
+        let parts: [FrameworkElement] = [commands, messages, columns]
+        for (index, part) in parts.enumerated() {
             Grid.setRow(part, Int32(index))
             rows.children.append(part)
         }
