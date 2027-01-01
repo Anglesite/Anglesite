@@ -168,7 +168,7 @@ public enum RedirectsEmitter {
     /// - Parameters:
     ///   - existingJSON: The current contents of `redirects.json` — a JSON array of redirect
     ///     entries, `[]` for a template that hasn't been touched yet.
-    ///   - adding: The redirects to merge in, e.g. from ``entries(for:)``.
+    ///   - adding: The redirects to merge in, e.g. from ``entries(for:keeping:)``.
     /// - Returns: The complete new `redirects.json` contents: `.prettyPrinted`, `.sortedKeys`,
     ///   with a trailing newline.
     /// - Throws: `DecodingError` if `existingJSON` isn't a valid JSON array of `RedirectEntry`.
@@ -195,7 +195,7 @@ public enum RedirectsEmitter {
     }
 
     /// Appends a trailing slash if `path` doesn't already end with one, so the served-path
-    /// comparison in ``entries(for:)`` isn't defeated by a bare path missing its slash.
+    /// comparison in ``entries(for:keeping:)`` isn't defeated by a bare path missing its slash.
     private static func trailingSlashNormalized(_ path: String) -> String {
         path.hasSuffix("/") ? path : path + "/"
     }
