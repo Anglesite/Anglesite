@@ -1,4 +1,4 @@
-# TEMPORARY, never merge: finds out if a GitHub machine can run WSL containers (#569).
+# TEMPORARY, never merge: reads the generated Swift code (#569).
 name: Windows proof spike (temporary)
 on:
   push:
@@ -6,43 +6,30 @@ on:
 permissions:
   contents: read
 jobs:
-  feasibility:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-2025, windows-2022, windows-11-arm]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+  read:
+    runs-on: windows-2025
+    timeout-minutes: 15
     defaults:
       run:
         shell: pwsh
     steps:
-      - name: Machine
-        run: |
-          Get-CimInstance Win32_Processor | Select-Object Name, NumberOfLogicalProcessors, VirtualizationFirmwareEnabled, VMMonitorModeExtensions | Format-List
-          Get-CimInstance Win32_ComputerSystem | Select-Object TotalPhysicalMemory, HypervisorPresent | Format-List
-          Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version | Format-List
-          Get-Volume | Format-Table
-          Get-WindowsOptionalFeature -Online | Where-Object { $_.FeatureName -match 'VirtualMachinePlatform|Subsystem-Linux|Hyper-V|HypervisorPlatform' } | Format-Table FeatureName, State
-          $env:WSL_UTF8 = 1; wsl --version
-      - name: Update WSL
-        timeout-minutes: 8
-        run: |
-          $env:WSL_UTF8 = 1
-          $t = Get-Date
-          wsl --update
-          "update exit $LASTEXITCODE, $([int]((Get-Date) - $t).TotalSeconds) s"
-          wsl --version
-          Get-ChildItem 'C:\Program Files\WSL' -ErrorAction SilentlyContinue | Select-Object Name, Length
-          exit 0
-      - name: Run a container
-        timeout-minutes: 15
-        run: |
-          $env:WSL_UTF8 = 1
-          $wslc = 'C:\Program Files\WSL\wslc.exe'
-          & $wslc version
-          $t = Get-Date
-          & $wslc run --rm hello-world
-          "hello exit $LASTEXITCODE, $([int]((Get-Date) - $t).TotalSeconds) s"
-          $image = (Get-Content container/CANONICAL_IMAGE_DIGEST -ErrorAction SilentlyContinue | Where-Object { $_ -match '@sha256' } | Select-Object -First 1)
-          "image $image"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: claude/569-windows-ui-parts
+      - run: |
+          packaging/windows/WindowsUI/generate.ps1
+          $g = 'packaging/windows/WindowsUI/Sources/Generated'
+          $lines = Get-Content "$g/WinUI/Microsoft.UI.Xaml.Controls.swift"
+          foreach ($r in @(5335,5412), @(5750,5810)) { $r[0]..$r[1] | ForEach-Object { "C| $_ $($lines[$_ - 1])" } }
+          foreach ($t in 'AppBarButton', 'SymbolIcon', 'WebView2', 'Window', 'RowDefinition', 'TabView') {
+            foreach ($file in "$g/WinUI/Microsoft.UI.Xaml.Controls.swift", "$g/WinUI/Microsoft.UI.Xaml.swift") {
+              $text = Get-Content $file; $start = ($text | Select-String "class $t :").LineNumber
+              if (-not $start) { continue }
+              for ($i = $start; $text[$i] -notmatch '^}'; $i++) { if ($text[$i] -match '^    (override )?(public|open).*(var|func|init)' -and $text[$i] -notmatch 'Property :|_getABI|queryInterface') { "G| $t $($text[$i].Trim())" } }
+            }
+          }
+          Select-String -Path "$g/WinUI/Microsoft.UI.Xaml.swift" -Pattern 'func onLaunched|class Application :|static func start|func getXamlType' | ForEach-Object { "A| $($_.Line)" }
+          Select-String -Path "$g/WinUI/Microsoft.UI.Xaml.Markup.swift" -Pattern 'func getXamlType|protocol IXamlMetadataProvider' | ForEach-Object { "A| $($_.Line)" }
+          Select-String -Path "$g/WebView2Core/*.swift" -Pattern 'func navigate\(|var source|navigationCompleted :|isSuccess' | ForEach-Object { "A| $($_.Line)" }
+          Select-String -Path "$g/WinUI/*.swift" -Pattern 'extension Symbol ' -Context 0,6 | ForEach-Object { "A| $_" }
+          Select-String -Path "$g/WinAppSDK/*.swift" -Pattern 'func resize|class Colors' | ForEach-Object { "A| $($_.Line)" }
