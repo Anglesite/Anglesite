@@ -30,9 +30,9 @@ public struct SVGDrawing: Sendable, Equatable {
         public let fill: DrawingColor?
         /// The color of its line, and `nil` as for ``fill``.
         public let stroke: DrawingColor?
-        /// How wide its line is.
-        public let lineWidth: Double
-        /// Both ends of a line or an arrow.
+        /// How wide its line is, and `nil` as for ``fill``.
+        public let lineWidth: Double?
+        /// Both ends of a line, or of an arrow that this editor made.
         public let ends: [CGPoint]?
     }
 
@@ -58,7 +58,8 @@ public struct SVGDrawing: Sendable, Equatable {
     ///
     /// - Parameter size: Its size. The page shows it as wide as its column.
     public init(size: CGSize) {
-        let root = SVGElement("svg", ["xmlns": SVGCleaner.svgNamespace, "viewBox": "0 0 \(Self.format(size.width)) \(Self.format(size.height))"], children: [.text("\n")])
+        let numbers = DrawingNumbers(for: CGRect(origin: .zero, size: size))
+        let root = SVGElement("svg", ["xmlns": SVGCleaner.svgNamespace, "viewBox": "0 0 \(numbers.text(size.width)) \(numbers.text(size.height))"], children: [.text("\n")])
         self.init(SVGDocument(root: root))
     }
 
@@ -82,9 +83,10 @@ public struct SVGDrawing: Sendable, Equatable {
         get { document.root.elements.first { $0.name == "desc" }?.text.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
         set {
             guard newValue != description else { return }
-            removeChildren { $0.name == "desc" }
-            guard !newValue.isEmpty else { return }
-            insertFirst(SVGElement("desc", children: [.text(SVGText.escaped(newValue))]))
+            guard !newValue.isEmpty else { return removeChildren { $0.name == "desc" } }
+            let words: [SVGNode] = [.text(SVGText.escaped(newValue))]
+            if let old = document.root.elements.first(where: { $0.name == "desc" }) { change(old.id) { $0.children = words } }
+            else { insertFirst(SVGElement("desc", children: words)) }
         }
     }
 
@@ -104,10 +106,15 @@ public struct SVGDrawing: Sendable, Equatable {
 
     /// Adds a part at the front.
     ///
-    /// - Parameter element: The element, from ``DrawingShape``.
+    /// - Parameters:
+    ///   - shape: What the tool made.
+    ///   - style: Its colors and the width of its line.
+    ///   - theme: The site's colors.
     /// - Returns: The new part's identifier.
     @discardableResult
-    public mutating func add(_ element: SVGElement) -> Int { insert([element], at: frontIndex)[0] }
+    public mutating func add(_ shape: DrawingShape, style: DrawingShape.Style = .init(), theme: DrawingTheme) -> Int {
+        insert([.element(shape.element(style: style, theme: theme, numbers: numbers, unit: unit))], at: frontIndex)[0]
+    }
 
     /// Deletes parts.
     ///
@@ -119,12 +126,13 @@ public struct SVGDrawing: Sendable, Equatable {
     /// - Parameter ids: The parts.
     /// - Returns: The copies, in the order of the parts.
     public mutating func duplicate(_ ids: Set<Int>) -> [Int] {
-        insert(document.root.elements.filter { ids.contains($0.id) }.map { element in
+        let numbers = numbers, distance = 20 * unit
+        return insert(document.root.elements.filter { ids.contains($0.id) }.map { element in
             var copy = element
-            Self.move(&copy, x: 20, y: 20)
+            Self.move(&copy, x: distance, y: distance, numbers)
             // A name is for one part only, and nothing in the file points to the copy.
             copy["id"] = nil
-            return copy
+            return .element(copy)
         }, at: frontIndex)
     }
 
@@ -136,7 +144,8 @@ public struct SVGDrawing: Sendable, Equatable {
     ///   - y: How far down.
     public mutating func move(_ ids: Set<Int>, x: Double, y: Double) {
         guard x.isFinite, y.isFinite, x != 0 || y != 0 else { return }
-        for id in ids { change(id) { Self.move(&$0, x: x, y: y) } }
+        let numbers = numbers
+        for id in ids { change(id) { Self.move(&$0, x: x, y: y, numbers) } }
     }
 
     /// Gives a part another size and place.
@@ -147,7 +156,8 @@ public struct SVGDrawing: Sendable, Equatable {
     ///   - new: The box that it gets. A text keeps its proportions.
     public mutating func resize(_ id: Int, from old: CGRect, to new: CGRect) {
         guard [new.minX, new.minY, new.width, new.height].allSatisfy(\.isFinite), new.width > 0, new.height > 0 else { return }
-        change(id) { Self.resize(&$0, from: old, to: new) }
+        let numbers = numbers
+        change(id) { Self.resize(&$0, from: old, to: new, numbers) }
     }
 
     /// Moves the ends of a line or an arrow.
@@ -156,7 +166,13 @@ public struct SVGDrawing: Sendable, Equatable {
     ///   - id: The part.
     ///   - start: Where it starts.
     ///   - end: Where it ends. An arrow's head is here.
-    public mutating func setEnds(of id: Int, start: CGPoint, end: CGPoint) { change(id) { DrawingShape.setEnds(of: &$0, start: start, end: end) } }
+    public mutating func setEnds(of id: Int, start: CGPoint, end: CGPoint) {
+        let numbers = numbers
+        change(id) { element in
+            guard DrawingShape.ends(of: element, numbers) != nil else { return }
+            DrawingShape.write([start, end], to: &element, numbers)
+        }
+    }
 
     /// Changes the words of a text.
     ///
@@ -177,10 +193,11 @@ public struct SVGDrawing: Sendable, Equatable {
     ///   - id: The part.
     public mutating func setLineWidth(_ width: Double, of id: Int) {
         guard width.isFinite, width > 0 else { return }
+        let numbers = numbers
         change(id) { element in
-            let ends = element.name == "path" ? DrawingShape.ends(of: element) : nil
-            element["stroke-width"] = Self.format(width)
-            if let ends { DrawingShape.setEnds(of: &element, start: ends[0], end: ends[1]) }
+            let arrow = element.name == "path" ? DrawingShape.ends(of: element, numbers) : nil
+            element["stroke-width"] = numbers.text(width)
+            if let arrow { DrawingShape.write(arrow, to: &element, numbers) }
         }
     }
 
@@ -245,7 +262,7 @@ public struct SVGDrawing: Sendable, Equatable {
         let members = document.root.elements.filter { ids.contains($0.id) && Self.isPart($0) }
         guard members.count > 1, let last = index(of: members[members.count - 1].id) else { return nil }
         let group = SVGElement("g", children: members.flatMap { [.text("\n    "), .element($0)] } + [.text("\n  ")])
-        let id = insert([group], at: last + 1)[0]
+        let id = insert([.element(group)], at: last + 1)[0]
         removeChildren { ids.contains($0.id) }
         return id
     }
@@ -253,22 +270,23 @@ public struct SVGDrawing: Sendable, Equatable {
     /// Takes a group apart.
     ///
     /// - Parameter id: The group.
-    /// - Returns: The parts that were in it, or `nil` when the group changes how they look, for example with
-    ///   an opacity for all of them together. It stays a group then.
+    /// - Returns: The parts that were in it, or `nil` when the group says more than where they are, for example
+    ///   an opacity for all of them together, or what they show. It stays a group then.
     public mutating func ungroup(_ id: Int) -> [Int]? {
         guard let index = index(of: id), case .element(let group) = document.root.children[index], group.name == "g",
-              group.attributes.allSatisfy({ $0.name == "transform" }) else { return nil }
-        let members = group.elements.map { member in
-            var member = member
-            if let transform = group["transform"] {
-                if let (x, y, rest) = Self.leadingMove(transform), rest.isEmpty { Self.move(&member, x: x, y: y) }
-                else { member["transform"] = [transform, member["transform"] ?? ""].filter { !$0.isEmpty }.joined(separator: " ") }
-            }
-            return member
+              group.attributes.allSatisfy({ $0.name == "transform" }),
+              !group.elements.contains(where: { $0.name == "title" || $0.name == "desc" }) else { return nil }
+        let numbers = numbers
+        let members = group.children.filter { !$0.isSpace }.map { node in
+            // What isn't drawn where it is, such as a clip, moves with the part that uses it.
+            guard case .element(var member) = node, Self.isPart(member), let transform = group["transform"] else { return node }
+            if let (x, y, rest) = Self.leadingMove(transform), rest.isEmpty { Self.move(&member, x: x, y: y, numbers) }
+            else { member["transform"] = [transform, member["transform"] ?? ""].filter { !$0.isEmpty }.joined(separator: " ") }
+            return .element(member)
         }
-        let ids = insert(members, at: index + 1)
+        let new = insert(members, at: index + 1)
         removeChildren { $0.id == id }
-        return ids
+        return parts.map(\.id).filter(new.contains)
     }
 
     // MARK: - Elements
@@ -277,14 +295,25 @@ public struct SVGDrawing: Sendable, Equatable {
         let canChangeColors = Self.canChangeColors(element, in: document.root)
         let words = element.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return Part(
-            id: element.id, kind: Self.kind(of: element), words: words, canChangeWords: Self.isPlainText(element), canChangeColors: canChangeColors,
-            fill: canChangeColors ? DrawingColor(element, for: .fill) : nil, stroke: canChangeColors ? DrawingColor(element, for: .stroke) : nil,
-            lineWidth: Self.number(element, "stroke-width", else: 1) ?? 1, ends: DrawingShape.ends(of: element))
+            id: element.id, kind: kind(of: element), words: words, canChangeWords: Self.isPlainText(element), canChangeColors: canChangeColors,
+            fill: canChangeColors ? DrawingColor(element, for: .fill, in: document.root) : nil,
+            stroke: canChangeColors ? DrawingColor(element, for: .stroke, in: document.root) : nil,
+            lineWidth: lineWidth(of: element), ends: DrawingShape.ends(of: element, numbers))
+    }
+
+    private var numbers: DrawingNumbers { DrawingNumbers(for: viewBox) }
+
+    /// The size of the tools' own measures in this drawing: 1 in one that is 800 wide.
+    public var unit: Double { max(viewBox.width, viewBox.height) / 800 }
+
+    private func lineWidth(of element: SVGElement) -> Double? {
+        if element["stroke-width"] == nil, document.root["style"]?.contains("stroke-width") == true { return nil }
+        return DrawingNumbers.read(element["stroke-width"] == nil ? document.root : element, "stroke-width", else: 1)
     }
 
     private static func isPart(_ element: SVGElement) -> Bool { !hidden.contains(element.name) && !element.name.contains(":") }
 
-    private static func kind(of element: SVGElement) -> Kind {
+    private func kind(of element: SVGElement) -> Kind {
         switch element.name {
         case "rect": .rectangle
         case "ellipse": .ellipse
@@ -292,7 +321,7 @@ public struct SVGDrawing: Sendable, Equatable {
         case "line": .line
         case "text": .text
         case "g": .group
-        case "path": DrawingShape.ends(of: element) == nil ? .shape : .arrow
+        case "path": DrawingShape.ends(of: element, numbers) == nil ? .shape : .arrow
         case "polygon", "polyline": .shape
         default: .sealed
         }
@@ -331,12 +360,17 @@ public struct SVGDrawing: Sendable, Equatable {
         return children.last?.isSpace == true ? children.count - 1 : children.count
     }
 
-    private mutating func insert(_ elements: [SVGElement], at index: Int) -> [Int] {
+    /// Puts each node on a line of its own.
+    ///
+    /// - Returns: The numbers of the elements.
+    private mutating func insert(_ nodes: [SVGNode], at index: Int) -> [Int] {
         var index = index, ids: [Int] = []
-        for element in elements {
-            document.root.children.insert(contentsOf: [.text("\n  "), .element(element)], at: index)
-            number(at: index + 1)
-            ids.append(nextID - 1)
+        for node in nodes {
+            document.root.children.insert(contentsOf: [.text("\n  "), node], at: index)
+            if case .element = node {
+                number(at: index + 1)
+                ids.append(nextID - 1)
+            }
             index += 2
         }
         return ids
@@ -345,7 +379,7 @@ public struct SVGDrawing: Sendable, Equatable {
     private mutating func insertFirst(_ element: SVGElement) {
         // The description comes first, then the style.
         let first = element.name == "desc" ? 0 : (document.root.children.firstIndex { if case .element(let e) = $0 { e.name == "desc" } else { false } }.map { $0 + 1 } ?? 0)
-        _ = insert([element], at: first)
+        _ = insert([.element(element)], at: first)
     }
 
     /// Removes elements with the space before them.
@@ -365,51 +399,42 @@ public struct SVGDrawing: Sendable, Equatable {
 // MARK: - Geometry
 
 extension SVGDrawing {
-    /// A number for the file, to a tenth. A screen shows nothing smaller, and the file stays short.
-    static func format(_ number: Double) -> String {
-        let tenths = (number * 10).rounded()
-        guard tenths.isFinite, abs(tenths) < 1e9 else { return "0" }
-        return tenths.truncatingRemainder(dividingBy: 10) == 0 ? String(Int(tenths / 10)) : String(tenths / 10)
-    }
-
-    /// An attribute as a plain number, `missing` when it isn't there, and `nil` for one with a unit or a percentage.
-    static func number(_ element: SVGElement, _ name: String, else missing: Double = 0) -> Double? {
-        guard let value = element[name] else { return missing }
-        return Double(value.trimmingCharacters(in: .whitespaces)).flatMap { $0.isFinite ? $0 : nil }
-    }
-
-    fileprivate static func move(_ element: inout SVGElement, x: Double, y: Double) {
-        if element["transform"] == nil, change(&element, { $0 + x }, { $0 + y }, scaleX: 1, scaleY: 1) { return }
+    fileprivate static func move(_ element: inout SVGElement, x: Double, y: Double, _ numbers: DrawingNumbers) {
+        if change(&element, { $0 + x }, { $0 + y }, scaleX: 1, scaleY: 1, numbers) { return }
         let (oldX, oldY, rest) = leadingMove(element["transform"] ?? "") ?? (0, 0, element["transform"] ?? "")
-        element["transform"] = ["translate(\(format(oldX + x)) \(format(oldY + y)))", rest].filter { !$0.isEmpty }.joined(separator: " ")
+        element["transform"] = ["translate(\(numbers.text(oldX + x)) \(numbers.text(oldY + y)))", rest].filter { !$0.isEmpty }.joined(separator: " ")
     }
 
-    fileprivate static func resize(_ element: inout SVGElement, from old: CGRect, to new: CGRect) {
+    fileprivate static func resize(_ element: inout SVGElement, from old: CGRect, to new: CGRect, _ numbers: DrawingNumbers) {
         // A level line has no height, and there is nothing to make larger.
-        var scaleX = old.width > 0.5 ? new.width / old.width : 1, scaleY = old.height > 0.5 ? new.height / old.height : 1
+        var scaleX = old.width > numbers.step ? new.width / old.width : 1, scaleY = old.height > numbers.step ? new.height / old.height : 1
         if element.name == "text" {
             // The side that changed more decides.
             let scale = abs(new.height - old.height) * old.width > abs(new.width - old.width) * old.height ? scaleY : scaleX
             (scaleX, scaleY) = (scale, scale)
         }
         let x = { (old.minX, new.minX, scaleX) }(), y = { (old.minY, new.minY, scaleY) }()
-        if element["transform"] == nil, change(&element, { x.1 + ($0 - x.0) * x.2 }, { y.1 + ($0 - y.0) * y.2 }, scaleX: scaleX, scaleY: scaleY) { return }
+        if change(&element, { x.1 + ($0 - x.0) * x.2 }, { y.1 + ($0 - y.0) * y.2 }, scaleX: scaleX, scaleY: scaleY, numbers) { return }
         func scale(_ scale: Double) -> String { String((scale * 10_000).rounded() / 10_000) }
         element["transform"] = [
-            "translate(\(format(new.minX - old.minX * scaleX)) \(format(new.minY - old.minY * scaleY)))",
+            "translate(\(numbers.text(new.minX - old.minX * scaleX)) \(numbers.text(new.minY - old.minY * scaleY)))",
             "scale(\(scale(scaleX)) \(scale(scaleY)))", element["transform"] ?? "",
         ].filter { !$0.isEmpty }.joined(separator: " ")
     }
 
     /// Changes the numbers of an element, so that the file stays as a person would write it.
     ///
-    /// - Returns: `false`, and no change, when the numbers aren't all plain: with percentages, relative path
-    ///   commands or other programs' letter positions, only a `transform` is right.
-    private static func change(_ element: inout SVGElement, _ x: (Double) -> Double, _ y: (Double) -> Double, scaleX: Double, scaleY: Double) -> Bool {
+    /// - Returns: `false`, and no change, when only a `transform` is right: with percentages, relative path
+    ///   commands, letters that have their own places, or a clip or a gradient, which has its own place too.
+    private static func change(
+        _ element: inout SVGElement, _ x: (Double) -> Double, _ y: (Double) -> Double, scaleX: Double, scaleY: Double, _ numbers: DrawingNumbers
+    ) -> Bool {
+        guard element["transform"] == nil, !usesAnotherPart(element) else { return false }
         var new: [(String, String)] = []
         func set(_ name: String, _ change: (Double) -> Double) -> Bool {
-            guard let value = number(element, name) else { return false }
-            new.append((name, format(change(value))))
+            guard let value = DrawingNumbers.read(element, name) else { return false }
+            let changed = change(value)
+            if changed != value { new.append((name, numbers.text(changed))) }
             return true
         }
         let isSameSize = scaleX == 1 && scaleY == 1
@@ -422,12 +447,12 @@ extension SVGDrawing {
             isDone = set("cx", x) && set("cy", y) && size("rx", scaleX) && size("ry", scaleY)
         case "circle":
             guard abs(scaleX - scaleY) < 0.001 else {
-                guard let radius = number(element, "r") else { return false }
+                guard let radius = DrawingNumbers.read(element, "r") else { return false }
                 var ellipse = element.renamed("ellipse")
                 ellipse["r"] = nil
-                ellipse["rx"] = format(radius)
-                ellipse["ry"] = format(radius)
-                guard change(&ellipse, x, y, scaleX: scaleX, scaleY: scaleY) else { return false }
+                ellipse["rx"] = numbers.text(radius)
+                ellipse["ry"] = numbers.text(radius)
+                guard change(&ellipse, x, y, scaleX: scaleX, scaleY: scaleY, numbers) else { return false }
                 element = ellipse
                 return true
             }
@@ -437,18 +462,18 @@ extension SVGDrawing {
         case "text":
             let hasPlacedLetters = element.elements.contains { child in ["x", "y"].contains { child[$0] != nil } }
             guard !hasPlacedLetters, isSameSize || element["font-size"] != nil, element["textLength"] == nil else { return false }
-            isDone = set("x", x) && set("y", y) && (isSameSize || set("font-size") { max($0 * scaleX, 8) })
+            isDone = set("x", x) && set("y", y) && (isSameSize || set("font-size") { max($0 * scaleX, numbers.step) })
         case "path":
-            if let ends = DrawingShape.ends(of: element) {
-                let moved = ends.map { CGPoint(x: x($0.x), y: y($0.y)) }
-                DrawingShape.setEnds(of: &element, start: moved[0], end: moved[1])
+            // The head of an arrow keeps its form when the arrow gets longer.
+            if !isSameSize, let ends = DrawingShape.ends(of: element, numbers) {
+                DrawingShape.write(ends.map { CGPoint(x: x($0.x), y: y($0.y)) }, to: &element, numbers)
                 return true
             }
-            guard let path = DrawingShape.changedPath(element["d"] ?? "", x, y) else { return false }
+            guard let path = DrawingShape.changedPath(element["d"] ?? "", x, y, numbers) else { return false }
             new.append(("d", path))
             isDone = true
         case "polygon", "polyline":
-            guard let points = DrawingShape.changedPath(element["points"] ?? "", x, y) else { return false }
+            guard let points = DrawingShape.changedPath(element["points"] ?? "", x, y, numbers) else { return false }
             new.append(("points", points))
             isDone = true
         default: break
@@ -456,6 +481,11 @@ extension SVGDrawing {
         guard isDone else { return false }
         for (name, value) in new { element[name] = value }
         return true
+    }
+
+    /// Whether the element, or one in it, has a gradient, a clip or something else from `<defs>`.
+    private static func usesAnotherPart(_ element: SVGElement) -> Bool {
+        element.attributes.contains { $0.value.contains(#/(?i)url\(/#) } || element.elements.contains(where: usesAnotherPart)
     }
 
     /// The `translate()` that a transform starts with, and what is after it.

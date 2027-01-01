@@ -98,10 +98,15 @@ public enum SVGCleaner {
             let usesXlink = document.source.contains("xlink:")
             clean(&document.root, isRoot: true)
             if usesXlink, prefixes["xlink"] == nil { document.root["xmlns:xlink"] = xlinkNamespace }
-            let isComment = { (node: SVGNode) in if case .comment = node { true } else { false } }
+            let isComment = { (node: SVGNode) in if case .comment(let source) = node { Self.isPlain(source) } else { false } }
             document.before = Array(document.before.filter(isComment).flatMap { [$0, .text("\n")] })
             document.after = document.after.filter { isComment($0) || $0.isSpace }
             return Result(document: document, removed: Removal.allCases.filter(removed.contains))
+        }
+
+        /// Whether a comment has no mark of a tag in it.
+        private static func isPlain(_ comment: String) -> Bool {
+            !comment.utf8.dropFirst("<!--".utf8.count).dropLast("-->".utf8.count).contains { $0 == UInt8(ascii: "<") || $0 == UInt8(ascii: ">") }
         }
 
         private mutating func clean(_ element: inout SVGElement, isRoot: Bool = false) {
@@ -111,7 +116,7 @@ public enum SVGCleaner {
                 switch child {
                 case .text: children.append(child)
                 // In a web page, `<!-->` is a whole comment, and what comes after it is part of the page.
-                case .comment(let source): if !source.dropFirst(4).dropLast(3).contains(#/[<>]/#) { children.append(child) }
+                case .comment(let source): if Self.isPlain(source) { children.append(child) }
                 case .instruction: break
                 case .element(let child):
                     // A browser reads what is in these as a web page when the drawing is in one.
@@ -148,8 +153,10 @@ public enum SVGCleaner {
                 return nil
             }
             if element.name.hasPrefix("animate") || element.name == "set" {
-                let target = (element["attributeName"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-                if target.hasSuffix("href") || target.hasPrefix("on") {
+                // In a web page, small and capital letters in the name of an attribute are the same.
+                let targets = element.attributes.filter { $0.name.lowercased() == "attributename" }
+                let target = asciiText(targets.first?.value ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                if targets.count > 1 || targets.first.map({ $0.name != "attributeName" }) == true || target.hasSuffix("href") || target.hasPrefix("on") {
                     removed.insert(.animation)
                     return nil
                 }
@@ -197,19 +204,41 @@ public enum SVGCleaner {
 
     /// Whether an address is a part of the same file, or a picture that is in the address itself.
     private static func isInFile(_ address: String, allowsPicture: Bool) -> Bool {
-        let address = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        let address = asciiText(address).trimmingCharacters(in: .whitespacesAndNewlines)
         return address.hasPrefix("#") || allowsPicture && address.contains(#/^(?i:data:image\/(?:png|jpeg|jpg|gif|webp);base64,)/#)
+    }
+
+    /// The text with each character that isn't ASCII as `x`, and each line end as `\n`. The marks that a
+    /// browser looks for are all ASCII. Swift compares whole characters as a person sees them, and there a
+    /// `(` with an accent after it isn't a `(`.
+    private static func asciiText(_ text: String) -> String {
+        var ascii: [UInt8] = []
+        var isAfterReturn = false
+        for scalar in text.unicodeScalars {
+            if !(isAfterReturn && scalar == "\n") { ascii.append(scalar == "\r" ? 0x0A : scalar.isASCII ? UInt8(scalar.value) : UInt8(ascii: "x")) }
+            isAfterReturn = scalar == "\r"
+        }
+        return String(decoding: ascii, as: UTF8.self)
     }
 
     /// Whether CSS gets something that isn't in the file. An escaped letter can hide a word from a search,
     /// so the letters are put back first.
+    ///
+    /// The text is searched with its comments and without them, and what is between quotation marks counts
+    /// too. To tell these apart, this would have to read CSS exactly as each browser does, and a mistake
+    /// there would let an address through.
     static func loadsSomething(_ css: String) -> Bool {
+        let css = asciiText(css)
         guard css.contains(#/[(@\\]/#) else { return false }
-        let plain = css.replacing(#/\/\*[\s\S]*?(?:\*\/|$)/#, with: "").replacing(#/\\(?:(?<code>[0-9A-Fa-f]{1,6})\s?|(?<letter>[\s\S]))/#) { match in
+        let plain = asciiText(css.replacing(#/\\(?:(?<code>[0-9A-Fa-f]{1,6})\s?|(?<letter>[\s\S]))/#) { match in
             if let letter = match.output.letter { return String(letter) }
             return match.output.code.flatMap { UInt32($0, radix: 16) }.flatMap(Unicode.Scalar.init).map(String.init) ?? ""
-        }.lowercased()
-        if plain.contains(#/@import|image-set\(|(?:^|[^\w\-])src\(|expression\(|javascript:/#) { return true }
+        }).lowercased()
+        return hasAddress(plain) || hasAddress(plain.replacing(#/\/\*[\s\S]*?\*\//#, with: ""))
+    }
+
+    private static func hasAddress(_ plain: String) -> Bool {
+        if plain.contains(#/@import|image-set\(|(?:^|[^\w\-])(?:src|image)\(|expression\(|javascript:/#) { return true }
         return plain.matches(of: #/url\(\s*["']?(?<address>[^"')]*)/#).contains { match in
             let address = match.output.address
             return !address.hasPrefix("#") && !address.contains(#/^data:(?:image\/(?:png|jpeg|jpg|gif|webp)|font\/[\w\-+.]+|application\/(?:x-)?font[\w\-+.]*)[;,]/#)
