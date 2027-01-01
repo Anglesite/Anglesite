@@ -223,7 +223,11 @@ struct GitProgramSharedCopyEngine: SharedCopyEngine {
 
     static func environment(for access: Access?) -> [String: String] {
         // A Git program that started the app, such as a hook, can have set its own repository.
-        var environment = EnvFileHistory.noPromptEnvironment.filter { !["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"].contains($0.key) }
+        var environment = ProcessInfo.processInfo.environment.filter { !["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"].contains($0.key) }
+        // Git never asks for a password: not in a terminal, and with an empty `GIT_ASKPASS` not in a
+        // window of `core.askPass` or `SSH_ASKPASS`.
+        environment["GIT_TERMINAL_PROMPT"] = "0"
+        environment["GIT_ASKPASS"] = ""
         environment["ANGLESITE_GIT_USER"] = access?.user
         environment["ANGLESITE_GIT_PASSWORD"] = access?.password
         return environment
