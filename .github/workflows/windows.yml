@@ -11,7 +11,7 @@ name: Windows
 
 on:
   push:
-    branches: [main]
+    branches: [main, claude/569-windows-services] # TEMPORARY second branch
     paths: &paths
       - 'Package.swift'
       - 'Package.resolved'
@@ -21,6 +21,7 @@ on:
       - 'Resources/Template/**'
       - 'scripts/annotate-swift-log.sh'
       - 'scripts/windows-swift.ps1'
+      - 'packaging/windows/get-git.ps1'
       - 'scripts/lib/timing-sensitive-tests.sh'
       - '.github/workflows/windows.yml'
       # The Mac app and its tests are not in the package off Darwin. Other targets are not either (see
@@ -109,6 +110,10 @@ jobs:
         run: |
           scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\swift.log" -Minutes 10 -Tries 3 `
             -Arguments 'build', '-c', 'debug', '--build-tests'
+
+      # The same git as the app brings, so that the tests use it too.
+      - name: Get the app's own git
+        run: packaging/windows/get-git.ps1 -Output .build\debug
 
       # Some portable tests start /bin/sh and /usr/bin/env. Windows reads those paths from the root
       # of the current drive, so point both at the runner's Git for Windows.

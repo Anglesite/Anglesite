@@ -1,0 +1,100 @@
+name: TEMPORARY Windows services spike
+on:
+  push:
+    branches: [claude/569-windows-services]
+permissions:
+  contents: read
+concurrency:
+  group: windows-services-spike
+  cancel-in-progress: true
+env:
+  SWIFT_VERSION: '6.4.4'
+jobs:
+  quick:
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # Before the checkout: the package's own checkouts have paths longer than 260 characters.
+      # core.autocrlf: Git for Windows changes the line ends of files that it checks out, and 7 tests
+      # that publish a site from a git checkout then fail. The Windows app must set this for its own
+      # checkouts (#569).
+      - name: Set git for long paths and unchanged line ends
+        run: |
+          git config --system core.longpaths true
+          git config --system core.autocrlf false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The installer comes from swift.org and must have Apple's signature. It puts the toolchain
+      # in the machine's or the user's environment, which this job's later steps do not read, so
+      # copy those values to the files that GitHub reads.
+      - name: Install Swift
+        run: |
+          $release = "swift-$env:SWIFT_VERSION-RELEASE"
+          $url = "https://download.swift.org/$($release.ToLower())/windows10/$release/$release-windows10.exe"
+          $installer = "$env:RUNNER_TEMP\swift-installer.exe"
+          curl.exe -fsSL --retry 3 -o $installer $url
+          if ($LASTEXITCODE) { throw "Could not download $url" }
+          $signature = Get-AuthenticodeSignature $installer
+          "$($signature.Status): $($signature.SignerCertificate.Subject)"
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '^CN=Apple Inc\.,') {
+            throw 'The Swift installer is not signed by Apple.'
+          }
+          $process = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList '/quiet'
+          if ($process.ExitCode) { throw "The Swift installer failed with exit code $($process.ExitCode)." }
+          foreach ($scope in 'Machine', 'User') {
+            foreach ($entry in [Environment]::GetEnvironmentVariables($scope).GetEnumerator()) {
+              if ($entry.Key -eq 'Path') {
+                $entry.Value -split ';' | Where-Object { $_ -match 'Swift' } | Out-File -Append $env:GITHUB_PATH
+              } elseif ($entry.Key -match '^(SDKROOT|SWIFT)') {
+                "$($entry.Key)=$($entry.Value)" | Out-File -Append $env:GITHUB_ENV
+              }
+            }
+          }
+
+      - name: Show toolchain version
+        run: swift --version
+
+      - name: Compile and try the three files alone
+        run: |
+          New-Item -ItemType Directory -Force q | Out-Null
+          @'
+          import Foundation
+          public protocol SecretStore: Sendable {
+            func read(account: String) throws -> String?
+            func write(_ value: String, account: String) throws
+            func delete(account: String) throws
+            var withoutUserInteraction: any SecretStore { get }
+          }
+          public extension SecretStore { var withoutUserInteraction: any SecretStore { self } }
+          public enum SiteIndexPaths {
+            public static func isSkipped(relativePath: String) -> Bool { relativePath.split(separator: "/").contains("node_modules") }
+          }
+          '@ | Set-Content q/stubs.swift
+          @'
+          import Foundation
+          let store = WindowsCredentialStore(service: "spike")
+          for n in [5, 2560, 2561, 9000] {
+            let v = String(repeating: "x", count: n)
+            do { try store.write(v, account: "A"); print("store", n, try store.read(account: "A") == v, try store.read(account: "a") as Any); try store.delete(account: "A"); print(try store.read(account: "A") as Any) } catch { print("store failed", error) }
+          }
+          print("git", HostTool.git, HostTool.shell(besideGit: HostTool.git) as Any)
+          let root = FileManager.default.temporaryDirectory.appendingPathComponent("spike", isDirectory: true)
+          try FileManager.default.createDirectory(at: root.appendingPathComponent("src"), withIntermediateDirectories: true)
+          let w = WindowsFileWatcher()
+          try w.start(root: root) { print("batch", $0) }
+          try Data("x".utf8).write(to: root.appendingPathComponent("src/a.md"))
+          Thread.sleep(forTimeInterval: 1)
+          try FileManager.default.createDirectory(at: root.appendingPathComponent("new"), withIntermediateDirectories: true)
+          Thread.sleep(forTimeInterval: 1)
+          w.stop()
+          print("end")
+          '@ | Set-Content q/main.swift
+          $p = 'Sources/AnglesiteCore/Platform'
+          swiftc -swift-version 6 -o q/spike.exe q/main.swift q/stubs.swift $p/WindowsCredentialStore.swift $p/WindowsFileWatcher.swift $p/SiteFileWatching.swift $p/HostTool.swift
+          if ($LASTEXITCODE) { exit 1 }
+          packaging/windows/get-git.ps1 -Output q
+          q/spike.exe
+          & q/git/cmd/git.exe config --list --show-origin
