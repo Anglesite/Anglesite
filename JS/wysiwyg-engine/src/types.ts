@@ -25,6 +25,12 @@ export interface RichTextRun {
    *  reading of a `"ruby"`, which isn't part of its `text`. Of a `"math"`, the whole `<math>` element, as
    *  the page's file has it. */
   value?: string;
+  /** Only for a `"ruby"`: `"pair"` when its text and reading are in the same `<ruby>` as those of the run
+   *  before it, as with a reading for each character. `"ruby"` when it is a new `<ruby>` right after one
+   *  with the same reading, which a list of runs doesn't show. */
+  start?: "pair" | "ruby";
+  /** Only for a `"ruby"`: the two `<rp>` around its reading, for a reader that can't show it over the text. */
+  brackets?: [string, string];
   /** Only meaningful when kind === "link". */
   href?: string;
   children?: RichTextRun[];
