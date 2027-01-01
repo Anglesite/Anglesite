@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { pageDirection } from "./text-direction.ts";
 
 test("a page in a language that goes from right to left says so", () => {
-  for (const lang of ["ar", "ar-EG", "he", "fa", "ur", "yi", "ps", "dv", "ckb", "az-Arab", "pa-PK", "AR"]) {
+  for (const lang of ["ar", "ar-EG", "he", "fa", "ur", "ur-Aran", "yi", "ps", "dv", "ckb", "az-Arab", "pa-PK", "AR"]) {
     assert.equal(pageDirection(lang), "rtl", lang);
   }
 });

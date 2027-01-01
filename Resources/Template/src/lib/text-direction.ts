@@ -1,5 +1,5 @@
-/** The scripts that go from right to left: https://www.w3.org/International/questions/qa-scripts */
-const RIGHT_TO_LEFT = new Set(["Adlm", "Arab", "Hebr", "Mand", "Mend", "Nkoo", "Rohg", "Samr", "Syrc", "Thaa", "Yezi"]);
+/** The scripts that go from right to left (Aran is Arabic in the Nastaliq style): https://www.w3.org/International/questions/qa-scripts */
+const RIGHT_TO_LEFT = new Set(["Adlm", "Arab", "Aran", "Hebr", "Mand", "Mend", "Nkoo", "Rohg", "Samr", "Syrc", "Thaa", "Yezi"]);
 
 /**
  * The `dir` for a page in `lang`, such as `rtl` for Arabic and Hebrew. `undefined` for a page that goes

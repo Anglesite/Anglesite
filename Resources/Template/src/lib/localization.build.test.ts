@@ -47,7 +47,7 @@ test("site language: the site default, a per-entry override and connected transl
 
     await writeFile(
       join(fixtureDir, "src/pages/shalom.md"),
-      '---\nlayout: ../layouts/BaseLayout.astro\ntitle: "שלום"\nlang: "he"\n---\n\nשלום.\n',
+      '---\nlayout: ../layouts/BaseLayout.astro\ntitle: "שלום"\nlang: "he"\n---\n\nשלום. `npm test;`\n\n```\nnpm test;\n```\n',
       "utf8",
     );
 
@@ -105,6 +105,12 @@ test("site language: the site default, a per-entry override and connected transl
     {
       const html = await readFile(join(fixtureDir, "dist/shalom/index.html"), "utf8");
       assert.match(html, /<html lang="he" dir="rtl">/, "a page in Hebrew must go from right to left");
+      const files = [...html.matchAll(/<link rel="stylesheet" href="(\/[^"]+\.css)"/g)].map((link) => link[1]);
+      const css = [html, ...await Promise.all(files.map((file) => readFile(join(fixtureDir, "dist", file), "utf8")))].join("\n");
+      assert.match(
+        css, /\[dir="?rtl"?\] :is\(pre, ?code, ?kbd, ?samp\) ?\{\s*direction: ?ltr;\s*unicode-bidi: ?isolate/,
+        "code on a page in Hebrew must still go from left to right",
+      );
     }
     {
       const alternates = [
