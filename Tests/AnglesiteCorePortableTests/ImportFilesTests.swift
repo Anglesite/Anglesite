@@ -32,6 +32,29 @@ struct ImportFilesTests {
         #expect(result.text.contains("[Page](/about) [Other](https://else.example/x.pdf)"))
     }
 
+    @Test("A picture that can't come over isn't also a file, and a place in a PDF stays in the link")
+    func picturesAndPlaces() {
+        let result = ImportedFile.links(
+            in: "![Logo](https://old.example/logo.svg) [Prices](/s/menu.pdf#page=3) [Menu](/s/menu.pdf)",
+            images: ["https://old.example/logo.svg"], siteURL: Self.site)
+        #expect(result.images == ["https://old.example/logo.svg"])
+        #expect(result.files == ["https://www.old.example/s/menu.pdf"])
+        #expect(result.text == "![Logo](https://old.example/logo.svg) [Prices](https://www.old.example/s/menu.pdf#page=3) [Menu](https://www.old.example/s/menu.pdf)")
+        #expect(ImportedFile.canComeOver("https://old.example/a.PDF?x=1") && !ImportedFile.canComeOver("https://old.example/kiln.mov"))
+    }
+
+    @Test("A name with other letters and signs keeps its address too", arguments: [
+        "Men%C3%BC.pdf", "Menu%20%281%29.pdf", "Tom%27s%20%26%20Ada.pdf",
+    ])
+    func names(name: String) throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let kept = try install(Self.pdf, "https://old.example/s/\(name)", in: folder)
+        #expect(kept.path == "public/s/" + name.removingPercentEncoding!)
+        #expect(kept.address.removingPercentEncoding == "/s/" + name.removingPercentEncoding!)
+        #expect(!kept.address.contains("(") && !kept.address.contains(" "))
+    }
+
     private func install(_ bytes: Data, _ address: String, in folder: URL) throws -> (path: String, address: String) {
         try ImportedFile.install(bytes, from: address, siteURL: Self.site, siteDirectory: folder)
     }
@@ -72,7 +95,7 @@ struct ImportFilesTests {
         try Self.pdf.write(to: root.appendingPathComponent("assets/1"))
         let menu = "https://old.example/s/menu.pdf", gone = "https://old.example/s/gone.pdf", film = "https://old.example/kiln.mov"
         let item = ImportItem(
-            sourceURL: "https://old.example/visit", title: "Visit", markdown: "# Visit\n\n[Menu](\(menu)) [Gone](\(gone)) [Film](\(film))",
+            sourceURL: "https://old.example/visit", title: "Visit", markdown: "# Visit\n\n[Menu](\(menu)#page=3) [Gone](\(gone)) [Film](\(film))",
             rung: .wxr, hint: .wpPage, files: [menu, gone, film])
         let report = try ImportTransform.run(
             resolved: ResolvedContent(items: [item], homepage: nil, skippedURLs: [], problems: []),
@@ -81,7 +104,7 @@ struct ImportFilesTests {
             sourceDirectory: root.appendingPathComponent("Source"), configDirectory: root.appendingPathComponent("Config"),
             now: .distantPast, onStep: { _ in })
         let page = try String(contentsOf: root.appendingPathComponent("Source/src/pages/visit.md"), encoding: .utf8)
-        #expect(page.hasSuffix("[Menu](/s/menu.pdf) [Gone](\(gone)) [Film](\(film))"))
+        #expect(page.hasSuffix("[Menu](/s/menu.pdf#page=3) [Gone](\(gone)) [Film](\(film))"))
         #expect(report.installedFilePaths == ["public/s/menu.pdf"])
         #expect(report.writeProblems.map(\.sourceURL) == [gone, film])
         let summary = ImportSummaryModel(report: report)
@@ -89,6 +112,7 @@ struct ImportFilesTests {
         #expect(summary.notSaved.files == 2 && !summary.notSaved.isEmpty)
         #expect(summary.attentionLine == nil)
         #expect(summary.problemDetail?.contains("status 404") == true)
+        #expect(summary.problemDetail?.contains("files of this kind") == true)
     }
 
     @Test("Each picture is made ready before it goes into the site")

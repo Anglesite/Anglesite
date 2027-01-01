@@ -265,7 +265,7 @@ public enum WXRParser {
             let parent = path.dropLast().last
             switch (elementName, parent) {
             case ("title", "channel"): channel.title = decodeHTMLEntities(buffer)
-            case ("link", "channel"): channel.link = buffer
+            case ("link", "channel"): channel.link = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
             case ("title", "item"): current?.title = buffer
             case ("link", "item"): current?.link = buffer
             case ("wp:post_type", "item"): current?.postType = buffer
