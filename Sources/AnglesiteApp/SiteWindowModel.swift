@@ -498,7 +498,14 @@ final class SiteWindowModel {
             }
             let model = WYSIWYGInspectorModel(
                 controller: canvas, blockId: selectedBlockId,
-                sourceDirectory: preview.openSiteDirectory, routePath: preview.activeRoute ?? "/")
+                sourceDirectory: preview.openSiteDirectory, routePath: preview.activeRoute ?? "/",
+                registerStyleChange: { [weak self] changes in
+                    let actionName = String(localized: "Change Style", comment: "Edit ▸ Undo after a change in the Style tab")
+                    self?.contentActions.undoCoordinator.register(group: changes.map {
+                        ContentUndoCoordinator.Mutation(
+                            relativePath: $0.relativePath, before: $0.before, after: $0.after, actionName: actionName)
+                    })
+                })
             cachedWYSIWYGInspectorModel = (blockId: selectedBlockId, src: src, model: model)
             return .wysiwygBlock(model)
         }

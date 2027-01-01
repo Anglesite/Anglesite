@@ -12,6 +12,8 @@ public struct MatchedStylesReport: Sendable, Equatable, Decodable {
     public let rules: [Rule]
     /// The selected element, then its ancestors up to the root.
     public let elements: [Element]
+    /// The block that the elements start with, on a page. `nil` in the component canvas.
+    public let block: String?
 
     /// One rule of the page.
     public struct Rule: Sendable, Equatable, Decodable {

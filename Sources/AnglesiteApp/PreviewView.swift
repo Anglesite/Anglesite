@@ -175,6 +175,9 @@ struct PreviewView: NSViewRepresentable {
             // WKWebView is torn down, releasing the strong reference.
             { @Sendable report in await provider.update(report) }
         }
+        let onMatchedStyles: WYSIWYGOpsDispatcher.MatchedStylesHandler? = controller.map { controller in
+            { @Sendable [weak controller] report in await controller?.receive(report) }
+        }
         let handlers = WYSIWYGOpsDispatcher.Handlers(
             writingHelp: writingHelpSiteContext.map { context in
                 { @Sendable (text: String, instruction: String) async -> WritingHelpOutcome in
@@ -212,6 +215,7 @@ struct PreviewView: NSViewRepresentable {
                 return reply.replacingMessage(failure.summary)
             },
             onVisibleElements: onVisibleElements,
+            onMatchedStyles: onMatchedStyles,
             onPlacementPick: onPlacementPick,
             onGoalElementPick: onGoalElementPick
         )

@@ -86,6 +86,18 @@ public struct StyleCascade: Sendable {
             .filter { !$0.applies || !$0.entry.states.isEmpty }.map(\.entry)
     }
 
+    /// Whether a rule of the site would win over a new one of this specificity for the element, whatever
+    /// its order on the page. The rules with `isOwn` do not count, and neither does `!important`, which no
+    /// selector beats.
+    public func beats(_ specificity: [Int], for property: String, except isOwn: (MatchedStylesReport.Rule) -> Bool) -> Bool {
+        let names = catalog[property].map { $0.longhands.isEmpty ? [$0.name] : $0.longhands } ?? [property]
+        return names.contains { name in
+            let strongest = entries(for: name).first { $0.distance == 0 && !$0.isImportant && $0.rule.map { !isOwn($0) } == true }
+            guard let strongest, strongest.rule?.layer == nil else { return false }
+            return !strongest.specificity.lexicographicallyPrecedes(specificity)
+        }
+    }
+
     /// The custom properties that the selected element has, each with its value, in the order of their names
     /// in the page.
     public var customProperties: [(name: String, value: String)] {

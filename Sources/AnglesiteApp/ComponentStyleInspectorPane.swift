@@ -31,7 +31,7 @@ struct ComponentStyleInspectorPane: View {
             }
             .padding(10)
         }
-        .task(id: webView.map(ObjectIdentifier.init)) { await askSupport() }
+        .task(id: webView.map(ObjectIdentifier.init)) { support = await webView?.styleSupport() ?? support }
     }
 
     // MARK: - The values of one rule
@@ -39,7 +39,11 @@ struct ComponentStyleInspectorPane: View {
     @ViewBuilder private var valuesGroup: some View {
         if let sections = model.styleSections, let catalog = model.cssProperties, let target = model.styleTarget {
             targetPicker(target)
-            if model.pickedRuleIndex == nil { conditionPicker }
+            if model.pickedRuleIndex == nil {
+                StyleConditionPicker(
+                    conditions: model.model.map { StyleCondition.conditions(in: $0) } ?? (used: [], other: []),
+                    selection: $model.styleCondition)
+            }
             StyleSectionsView(
                 sections: sections, catalog: catalog, support: support,
                 variables: model.styleCascade?.customProperties ?? [], actions: actions)
@@ -68,32 +72,10 @@ struct ComponentStyleInspectorPane: View {
         }
     }
 
-    /// Says when a change applies. The conditions that the component has come first.
-    private var conditionPicker: some View {
-        LabeledContent("When") {
-            Menu {
-                let conditions = model.model.map { StyleCondition.conditions(in: $0) } ?? (used: [], other: [])
-                Button("Always") { model.styleCondition = .always }
-                if !conditions.used.isEmpty {
-                    Section("In this component") { conditionButtons(conditions.used) }
-                }
-                Section("New") { conditionButtons(conditions.other) }
-            } label: {
-                Text(verbatim: StyleNames.title(of: model.styleCondition))
-            }
-        }
-    }
-
-    private func conditionButtons(_ conditions: [StyleCondition]) -> some View {
-        ForEach(conditions) { condition in
-            Button { model.styleCondition = condition } label: { Text(verbatim: StyleNames.title(of: condition)) }
-        }
-    }
-
     private var actions: StyleActions {
         StyleActions(
             set: { property, value in
-                guard await isAccepted(property.name, value) else { return false }
+                if let webView, await !webView.acceptsStyle(property.name, value) { return false }
                 return await model.setStyle(property.name, to: value)
             },
             remove: { property in await model.removeStyle(property.name) },
@@ -101,23 +83,10 @@ struct ComponentStyleInspectorPane: View {
                 // The preview can't be in a condition, so it would show a change that the page does not have now.
                 guard let target = model.styleTarget, target.atRules.allSatisfy({ $0.name == "layer" }) else { return }
                 let script = value.map {
-                    "window.anglesiteCanvas?.scrub?.(\(jsStringLiteral(target.browserSelector)), \(jsStringLiteral(property.name)), \(jsStringLiteral($0)))"
+                    "window.anglesiteCanvas?.scrub?.(\(WYSIWYGCanvasController.jsStringLiteral(target.browserSelector)), \(WYSIWYGCanvasController.jsStringLiteral(property.name)), \(WYSIWYGCanvasController.jsStringLiteral($0)))"
                 }
                 Task { _ = try? await webView?.evaluateJavaScript(script ?? "window.anglesiteCanvas?.clearScrub?.()") }
             })
-    }
-
-    /// Whether the preview's browser takes the value. With no browser to ask, the edit server still
-    /// refuses a value that would change more than its own declaration.
-    private func isAccepted(_ property: String, _ value: String) async -> Bool {
-        let script = "CSS.supports(\(jsStringLiteral(property)), \(jsStringLiteral(value)))"
-        return (try? await webView?.evaluateJavaScript(script)) as? Bool ?? true
-    }
-
-    private func askSupport() async {
-        guard let webView, let catalog = model.cssProperties,
-              let support = StyleSupport(reply: try? await webView.evaluateJavaScript(StyleSupport.script(for: catalog))) else { return }
-        self.support = support
     }
 
     // MARK: - All rules
@@ -262,7 +231,7 @@ struct ComponentStyleInspectorPane: View {
                         let formatted = CSSColor.format(newColor)
                         model.setValueDraft(formatted, for: decl)
                         webView?.evaluateJavaScript(
-                            "window.anglesiteCanvas?.scrub?.(\(jsStringLiteral(rule.selector)), \(jsStringLiteral(decl.property)), \(jsStringLiteral(formatted)))"
+                            "window.anglesiteCanvas?.scrub?.(\(WYSIWYGCanvasController.jsStringLiteral(rule.selector)), \(WYSIWYGCanvasController.jsStringLiteral(decl.property)), \(WYSIWYGCanvasController.jsStringLiteral(formatted)))"
                         )
                         model.debounceColorCommit(ruleIndex: ruleIndex, rule: rule, decl: decl) {
                             Task { _ = try? await webView?.evaluateJavaScript("window.anglesiteCanvas?.clearScrub?.()") }
@@ -272,15 +241,6 @@ struct ComponentStyleInspectorPane: View {
                 .labelsHidden()
             }
         }
-    }
-
-    /// Escapes a Swift string into a double-quoted JS string literal for
-    /// interpolation into `evaluateJavaScript` call sites.
-    private func jsStringLiteral(_ value: String) -> String {
-        let escaped = value
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-        return "\"\(escaped)\""
     }
 
     // MARK: - Computed
@@ -295,6 +255,35 @@ struct ComponentStyleInspectorPane: View {
                         .font(.system(.caption, design: .monospaced))
                 }
             }
+        }
+    }
+}
+
+/// Says when a change in the Style tab applies.
+struct StyleConditionPicker: View {
+    /// The ones that the component has, then the usual ones that it does not have.
+    let conditions: (used: [StyleCondition], other: [StyleCondition])
+    @Binding var selection: StyleCondition
+
+    var body: some View {
+        LabeledContent("When") {
+            Menu {
+                Button("Always") { selection = .always }
+                if conditions.used.isEmpty {
+                    buttons(conditions.other)
+                } else {
+                    Section("In this component") { buttons(conditions.used) }
+                    Section("New") { buttons(conditions.other) }
+                }
+            } label: {
+                Text(verbatim: StyleNames.title(of: selection))
+            }
+        }
+    }
+
+    private func buttons(_ conditions: [StyleCondition]) -> some View {
+        ForEach(conditions) { condition in
+            Button { selection = condition } label: { Text(verbatim: StyleNames.title(of: condition)) }
         }
     }
 }

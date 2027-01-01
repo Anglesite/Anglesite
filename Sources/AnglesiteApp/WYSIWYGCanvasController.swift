@@ -1080,6 +1080,48 @@ final class WYSIWYGCanvasController {
         // A new block has a temporary id until its op is answered.
         let selected = selectedBlockId.flatMap { model.blocks[$0]?.id }
         webView.evaluateJavaScript(Self.mountScript(for: model, displayNames: blockDisplayNames, selectedBlockId: selected, strings: WYSIWYGEngineStrings.table, slashMenuItems: slashMenuItems))
+        if let watchedStylesBlock { watchStyles(of: watchedStylesBlock) }
+    }
+
+    /// The styles of ``watchedStylesBlock``, as the page has them now. `nil` until the page says.
+    private(set) var matchedStyles: MatchedStylesReport?
+    /// The block whose styles the page reports, and reports again when they change.
+    @ObservationIgnored private(set) var watchedStylesBlock: BlockId?
+
+    /// Asks the page for the styles of a block, now and at each change.
+    func watchStyles(of blockId: BlockId) {
+        if blockId != watchedStylesBlock { matchedStyles = nil }
+        watchedStylesBlock = blockId
+        webView?.evaluateJavaScript("window.__anglesiteWysiwygMount?.watchStyles(\(Self.jsStringLiteral(blockId)))", completionHandler: nil)
+    }
+
+    /// Ends ``watchStyles(of:)``. Does nothing when another block has taken its place.
+    func stopWatchingStyles(of blockId: BlockId) {
+        guard blockId == watchedStylesBlock else { return }
+        watchedStylesBlock = nil
+        matchedStyles = nil
+        webView?.evaluateJavaScript("window.__anglesiteWysiwygMount?.watchStyles(null)", completionHandler: nil)
+    }
+
+    func receive(_ report: MatchedStylesReport) {
+        // A message about the block before this one can come late.
+        if report.block == watchedStylesBlock { matchedStyles = report }
+    }
+
+    /// Shows a value on a block without writing it. `nil` takes it off again.
+    func previewStyle(_ property: String, _ value: String?, on blockId: BlockId) {
+        let arguments = [blockId, property].map(Self.jsStringLiteral) + [value.map(Self.jsStringLiteral) ?? "null"]
+        webView?.evaluateJavaScript(
+            "window.__anglesiteWysiwygMount?.previewStyle(\(arguments.joined(separator: ", ")))", completionHandler: nil)
+    }
+
+    /// Where the values of a block come from now. `nil` with no page to ask.
+    private func styleCascade(of blockId: BlockId) async -> StyleCascade? {
+        guard let catalog = ComponentEditorModel.bundledCSSProperties, let webView,
+              var body = (try? await webView.evaluateJavaScript(
+                "window.__anglesiteWysiwygMount?.styleReport(\(Self.jsStringLiteral(blockId)))")) as? [String: Any] else { return nil }
+        body["type"] = MatchedStylesReport.messageType
+        return (try? MatchedStylesReport.decode(from: body).get()).map { StyleCascade(report: $0, catalog: catalog) }
     }
 
     /// Lets an op see that the page was loaded again while it was in flight.
@@ -1199,9 +1241,8 @@ final class WYSIWYGCanvasController {
     }
 
     /// Escapes a Swift string into a double-quoted JS string literal for `evaluateJavaScript`
-    /// interpolation — mirrors `ComponentStyleInspectorPane.jsStringLiteral`, needed here too
-    /// since `href` (a future link-URL prompt's user input) isn't safe to interpolate raw.
-    private static func jsStringLiteral(_ value: String) -> String {
+    /// interpolation: what an owner types isn't safe to interpolate raw.
+    nonisolated static func jsStringLiteral(_ value: String) -> String {
         let escaped = value
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
@@ -1303,26 +1344,29 @@ extension WYSIWYGCanvasController: WYSIWYGBlockTextAccess {
         return false
     }
 
+    func submitStyle(blockId: String, property: String, value: String) async -> Bool {
+        await submitStyle(blockId: blockId, property: property, value: value, when: .always)
+    }
+
+    /// Whether the element can get a style that only it has.
+    func canStyle(blockId: String) async -> Bool {
+        guard model.selectedElement(blockId)?.isPlainElement == true else { return false }
+        return await canSetAttribute(blockId: blockId, name: "class")
+    }
+
     /// A rule for the element's own class, in the page's `<style>`. The element gets a class when it
     /// has none that is only its own: a rule for a shared class would change other elements too.
     ///
-    /// Both edits go through `apply(_:)`, which registers no undo step. The chat's suggestion takes a
-    /// snapshot of the page's file, and that is the one ⌘Z step.
-    func submitStyle(blockId: String, property: String, value: String) async -> Bool {
-        guard model.selectedElement(blockId)?.isPlainElement == true,
-              await canSetAttribute(blockId: blockId, name: "class"), let node = model.blocks[blockId]
-        else { return false }
+    /// Both edits go through `apply(_:)`, which registers no undo step. The caller takes a snapshot of
+    /// the page's file, and that is the one ⌘Z step.
+    func submitStyle(blockId: String, property: String, value: String, when condition: StyleCondition) async -> Bool {
+        guard await canStyle(blockId: blockId), let node = model.blocks[blockId],
+              let page = await stylesOfPage() else { return false }
+        let cascade = await styleCascade(of: blockId)
         let previous = node.props["class"] ?? .null
-        let marker: String
-        var addedMarker = false
-        var rule: ComponentModel.StyleRule?
-        if let own = model.ownStyleClass(of: blockId) {
-            marker = own
-            guard let page = try? await nodeSourceClient?.fetch(path: model.path), page.version == model.version
-            else { return false }
-            rule = page.styles.last { $0.selector == ".\(own)" && $0.media == nil }
-        } else {
-            marker = BlockModel.newStyleClass()
+        let own = model.ownStyleClass(of: blockId)
+        let marker = own ?? BlockModel.newStyleClass()
+        if own == nil {
             let classes: String
             switch previous {
             case .string(let current): classes = "\(current) \(marker)"
@@ -1332,29 +1376,65 @@ extension WYSIWYGCanvasController: WYSIWYGBlockTextAccess {
             guard case .applied = await apply(.op(.setProp(
                 blockId: blockId, propName: "class", value: .string(classes), previousValue: previous))).result
             else { return false }
-            addedMarker = true
         }
-        let edit = if let rule {
+        // No rule has a new class, so the rules from before it still say where the change goes.
+        let style = PageElementStyle(marker: own, page: page, condition: condition)
+        let target = style.target(for: property, marker: marker, cascade: cascade)
+        let edit = if let index = target.ruleIndex {
             ComponentStyleEditBuilder.setStyleProperty(
                 id: UUID().uuidString, path: model.path, baseVersion: model.version,
-                ruleSpan: [rule.span.start, rule.span.end], property: property, value: value)
+                ruleSpan: [page.styles[index].span.start, page.styles[index].span.end],
+                property: page.styles[index].declarations.last { $0.property == property || isName($0.property, of: property) }?.property ?? property,
+                value: value)
         } else {
             ComponentStyleEditBuilder.addStyleRule(
-                id: UUID().uuidString, path: model.path, baseVersion: model.version, selector: ".\(marker)", media: nil,
-                declarations: [(property: property, value: value)])
+                id: UUID().uuidString, path: model.path, baseVersion: model.version, selector: target.selector, media: nil,
+                atRules: target.atRules, declarations: [(property: property, value: value)])
         }
-        // The transport sends a `.wire` payload to the site as it is, which is what this edit needs too.
-        if let component = edit.component,
-           case .applied = await apply(.wire(WireInverse(op: edit.op, component: component))).result {
-            hasUncommittedOps = true
-            return true
-        }
-        if addedMarker {
+        if await applyStyleEdit(edit) { return true }
+        if own == nil {
             // Don't leave a class that no rule uses.
             _ = await apply(.op(.setProp(
                 blockId: blockId, propName: "class", value: previous,
                 previousValue: model.blocks[blockId]?.props["class"] ?? .null)))
         }
         return false
+    }
+
+    /// Takes a property out of the element's own rules for `condition`. Registers no undo step, as above.
+    func removeStyle(blockId: String, property: String, when condition: StyleCondition) async -> Bool {
+        guard let marker = model.ownStyleClass(of: blockId) else { return false }
+        var hasRemoved = false
+        // The element has up to two rules for one condition.
+        for _ in 0..<2 {
+            guard let page = await stylesOfPage(),
+                  let (target, written) = PageElementStyle(marker: marker, page: page, condition: condition)
+                    .target(setting: { $0 == property || isName($0, of: property) }),
+                  let span = target.ruleIndex.map({ page.styles[$0].span }) else { break }
+            guard await applyStyleEdit(ComponentStyleEditBuilder.removeStyleProperty(
+                id: UUID().uuidString, path: model.path, baseVersion: model.version,
+                ruleSpan: [span.start, span.end], property: written)) else { return false }
+            hasRemoved = true
+        }
+        return hasRemoved
+    }
+
+    /// The rules in the page's `<style>`. `nil` when the page has changed since ``model``.
+    func stylesOfPage() async -> ComponentModel? {
+        guard let page = try? await nodeSourceClient?.fetch(path: model.path), page.version == model.version else { return nil }
+        return page
+    }
+
+    /// Whether `written` is another name of `property`: `word-wrap` for `overflow-wrap`.
+    private func isName(_ written: String, of property: String) -> Bool {
+        ComponentEditorModel.bundledCSSProperties?[written]?.name == property
+    }
+
+    private func applyStyleEdit(_ edit: EditMessage) async -> Bool {
+        // The transport sends a `.wire` payload to the site as it is, which is what this edit needs too.
+        guard let component = edit.component,
+              case .applied = await apply(.wire(WireInverse(op: edit.op, component: component))).result else { return false }
+        hasUncommittedOps = true
+        return true
     }
 }

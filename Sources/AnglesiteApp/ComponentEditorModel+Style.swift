@@ -41,11 +41,8 @@ extension ComponentEditorModel {
     func setStyle(_ property: String, to value: String) async -> Bool {
         guard let target = styleTarget else { return false }
         guard let index = target.ruleIndex, let span = ruleSpan(atIndex: index) else {
-            // An edit server before 1.20 knows one media query around a rule, and nothing else.
-            let media = target.atRules.count == 1 && target.atRules[0].name == "media" ? target.atRules[0].prelude : nil
             return await addStyleRule(
-                selector: target.selector, media: media, atRules: media == nil ? target.atRules : [],
-                declarations: [(property: property, value: value)])
+                selector: target.selector, media: nil, atRules: target.atRules, declarations: [(property: property, value: value)])
         }
         return await setStyleProperty(
             ruleSpan: [span.start, span.end], property: writtenName(of: property, inRuleAt: index) ?? property, value: value)

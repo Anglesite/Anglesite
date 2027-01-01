@@ -92,6 +92,7 @@ private struct StyleRowView: View {
     let support: StyleSupport
     let variables: [(name: String, value: String)]
     let actions: StyleActions
+    @Environment(\.plainStyleSources) private var plainSources
     @State private var showsParts = false
     @State private var showsCompetitors = false
     /// Shows the value as text, also when a control can show it.
@@ -189,7 +190,7 @@ private struct StyleRowView: View {
     }
 
     private func sourceText(_ winner: StyleCascade.Entry) -> Text {
-        let source = StyleNames.source(of: winner)
+        let source = plainSources?.source(of: winner) ?? StyleNames.source(of: winner)
         if row.isBeaten { return Text("No effect here: \(source) has \(winner.value)") }
         return winner.distance > 0 ? Text("Inherited from \(source)") : Text("From \(source)")
     }
@@ -203,9 +204,10 @@ private struct StyleRowView: View {
                         Text(verbatim: entry.value + (entry.isImportant ? " !important" : ""))
                             .font(.system(.body, design: .monospaced))
                             .strikethrough(entry.beatenBy != nil)
-                        Text(verbatim: StyleNames.source(of: entry)).font(.caption)
+                        Text(verbatim: plainSources?.source(of: entry) ?? StyleNames.source(of: entry)).font(.caption)
                         if let reason = entry.beatenBy {
-                            Text(verbatim: StyleNames.explanation(of: reason)).font(.caption).foregroundStyle(.secondary)
+                            Text(verbatim: plainSources?.explanation(of: reason) ?? StyleNames.explanation(of: reason))
+                                .font(.caption).foregroundStyle(.secondary)
                         } else {
                             Text("This one has the effect.").font(.caption).foregroundStyle(.green)
                         }

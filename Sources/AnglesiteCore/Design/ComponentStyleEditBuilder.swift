@@ -111,8 +111,10 @@ public enum ComponentStyleEditBuilder {
                 .object(["property": .string($0.property), "value": .string($0.value)])
             }),
         ]
-        if let media { payload["media"] = .string(media) }
-        if !atRules.isEmpty {
+        // An edit server before 1.20 knows one media query around a rule, and nothing else.
+        if let media = media ?? (atRules.count == 1 && atRules[0].name == "media" ? atRules[0].prelude : nil) {
+            payload["media"] = .string(media)
+        } else if !atRules.isEmpty {
             payload["atRules"] = .array(atRules.map { .object(["name": .string($0.name), "prelude": .string($0.prelude)]) })
         }
         return EditMessage(id: id, path: path, selector: nil, op: EditMessage.Op.addStyleRule, component: .object(payload), value: nil)

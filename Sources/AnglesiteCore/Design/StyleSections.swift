@@ -49,7 +49,7 @@ public struct StyleSections: Sendable {
     private let declarations: [ComponentModel.Declaration]
     private let reported: [String: MatchedStylesReport.Declaration]
     private let cascade: StyleCascade?
-    private let shown: (file: String?, index: Int)?
+    private let shown: [MatchedStylesReport.Rule]
     /// The value of `display` that the element has, or `nil` when it is not known.
     private let display: String?
 
@@ -65,7 +65,7 @@ public struct StyleSections: Sendable {
         self.catalog = catalog
         self.declarations = declarations
         self.reported = Dictionary(reported.flatMap(\.declarations).map { ($0.property, $0) }) { _, last in last }
-        shown = reported.first.map { ($0.file, $0.index) }
+        shown = reported
         self.cascade = cascade
         display = cascade?.entries(for: "display").first?.value
     }
@@ -107,7 +107,7 @@ public struct StyleSections: Sendable {
             ? declarations.last { isPart(property.name, of: $0.property) }.flatMap { catalog[$0.property]?.name } : nil
         let value = declared?.value ?? (shorthand == nil ? nil : part?.value)
         let competitors = property.isShorthand ? [] : cascade?.entries(for: property.name) ?? []
-        let isShown = { (rule: MatchedStylesReport.Rule?) in rule.map { $0.file == shown?.file && $0.index == shown?.index } ?? false }
+        let isShown = { (rule: MatchedStylesReport.Rule?) in shown.contains { $0.file == rule?.file && $0.index == rule?.index } }
         return StyleRow(
             property: property, value: value, isImportant: (declared?.important ?? part?.important) == true && value != nil,
             shorthand: shorthand,
@@ -165,6 +165,14 @@ public struct StyleTarget: Identifiable, Equatable, Sendable {
     /// Two rules can have one selector, so this has a number too.
     public let id: String
 
+    /// The rule with `selector` that has no condition: the last one of the file, or a new one.
+    static func always(for selector: String, in model: ComponentModel) -> StyleTarget {
+        let index = model.unconditionalIndex(of: selector)
+        return StyleTarget(
+            selector: selector, ruleIndex: index, browserSelector: selector,
+            atRules: index.map { model.styles[$0].conditions } ?? [], id: selector)
+    }
+
     /// A rule that a person picked from the list of all rules, whatever it applies to.
     public static func rule(at index: Int, in model: ComponentModel) -> StyleTarget? {
         guard model.styles.indices.contains(index) else { return nil }
@@ -196,11 +204,7 @@ public struct StyleTarget: Identifiable, Equatable, Sendable {
             add(model.styles[index].selector, index, rule.selector)
         }
         // The report can be older than the model: the rule that the last change made is only in the source.
-        func inSource(_ selector: String) -> Int? {
-            model.styles.lastIndex { rule in
-                rule.selector == selector && rule.parents == nil && rule.conditions.allSatisfy { $0.name == "layer" }
-            }
-        }
+        let inSource = model.unconditionalIndex
         let classes = element.classes.filter { !$0.hasPrefix("astro-") }.map { ".\($0)" }
         for selector in classes where !targets.contains(where: { $0.selector == selector }) {
             add(selector, inSource(selector), selector)
@@ -253,6 +257,9 @@ public struct StyleCondition: Hashable, Identifiable, Sendable {
         (atRules.map { "@\($0.name) \($0.prelude)" } + (state.map { [":\($0)"] } ?? [])).joined(separator: " ")
     }
 
+    /// The ones that have a plain name.
+    public static let usual = states + [dark, wide]
+
     /// The conditions that the rules of a component have, in the order of the source. Then the usual ones
     /// that it does not have.
     public static func conditions(in model: ComponentModel) -> (used: [StyleCondition], other: [StyleCondition]) {
@@ -262,7 +269,7 @@ public struct StyleCondition: Hashable, Identifiable, Sendable {
             let condition = StyleCondition(atRules: rule.conditions, state: state)
             if condition != .always, !used.contains(condition) { used.append(condition) }
         }
-        return (used, (states + [dark, wide]).filter { !used.contains($0) })
+        return (used, usual.filter { !used.contains($0) })
     }
 
     /// The selector for the state: `.a:hover, .b:hover` for `.a, .b`.
@@ -285,6 +292,13 @@ public struct StyleCondition: Hashable, Identifiable, Sendable {
 }
 
 extension ComponentModel {
+    /// The last rule with `selector` that is in no condition.
+    func unconditionalIndex(of selector: String) -> Int? {
+        styles.lastIndex { rule in
+            rule.selector == selector && rule.parents == nil && rule.conditions.allSatisfy { $0.name == "layer" }
+        }
+    }
+
     /// The layer that the component's own rules are in, for a new rule next to them.
     var usualLayer: [AtRule] {
         styles.first { $0.parents == nil }?.conditions.filter { $0.name == "layer" } ?? []

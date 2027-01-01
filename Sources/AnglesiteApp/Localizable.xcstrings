@@ -2200,6 +2200,9 @@
     "Another site on your Cloudflare account already uses “%@”, and Anglesite couldn't choose a free name by itself. Until you connect your own address, visitors see this name in your site's address." : {
 
     },
+    "another style of this element" : {
+      "comment" : "Style tab: where a value comes from"
+    },
     "Another tool edited the website details while you had unsaved changes." : {
 
     },
@@ -2707,7 +2710,13 @@
     "Caption" : {
       "comment" : "Metadata inspector: the kind of the selected element, words under a picture or table."
     },
+    "Change Style" : {
+      "comment" : "Edit ▸ Undo after a change in the Style tab"
+    },
     "Changes go live when you publish the site." : {
+
+    },
+    "Changes only the selected element." : {
 
     },
     "Check box" : {
@@ -6602,6 +6611,9 @@
     "No Recent Sites" : {
 
     },
+    "No style of its own" : {
+
+    },
     "No Suggestions" : {
 
     },
@@ -9479,6 +9491,9 @@
     "Thanks to Our Beta Testers" : {
 
     },
+    "the %@ part of the site" : {
+      "comment" : "Style tab: where a value comes from: a component or a layout"
+    },
     "The address must be in your Cloudflare account. If Anglesite can't make a change, sign in to Cloudflare again in Settings ▸ Hosting." : {
 
     },
@@ -9513,6 +9528,9 @@
       "comment" : "Style tab: why a value has no effect"
     },
     "The first one is on the element itself." : {
+      "comment" : "Style tab: why a value has no effect"
+    },
+    "The first one is stronger." : {
       "comment" : "Style tab: why a value has no effect"
     },
     "The height of a line" : {
@@ -9551,6 +9569,12 @@
     "The pointer and the outline" : {
       "comment" : "Style tab: the section for the CSS module css-ui"
     },
+    "the site" : {
+      "comment" : "Style tab: where a value comes from"
+    },
+    "the site's design" : {
+      "comment" : "Style tab: where a value comes from"
+    },
     "The table was pasted as lines of text." : {
       "comment" : "Block editor notice, also read by VoiceOver: the owner pasted a table, and each of its rows is a line of text now."
     },
@@ -9578,6 +9602,9 @@
     "This address starts with http. Your site can only show one that starts with https." : {
 
     },
+    "This block gets its style from the site. Select words, a heading or a picture to change how it looks." : {
+
+    },
     "This can take a few minutes. It happens one time after you install or update Anglesite." : {
 
     },
@@ -9601,6 +9628,9 @@
     },
     "This one has the effect." : {
 
+    },
+    "this page" : {
+      "comment" : "Style tab: where a value comes from"
     },
     "This page is no longer in your site." : {
 

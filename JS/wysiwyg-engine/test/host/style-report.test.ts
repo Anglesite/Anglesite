@@ -119,10 +119,11 @@ describe("styleReport", () => {
   });
 
   it("leaves out the editor's own sheets, and gives where each element is in the source", () => {
-    const el = page(`<p id="it" class="a">x</p>`, ["", ".a { top: 0 }"], ["ours", ".a { top: 1px }"]);
+    const el = page(`<p id="it" class="a">x</p>`, ["", ".a { top: 0 }"], ["", ".a { top: 1px }"], ["", ".a { top: 2px }"]);
+    document.head.children[1]!.id = "__anglesite-wysiwyg-hover-style";
+    document.head.children[2]!.toggleAttribute("data-anglesite-toast");
     const { rules, elements } = styleReport(
-      el, (at) => (at === el ? { file: "/src/A.astro", line: 3, column: 9 } : null),
-      (sheet) => (sheet.ownerNode as HTMLElement).dataset.viteDevId === "ours");
+      el, (at) => (at === el ? { file: "/src/A.astro", line: 3, column: 9 } : null));
     expect(rules).toHaveLength(1);
     expect(elements[0]).toMatchObject({ tag: "p", id: "it", classes: ["a"], file: "/src/A.astro", line: 3, column: 9 });
     expect(elements[1]).toMatchObject({ tag: "body", file: null, line: null });

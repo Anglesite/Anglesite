@@ -8,7 +8,7 @@
  * namespace changed.
  */
 
-import { styleReport } from "./style-report.js";
+import { styleReport, watchSiteStyles } from "./style-report.js";
 
 const HARNESS_PREFIX = "/_anglesite/component/";
 const RING_CLASS = "anglesite-canvas-ring";
@@ -60,11 +60,7 @@ export function installComponentCanvas(): void {
   window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener("change", () => {
     reportStylesAgain();
   });
-  // The dev server puts a saved style into the page with no reload.
-  styleObserver ??= new MutationObserver((changes) => {
-    if (changes.some(isSiteStyle)) reportStylesAgain();
-  });
-  styleObserver.observe(document.head, { childList: true, characterData: true, subtree: true });
+  styleObserver ??= watchSiteStyles(reportStylesAgain);
   (window as unknown as Record<string, unknown>).anglesiteCanvas = {
     highlight(line: number, column: number): void {
       clearRing();
@@ -202,22 +198,11 @@ function reportStyles(el: Element): void {
     styles[property] = computed.getPropertyValue(property);
   }
   post({ type: "anglesite:computed-styles", styles });
-  post({ type: "anglesite:matched-styles", ...styleReport(el, sourceLoc, (sheet) => isScrub(sheet.ownerNode)) });
+  post({ type: "anglesite:matched-styles", ...styleReport(el, sourceLoc) });
 }
 
 function reportStylesAgain(): void {
   if (reportedElement?.isConnected) reportStyles(reportedElement);
-}
-
-/** Whether a change in `<head>` is in a `<style>` of the site, and not in the one that `scrub` writes. */
-function isSiteStyle({ target, addedNodes, removedNodes }: MutationRecord): boolean {
-  const style = target instanceof Element ? target.closest("style") : target.parentElement?.closest("style");
-  const nodes = style ? [style] : [...Array.from(addedNodes), ...Array.from(removedNodes)];
-  return nodes.some((node) => node instanceof Element && node.matches("style, link") && !isScrub(node));
-}
-
-function isScrub(node: unknown): boolean {
-  return node instanceof Element && node.id === SCRUB_STYLE_ID;
 }
 
 function drawRing(el: Element): void {

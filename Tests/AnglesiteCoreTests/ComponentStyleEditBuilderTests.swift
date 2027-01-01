@@ -111,5 +111,16 @@ struct ComponentStyleEditBuilderTests {
         #expect(component["atRules"] == .array([
             .object(["name": .string("layer"), "prelude": .string("block")]), .object(["name": .string("media"), "prelude": .string("print")]),
         ]))
+
+        // One media query goes in the field that each edit server knows.
+        let simple = ComponentStyleEditBuilder.addStyleRule(
+            id: "7", path: "src/components/Card.astro", baseVersion: "sha256:abc123456789", selector: "h2", media: nil,
+            atRules: [.init(name: "media", prelude: "print")], declarations: [])
+        guard case .object(let fields)? = simple.component else {
+            Issue.record("expected component object")
+            return
+        }
+        #expect(fields["media"] == .string("print"))
+        #expect(fields["atRules"] == nil)
     }
 }

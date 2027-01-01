@@ -70,16 +70,35 @@ export interface SourcePosition {
   column: number;
 }
 
+/** Whether a style element belongs to the editor and not to the site. */
+function isEditorStyle(node: unknown): boolean {
+  return node instanceof Element && (/^(__)?anglesite-/.test(node.id) || node.hasAttribute("data-anglesite-toast"));
+}
+
+/** Calls `onChange` when a style of the site changes. The dev server puts a saved style into the page with
+ *  no reload. */
+export function watchSiteStyles(onChange: () => void): MutationObserver {
+  const observer = new MutationObserver((changes) => {
+    if (changes.some(isSiteStyle)) onChange();
+  });
+  observer.observe(document.head, { childList: true, characterData: true, subtree: true });
+  return observer;
+}
+
+function isSiteStyle({ target, addedNodes, removedNodes }: MutationRecord): boolean {
+  const style = target instanceof Element ? target.closest("style") : target.parentElement?.closest("style");
+  const nodes = style ? [style] : [...Array.from(addedNodes), ...Array.from(removedNodes)];
+  return nodes.some((node) => node instanceof Element && node.matches("style, link") && !isEditorStyle(node));
+}
+
 /**
  * @param locate - Where an element comes from in the source. Only the caller knows who stamped it.
- * @param isOurs - Whether a style sheet belongs to the editor and not to the site.
  */
 export function styleReport(
   element: Element,
   locate: (el: Element) => SourcePosition | null,
-  isOurs: (sheet: CSSStyleSheet) => boolean = () => false,
 ): StyleReport {
-  const page = readPage(element.ownerDocument, isOurs);
+  const page = readPage(element.ownerDocument);
   const rules: ReportedRule[] = [];
   const elements: ReportedElement[] = [];
   const places = new Map<PageRule, number>();
@@ -148,7 +167,7 @@ interface Place {
   owner: number | null;
 }
 
-function readPage(doc: Document, isOurs: (sheet: CSSStyleSheet) => boolean): PageRule[] {
+function readPage(doc: Document): PageRule[] {
   const win = doc.defaultView;
   const out: PageRule[] = [];
   const root: Layer = { name: "", children: [], rank: null };
@@ -261,7 +280,7 @@ function readPage(doc: Document, isOurs: (sheet: CSSStyleSheet) => boolean): Pag
   };
 
   for (const sheet of [...Array.from(doc.styleSheets), ...(doc.adoptedStyleSheets ?? [])]) {
-    if (sheet.disabled || isOurs(sheet)) continue;
+    if (sheet.disabled || isEditorStyle(sheet.ownerNode)) continue;
     const media = sheet.media.mediaText;
     const atRules = media ? [{ name: "media", prelude: media, applies: mediaApplies(win, media) }] : [];
     readSheet(sheet, { atRules, nesting: [], layer: null, owner: null }, fileOf(sheet, doc));
