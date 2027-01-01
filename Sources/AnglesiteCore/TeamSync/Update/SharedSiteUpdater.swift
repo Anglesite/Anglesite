@@ -6,7 +6,7 @@ import Foundation
 /// It never asks. Where two people changed the same text, this person's text stays in the file, and the
 /// question waits until they publish.
 public struct SharedSiteUpdater: Sendable {
-    /// The result of one ``update(unless:)``.
+    /// The result of one ``update(unless:ownerIsPresent:)``.
     public struct Update: Sendable, Equatable {
         /// The files that were written or deleted, in `Source/`.
         public var paths: [String] = []
