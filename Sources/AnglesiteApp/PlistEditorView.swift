@@ -48,6 +48,7 @@ struct PlistEditorView: View {
     @State private var selectedTab: SettingsTab = .website
     @State private var showingCustomAnalyticsHelp = false
     @State private var showingUTMCodesSheet = false
+    @State private var showingRedirectListSheet = false
     /// Whether the owner opened or closed Other Hosts, which only a site on another host has. `nil`
     /// until they do: the group is then open.
     @State private var showsOtherHosts: Bool?
@@ -811,11 +812,16 @@ struct PlistEditorView: View {
                     } label: {
                         Label("Add Redirect", systemImage: "plus")
                     }
+                    Button("Add a List…") { showingRedirectListSheet = true }
+                        .disabled(model.redirectsLoadFailed)
                     if model.isSavingRedirects {
                         ProgressView().controlSize(.small)
                     }
                 }
             }
+        }
+        .sheet(isPresented: $showingRedirectListSheet) {
+            RedirectListSheet { model.addRedirects(fromList: $0) }
         }
     }
 
