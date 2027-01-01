@@ -54,6 +54,9 @@ jobs:
       contents: read
       issues: write
     env:
+      # A test program that runs longer than this is stopped (scripts/swift-test.sh). Higher than in
+      # ci.yml, because the container suites boot real VMs and the model stream does ten rounds.
+      ANGLESITE_TEST_PROGRAM_LIMIT_SECONDS: 3600
       TRACKING_TITLE: 'CI: macOS self-hosted nightly failing (Xcode 27 + container suites)'
       # Same pin as ci.yml's ios-build job; bump them together.
       XCODEGEN_VERSION: 2.45.4
