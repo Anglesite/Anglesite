@@ -12,6 +12,7 @@ import {
   incrementExperimentCounter,
   handleExperimentPageRequest,
   applyGoalConversion,
+  optedOut,
   handleGoalBeaconRequest,
   type RunningExperiment,
   type ExperimentsEnv,
@@ -302,4 +303,35 @@ test("handleGoalBeaconRequest: 204 no-ops (dedupes) for an already-converted vis
   const response = await handleGoalBeaconRequest(request, { EXPERIMENTS_DB: testDb }, ctx, SCROLL_EXPERIMENT);
   await waitOnExecutionContext(ctx);
   expect(response.headers.get("Set-Cookie")).toBeNull();
+});
+
+test("optedOut: only Sec-GPC with the value 1 counts", () => {
+  const sends = (value?: string) => optedOut(new Request("https://test.example/", { headers: value === undefined ? {} : { "Sec-GPC": value } }));
+  expect([undefined, "0", "true", "", "11"].map(sends)).toEqual([false, false, false, false, false]);
+  expect(["1", "0, 1"].map(sends)).toEqual([true, true]);
+});
+
+test("a visitor who opted out gets the control page, no cookie and no count", async () => {
+  const experiment = { ...SCROLL_EXPERIMENT, id: "opted-out-test", split: 0 };
+  const paths: string[] = [];
+  const assets = makeFakeAssets((request) => {
+    paths.push(new URL(request.url).pathname);
+    return new Response("page");
+  });
+  const env: ExperimentsEnv = { ASSETS: assets, EXPERIMENTS_DB: testDb };
+  // Also a visitor who got the cookie before they turned the signal on.
+  for (const cookie of ["", "exp_opted-out-test=b"]) {
+    const ctx = createExecutionContext();
+    const headers = { "Sec-GPC": "1", Cookie: cookie };
+    const page = await handleExperimentPageRequest(new Request("https://test.example/", { headers }), env, ctx, experiment);
+    const goal = await handleGoalBeaconRequest(
+      new Request("https://test.example/x/goal?e=opted-out-test", { method: "POST", headers }), env, ctx, experiment);
+    await waitOnExecutionContext(ctx);
+    expect(page.headers.get("Set-Cookie")).toBeNull();
+    expect(goal.status).toBe(204);
+    expect(goal.headers.get("Set-Cookie")).toBeNull();
+  }
+  expect(paths).toEqual(["/", "/"]);
+  const counted = await testDb.prepare("SELECT COUNT(*) AS n FROM experiment_counters WHERE experiment_id = ?").bind(experiment.id).first<{ n: number }>();
+  expect(counted?.n).toBe(0);
 });

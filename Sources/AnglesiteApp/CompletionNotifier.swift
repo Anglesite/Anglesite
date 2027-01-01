@@ -65,7 +65,7 @@ final class CompletionNotifier: NSObject, UNUserNotificationCenterDelegate {
             guard let error else { return }
             Task {
                 await LogCenter.shared.append(
-                    source: "notifications", stream: .stderr,
+                    source: "notifications", level: .warn,
                     text: "Posting completion notification failed: \(OwnerPhrasing.technicalDetail(for: error))"
                 )
             }

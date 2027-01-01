@@ -135,6 +135,19 @@ function withSetCookie(response: Response, cookieValue: string): Response {
 }
 
 /**
+ * Whether the visitor's browser sends Global Privacy Control (https://www.w3.org/TR/gpc/): a
+ * `Sec-GPC` header with the value `1`. Any other value counts as no header. Repeated headers arrive
+ * joined by commas, and one `1` among them is enough.
+ *
+ * An experiment leaves these visitors out: they get the page as it is, no cookie, and no count. Its
+ * counters hold only totals for a day and go to nobody else, so the signal doesn't demand this, but
+ * the cookie follows a visitor from the page to the goal, and "no analytics" is simple to keep true.
+ */
+export function optedOut(request: Request): boolean {
+  return (request.headers.get("Sec-GPC") ?? "").split(",").some((value) => value.trim() === "1");
+}
+
+/**
  * Assignment + serving for a request on the experiment's own `page` (design doc §3). Reads/
  * validates the `exp_<id>` cookie; an unset or unrecognized value draws a fresh arm and counts one
  * impression. Serves control by passing the request through to `ASSETS` untouched, or the variant
@@ -149,6 +162,7 @@ export async function handleExperimentPageRequest(
 ): Promise<Response> {
   const assets = env.ASSETS;
   if (!assets) return new Response("No assets binding configured", { status: 500 });
+  if (optedOut(request)) return assets.fetch(request);
 
   const cookies = parseCookieHeader(request.headers.get("Cookie"));
   const cookieName = assignmentCookieName(experiment.id);
@@ -174,7 +188,8 @@ export async function handleExperimentPageRequest(
  * Applied to a response already produced for a goal-matching request (`matchesGoal` true). Counts
  * one conversion — only for an already-assigned visitor (`exp_<id>` cookie present), only once
  * (`exp_<id>_c` not yet set), and only for a successful response, so a failed contact-form POST
- * doesn't count as a conversion.
+ * doesn't count as a conversion. Never for a visitor who opted out (`optedOut`), also one who got
+ * the cookie before they did.
  */
 export async function applyGoalConversion(
   request: Request,
@@ -183,7 +198,7 @@ export async function applyGoalConversion(
   experiment: RunningExperiment,
   response: Response,
 ): Promise<Response> {
-  if (!response.ok) return response;
+  if (!response.ok || optedOut(request)) return response;
 
   const cookies = parseCookieHeader(request.headers.get("Cookie"));
   const rawArm = cookies.get(assignmentCookieName(experiment.id));

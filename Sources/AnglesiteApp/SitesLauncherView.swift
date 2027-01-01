@@ -618,13 +618,13 @@ struct SitesLauncherView: View {
         let themeSearch = ThemeSearch.onThisMac(
             catalog: context.catalog, siteID: "new-site", siteDirectory: context.templateURL,
             copyLogo: ThemeLogoFile.copy(of:),
-            log: { await LogCenter.shared.append(source: "themes", stream: .stderr, text: $0) })
+            log: { await LogCenter.shared.append(source: "themes", level: .warn, text: $0) })
         let model = NewSiteWizardModel(
             catalog: context.catalog, kindCatalog: kinds?.catalog, kindsWithPages: kinds?.withPages ?? [],
             makeKindFinder: { offered in
                 SiteKindFinder.onThisMac(
                     catalog: offered, siteDirectory: context.templateURL,
-                    log: { await LogCenter.shared.append(source: "new-site", stream: .stderr, text: $0) })
+                    log: { await LogCenter.shared.append(source: "new-site", level: .warn, text: $0) })
             },
             isNameTaken: context.isNameTaken, themeSearch: themeSearch)
         model.search(for: preparingPurpose)

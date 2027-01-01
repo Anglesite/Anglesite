@@ -140,7 +140,7 @@ public enum WXRParser {
     /// - Throws: ``WXRParseError`` if the data isn't well-formed XML, or has no `<channel>`.
     public static func parse(_ data: Data) throws -> (channel: WXRChannel, entries: [WXREntry]) {
         let delegate = Delegate()
-        let parser = XMLParser(data: data)
+        let parser = XMLParser(data: WebText.forXMLParser(data))
         parser.delegate = delegate
         guard parser.parse() else {
             let underlying = delegate.parseError ?? parser.parserError

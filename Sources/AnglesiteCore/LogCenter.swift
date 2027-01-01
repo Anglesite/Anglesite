@@ -12,6 +12,10 @@ import Foundation
 /// uniform means we have a single, easy-to-reason-about path for every byte coming off a child
 /// process — which is how the app stays diagnosable when something inevitably goes sideways
 /// in a user's environment.
+///
+/// Every line has a ``ConsoleLevel``, as the [console standard](https://console.spec.whatwg.org)
+/// has it. The app's own code states it (``append(source:level:text:timestamp:)``). A program's line
+/// carries it in a mark or in its text, or has none and is a plain `log`.
 public actor LogCenter {
     /// Shared instance used by `ProcessSupervisor` by default. Tests build their own.
     public static let shared = LogCenter()
@@ -36,18 +40,31 @@ public actor LogCenter {
         /// Which process/component emitted the line (e.g. `mcp`, `container:<siteID>`) — the
         /// Debug pane's Source-picker key.
         public let source: String
-        /// The pipe the line came from.
+        /// The pipe the line came from. It says nothing about how severe the line is: see ``level``.
         public let stream: Stream
+        /// What kind of line this is, in the console standard's terms.
+        public let level: ConsoleLevel
         /// The line's text.
         public let text: String
 
         /// Memberwise init — public so tests and previews can fabricate lines without going
         /// through a live `LogCenter`.
-        public init(id: UInt64, timestamp: Date, source: String, stream: Stream, text: String) {
+        ///
+        /// - Parameters:
+        ///   - id: The line's number in its log.
+        ///   - timestamp: When the line was written.
+        ///   - source: What wrote it.
+        ///   - stream: The pipe it came from.
+        ///   - level: Its level. Leave it out for a program's line that states none, or only in its text.
+        ///   - text: The line.
+        public init(
+            id: UInt64, timestamp: Date, source: String, stream: Stream, level: ConsoleLevel? = nil, text: String
+        ) {
             self.id = id
             self.timestamp = timestamp
             self.source = source
             self.stream = stream
+            self.level = level ?? .stated(in: text)
             self.text = text
         }
     }
@@ -90,11 +107,35 @@ public actor LogCenter {
         self.buffer.reserveCapacity(bufferCapacity)
     }
 
-    /// Records a line and pushes it to every active subscriber.
+    /// Records a line that a program wrote, and pushes it to every active subscriber. For a line of
+    /// the app's own, use ``append(source:level:text:timestamp:)``.
+    ///
+    /// - Parameters:
+    ///   - source: Which process wrote it.
+    ///   - stream: The pipe it came from.
+    ///   - text: The line. A mark of ``ConsoleLevel/marking(_:)`` in it gives the level.
+    ///   - timestamp: When it was written.
     public func append(source: String, stream: Stream, text: String, timestamp: Date = Date()) {
+        let (level, text) = ConsoleLevel.removingMark(from: text)
+        record(source: source, stream: stream, level: level, text: text, timestamp: timestamp)
+    }
+
+    /// Records a line of the app's own, and pushes it to every active subscriber.
+    ///
+    /// - Parameters:
+    ///   - source: Which component wrote it.
+    ///   - level: ``ConsoleLevel/error`` when what was asked for didn't happen, ``ConsoleLevel/warn``
+    ///     when the work goes on without a part of it, ``ConsoleLevel/info`` for a step or a result.
+    ///   - text: The line.
+    ///   - timestamp: When it was written.
+    public func append(source: String, level: ConsoleLevel, text: String, timestamp: Date = Date()) {
+        record(source: source, stream: level.stream, level: level, text: text, timestamp: timestamp)
+    }
+
+    private func record(source: String, stream: Stream, level: ConsoleLevel?, text: String, timestamp: Date) {
         let id = nextID
         nextID &+= 1
-        let line = LogLine(id: id, timestamp: timestamp, source: source, stream: stream, text: text)
+        let line = LogLine(id: id, timestamp: timestamp, source: source, stream: stream, level: level, text: text)
         buffer.append(line)
         if buffer.count > bufferCapacity {
             buffer.removeFirst(buffer.count - bufferCapacity)
@@ -150,14 +191,12 @@ extension String {
 public extension Sequence where Element == LogCenter.LogLine {
     /// Filters log lines for the Debug pane:
     /// - `source`: `nil` keeps every source; otherwise an exact match.
-    /// - `stream`: `nil` keeps both streams; otherwise an exact match.
     /// - `query`: trimmed; when non-empty, a case-insensitive substring match against the
     ///   line's source *or* text. Whitespace-only queries are treated as empty.
-    func filtered(source: String?, stream: LogCenter.Stream?, query: String) -> [LogCenter.LogLine] {
+    func filtered(source: String?, query: String) -> [LogCenter.LogLine] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return filter { line in
             if let source, line.source != source { return false }
-            if let stream, line.stream != stream { return false }
             if !needle.isEmpty {
                 guard line.source.lowercased().contains(needle) || line.text.lowercased().contains(needle) else {
                     return false
@@ -167,13 +206,13 @@ public extension Sequence where Element == LogCenter.LogLine {
         }
     }
 
-    /// Renders the lines as plain text — one `HH:mm:ss.SSS  [source/stream]  text` row each —
+    /// Renders the lines as plain text — one `HH:mm:ss.SSS  [source/level]  text` row each —
     /// for the Debug pane's copy-to-clipboard and save-to-file actions.
     func exportText(timestampFormat: String = "HH:mm:ss.SSS") -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = timestampFormat
         return map { line in
-            "\(formatter.string(from: line.timestamp))  [\(line.source)/\(line.stream.rawValue)]  \(line.text)"
+            "\(formatter.string(from: line.timestamp))  [\(line.source)/\(line.level.rawValue)]  \(line.text)"
         }.joined(separator: "\n")
     }
 }

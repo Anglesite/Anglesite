@@ -494,6 +494,9 @@
     "A place where a long word can go on in the next line, only when the line is full." : {
       "comment" : "Insert menu: the help tag of Line Break Opportunity."
     },
+    "A website for a newsroom" : {
+
+    },
     "Add a Page with This Form" : {
 
     },
@@ -520,6 +523,9 @@
     },
     "A new handle can take a few minutes. Wait, then publish again." : {
 
+    },
+    "All of the Text" : {
+      "comment" : "Ruby Annotation window: one reading over all of the selected characters."
     },
     "Alternate Voice" : {
       "comment" : "Format menu: the HTML element i, for words of another kind, such as a term or another language."
@@ -639,13 +645,7 @@
     "A special file was left out" : {
 
     },
-    "A team, in EmDash" : {
-
-    },
     "A visitor can't open the address of the link “%@”." : {
-
-    },
-    "A website for a team of writers" : {
 
     },
     "A ready-made design with pages of its own." : {
@@ -2695,6 +2695,9 @@
     "Check the spelling. If the address is new, add it to Cloudflare first. If it's in another Cloudflare account, sign in to that account in Settings ▸ Hosting." : {
 
     },
+    "Check These Yourself" : {
+
+    },
     "Check your internet connection, then try again. If it stops again, your site may be too big: a free Cloudflare account has room for 32 MB for each site and 100 MB in total. GitHub, under Other Options, has more room." : {
 
     },
@@ -2779,7 +2782,13 @@
     "Draft" : {
 
     },
+    "Each Character" : {
+      "comment" : "Ruby Annotation window: each of the selected characters has its own reading."
+    },
     "Element" : {
+
+    },
+    "Errors" : {
 
     },
     "Export…" : {
@@ -2804,6 +2813,9 @@
       "comment" : "Format menu: the help tag of Isolate from the Text Around It."
     },
     "For example, Volunteer sign-up. It's also the subject of the messages." : {
+
+    },
+    "For several writers who sign in with a browser and publish many articles a day, as a local newspaper does. If you write most of the articles yourself, choose another starter." : {
 
     },
     "Force Left to Right" : {
@@ -5380,6 +5392,9 @@
     "Increase List Level" : {
 
     },
+    "Info" : {
+
+    },
     "Inline Quotation" : {
 
     },
@@ -5940,6 +5955,12 @@
     "Lock" : {
 
     },
+    "Log" : {
+
+    },
+    "Logs" : {
+
+    },
     "Logs and analytics become available after the first publish that includes a worker." : {
 
     },
@@ -6121,9 +6142,6 @@
 
     },
     "Match my site" : {
-
-    },
-    "Me, in Anglesite" : {
 
     },
     "Measured after a publish %@. Changes since then aren't counted yet." : {
@@ -6395,6 +6413,9 @@
     "New text" : {
 
     },
+    "Newsroom" : {
+
+    },
     "Next Tip" : {
 
     },
@@ -6603,6 +6624,9 @@
 
     },
     "No title" : {
+
+    },
+    "No tool can fully check these accessibility rules. Try them on your site." : {
 
     },
     "No traffic recorded in the last 7 days." : {
@@ -7668,6 +7692,9 @@
     "Reading of “%@”" : {
       "comment" : "Ruby Annotation window, for VoiceOver. The selected characters."
     },
+    "Reading over" : {
+      "comment" : "Ruby Annotation window, for VoiceOver: the choice between All of the Text and Each Character."
+    },
     "Received" : {
 
     },
@@ -8175,6 +8202,9 @@
 
     },
     "Setting up forwarding…" : {
+
+    },
+    "Several writers and many articles a day." : {
 
     },
     "Shadows" : {
@@ -9006,12 +9036,6 @@
     "Squares" : {
 
     },
-    "Standard error" : {
-
-    },
-    "Standard output" : {
-
-    },
     "Start" : {
 
     },
@@ -9108,9 +9132,6 @@
 
     },
     "Stopping…" : {
-
-    },
-    "Stream" : {
 
     },
     "Strikethrough" : {
@@ -10569,6 +10590,9 @@
     "Warm and lively" : {
       "comment" : "Theme chooser: the heading over themes with much color and with people."
     },
+    "Warning" : {
+
+    },
     "Warning: %@" : {
 
     },
@@ -10716,9 +10740,6 @@
     "Who does this site speak to?" : {
 
     },
-    "Who writes this website's articles. This can't be changed after the website is created." : {
-
-    },
     "Wide" : {
 
     },
@@ -10771,9 +10792,6 @@
 
     },
     "Write, edit and publish this site's posts in EmDash." : {
-
-    },
-    "Writers:" : {
 
     },
     "Writing" : {
@@ -10831,6 +10849,9 @@
 
     },
     "You can change it later." : {
+
+    },
+    "You can't change this after the website is created." : {
 
     },
     "You can't undo a move" : {
@@ -11369,7 +11390,16 @@
     "^[%lld public post](inflect: true) will be left out. Something in it looks like an ID number or a password, and that stops you from publishing." : {
 
     },
+    "^[%lld redirect](inflect: true) added." : {
+
+    },
     "^[Follow %lld account](inflect: true) again after the move" : {
+
+    },
+    "Add a List of Redirects" : {
+
+    },
+    "Add a List…" : {
 
     },
     "Anglesite couldn't add this to your home page, because your site doesn't have Anglesite's own home page. It didn't change anything. Choose another style, if there is one, then try again." : {
@@ -11406,6 +11436,9 @@
 
     },
     "example.com, example.org" : {
+
+    },
+    "Example: /old-page -> /new-page 301" : {
 
     },
     "gpt-4o-mini" : {
@@ -11459,10 +11492,16 @@
     "name" : {
 
     },
+    "Not added, because your site uses the old address already, or the line leads back to it:" : {
+
+    },
     "Nothing was imported." : {
 
     },
     "owner@example.com" : {
+
+    },
+    "Paste the list from your old website, one redirect on each line. In Squarespace, it's in the Developer Tools panel, under URL Mappings." : {
 
     },
     "property" : {
@@ -11478,6 +11517,9 @@
 
     },
     "stays at %@" : {
+
+    },
+    "The lines in the field aren't a redirect. Correct them and add them again, or leave them out." : {
 
     },
     "These files are from different websites." : {

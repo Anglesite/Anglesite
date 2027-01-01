@@ -322,7 +322,7 @@ public actor SocialWorkerProvisionCommand {
                 experiments: experiments, mcpEnabled: mcpEnabled)
             if !leftOff.isEmpty {
                 await LogCenter.shared.append(
-                    source: "emdash-provision:\(siteID)", stream: .stderr,
+                    source: "emdash-provision:\(siteID)", level: .warn,
                     text: "Not published on an EmDash site: \(leftOff.joined(separator: ", ")).")
             }
             var social: EmDashDeployTarget.SocialProvisioner?

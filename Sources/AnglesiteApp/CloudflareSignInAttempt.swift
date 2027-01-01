@@ -78,7 +78,7 @@ final class CloudflareSignInAttempt {
                     guard await self?.isPending(mine) == true else { return }
                     // Log before showing the hint, so a reader who reacts to it finds the line.
                     await logCenter.append(
-                        source: source, stream: .stderr,
+                        source: source, level: .warn,
                         text: Self.unverifiedAssociationDiagnostic(context: context, silentFor: stallHintDelay))
                     await self?.showStallHint(for: mine)
                 },
@@ -102,7 +102,7 @@ final class CloudflareSignInAttempt {
             // the Associated Domains entitlement but hasn't verified the association for this copy
             // of the app: the system session host rejects the session and nothing tells the app.
             await logCenter.append(
-                source: source, stream: .stderr,
+                source: source, level: .error,
                 text: "Cloudflare sign-in from \(context) never reported back within \(Self.seconds(timeout))s; giving up. "
                     + Self.unverifiedAssociationDiagnostic(context: context, silentFor: timeout))
             // Owner copy says what happened, what is safe, and one next step (#2292); the
@@ -112,7 +112,7 @@ final class CloudflareSignInAttempt {
             // `start()` succeeded but macOS refused to present — reported as `canceledLogin`, which
             // the presenter has already told apart from a real cancel (#1951).
             await logCenter.append(
-                source: source, stream: .stderr,
+                source: source, level: .error,
                 text: "macOS rejected the Cloudflare sign-in session from \(context) before it could present ("
                     + (reason ?? "no reason reported") + "). Most likely " + Self.unverifiedAssociationRemedy)
             return .failed(message: Self.signInDidNotOpenMessage)
@@ -121,7 +121,7 @@ final class CloudflareSignInAttempt {
             // signed without the Associated Domains entitlement that `.https(host:path:)` callback
             // matching needs (#1766).
             await logCenter.append(
-                source: source, stream: .stderr,
+                source: source, level: .error,
                 text: "Cloudflare sign-in session from \(context) failed to start — this build likely lacks the "
                     + "Associated Domains entitlement (com.apple.developer.associated-domains) "
                     + "that OAuth callback matching needs (common on an ad-hoc Debug build). Fix: sign the "
@@ -139,7 +139,7 @@ final class CloudflareSignInAttempt {
             // can't fix the request, so the message gives the pasted-token workaround; Cloudflare's
             // code and `error_description` (#1856) go behind Show Details (#2292).
             await logCenter.append(
-                source: source, stream: .stderr,
+                source: source, level: .error,
                 text: "Cloudflare sign-in from \(context) was rejected (\(errorCode)): \(description)")
             return .failed(
                 message: Self.signInRefusedMessage,
@@ -149,7 +149,7 @@ final class CloudflareSignInAttempt {
             // that isn't fit to show a site owner, so the message is plain and the error goes
             // behind Show Details (#2292).
             await logCenter.append(
-                source: source, stream: .stderr,
+                source: source, level: .error,
                 text: "Cloudflare sign-in from \(context) failed: \(error)")
             return .failed(message: Self.signInFailedMessage, detail: OwnerPhrasing.technicalDetail(for: error))
         }

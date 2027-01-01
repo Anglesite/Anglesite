@@ -79,6 +79,6 @@ public enum InboxSubmissionSync {
     }
 
     private static func log(_ text: String) async {
-        await LogCenter.shared.append(source: "InboxSubmissionSync", stream: .stderr, text: text)
+        await LogCenter.shared.append(source: "InboxSubmissionSync", level: .warn, text: text)
     }
 }

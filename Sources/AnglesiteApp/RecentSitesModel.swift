@@ -31,7 +31,7 @@ final class RecentSitesModel {
             do {
                 try await SiteStore.shared.load()
             } catch {
-                await LogCenter.shared.append(source: "recent-sites", stream: .stderr, text: "initial load failed: \(error)")
+                await LogCenter.shared.append(source: "recent-sites", level: .error, text: "initial load failed: \(error)")
             }
             // Track every mutation (and the initial snapshot emitted on subscribe).
             for await snapshot in SiteStore.shared.changeStream() {

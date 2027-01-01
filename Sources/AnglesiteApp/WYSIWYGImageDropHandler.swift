@@ -19,7 +19,7 @@ enum WYSIWYGImageDropHandler {
 
     static func loadImageBytes(from providers: [NSItemProvider], logCenter: LogCenter = .shared) async -> Data? {
         guard let provider = providers.first else {
-            await logCenter.append(source: logSource, stream: .stderr, text: "drop carried no item providers")
+            await logCenter.append(source: logSource, level: .warn, text: "drop carried no item providers")
             return nil
         }
         if provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
@@ -27,7 +27,7 @@ enum WYSIWYGImageDropHandler {
                 return try await loadDataRepresentation(provider, typeIdentifier: UTType.image.identifier)
             } catch {
                 await logCenter.append(
-                    source: logSource, stream: .stderr,
+                    source: logSource, level: .error,
                     text: "failed to read \(UTType.image.identifier) representation: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
             }
         }
@@ -36,19 +36,19 @@ enum WYSIWYGImageDropHandler {
                 let urlData = try await loadDataRepresentation(provider, typeIdentifier: UTType.fileURL.identifier)
                 guard let url = URL(dataRepresentation: urlData, relativeTo: nil) else {
                     await logCenter.append(
-                        source: logSource, stream: .stderr, text: "dropped file-url item was not a decodable URL")
+                        source: logSource, level: .error, text: "dropped file-url item was not a decodable URL")
                     return nil
                 }
                 return try Data(contentsOf: url)
             } catch {
                 await logCenter.append(
-                    source: logSource, stream: .stderr,
+                    source: logSource, level: .error,
                     text: "failed to read dropped file contents: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
                 return nil
             }
         }
         await logCenter.append(
-            source: logSource, stream: .stderr,
+            source: logSource, level: .warn,
             text: "drop offered no image or file-url representation (types: \(provider.registeredTypeIdentifiers.joined(separator: ", ")))")
         return nil
     }
@@ -79,7 +79,7 @@ enum WYSIWYGImageDropHandler {
             return .image
         }
         await logCenter.append(
-            source: logSource, stream: .stderr,
+            source: logSource, level: .warn,
             text: "dropped \(url.lastPathComponent) isn't a picture, sound file or video the editor can use — ignoring drop")
         return .unsupported(fileName: url.lastPathComponent)
     }

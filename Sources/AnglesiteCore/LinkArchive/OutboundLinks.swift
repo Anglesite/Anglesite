@@ -73,7 +73,7 @@ public struct OutboundLinks: Sendable, Equatable {
             if let links = parse(result.stdout) { return links }
             problem = "scripts/outbound-links.ts printed something other than a list of links"
         }
-        await logCenter.append(source: source, stream: .stderr, text: "links to other sites not updated: \(problem)")
+        await logCenter.append(source: source, level: .warn, text: "links to other sites not updated: \(problem)")
         return nil
     }
 

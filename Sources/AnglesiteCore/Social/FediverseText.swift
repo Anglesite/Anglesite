@@ -85,7 +85,7 @@ enum FediverseText {
             } else if let label = match.output.label, let target = match.output.target {
                 // Empty when the link was around a picture.
                 let label = text(label.replacing("`", with: "")).trimmingCharacters(in: .whitespaces)
-                let address = URL(string: String(target), relativeTo: page)?.absoluteURL
+                let address = URL(webAddress: String(target), relativeTo: page)
                 let isWeb = address?.scheme == "https" || address?.scheme == "http"
                 html += isWeb && !label.isEmpty ? anchor(address?.absoluteString ?? "", text: label) : label
             }

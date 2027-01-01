@@ -4,38 +4,50 @@ import SwiftUI
 import AnglesiteCore
 
 /// The first step of the New Site window: what the site is for. The sidebar has the blank site and
-/// the starters, and beside it are the kinds of the selected starter, each with its photo.
+/// the starters, and beside it are the kinds of the selected starter, each with its photo. The
+/// newsroom has no kinds, because its articles come from EmDash, so its owner reads there who it is for.
 ///
 /// The starters and the kinds come from the template (`SiteKindCatalog`), so a new kind needs no
 /// change here.
 struct StarterPicker: View {
     @Bindable var model: NewSiteWizardModel
+    /// The Cloudflare sign-in behind connecting an existing EmDash site (#2308).
+    let emdashSignIn: EmDashSignInModel
     /// The app's template, which has the photos.
     let templateURL: URL
     /// Double-click: choose the card and go on.
     let onOpen: () -> Void
+    @AccessibilityFocusState private var isNewsroomTitleFocused: Bool
 
     var body: some View {
         HStack(spacing: 0) {
             sidebar
             Divider()
-            VStack(alignment: .leading, spacing: 12) {
-                Text("What is your website for?").font(.title2.bold())
-                if !model.starters.isEmpty {
-                    TextField("Say it in your own words, such as “I tune pianos”", text: $model.query)
-                        .textFieldStyle(.roundedBorder)
-                        // Restarts on every keystroke, so the words are read only once the owner pauses.
-                        .task(id: model.query) {
-                            do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
-                            guard let kind = await model.findKinds() else { return }
-                            AccessibilityNotification.Announcement(
-                                String(localized: "Suggested kind of website: \(kind.name)")).post()
-                        }
-                }
-                cards
+            if model.choice == .newsroom {
+                NewsroomStarter(model: model, signIn: emdashSignIn, isTitleFocused: $isNewsroomTitleFocused)
+            } else {
+                kinds
             }
-            .padding(24)
         }
+    }
+
+    private var kinds: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("What is your website for?").font(.title2.bold())
+            if !model.starters.isEmpty {
+                TextField("Say it in your own words, such as “I tune pianos”", text: $model.query)
+                    .textFieldStyle(.roundedBorder)
+                    // Restarts on every keystroke, so the words are read only once the owner pauses.
+                    .task(id: model.query) {
+                        do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+                        guard let kind = await model.findKinds() else { return }
+                        AccessibilityNotification.Announcement(
+                            String(localized: "Suggested kind of website: \(kind.name)")).post()
+                    }
+            }
+            cards
+        }
+        .padding(24)
     }
 
     /// A standard sidebar `List`, for its arrow keys, its selection and its VoiceOver container.
@@ -48,6 +60,8 @@ struct StarterPicker: View {
                     Label(starter.name, systemImage: Self.symbol(forStarter: starter.id))
                         .tag(NewSiteWizardModel.Category.starter(starter.id))
                 }
+                Label("Newsroom", systemImage: Self.newsroomSymbol)
+                    .tag(NewSiteWizardModel.Category.newsroom)
             }
         }
         .listStyle(.sidebar)
@@ -80,10 +94,16 @@ struct StarterPicker: View {
                         StarterCard(
                             content: content(of: choice),
                             isSelected: model.choice == choice,
-                            onSelect: { model.choose(choice) },
+                            onSelect: {
+                                model.choose(choice)
+                                // The press removes the card, so VoiceOver goes on at the page's title.
+                                // From the sidebar, it stays in the sidebar.
+                                if choice == .newsroom { isNewsroomTitleFocused = true }
+                            },
                             onOpen: {
                                 model.choose(choice)
-                                onOpen()
+                                // The newsroom's card opens its page, which the owner reads before going on.
+                                if choice != .newsroom { onOpen() }
                             }
                         )
                     }
@@ -114,8 +134,15 @@ struct StarterPicker: View {
                 detail: String(localized: "A ready-made design with pages of its own."),
                 image: theme?.thumbnail.map { templateURL.appendingPathComponent($0) },
                 symbol: "macwindow")
+        case .newsroom:
+            return .init(
+                name: String(localized: "Newsroom"),
+                detail: String(localized: "Several writers and many articles a day."),
+                image: nil, symbol: Self.newsroomSymbol)
         }
     }
+
+    private static let newsroomSymbol = "newspaper"
 
     /// The symbol of a starter, and of a kind that has no photo.
     private static func symbol(forStarter id: String?) -> String {
@@ -138,6 +165,42 @@ struct StarterPicker: View {
         case "government": "building.columns"
         case "personal": "person.crop.circle"
         default: "square.grid.2x2"
+        }
+    }
+}
+
+/// The newsroom's page: who it is for, what EmDash does, and the choice between a new EmDash and one
+/// that the owner already has.
+private struct NewsroomStarter: View {
+    let model: NewSiteWizardModel
+    let signIn: EmDashSignInModel
+    let isTitleFocused: AccessibilityFocusState<Bool>.Binding
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("A website for a newsroom").font(.title2.bold())
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused(isTitleFocused)
+                Text("For several writers who sign in with a browser and publish many articles a day, as a local newspaper does. If you write most of the articles yourself, choose another starter.")
+                    .fixedSize(horizontal: false, vertical: true)
+                // Consequences for the owner's site, not mechanics (decision D1, #2050).
+                Group {
+                    if model.connectsExistingEmDash {
+                        Text("Your writers keep signing in to your EmDash site as they do now. Its articles stay in EmDash, and the website shows them with the design you choose here, starting the first time you publish it.")
+                    } else {
+                        Text("Your writers sign in to EmDash in their browser to write, edit, and publish articles. You keep the website's design here, and Anglesite sets up EmDash for you the first time you publish the website.")
+                    }
+                }
+                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                Label("You can't change this after the website is created.", systemImage: "info.circle")
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                EmDashSetupRow(model: model, signIn: signIn)
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
     }
 }

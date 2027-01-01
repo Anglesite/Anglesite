@@ -67,7 +67,7 @@ final class PreviewWebView {
         case .writingHelpReply(let requestId, let outcome):
             await reply("_handleWritingHelpReply", requestId: requestId, payload: outcome)
         case .log(let message, let isWarning):
-            await log(message, stream: isWarning ? .stderr : .stdout)
+            await log(message, level: isWarning ? .warn : .info)
         case .rejected(let reason):
             await log("rejected message: \(reason)")
         case let other:
@@ -89,8 +89,8 @@ final class PreviewWebView {
         }
     }
 
-    private func log(_ text: String, stream: LogCenter.Stream = .stderr) async {
-        await logCenter.append(source: "bridge-webview2", stream: stream, text: text)
+    private func log(_ text: String, level: ConsoleLevel = .warn) async {
+        await logCenter.append(source: "bridge-webview2", level: level, text: text)
         // The test window has no Debug pane. Not `print`, whose text waits in a buffer.
         try? FileHandle.standardError.write(contentsOf: Data("bridge-webview2: \(text)\n".utf8))
     }
