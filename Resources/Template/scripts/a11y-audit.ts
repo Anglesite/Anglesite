@@ -1,17 +1,19 @@
 /**
  * Accessibility audit orchestrator.
  *
- * Runs WCAG 2.1 AA checks against the built site in `dist/`:
+ * Runs WCAG 2.2 AA checks against the built site in `dist/`. No script can check all of WCAG: the
+ * report also lists the rules that are new in 2.2 and what a person must try for each (`wcag22.ts`).
  *
  * 1. Heuristic checks (always run, no install required) — uses `html-validate`
  *    via `scripts/a11y-validate.ts` for heading hierarchy, link text, alt text,
  *    plus a contrast check of the design-token pairs in each page's stylesheets
- *    (#2022) — superseded per page by tiers 2–3's browser-computed contrast.
- * 2. pa11y-ci or pa11y (when installed) — full WCAG 2.1 AA scan including
- *    contrast, ARIA, labels, landmarks. Requires `npm install -D pa11y` or
+ *    (#2022) — superseded per page by tiers 2–3's browser-computed contrast — and, via
+ *    `scripts/wcag22.ts`, the known ways to break the rules that are new in WCAG 2.2.
+ * 2. pa11y-ci or pa11y (when installed) — WCAG 2.1 AA scan including
+ *    contrast, ARIA, labels, landmarks. It has no rules for WCAG 2.2. Requires `npm install -D pa11y` or
  *    `pa11y-ci`.
  * 3. axe-core via Playwright (when installed) — modern rule engine with rich
- *    selector and remediation context. Requires
+ *    selector and remediation context. Of the rules new in WCAG 2.2, it measures target size. Requires
  *    `npm install -D @axe-core/playwright playwright`.
  *
  * The script aggregates results into a unified report keyed by page, with a
@@ -19,7 +21,7 @@
  * usable in CI:
  *
  *   0  — no errors, no warnings (or `--warn-only` was passed)
- *   1  — at least one error (WCAG 2.1 AA violation)
+ *   1  — at least one error (WCAG 2.2 AA violation)
  *   2  — warnings only (best-practice issue, no AA violation)
  *
  * Usage:
@@ -30,9 +32,12 @@
  */
 
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { dirname, extname, join, relative } from "node:path";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { dirname, extname, join, relative, resolve, sep } from "node:path";
 import { validateContrast, validateHtml, type A11yIssue } from "./a11y-validate";
 import { readConfig } from "./config";
+import { HAND_CHECKS, Wcag22Scan, type HandCheck } from "./wcag22";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -64,6 +69,8 @@ export interface A11yAuditReport {
   issues: A11yAuditIssue[];
   totals: { errors: number; warnings: number; notices: number };
   toolsRun: Array<"heuristic" | "pa11y" | "axe-core">;
+  /** What a person must try, because no check here can say that a page passes it. */
+  handChecks: readonly HandCheck[];
 }
 
 // ---------------------------------------------------------------------------
@@ -79,6 +86,14 @@ const SUGGESTIONS: Record<string, string> = {
   "link-text-empty": "Add visible text inside the link, or set an aria-label that describes the destination.",
   "link-text-generic": "Replace generic phrases like 'click here' with text that describes where the link goes.",
   "img-alt-missing": "Add an alt attribute that describes the image. Use alt=\"\" for purely decorative images.",
+  // New in WCAG 2.2
+  "focus-not-obscured": "Keep room for it: add scroll-padding-block-start (or -end, for the bottom) to the html element in your stylesheet, a little more than its height.",
+  "dragging-movements": "Add buttons that do the same, such as Move Up and Move Down.",
+  "target-size": "Give these more room in your stylesheet: a min-height and min-width of 24px, or a larger gap between them.",
+  "consistent-help": "Put the contact link in the same place on each page, such as the footer.",
+  "redundant-entry": "Ask once. If you need the same value again, fill it in or let the visitor pick it.",
+  "accessible-authentication": "Let visitors paste, and add autocomplete=\"current-password\" (or \"new-password\" where they choose one).",
+
   "img-alt-placeholder": "Replace placeholder alt text (image, photo, untitled) with a real description.",
 
   // pa11y / WCAG codes
@@ -106,11 +121,12 @@ const SUGGESTIONS: Record<string, string> = {
   "button-name": "Every button needs a visible label or aria-label.",
   "list": "Lists must contain only <li> children (or script/template). Wrap loose content in an <li>.",
   "duplicate-id": "Element IDs must be unique on the page.",
+  "WCAG2AA.Principle4.Guideline4_1.4_1_1": "WCAG 2.2 no longer has this rule. Still give each element its own id, because links and labels find elements by id.",
   "aria-required-attr": "Add the required ARIA attributes for this role.",
   "skip-link": "Provide a skip-to-content link as the first focusable element on every page.",
 };
 
-const FALLBACK_SUGGESTION = "Review WCAG 2.1 AA guidance for this rule and adjust the markup or styles.";
+const FALLBACK_SUGGESTION = "Review WCAG 2.2 AA guidance for this rule and adjust the markup or styles.";
 
 export function suggestFix(rule: string, message?: string): string {
   if (SUGGESTIONS[rule]) return SUGGESTIONS[rule];
@@ -139,9 +155,11 @@ export function suggestFix(rule: string, message?: string): string {
 /**
  * Map a pa11y issue type to our severity scale.
  * pa11y emits "error" | "warning" | "notice" already, so this is a passthrough
- * with defensive defaults.
+ * with defensive defaults. WCAG 2.2 took out rule 4.1.1 (Parsing), which pa11y still checks, so
+ * that is never an error.
  */
-export function classifyPa11ySeverity(type: string): Severity {
+export function classifyPa11ySeverity(type: string, code = ""): Severity {
+  if (/\b4_1_1\b/.test(code)) return "notice";
   if (type === "error") return "error";
   if (type === "warning") return "warning";
   return "notice";
@@ -212,10 +230,13 @@ export function runHeuristicScan(distDir: string): A11yAuditIssue[] {
   if (!existsSync(distDir)) return [];
   const issues: A11yAuditIssue[] = [];
   const sheets = new Map<string, string>();
+  const scan = new Wcag22Scan();
   for (const file of walkHtml(distDir)) {
     const html = readFileSync(file, "utf-8");
     const rel = relative(distDir, file) || file;
-    for (const issue of [...validateHtml(html), ...validateContrast(pageCss(html, file, distDir, sheets))]) {
+    const css = pageCss(html, file, distDir, sheets);
+    scan.add(rel, html, css);
+    for (const issue of [...validateHtml(html), ...validateContrast(css)]) {
       issues.push({
         page: rel,
         rule: issue.rule,
@@ -225,6 +246,9 @@ export function runHeuristicScan(distDir: string): A11yAuditIssue[] {
         tool: "heuristic",
       });
     }
+  }
+  for (const { page, rule, criterion, severity, message } of scan.findings()) {
+    issues.push({ page, rule, severity, message, wcag: [`SC ${criterion}`], suggestion: suggestFix(rule), tool: "heuristic" });
   }
   return issues;
 }
@@ -262,6 +286,7 @@ export function aggregateReport(
     issues,
     totals,
     toolsRun,
+    handChecks: HAND_CHECKS,
   };
 }
 
@@ -300,8 +325,9 @@ export function formatReport(report: A11yAuditReport): string {
   lines.push("");
 
   if (report.issues.length === 0) {
-    lines.push("No accessibility issues found.");
-    return lines.join("\n");
+    lines.push("The checks found no issues. They can't test every rule, so also try the list below.");
+    lines.push("");
+    return [...lines, ...formatHandChecks(report.handChecks)].join("\n");
   }
 
   lines.push("## Per-page summary");
@@ -332,7 +358,60 @@ export function formatReport(report: A11yAuditReport): string {
     }
     lines.push("");
   }
-  return lines.join("\n");
+  return [...lines, ...formatHandChecks(report.handChecks)].join("\n");
+}
+
+/** The list of what only a person can find out. It never says that a page passed. */
+function formatHandChecks(checks: readonly HandCheck[]): string[] {
+  return [
+    "## Check these yourself",
+    "",
+    "These rules are new in WCAG 2.2. A script finds only some of the ways to break them.",
+    "",
+    "| Rule | What the checks look at | What to try |",
+    "|---|---|---|",
+    ...checks.map(({ criterion, name, script, person }) => `| ${criterion} ${name} | ${script ?? "Nothing"} | ${person} |`),
+  ];
+}
+
+// ---------------------------------------------------------------------------
+// The built site at an address, for the browser tools
+// ---------------------------------------------------------------------------
+
+const CONTENT_TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json",
+  ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".avif": "image/avif",
+  ".ico": "image/x-icon", ".woff2": "font/woff2", ".woff": "font/woff",
+};
+
+/**
+ * Gives the files of `distDir` to this computer only, while a browser tool looks at them. From a
+ * `file:` address, a page gets none of its stylesheets, whose addresses start with `/`. Every size
+ * and color is then the browser's own.
+ */
+export async function serveDist(distDir: string): Promise<{ address: (file: string) => string; close: () => Promise<void> }> {
+  const root = resolve(distDir);
+  const server = createServer((request, response) => {
+    let path: string;
+    try {
+      path = resolve(root, `.${decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname)}`);
+      if (path !== root && !path.startsWith(root + sep)) throw new Error("outside of the site");
+      const body = readFileSync(extname(path) === "" ? join(path, "index.html") : path);
+      response.writeHead(200, { "content-type": CONTENT_TYPES[extname(path)] ?? (extname(path) === "" ? CONTENT_TYPES[".html"] : "application/octet-stream") });
+      response.end(body);
+    } catch {
+      response.writeHead(404).end();
+    }
+  });
+  await new Promise<void>((done, fail) => server.once("error", fail).listen(0, "127.0.0.1", done));
+  const { port } = server.address() as AddressInfo;
+  return {
+    address: (file) => `http://127.0.0.1:${port}/${relative(root, resolve(file)).split(sep).map(encodeURIComponent).join("/")}`,
+    close: () => new Promise((done) => {
+      server.close(() => done());
+      server.closeAllConnections();
+    }),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -367,16 +446,16 @@ export async function runPa11yScan(htmlFiles: string[], distDir: string): Promis
   if (!pa11y) return [];
 
   const results: A11yAuditIssue[] = [];
+  const site = await serveDist(distDir);
   for (const file of htmlFiles) {
-    const fileUrl = `file://${file}`;
     try {
-      const result = await pa11y(fileUrl, { standard: "WCAG2AA" });
+      const result = await pa11y(site.address(file), { standard: "WCAG2AA" });
       const rel = relative(distDir, file) || file;
       for (const issue of result.issues) {
         results.push({
           page: rel,
           rule: issue.code,
-          severity: classifyPa11ySeverity(issue.type),
+          severity: classifyPa11ySeverity(issue.type, issue.code),
           message: issue.message,
           wcag: extractWcagCriteria(issue.code),
           selector: issue.selector,
@@ -397,6 +476,7 @@ export async function runPa11yScan(htmlFiles: string[], distDir: string): Promis
       });
     }
   }
+  await site.close();
   return results;
 }
 
@@ -456,14 +536,15 @@ export async function runAxeScan(htmlFiles: string[], distDir: string): Promise<
     close: () => Promise<void>;
   };
   const results: A11yAuditIssue[] = [];
+  const site = await serveDist(distDir);
   try {
     for (const file of htmlFiles) {
       const rel = relative(distDir, file) || file;
       const page = await browser.newPage();
       try {
-        await page.goto(`file://${file}`);
+        await page.goto(site.address(file));
         const builder = new AxeBuilder({ page });
-        const { violations } = await builder.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+        const { violations } = await builder.withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
         for (const v of violations) {
           for (const node of v.nodes) {
             results.push({
@@ -494,6 +575,7 @@ export async function runAxeScan(htmlFiles: string[], distDir: string): Promise<
     }
   } finally {
     await browser.close().catch(() => {});
+    await site.close();
   }
   return results;
 }
@@ -518,6 +600,12 @@ export function dedupContrast(issues: A11yAuditIssue[]): A11yAuditIssue[] {
   return issues.filter(
     (issue) => !(issue.tool === "heuristic" && issue.rule === "color-contrast" && browserChecked.has(issue.page)),
   );
+}
+
+/** Drops the estimated target sizes of each page that axe-core scanned: it measures them in a browser. */
+export function dedupTargetSize(issues: A11yAuditIssue[], axeRan: boolean): A11yAuditIssue[] {
+  const failed = new Set(issues.filter(({ rule }) => rule === "axe-runtime-error").map(({ page }) => page));
+  return issues.filter(({ tool, rule, page }) => !(axeRan && tool === "heuristic" && rule === "target-size" && !failed.has(page)));
 }
 
 // ---------------------------------------------------------------------------
@@ -547,7 +635,7 @@ export async function runAudit(distDir = "dist"): Promise<A11yAuditReport> {
     issues.push(...axeIssues);
   }
 
-  return aggregateReport(dedupContrast(issues), toolsRun);
+  return aggregateReport(dedupTargetSize(dedupContrast(issues), toolsRun.includes("axe-core")), toolsRun);
 }
 
 async function isPackageAvailable(name: string): Promise<boolean> {
@@ -593,7 +681,7 @@ if (process.argv[1]?.endsWith("a11y-audit.ts")) {
 
       if (!report.toolsRun.includes("pa11y") && !report.toolsRun.includes("axe-core")) {
         console.warn(
-          "\nHint: install pa11y (`npm install -D pa11y`) or axe-core (`npm install -D @axe-core/playwright playwright`) for full WCAG 2.1 AA coverage.",
+          "\nHint: install pa11y (`npm install -D pa11y`) or axe-core (`npm install -D @axe-core/playwright playwright`) to check more of WCAG 2.2 AA in a browser.",
         );
       }
 

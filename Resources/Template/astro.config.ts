@@ -8,6 +8,7 @@ import react from "@astrojs/react";
 import { readConfig } from "./scripts/config.ts";
 import { readAnglesiteConfig } from "./scripts/anglesite-config.ts";
 import anglesiteHarness from "./scripts/anglesite-harness.ts";
+import pageDrawings from "./scripts/page-drawings.ts";
 import redirects from "./scripts/redirects.ts";
 import remarkEmbeds from "./scripts/remark-embeds.ts";
 import remarkTypography from "./scripts/remark-typography.ts";
@@ -71,6 +72,7 @@ export default defineConfig({
   integrations: [
     anglesiteHarness(),
     redirects(),
+    pageDrawings(), // before co2Badge, which weighs the finished pages
     co2Badge(),
     webmcpChunkPrune(webmcpEnabled),
     ...(isDev ? [react(), keystatic()] : []),

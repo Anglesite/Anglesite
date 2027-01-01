@@ -13,8 +13,12 @@ public enum ConsoleLevel: String, Sendable, Codable, CaseIterable {
     case debug
     /// A call stack, with what the program says about it.
     case trace
+    /// The name of a group of lines. The lines in it name it in ``LogCenter/LogLine/groups``.
+    case group
     /// Something that happened as it should: a step done, a result.
     case info
+    /// How long something took.
+    case timeEnd
     /// The work goes on, but without a part, or that part is tried again later.
     case warn
     /// What the person or the app asked for didn't happen.
@@ -37,8 +41,8 @@ public enum ConsoleLevel: String, Sendable, Codable, CaseIterable {
     /// The group that the standard puts this level in.
     public var severity: Severity {
         switch self {
-        case .log, .debug, .trace: .log
-        case .info: .info
+        case .log, .debug, .trace, .group: .log
+        case .info, .timeEnd: .info
         case .warn: .warn
         case .error, .assert: .error
         }
@@ -48,7 +52,7 @@ public enum ConsoleLevel: String, Sendable, Codable, CaseIterable {
     /// same way as the programs it runs.
     var stream: LogCenter.Stream {
         switch self {
-        case .log, .debug, .info: .stdout
+        case .log, .debug, .group, .info, .timeEnd: .stdout
         case .trace, .warn, .error, .assert: .stderr
         }
     }

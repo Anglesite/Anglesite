@@ -79,6 +79,13 @@
   padding: 0;
 }
 
+/* A control is never lower or narrower than a finger needs (WCAG 2.2, 2.5.8). The reset above takes
+   away the space that a browser puts in one. `:where()` lets any other rule win. */
+:where(button, select, textarea, input:not([type="checkbox"], [type="radio"])) {
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+}
+
 html {
   font-family: var(--font-body);
   color: var(--color-text);

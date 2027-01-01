@@ -108,7 +108,7 @@ public enum SiteContentChunker {
     /// above) keeps the raw markdown body instead so model excerpts stay verbatim substrings of
     /// the file on disk (#465 review).
     public static func plainText(markdown body: String) -> String {
-        var text = body
+        var text = MarkdownRuby.withBrackets(body)
         text = text.replacingOccurrences(of: #"\[([^\]]*)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
         text = text.replacingOccurrences(of: #"(?m)^```.*$"#, with: "", options: .regularExpression)
         text = text.replacingOccurrences(of: #"(?m)^#{1,6}\s*"#, with: "", options: .regularExpression)
@@ -127,6 +127,7 @@ public enum SiteContentChunker {
             text = text.replacingOccurrences(
                 of: "<\(block)[\\s\\S]*?</\(block)>", with: " ", options: [.regularExpression, .caseInsensitive])
         }
+        text = MarkdownRuby.withBrackets(text)
         text = text.replacingOccurrences(of: #"<[^>]+>"#, with: " ", options: .regularExpression)
         text = text.replacingOccurrences(of: #"\{[^}]*\}"#, with: " ", options: .regularExpression)
         return collapsed(text)

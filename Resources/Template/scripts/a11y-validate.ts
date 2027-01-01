@@ -178,6 +178,9 @@ const PLACEHOLDER_ALT_PATTERNS = [
  * Validate image alt text.
  * html-validate catches missing alt attributes (wcag/h37).
  * Heuristic catches placeholder text ("image", "photo", "untitled").
+ *
+ * An element with `role="img"`, such as a drawing or a diagram in the page, is an image too, and
+ * html-validate doesn't look at it: its name is its `aria-label`, or the `<title>` of an `<svg>`.
  */
 export function validateImageAlt(html: string): A11yIssue[] {
   // html-validate handles missing alt (including role=presentation awareness)
@@ -196,22 +199,32 @@ export function validateImageAlt(html: string): A11yIssue[] {
       attrs.match(/alt\s*=\s*'([^']*)'/i);
 
     if (!altMatch) continue; // html-validate already flagged this
-    const alt = altMatch[1].trim();
-    if (alt === "") continue; // Decorative — intentionally empty
+    issues.push(...placeholderIssues(altMatch[1]));
+  }
 
-    for (const pattern of PLACEHOLDER_ALT_PATTERNS) {
-      if (pattern.test(alt)) {
-        issues.push({
-          rule: "img-alt-placeholder",
-          message: `Image alt text "${alt}" is a placeholder — describe what the image shows.`,
-          severity: "warning",
-        });
-        break;
-      }
+  const roleRegex = /<([a-z][\w-]*)((?:\s+[\w:-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*)\s*\/?>/gi;
+  while ((match = roleRegex.exec(html)) !== null) {
+    const attributes = new Map(
+      [...match[2].matchAll(/([\w:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)].map((m) => [m[1].toLowerCase(), (m[2] ?? m[3] ?? m[4] ?? "").trim()]),
+    );
+    const tag = match[1].toLowerCase();
+    if (attributes.get("role") !== "img" || tag === "img" || attributes.get("aria-hidden") === "true") continue;
+    const label = attributes.get("aria-label");
+    if (label) issues.push(...placeholderIssues(label));
+    else if (!attributes.get("aria-labelledby") && !attributes.get("title") && !(tag === "svg" && /^\s*<title\b[^>]*>\s*[^<\s]/i.test(html.slice(roleRegex.lastIndex)))) {
+      issues.push({ rule: "image-name-missing", message: `<${tag} role="img"> has no description — add an aria-label that says what the image shows.`, severity: "error" });
     }
   }
 
   return issues;
+}
+
+/** What is wrong with words that only say "image". Empty words are for decoration. */
+function placeholderIssues(words: string): A11yIssue[] {
+  const text = words.trim();
+  return PLACEHOLDER_ALT_PATTERNS.some((pattern) => pattern.test(text))
+    ? [{ rule: "img-alt-placeholder", message: `Image alt text "${text}" is a placeholder — describe what the image shows.`, severity: "warning" }]
+    : [];
 }
 
 // ---------------------------------------------------------------------------
