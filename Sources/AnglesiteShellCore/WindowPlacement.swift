@@ -17,11 +17,13 @@ public struct WindowPlacement: Codable, Equatable, Sendable {
     public var isMaximized: Bool
     /// Whether the list of pages is there.
     public var showsPages: Bool
+    /// Whether the settings are there.
+    public var showsSettings: Bool?
     /// The page in the preview, or `nil` for the home page.
     public var route: String?
 
-    public init(frame: Frame, isMaximized: Bool = false, showsPages: Bool = true, route: String? = nil) {
-        (self.frame, self.isMaximized, self.showsPages, self.route) = (frame, isMaximized, showsPages, route)
+    public init(frame: Frame, isMaximized: Bool = false, showsPages: Bool = true, showsSettings: Bool = false, route: String? = nil) {
+        (self.frame, self.isMaximized, self.showsPages, self.showsSettings, self.route) = (frame, isMaximized, showsPages, showsSettings, route)
     }
 
     /// The frame for a new window on a screen.

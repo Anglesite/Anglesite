@@ -43,6 +43,19 @@ function Wait-Line([string]$pattern, [int]$seconds = 30, [int]$count = 1) {
   }
 }
 
+# Waits until a file has $pattern $count times. The app saves each change of a page in the site's files.
+function Wait-File([string]$path, [string]$pattern, [int]$count = 1, [int]$seconds = 30) {
+  $start = Get-Date
+  while (($found = ([regex]::Matches((Get-Content -Raw $path), $pattern)).Count) -ne $count) {
+    if (((Get-Date) - $start).TotalSeconds -gt $seconds) {
+      Get-Content $path
+      throw "The file has '$pattern' $found times, and not $count."
+    }
+    Start-Sleep -Milliseconds 100
+  }
+  "SAVED | $pattern, $count times | $([math]::Round(((Get-Date) - $start).TotalSeconds, 1)) s"
+}
+
 function Get-AppWindows {
   $own = [Windows.Automation.PropertyCondition]::new($uia::ProcessIdProperty, $app.Id)
   @($uia::RootElement.FindAll('Children', $own) | Where-Object { $_.Current.ClassName -eq 'WinUIDesktopWin32WindowClass' })

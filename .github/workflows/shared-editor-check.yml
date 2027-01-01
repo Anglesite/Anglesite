@@ -1,181 +1,73 @@
-name: Windows app (TEMPORARY)
+name: Mac check of the settings (TEMPORARY)
+concurrency:
+  group: temporary-mac
+  cancel-in-progress: true
 on:
   push:
     branches: [claude/windows-proof-spike]
 permissions:
   contents: read
-concurrency:
-  group: temporary-windows-app
-  cancel-in-progress: true
 env:
   SWIFT_VERSION: '6.4.4'
-  ANGLESITE_WINDOWS_SHELL: '1'
-
 jobs:
-  windows-window:
-    name: Windows (app, ${{ matrix.arch }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # Not windows-2022: only this image has the WSL app, which the preview needs.
-          - { arch: x64, os: windows-2025, platform: windows10 }
-          # For ARM PCs, and for a virtual machine on a Mac. It has no WSL, so it shows the first start.
-          - { arch: arm64, os: windows-11-arm, platform: windows10-arm64 }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 75
+  mac:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      ANGLESITE_SKIP_CONTAINER: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+      - run: |
+          swift build --build-tests -c debug > build.log 2>&1 && ok=0 || ok=1
+          grep -E "error:|(BridgeCore|AnglesiteBridge|MacWYSIWYG).*warning:" build.log | sort -u | tail -80
+          exit $ok
+      - if: always()
+        run: |
+          cat > hang.py <<'E'
+          import json,sys
+          open_={}
+          n=0
+          for l in open(sys.argv[1],encoding='utf-8',errors='replace'):
+              try: e=json.loads(l)
+              except Exception: continue
+              p=e.get('payload',{})
+              k=p.get('kind'); t=p.get('testID')
+              if k=='testStarted': open_[t]=1
+              if k in('testEnded','testSkipped'): open_.pop(t,None); n+=1
+              if k=='issueRecorded': print('ISSUE',t,json.dumps(p.get('messages',''))[:300])
+          print('ended',n); print('OPEN:',*open_,sep='\n  ')
+          
+          E
+          bad=0
+          for t in AnglesiteBridgeCoreTests AnglesiteBridgeTests AnglesiteCorePortableTests AnglesiteShellCoreTests AnglesiteAppTests; do
+            swift test -c debug --skip-build --disable-xctest --filter "^$t\\." --skip JoinSiteModelTests --event-stream-output-path ev-$t.jsonl --event-stream-version 0 > t-$t.log 2>&1 & p=$!
+            for i in $(seq 1 120); do kill -0 $p 2>/dev/null || break; sleep 5; done
+            if kill -0 $p 2>/dev/null; then echo "$t STILL RUNNING"; bad=1; h=$(pgrep -f swiftpm-testing | head -1); sample $h 2 2>/dev/null | grep -E "Anglesite|swift_task|dispatch" | head -40; pkill -9 -f swiftpm-testing || true; kill $p || true; fi
+            wait $p || bad=1
+            echo "== $t"; python3 hang.py ev-$t.jsonl || true; grep -E "✘|Test run with|error:" t-$t.log | sort -u | tail -30
+          done
+          exit $bad
+  wysiwyg-engine:
+    name: JS wysiwyg-engine (lint/typecheck/test/e2e)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
-        shell: pwsh
+        working-directory: JS/wysiwyg-engine
     steps:
-      - name: Set git for long paths and unchanged line ends
-        run: |
-          git config --system core.longpaths true
-          git config --system core.autocrlf false
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # The same as in windows.yml, which has the reasons.
-      - name: Install Swift
-        run: |
-          $release = "swift-$env:SWIFT_VERSION-RELEASE"
-          $url = "https://download.swift.org/$($release.ToLower())/${{ matrix.platform }}/$release/$release-${{ matrix.platform }}.exe"
-          $installer = "$env:RUNNER_TEMP\swift-installer.exe"
-          curl.exe -fsSL --retry 3 -o $installer $url
-          if ($LASTEXITCODE) { throw "Could not download $url" }
-          $signature = Get-AuthenticodeSignature $installer
-          "$($signature.Status): $($signature.SignerCertificate.Subject)"
-          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '^CN=Apple Inc\.,') {
-            throw 'The Swift installer is not signed by Apple.'
-          }
-          $process = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList '/quiet'
-          if ($process.ExitCode) { throw "The Swift installer failed with exit code $($process.ExitCode)." }
-          foreach ($scope in 'Machine', 'User') {
-            foreach ($entry in [Environment]::GetEnvironmentVariables($scope).GetEnumerator()) {
-              if ($entry.Key -eq 'Path') {
-                $entry.Value -split ';' | Where-Object { $_ -match 'Swift' } | Out-File -Append $env:GITHUB_PATH
-              } elseif ($entry.Key -match '^(SDKROOT|SWIFT)') {
-                "$($entry.Key)=$($entry.Value)" | Out-File -Append $env:GITHUB_ENV
-              }
-            }
-          }
-
-      - name: Make the Swift code for the window parts
-        run: packaging/windows/WindowsUI/generate.ps1
-
-      - name: Get Microsoft's API for WSL containers
-        run: packaging/windows/get-wslc-sdk.ps1
-
-      # This image has Visual Studio 2026, whose C++ library refuses the clang in Swift 6.4. The
-      # library names this definition for that case. windows-2022 does not need it.
-      - name: Build the window (debug)
-        run: |
-          scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\swift.log" -Minutes 25 -Tries 2 `
-            -Arguments 'build', '-c', 'debug', '--product', 'anglesite-windows', `
-            '-Xcxx', '-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH'
-
-      - name: Install the window parts
-        run: |
-          packaging/windows/install-runtime.ps1
-          packaging/windows/add-parts.ps1 -Output .build\debug
-
-      - name: Open the app without a site
-        run: |
-          packaging/windows/window-test.ps1 -Steps {
-            Wait-Line 'status: No Site Open'
-            Save-Picture "$env:RUNNER_TEMP\1-no-site.png"
-            Press-Keys '^+n'
-            Wait-Line 'status: No Site Open' -Count 2
-          }
-
-      - name: Make two sites
-        run: |
-          packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Garden.anglesite" -Name 'Garden Club'
-          packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Books.anglesite" -Name 'Book Shop'
-
-      - name: Open a site on a PC that isn't ready
-        if: matrix.arch == 'arm64'
-        run: |
-          packaging/windows/window-test.ps1 -Arguments "$env:RUNNER_TEMP\Garden.anglesite" -Steps {
-            Wait-Line 'status: Get This PC Ready for Previews' 60
-            Wait-Line 'the list has'
-            Save-Picture "$env:RUNNER_TEMP\2-first-start.png"
-          }
-
-      - name: Use two sites in two windows
-        if: matrix.arch == 'x64'
-        run: |
-          packaging/windows/window-test.ps1 -Arguments "$env:RUNNER_TEMP\Garden.anglesite" -Steps {
-            Wait-Line 'status: Starting' 60
-            Save-Picture "$env:RUNNER_TEMP\2-start.png"
-            Wait-Line 'preview ready' 600
-            Wait-Line ':\d+/ opened' 120
-            Save-Picture "$env:RUNNER_TEMP\3-site.png"
-
-            # A page from the list, and then the keys while the page has the focus.
-            Focus-Item 'About'
-            Press-Keys '{ENTER}'
-            Wait-Line '/about/? opened' 60
-            Press-Keys '{F6}'
-            Wait-Line 'command: nextArea'
-            Press-Keys '{F5}'
-            Wait-Line 'command: reload'
-            Wait-Line '/about/? opened' 60 2
-            Press-Keys '%{LEFT}'
-            Wait-Line ':\d+/ opened' 60 2
-            if ((Measure-Line 'command: reload') -ne 1) { throw 'One key did its command two times.' }
-
-            # A second start of the app gives its site to the one that runs, which opens a second window.
-            $second = Start-App "$env:RUNNER_TEMP\Books.anglesite" "$env:TEMP\second.log"
-            if (-not $second.WaitForExit(30000)) { throw 'The second start did not end.' }
-            Wait-Line 'preview ready' 300 2
-            Save-Picture "$env:RUNNER_TEMP\4-second-site.png" 'Book Shop'
-          }
-
-      # The developers' option that shows a site from another computer. Our own container image takes
-      # the place of the Mac: it has the same two servers.
-      - name: Serve the template from the container image
-        if: matrix.arch == 'x64'
-        run: packaging/windows/serve-template.ps1
-
-      - name: Open that site
-        if: matrix.arch == 'x64'
-        run: |
-          packaging/windows/window-test.ps1 -LanHost 127.0.0.1 -Steps {
-            Wait-Line 'message bar: Preview from another computer' 60
-            Focus-Item '/blog/hello-post/'
-            Press-Keys '{ENTER}'
-            Wait-Line '/blog/hello-post/? opened' 60
-          }
-
-      - name: Print the pictures
-        if: always()
-        run: |
-          Add-Type -AssemblyName System.Drawing
-          foreach ($f in Get-ChildItem $env:RUNNER_TEMP\*.png) {
-            $p = [Drawing.Image]::FromFile($f.FullName); $j = "$($f.FullName).jpg"
-            $c = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
-            $e = [Drawing.Imaging.EncoderParameters]::new(1); $e.Param[0] = [Drawing.Imaging.EncoderParameter]::new([Drawing.Imaging.Encoder]::Quality, [long]60)
-            $p.Save($j, $c, $e)
-            $t = [Convert]::ToBase64String([IO.File]::ReadAllBytes($j))
-            for ($i = 0; $i -lt $t.Length; $i += 4000) { "P|$($f.BaseName)|" + $t.Substring($i, [Math]::Min(4000, $t.Length - $i)) }
-          }
-
-      - name: Keep the pictures
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - uses: ./.github/actions/npm-ci
         with:
-          name: windows-window-pictures-${{ matrix.arch }}
-          path: ${{ runner.temp }}/*.png
-          if-no-files-found: warn
-
-      - name: Put the app in one folder
-        run: packaging/windows/pack-test-window.ps1 -Output "$env:RUNNER_TEMP\pack"
-
-      # For the README's steps with a virtual machine.
-      - name: Keep the app
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+          directory: JS/wysiwyg-engine
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test -- --coverage
+      - uses: ./.github/actions/js-coverage
         with:
-          name: windows-window-${{ matrix.arch }}
-          path: ${{ runner.temp }}/pack
-          retention-days: 30
+          lcov: JS/wysiwyg-engine/coverage/lcov.info
+          title: JS coverage (wysiwyg-engine)
+          artifact-name: js-coverage-wysiwyg-engine
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run test:e2e
+

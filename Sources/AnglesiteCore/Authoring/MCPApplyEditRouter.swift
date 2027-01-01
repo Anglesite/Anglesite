@@ -284,3 +284,17 @@ public struct MCPApplyEditRouter: EditRouter {
         let inverseComponent: JSONValue?
     }
 }
+
+extension MCPApplyEditRouter {
+    /// Hands an edit in the container's copy of the site back to the owner's files. The runtimes that
+    /// keep their edits in another way have none.
+    public static func persister(for runtime: any SiteRuntime) -> EditPersister? {
+        guard let capability = runtime.containerCapability else { return nil }
+        return { [weak capability] reply in
+            guard let capability else { throw SiteRuntimePersistenceError.runtimeNotRunning }
+            // Also without a commit: `persistEdit` then throws, and the owner learns that nothing was
+            // saved (#1422). Without the call, only the preview has the change.
+            try await capability.persistEdit(commit: reply.commit)
+        }
+    }
+}
