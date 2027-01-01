@@ -44,7 +44,7 @@ function pageEncoding(bytes: Uint8Array): string | undefined {
       // The two hyphens of the start can also be the ones of the end, as in `<!-->`.
       end = page.indexOf("-->", position + 2);
       if (end < 0) break;
-    } else if (position >= 1024 && (start.startsWith("<body") || start === "</head")) {
+    } else if (position >= 1024 && (start.startsWith("<body") || start.startsWith("</head"))) {
       break;
     } else if (/^<\/?[a-z]/.test(start)) {
       const tag = attributes(page, position + 1);

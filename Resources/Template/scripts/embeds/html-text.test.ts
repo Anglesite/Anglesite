@@ -46,6 +46,7 @@ test("decodeHTML: the name also counts after the first 1024 bytes, but only in t
   const meta = "<meta charset=iso-8859-2>";
   assert.ok(decodeHTML(bytes(`<head>${style}${meta}</head>\u00B1`), null).endsWith("ą"));
   assert.ok(decodeHTML(bytes(`<head>${style}</head><body>${meta}\u00B1`), null).endsWith("±"));
+  assert.ok(decodeHTML(bytes(`<head>${style}</head>${meta}\u00B1`), null).endsWith("±"));
 });
 
 test("decodeHTML: a page with broken markup still ends, and quickly", () => {
