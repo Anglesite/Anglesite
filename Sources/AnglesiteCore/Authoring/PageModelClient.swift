@@ -54,7 +54,9 @@ public struct PageModelClient: Sendable {
     ///
     /// - Throws: ``ModelError``.
     public func fetch(path: String) async throws -> PageModel {
-        let result = try await toolCaller("get_page_model", .object(["path": .string(path)]))
+        let result = try await toolCaller("get_page_model", .object([
+            "path": .string(path), "marks": .array(RichTextRun.Kind.known.map(JSONValue.string)),
+        ]))
         let text = result.content.compactMap(\.text).joined(separator: "\n")
         guard !result.isError else {
             if let data = text.data(using: .utf8),
