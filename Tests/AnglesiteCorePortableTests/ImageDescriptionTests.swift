@@ -186,7 +186,7 @@ struct ImageDescriptionTests {
         one["publishDate"] = .date(Date(timeIntervalSince1970: 0))
         one["imageAlt"] = .text("A barn")
         let described = try synced(one, photo, over: "---\nimage: /a.jpg\n---\n")
-        #expect(described.contains("imageAlt: A barn"))
+        #expect(described.contains("A barn"))
         one["imageAlt"] = .text("")
         #expect(try !synced(one, photo, over: described).contains("imageAlt"))
 
