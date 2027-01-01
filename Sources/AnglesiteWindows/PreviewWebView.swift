@@ -37,6 +37,7 @@ final class PreviewWebView: EditorPage {
     private var appearance = PreviewAppearance.system
     private var zoom = 1.0
     private var zoomScript: String?
+    private var isZooming = false
     /// What the control said when it started the browser: 0, or a Windows error code.
     private var startResult: HRESULT = 0
 
@@ -61,10 +62,13 @@ final class PreviewWebView: EditorPage {
     // MARK: Pages
 
     /// Shows the site whose preview is at `url`, at the page of ``location``.
-    func show(site url: URL) async {
+    ///
+    /// - Returns: `false` when the browser didn't start. The log has the reason.
+    func show(site url: URL) async -> Bool {
         site = url
-        guard let browser = await startBrowser() else { return }
+        guard let browser = await startBrowser() else { return false }
         navigate(browser, to: location.url(base: url))
+        return true
     }
 
     /// Shows a page of the site, or keeps it for the time when the preview is there.
@@ -119,7 +123,19 @@ final class PreviewWebView: EditorPage {
     /// Makes the page larger or smaller. `nil` is its own size.
     func zoom(by factor: Double?) async {
         zoom = factor.map { min(max(zoom * $0, 0.25), 5) } ?? 1
-        guard let browser = view.coreWebView2 else { return }
+        // A key that is held changes the size faster than the browser does. One change runs at a time, and
+        // then the newest size, so that no script of an old size stays.
+        guard let browser = view.coreWebView2, !isZooming else { return }
+        isZooming = true
+        defer { isZooming = false }
+        var shown: Double?
+        while shown != zoom {
+            shown = zoom
+            await apply(zoom: zoom, in: browser)
+        }
+    }
+
+    private func apply(zoom: Double, in browser: CoreWebView2) async {
         // WinUI's web view has no zoom of its own. A style sheet outside the document changes no element,
         // so the editor never sees it.
         let script = """
@@ -130,7 +146,10 @@ final class PreviewWebView: EditorPage {
             })()
             """
         do {
-            if let zoomScript { try browser.removeScriptToExecuteOnDocumentCreated(zoomScript) }
+            if let old = zoomScript {
+                zoomScript = nil
+                try browser.removeScriptToExecuteOnDocumentCreated(old)
+            }
             zoomScript = zoom == 1 ? nil : try await browser.addScriptToExecuteOnDocumentCreatedAsync(script).get()
             _ = try await browser.executeScriptAsync(script).get()
         } catch {
@@ -195,7 +214,7 @@ final class PreviewWebView: EditorPage {
         // A link that wants a new window goes to the owner's browser.
         browser.newWindowRequested.addHandler { _, args in
             args?.handled = true
-            if let url = args.flatMap({ URL(string: $0.uri) }) { WindowsShell.openInBrowser(url) }
+            if let url = args.flatMap({ URL(webAddress: $0.uri) }) { WindowsShell.openInBrowser(url) }
         }
     }
 

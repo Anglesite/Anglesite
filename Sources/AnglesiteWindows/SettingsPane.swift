@@ -40,6 +40,12 @@ final class SettingsPane {
         block.show(nil, [])
     }
 
+    /// Sends the words of a field that the owner is still in.
+    func save() {
+        block.save()
+        page.save()
+    }
+
     // MARK: The page
 
     /// Shows the settings of a page, or that there are none.

@@ -123,6 +123,12 @@ public final class PageEditor {
         }
     }
 
+    /// Waits until all changes are in the site's files, also the words that were typed a moment ago.
+    public func save() async {
+        if canvas?.isEditingText == true { await canvas?.saveText() }
+        await lastChange?.value
+    }
+
     /// Takes the editor off the page.
     public func stop() {
         generation += 1

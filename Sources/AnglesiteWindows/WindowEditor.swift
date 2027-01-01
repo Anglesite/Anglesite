@@ -76,6 +76,8 @@ final class WindowEditor {
         watch()
     }
 
+    func save() async { await editor?.save() }
+
     /// Takes the editor off the page. The steps of Undo stay, because the site is the same.
     func stop() {
         editor?.stop()
