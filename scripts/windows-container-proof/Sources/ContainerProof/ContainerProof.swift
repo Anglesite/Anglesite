@@ -184,7 +184,7 @@ final class Measurement {
         }
         times.sort()
         copies.sort()
-        // The rest of the time is Astro's own, which reads all posts again for each change.
+        // The rest of the time is Astro's own: it reads the post, and then makes the page again.
         report("An edit in the container, middle of \(copies.count)", value: copies[copies.count / 2])
         report("AN EDIT ON THE PAGE, middle of \(times.count)", value: times[times.count / 2], limit: 2)
         report("AN EDIT ON THE PAGE, slowest of \(times.count)", value: times.last!, limit: 2)
