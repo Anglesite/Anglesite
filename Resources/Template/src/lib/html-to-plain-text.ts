@@ -1,3 +1,5 @@
+import { rubyAsText } from "./ruby.ts";
+
 /**
  * Deliberately simple HTML→plain-text extraction for the MCP `fetch_page_content` tool's
  * static-page fallback (#1576) — not a markdown-negotiation-conformant conversion, which is
@@ -6,7 +8,7 @@
  * named/numeric HTML entities, and collapses whitespace.
  */
 export function htmlToPlainText(html: string): string {
-  let text = html;
+  let text = rubyAsText(html);
   for (const tag of ["script", "style", "nav", "header", "footer"]) {
     text = text.replace(new RegExp(`<${tag}\\b[^>]*>[\\s\\S]*?<\\/${tag}>`, "gi"), " ");
   }
