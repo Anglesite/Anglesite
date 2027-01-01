@@ -29,7 +29,7 @@ public enum PageCheck {
         public let rule: String
         /// axe-core's `minor`, `moderate`, `serious` or `critical`.
         public let impact: String
-        /// The rule in axe-core's own words, for a rule that ``Advice`` doesn't know.
+        /// The rule in axe-core's own words, for a rule that `Advice` doesn't know.
         public let help: String
         /// Finds the element on the page; `nil` when no selector can.
         public let selector: String?
