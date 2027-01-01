@@ -46,7 +46,9 @@ struct SharedSiteScheduleTests {
         let steps = Steps([.success(Update()), .success(nil), .success(Update(paths: ["a.md"])), .failure(SharedCopyFailure(reason: "offline"))])
         let schedule = steps.schedule
         await schedule.start()
-        try await waitUntil("four checks") { steps.state.withLock { $0.pauses.count } == 4 }
+        // The last pause ends the checks, so no time limit is needed on a busy machine.
+        await schedule.loop?.value
+        await schedule.stop()
         let state = steps.state.withLock { $0 }
         #expect(state.pauses == [.seconds(60), .seconds(5), .seconds(60), .seconds(60)])
         #expect(state.changes.map(\.status.isWaiting) == [false, true, false, false])

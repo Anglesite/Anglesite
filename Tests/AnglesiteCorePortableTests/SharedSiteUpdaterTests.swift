@@ -3,8 +3,9 @@ import Foundation
 import Testing
 @testable import AnglesiteCore
 
+extension TeamGitTests {
 /// How a teammate's publish gets into the site that is open on this computer.
-@Suite("SharedSiteUpdater", .serialized)
+@Suite("SharedSiteUpdater")
 struct SharedSiteUpdaterTests {
     /// This person's site, and a teammate who publishes with Git.
     struct Site {
@@ -251,4 +252,5 @@ struct SharedSiteUpdaterTests {
         #expect(!SharedSiteUpdater.isShared(configDirectory: config))
         #expect(try SharedSiteState.load(from: config) == nil)
     }
+}
 }

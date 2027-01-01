@@ -6,9 +6,10 @@ import FoundationNetworking
 #endif
 @testable import AnglesiteCore
 
+extension TeamGitTests {
 /// What ``SharedCopy`` must do with every engine. On a Mac each test runs with libgit2 and with the
 /// `git` program, so the two can't drift apart.
-@Suite("SharedCopy", .serialized)
+@Suite("SharedCopy")
 struct SharedCopyTests {
     enum Engine: String, CaseIterable, CustomTestStringConvertible {
         #if canImport(Darwin)
@@ -556,4 +557,5 @@ struct SharedCopyTests {
             environment: environment, currentDirectoryURL: folder).stdout
         return output.split(whereSeparator: \.isNewline).first { $0.hasPrefix("password=") }.map { String($0.dropFirst("password=".count)) }
     }
+}
 }
