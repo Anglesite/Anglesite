@@ -16,9 +16,9 @@ document. The others, and the open decisions that they need, are proposals.
 
 - The transform stage is on `main`: the source ladder, the classifier, the emitter, redirects,
   the menu and the import report (`Sources/AnglesiteCore/SiteImport/`).
-- **File ▸ Import WordPress Export (WXR)…** is the only way in for an owner.
-- There is no capture of a live website: no window for an address, no crawler, no summary screen
-  before the import.
+- **File ▸ Import Website…** finds the host from the address, shows the steps for its export file,
+  and asks about pages that are switched off on Squarespace. An export file is the only way in.
+- There is no capture of a live website: no crawler, and no summary screen before the import.
 
 ## Decisions
 
