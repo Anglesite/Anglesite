@@ -12,8 +12,10 @@ struct SharedSiteJoinerTests {
     private static let ana = SharedCopyAuthor(name: "Ana Díaz", email: "42+ana@users.noreply.github.com")
     private static let files = [".site-config": "SITE_NAME=Our Club\n", "package.json": "{}\n", "src/pages/index.md": "# Hi\n"]
 
-    private func join(_ site: SharedSiteUpdaterTests.Site, name: String = "Our Club") async throws -> AnglesitePackage {
-        try await SharedSiteJoiner().join(
+    private func join(
+        _ site: SharedSiteUpdaterTests.Site, name: String = "Our Club", engine: any SharedCopyEngine = SharedCopyEngines.live
+    ) async throws -> AnglesitePackage {
+        try await SharedSiteJoiner(engine: engine).join(
             site.folder.appendingPathComponent("shared.git").absoluteString, name: name, author: Self.ana,
             into: site.folder.appendingPathComponent("Sites"), onStep: { _ in })
     }
@@ -81,6 +83,9 @@ struct SharedSiteJoinerTests {
         _ = try git(["-c", "core.protectNTFS=false", "commit", "-q", "-m", "name"], site.teammate)
         _ = try git(["push", "-q", "origin", "main"], site.teammate)
         await #expect(throws: SharedSiteJoiner.Problem.files(["link", "public/a:b.txt"])) { try await join(site) }
+        // The names are checked before any file is made, because Windows can't make each of them.
+        let noFiles = SharedCopyTests.Accident(engine: SharedCopyEngines.live, canWriteFiles: false)
+        await #expect(throws: SharedSiteJoiner.Problem.files(["link", "public/a:b.txt"])) { try await join(site, engine: noFiles) }
         #expect(joined(site) == [])
     }
 

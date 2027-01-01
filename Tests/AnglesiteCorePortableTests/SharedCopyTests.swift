@@ -444,10 +444,15 @@ struct SharedCopyTests {
         var clone: (@Sendable (URL) async throws -> Void)?
         var afterPush: @Sendable () async throws -> Void = {}
         var canRecord = true
+        var canWriteFiles = true
 
         func clone(from address: String, to directory: URL) async throws {
             if let clone { return try await clone(directory) }
             try await engine.clone(from: address, to: directory)
+        }
+        func writeFiles(in directory: URL) async throws {
+            guard canWriteFiles else { throw SharedCopyFailure(reason: "no files now") }
+            try await engine.writeFiles(in: directory)
         }
         func fetch(in directory: URL) async throws { try await engine.fetch(in: directory) }
         func version(of reference: String, in directory: URL) async throws -> SharedCopyVersion? {

@@ -58,7 +58,7 @@ public struct SharedSiteJoiner: Sendable {
 
         await onStep(.downloading(received: 0))
         let copy = try await withThrowingTaskGroup(of: SharedCopy?.self) { group in
-            group.addTask { try await SharedCopy.make(from: address, at: package.sourceURL, engine: engine) }
+            group.addTask { try await SharedCopy.download(from: address, at: package.sourceURL, engine: engine) }
             group.addTask {
                 while !Task.isCancelled {
                     try? await Task.sleep(for: pause)
@@ -73,7 +73,10 @@ public struct SharedSiteJoiner: Sendable {
         try Task.checkCancellation()
 
         await onStep(.checking)
+        // Before the files are made: Windows can't make each of them, and stops with an unclear reason.
         let version = try await check(copy)
+        try await copy.writeFiles()
+        try Task.checkCancellation()
         try SharedSiteState(version: version.id, author: author).save(to: package.configURL)
         let destination = Self.freeURL(for: name, in: folder)
         try files.moveItem(at: package.url, to: destination)

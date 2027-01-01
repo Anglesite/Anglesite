@@ -15,8 +15,12 @@ struct GitProgramSharedCopyEngine: SharedCopyEngine {
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
         // Both settings stay in the new copy, for every other Git program that works in it.
         try await run(
-            ["clone", "--quiet", "--config", "core.autocrlf=false", "--config", "core.longpaths=true", "--", address, directory.path],
+            ["clone", "--quiet", "--no-checkout", "--config", "core.autocrlf=false", "--config", "core.longpaths=true", "--", address, directory.path],
             in: parent, isCopy: false, access: try await access(to: address, scope: .read))
+    }
+
+    func writeFiles(in directory: URL) async throws {
+        try await run(["reset", "--quiet", "--hard", "HEAD"], in: directory)
     }
 
     func fetch(in directory: URL) async throws {

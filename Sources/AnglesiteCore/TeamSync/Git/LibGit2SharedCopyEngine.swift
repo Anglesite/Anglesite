@@ -53,6 +53,7 @@ struct LibGit2SharedCopyEngine: SharedCopyEngine {
     private static func clone(from url: URL, to directory: URL, download: Download) throws {
         var options = git_clone_options()
         try check(git_clone_options_init(&options, UInt32(GIT_CLONE_OPTIONS_VERSION)), "git_clone_options_init")
+        options.checkout_opts.checkout_strategy = GIT_CHECKOUT_NONE.rawValue
         options.fetch_opts.callbacks.payload = Unmanaged.passUnretained(download).toOpaque()
         options.fetch_opts.callbacks.transfer_progress = { _, payload in
             guard let payload else { return 0 }
@@ -73,6 +74,19 @@ struct LibGit2SharedCopyEngine: SharedCopyEngine {
         if result != GIT_OK.rawValue, download.isStopped { throw CancellationError() }
         if result == GIT_EAUTH.rawValue { throw SharedCopyFailure(reason: "the server didn't accept the sign-in") }
         try check(result, "git_clone")
+    }
+
+    func writeFiles(in directory: URL) async throws {
+        try await work {
+            var options = git_checkout_options()
+            try Self.check(git_checkout_options_init(&options, UInt32(GIT_CHECKOUT_OPTIONS_VERSION)), "git_checkout_options_init")
+            options.checkout_strategy = GIT_CHECKOUT_FORCE.rawValue
+            let repository = try Self.open(directory)
+            // The repository closes when nothing holds it, also while libgit2 still works with it.
+            try withExtendedLifetime(repository) {
+                try Self.check(git_checkout_head(repository.pointer, &options), "git_checkout_head")
+            }
+        }
     }
 
     func fetch(in directory: URL) async throws {

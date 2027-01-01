@@ -143,6 +143,20 @@ public struct SharedCopy: Sendable {
     }
 
     static func make(from address: String, at directory: URL, engine: any SharedCopyEngine) async throws -> SharedCopy {
+        let copy = try await download(from: address, at: directory, engine: engine)
+        do {
+            try await copy.writeFiles()
+            try Task.checkCancellation()
+            return copy
+        } catch {
+            try? FileManager.default.removeItem(at: directory)
+            throw error
+        }
+    }
+
+    /// The first part of ``make(from:at:)``: the copy has all versions, and no files of the site yet. So
+    /// their names can be checked before ``writeFiles()`` makes them.
+    static func download(from address: String, at directory: URL, engine: any SharedCopyEngine) async throws -> SharedCopy {
         // Checked before anything that can clean up after itself: what is there now is never deleted.
         if (try? FileManager.default.attributesOfItem(atPath: directory.path)) != nil {
             guard let files = try? FileManager.default.contentsOfDirectory(atPath: directory.path), files.isEmpty else {
@@ -161,6 +175,11 @@ public struct SharedCopy: Sendable {
             try? FileManager.default.removeItem(at: directory)
             throw error
         }
+    }
+
+    /// Writes the site's files as they are in the saved version, over what is in the folder.
+    func writeFiles() async throws {
+        if try await saved() != nil { try await engine.writeFiles(in: directory) }
     }
 
     /// The version that is saved on this computer; `nil` when nothing is saved yet.
@@ -278,8 +297,10 @@ public struct SharedCopy: Sendable {
 /// The steps that libgit2 and the `git` program each do in their own way. ``SharedCopy`` puts them
 /// together.
 protocol SharedCopyEngine: Sendable {
-    /// Makes a full copy of the repository at `address`, with its files.
+    /// Makes a full copy of the repository at `address`, and writes none of the site's files.
     func clone(from address: String, to directory: URL) async throws
+    /// Writes the files of `HEAD`, which has a version, over what is there.
+    func writeFiles(in directory: URL) async throws
     /// Gets the new versions from `origin`, and forgets a branch that isn't there any more.
     func fetch(in directory: URL) async throws
     /// The version that a name such as `HEAD` stands for; `nil` when there is none. It throws when the
