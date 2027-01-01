@@ -117,6 +117,7 @@ struct MathFormulaTests {
         (#"\begin{align}a\end{align}"#, .unknownEnvironment("align")), (#"\begin{matrix}a"#, .missing(#"\end{matrix}"#)),
         (#"\left a\right)"#, .misplaced("a")), (#"\right)"#, .misplaced(#"\right"#)), (#"\"#, .misplaced(#"\"#)),
         (String(repeating: "{", count: 5000), .tooDeep), (String(repeating: #"\sqrt"#, count: 5000), .tooDeep),
+        (String(repeating: #"\left("#, count: 5000), .tooDeep), (String(repeating: #"\begin{pmatrix}"#, count: 5000), .tooDeep),
         (String(repeating: #"\begin{pmatrix}"#, count: 30) + "x" + String(repeating: #"\end{pmatrix}"#, count: 30), .tooDeep),
         ("a@b", .misplaced("@")), ("½", .misplaced("½")), (#"\text{a_b}"#, .misplaced("_")), (#"\operatorname*{foo}"#, .unknownCommand(#"\operatorname*{foo}"#)),
     ] as [(String, MathLaTeXProblem)])
