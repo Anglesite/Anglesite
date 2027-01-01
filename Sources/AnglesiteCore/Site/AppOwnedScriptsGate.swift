@@ -258,7 +258,7 @@ public enum AppOwnedScriptsGate {
                 of: host.modifiedPaths, sourceDirectory: sourceDirectory, gitCommitBatch: gitCommitBatch)
             if !unsaved.isEmpty {
                 await logCenter.append(
-                    source: source, stream: .stderr,
+                    source: source, level: .warn,
                     text: "couldn't save the changed text of \(unsaved.joined(separator: ", ")) in the site's history before restoring it")
             }
             var baseline = configDirectory.map { TemplateScriptsBaseline.load(from: $0) }
@@ -274,7 +274,7 @@ public enum AppOwnedScriptsGate {
                 } catch {
                     unrestorable.append(relativePath)
                     await logCenter.append(
-                        source: source, stream: .stderr,
+                        source: source, level: .warn,
                         text: "couldn't restore \(relativePath): \(error)")
                 }
             }
@@ -304,7 +304,7 @@ public enum AppOwnedScriptsGate {
                 break
             case .failed(let reason):
                 await logCenter.append(
-                    source: source, stream: .stderr,
+                    source: source, level: .error,
                     text: "couldn't verify the site's scripts in its runtime — deploy not attempted: \(reason)")
                 guard !host.isIntact else {
                     // Nothing happened on the host, so there is nothing to disclose beyond the
@@ -351,7 +351,7 @@ public enum AppOwnedScriptsGate {
         if let runtimeVerificationFailure {
             detail += " The site's runtime copy couldn't be checked this attempt (\(runtimeVerificationFailure)) — it will be re-checked on the next attempt."
         }
-        await logCenter.append(source: source, stream: .stderr, text: detail)
+        await logCenter.append(source: source, level: .error, text: detail)
 
         return .blocked(
             restored: Array(Set(restored + runtimeRestored)).sorted(),
@@ -403,7 +403,7 @@ public enum AppOwnedScriptsGate {
 
     private static func unverifiable(_ reason: String, source: String, logCenter: LogCenter) async -> Outcome {
         await logCenter.append(
-            source: source, stream: .stderr,
+            source: source, level: .warn,
             text: "\(reason) — the deploy proceeds unverified; reinstall Anglesite if this persists.")
         return .unverifiable(reason: reason)
     }

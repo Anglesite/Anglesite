@@ -224,6 +224,9 @@ public actor ProcessSupervisor {
     ///   - source: The `LogCenter` tag for this run's output.
     ///   - executable: Absolute path to the binary.
     ///   - arguments: Passed verbatim (no shell).
+    ///   - environment: The child's whole environment, or `nil` to use the supervisor's default
+    ///     environment.
+    ///   - currentDirectoryURL: The child's working directory, or `nil` to inherit.
     ///   - logCenter: Where the output (and the supervisor's marker lines) go.
     /// - Returns: The captured output and exit code.
     /// - Throws: ``SupervisorError/spawnFailed(underlying:)`` when the process can't be started.
@@ -231,12 +234,15 @@ public actor ProcessSupervisor {
         source: String,
         executable: URL,
         arguments: [String] = [],
+        environment: [String: String]? = nil,
+        currentDirectoryURL: URL? = nil,
         logCenter: LogCenter = .shared
     ) async throws -> RunResult {
         let spec = SpawnSpec(
             executable: executable,
             arguments: arguments,
-            environment: defaultEnvironment(),
+            environment: environment ?? defaultEnvironment(),
+            workingDirectory: currentDirectoryURL,
             logSource: source,
             terminatesOnCancel: true
         )
@@ -309,7 +315,7 @@ public actor ProcessSupervisor {
         } catch let error as SupervisorBackendError {
             // Executable path + OS error only — argv may carry a secret in any mode.
             await logCenter.append(
-                source: spec.logSource, stream: .stderr,
+                source: spec.logSource, level: .error,
                 text: "[supervisor] \(name) could not be spawned: \(Self.message(for: error))"
             )
             throw Self.translate(error)
@@ -317,13 +323,13 @@ public actor ProcessSupervisor {
         switch logging {
         case .redacted(let reason):
             await logCenter.append(
-                source: spec.logSource, stream: .stderr,
+                source: spec.logSource, level: result.exitCode == 0 ? .info : .warn,
                 text: "[supervisor] \(name) exited \(result.exitCode); output redacted (\(reason))"
             )
         case .streamed, .relayed:
             if result.exitCode != 0 {
                 await logCenter.append(
-                    source: spec.logSource, stream: .stderr,
+                    source: spec.logSource, level: .warn,
                     text: "[supervisor] \(name) exited \(result.exitCode)"
                 )
             }

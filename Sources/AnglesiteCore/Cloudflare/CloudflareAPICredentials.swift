@@ -53,7 +53,7 @@ public enum CloudflareAPICredentials {
             .trimmingCharacters(in: .whitespacesAndNewlines), !env.isEmpty {
             if let diagnosticSource {
                 await LogCenter.shared.append(
-                    source: diagnosticSource, stream: .stderr,
+                    source: diagnosticSource, level: .info,
                     text: "Using the CLOUDFLARE_API_TOKEN environment variable.")
             }
             return env
@@ -76,7 +76,7 @@ public enum CloudflareAPICredentials {
         if surfaceOAuthReadErrors, legacyToken?.isEmpty ?? true, let refreshUnavailable { throw refreshUnavailable }
         if legacyToken != nil, let diagnosticSource {
             await LogCenter.shared.append(
-                source: diagnosticSource, stream: .stderr,
+                source: diagnosticSource, level: .info,
                 text: "No usable Cloudflare OAuth credential found; using the legacy pasted token.")
         }
         return legacyToken

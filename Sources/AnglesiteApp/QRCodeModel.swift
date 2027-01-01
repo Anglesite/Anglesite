@@ -386,9 +386,8 @@ final class QRCodeModel {
         logoImage = nil
         logoFile = nil
         if let url = QRCodeLogoLocator.logoURL(sourceDirectory: source),
-           let mimeType = QRCodeLogoLocator.mimeType(for: url),
            let data = try? Data(contentsOf: url) {
-            logoFile = (data, mimeType)
+            logoFile = QRCodeLogoLocator.mimeType(for: url, data: data).map { (data, $0) }
             // AppKit reads SVG as well as bitmaps; ImageIO covers the rest if AppKit can't.
             logoImage = NSImage(data: data)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
                 ?? QRCodeLogoLoader.cgImage(contentsOf: url)

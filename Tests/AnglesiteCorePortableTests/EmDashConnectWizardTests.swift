@@ -199,7 +199,7 @@ struct EmDashConnectWizardTests {
 
         let catalog = ThemeCatalog(themes: [Theme(id: "classic", name: "Classic", blurb: "", swatch: [], cssVars: [:])])
         let model = NewSiteWizardModel(catalog: catalog, isNameTaken: { _ in false }, emdashSearch: Self.search(token: nil))
-        model.draft.siteKind = .emdash
+        model.select(.newsroom)
         model.connectsExistingEmDash = true
         await model.emdashSearch.search()
         #expect(model.emdashSearch.state == .needsSignIn)
@@ -238,7 +238,7 @@ struct EmDashConnectWizardTests {
         #expect(model.canCreate, "an Anglesite site ignores the EmDash choice")
         #expect(model.emdashInstallToConnect == nil)
 
-        model.draft.siteKind = .emdash
+        model.select(.newsroom)
         #expect(!model.canCreate)
         await model.emdashSearch.search()
         #expect(model.canCreate)

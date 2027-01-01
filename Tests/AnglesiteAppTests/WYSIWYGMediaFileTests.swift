@@ -1,3 +1,4 @@
+import AnglesiteTestSupport
 import Foundation
 import Testing
 @testable import AnglesiteAppCore
@@ -18,9 +19,10 @@ struct WYSIWYGMediaFileTests {
             try FileManager.default.createDirectory(at: site.appendingPathComponent("src/pages"), withIntermediateDirectories: true)
         }
 
-        func ownerFile(_ name: String, contents: String = "bytes") throws -> URL {
+        /// A sound file, unless `bytes` says something else.
+        func ownerFile(_ name: String, bytes: Data = Data("ID3 bytes".utf8)) throws -> URL {
             let url = root.appendingPathComponent(name)
-            try Data(contents.utf8).write(to: url)
+            try bytes.write(to: url)
             return url
         }
 
@@ -94,7 +96,7 @@ struct WYSIWYGMediaFileTests {
         let model = WYSIWYGInspectorModel(controller: controller, blockId: "b1", sourceDirectory: fixture.site)
         let descriptor = try #require(model.descriptors.first { $0.name == "src" })
 
-        #expect(await model.chooseFile(at: try fixture.ownerFile("new.mp3", contents: "new"), for: descriptor))
+        #expect(await model.chooseFile(at: try fixture.ownerFile("new.mp3"), for: descriptor))
 
         #expect(!FileManager.default.fileExists(atPath: old.path))
         #expect(FileManager.default.fileExists(atPath: fixture.holding.appendingPathComponent("audio/old.mp3").path))
@@ -146,7 +148,7 @@ struct WYSIWYGMediaFileTests {
         controller.mediaCommit = spy.commit
 
         await insertDroppedMedia(
-            try fixture.ownerFile("Shop Tour.webm"), kind: .video, canvas: controller, siteDirectory: fixture.site
+            try fixture.ownerFile("Shop Tour.webm", bytes: MediaFixture.webm), kind: .video, canvas: controller, siteDirectory: fixture.site
         ) { .success(WYSIWYGDropTargetPayload(parentId: rootParentID, slot: "main", index: 0)) }
 
         let newId = try #require(controller.model.rootIds.first)
@@ -158,6 +160,22 @@ struct WYSIWYGMediaFileTests {
         #expect(undoManager.undoActionName == "Add Video")
         #expect(await spy.commits == [["public/video/shop-tour.webm"]])
         #expect(controller.dropFailure == nil)
+    }
+
+    @Test("dropping a file with other bytes than its name says adds nothing, and says why")
+    func dropOfWrongBytesIsRefused() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
+        let controller = WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
+
+        await insertDroppedMedia(
+            try fixture.ownerFile("song.mp3", bytes: MediaFixture.webPage), kind: .audio, canvas: controller, siteDirectory: fixture.site
+        ) { .success(WYSIWYGDropTargetPayload(parentId: rootParentID, slot: "main", index: 0)) }
+
+        #expect(controller.model.rootIds.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: fixture.site.appendingPathComponent("public").path))
+        #expect(controller.dropFailure == WYSIWYGDropFailure.unsupportedFile)
     }
 
     @Test("a drop with no place to land inserts nothing and copies nothing into the site")

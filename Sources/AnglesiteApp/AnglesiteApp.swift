@@ -131,7 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !NSWorkspace.shared.open(url) {
             Task {
                 await LogCenter.shared.append(
-                    source: "dock-menu", stream: .stderr,
+                    source: "dock-menu", level: .error,
                     text: "open \(url.lastPathComponent) failed: NSWorkspace declined the open"
                 )
             }
@@ -206,7 +206,7 @@ struct AnglesiteApp: App {
                             let site = try await SiteActions.registerPackage(at: url)
                             openWindow(value: site.id)
                         } catch {
-                            await LogCenter.shared.append(source: "open-url", stream: .stderr, text: "open \(url.lastPathComponent) failed: \(error.localizedDescription)")  // owner-error-text: not shown (Debug pane)
+                            await LogCenter.shared.append(source: "open-url", level: .error, text: "open \(url.lastPathComponent) failed: \(error.localizedDescription)")  // owner-error-text: not shown (Debug pane)
                             // A Finder open that fails must not be silent (#2292).
                             FailureAlert.present(SiteActions.ImportError(folderName: url.lastPathComponent, underlying: error))
                         }
@@ -265,7 +265,7 @@ struct AnglesiteApp: App {
                     }
                 }
                 Divider()
-                Button("Import Site…") {
+                Button("Import Existing Site…") {
                     Task { @MainActor in
                         do {
                             if let site = try await SiteActions.importPackage() {
@@ -280,21 +280,7 @@ struct AnglesiteApp: App {
                         }
                     }
                 }
-                Button("Import WordPress Export (WXR)…") {
-                    Task { @MainActor in
-                        do {
-                            if let site = try await SiteActions.importWXR() {
-                                openWindow(value: site.id)
-                            }
-                        } catch {
-                            FailureAlert.present(error, fallbackTitle: String(localized: "Couldn't Import the WordPress Export")) {
-                                OwnerFacingCopy.failure(
-                                    String(localized: "Anglesite couldn't import that WordPress export."),
-                                    next: String(localized: "Try again."), error: $0)
-                            }
-                        }
-                    }
-                }
+                Button("Import Website…") { openWindow(id: ImportWebsiteView.windowID) }
             }
             // Export is its own Commands type so @FocusedValue tracks scene focus (see ExportSiteCommands).
             ExportSiteCommands()
@@ -372,6 +358,13 @@ struct AnglesiteApp: App {
         .windowResizability(.contentSize)
         .defaultPosition(.bottomTrailing)
         .defaultSize(width: 900, height: 500)
+
+        Window("Import Website", id: ImportWebsiteView.windowID) {
+            ImportWebsiteView { openWindow(value: $0.id) }
+        }
+        .windowResizability(.contentSize)
+        .defaultPosition(.center)
+        .restorationBehavior(.disabled)
 
         Window("Acknowledgments", id: "acknowledgments") {
             AcknowledgmentsView()

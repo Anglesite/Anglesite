@@ -27,30 +27,32 @@ public enum StandardSiteImageBlob {
     /// fails the pass over it.
     public enum SkipReason: Error, Equatable, Sendable {
         case fileNotFound
-        case unsupportedExtension(String)
+        /// The bytes aren't those of a PNG, JPEG, GIF or WebP picture, whatever the name says.
+        case unsupportedFormat(fileName: String)
         case tooLarge(bytes: Int)
     }
 
     /// Reads `fileURL` and returns it ready for upload, or the reason it can't be. Never throws —
-    /// every failure mode here (missing file, unsupported extension, oversize) is expected and
+    /// every failure mode here (missing file, unsupported format, oversize) is expected and
     /// handled by the caller as a skip.
     public static func prepare(fileURL: URL, fileManager: FileManager = .default) -> Result<Prepared, SkipReason> {
-        guard let mimeType = mimeType(for: fileURL) else {
-            return .failure(.unsupportedExtension(fileURL.pathExtension))
-        }
         guard let data = try? Data(contentsOf: fileURL) else {
             return .failure(.fileNotFound)
         }
         guard data.count <= maxBytes else {
             return .failure(.tooLarge(bytes: data.count))
         }
-        return .success(Prepared(data: data, mimeType: mimeType))
+        // The bytes give the type: a picture with the extension of another kind still uploads, as what it is.
+        guard let type = SniffedFileType(sniffing: data), [.png, .jpeg, .gif, .webp].contains(type) else {
+            return .failure(.unsupportedFormat(fileName: fileURL.lastPathComponent))
+        }
+        return .success(Prepared(data: data, mimeType: type.mimeType))
     }
 
-    /// Maps a file extension to its MIME type for the formats standard.site readers are expected
-    /// to render; `nil` for anything else rather than guessing `application/octet-stream`, since
-    /// an unrecognized extension is far more likely to be a non-image frontmatter value than a
-    /// real image the caller should upload.
+    /// The MIME type by the extension alone, for an address whose file isn't at hand. Only for the
+    /// formats standard.site readers are expected to render; `nil` for anything else rather than
+    /// guessing `application/octet-stream`, since an unrecognized extension is far more likely to be
+    /// a non-image frontmatter value than a real image.
     static func mimeType(for fileURL: URL) -> String? {
         switch fileURL.pathExtension.lowercased() {
         case "png": "image/png"

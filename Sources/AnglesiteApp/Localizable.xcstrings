@@ -109,6 +109,9 @@
     "%@ already permits this use. Crawlers reading both your license and these signals will see them disagree." : {
 
     },
+    "%@ can give you a file with your pages and posts. Pictures aren't in the file, so keep your old website open until the import is complete." : {
+
+    },
     "%@ changed on disk" : {
 
     },
@@ -387,6 +390,9 @@
     "%lld selected" : {
 
     },
+    "%lld times" : {
+
+    },
     "%lld total pageviews over the last 7 days, %@" : {
       "localizations" : {
         "en" : {
@@ -494,6 +500,9 @@
     "A place where a long word can go on in the next line, only when the line is full." : {
       "comment" : "Insert menu: the help tag of Line Break Opportunity."
     },
+    "A website for a newsroom" : {
+
+    },
     "Add a Page with This Form" : {
 
     },
@@ -520,6 +529,9 @@
     },
     "A new handle can take a few minutes. Wait, then publish again." : {
 
+    },
+    "All of the Text" : {
+      "comment" : "Ruby Annotation window: one reading over all of the selected characters."
     },
     "Alternate Voice" : {
       "comment" : "Format menu: the HTML element i, for words of another kind, such as a term or another language."
@@ -639,13 +651,7 @@
     "A special file was left out" : {
 
     },
-    "A team, in EmDash" : {
-
-    },
     "A visitor can't open the address of the link “%@”." : {
-
-    },
-    "A website for a team of writers" : {
 
     },
     "A ready-made design with pages of its own." : {
@@ -1143,6 +1149,9 @@
     "Anglesite never sends links from hidden pages, private addresses or links to shared files." : {
 
     },
+    "Anglesite opened the page, but couldn't find the exact place on it. The page may have changed since the audit." : {
+
+    },
     "Anglesite Website" : {
 
     },
@@ -1502,9 +1511,6 @@
 
     },
     "Anglesite couldn't give the links their own addresses back." : {
-
-    },
-    "Anglesite couldn't import that WordPress export." : {
 
     },
     "Anglesite couldn't import that site." : {
@@ -2695,6 +2701,9 @@
     "Check the spelling. If the address is new, add it to Cloudflare first. If it's in another Cloudflare account, sign in to that account in Settings ▸ Hosting." : {
 
     },
+    "Check These Yourself" : {
+
+    },
     "Check your internet connection, then try again. If it stops again, your site may be too big: a free Cloudflare account has room for 32 MB for each site and 100 MB in total. GitHub, under Other Options, has more room." : {
 
     },
@@ -2732,6 +2741,9 @@
 
     },
     "Close this sheet, then open it again to see whether automatic renewal is on." : {
+
+    },
+    "Collapsed" : {
 
     },
     "Correct the line, then save again." : {
@@ -2779,7 +2791,16 @@
     "Draft" : {
 
     },
+    "Each Character" : {
+      "comment" : "Ruby Annotation window: each of the selected characters has its own reading."
+    },
     "Element" : {
+
+    },
+    "Errors" : {
+
+    },
+    "Expanded" : {
 
     },
     "Export…" : {
@@ -2804,6 +2825,9 @@
       "comment" : "Format menu: the help tag of Isolate from the Text Around It."
     },
     "For example, Volunteer sign-up. It's also the subject of the messages." : {
+
+    },
+    "For several writers who sign in with a browser and publish many articles a day, as a local newspaper does. If you write most of the articles yourself, choose another starter." : {
 
     },
     "Force Left to Right" : {
@@ -3034,9 +3058,6 @@
     "Check that the Safari bridge is running. To see the steps, turn on Show developer tools in Settings → Advanced. Then try again." : {
 
     },
-    "Check that the file is a WordPress export (WXR), then try again." : {
-
-    },
     "Check that the preview shows your site and that the Safari bridge is running, then try again." : {
 
     },
@@ -3210,9 +3231,6 @@
 
     },
     "Choose a License" : {
-
-    },
-    "Choose a WordPress export (WXR) file to import. If one website has more than one file, choose all of them." : {
 
     },
     "Choose an Address" : {
@@ -3874,9 +3892,6 @@
 
     },
     "Couldn't Import the Site" : {
-
-    },
-    "Couldn't Import the WordPress Export" : {
 
     },
     "Couldn't Insert the Image" : {
@@ -5299,12 +5314,6 @@
     "Import Existing Site…" : {
 
     },
-    "Import Site…" : {
-
-    },
-    "Import WordPress Export (WXR)…" : {
-
-    },
     "Import complete" : {
 
     },
@@ -5378,6 +5387,9 @@
 
     },
     "Increase List Level" : {
+
+    },
+    "Info" : {
 
     },
     "Inline Quotation" : {
@@ -5940,6 +5952,12 @@
     "Lock" : {
 
     },
+    "Log" : {
+
+    },
+    "Logs" : {
+
+    },
     "Logs and analytics become available after the first publish that includes a worker." : {
 
     },
@@ -6123,9 +6141,6 @@
     "Match my site" : {
 
     },
-    "Me, in Anglesite" : {
-
-    },
     "Measured after a publish %@. Changes since then aren't counted yet." : {
 
     },
@@ -6240,9 +6255,6 @@
       }
     },
     "Moving from Mastodon? Add your old account here, then publish your site. After that, start the move in your old account's settings. Your followers move to your site. Your old posts stay where they are." : {
-
-    },
-    "Moving from WordPress? Choose File ▸ Import WordPress Export (WXR)… to bring your posts along." : {
 
     },
     "My New Webpage" : {
@@ -6393,6 +6405,9 @@
 
     },
     "New text" : {
+
+    },
+    "Newsroom" : {
 
     },
     "Next Tip" : {
@@ -6603,6 +6618,9 @@
 
     },
     "No title" : {
+
+    },
+    "No tool can fully check these accessibility rules. Try them on your site." : {
 
     },
     "No traffic recorded in the last 7 days." : {
@@ -7668,6 +7686,9 @@
     "Reading of “%@”" : {
       "comment" : "Ruby Annotation window, for VoiceOver. The selected characters."
     },
+    "Reading over" : {
+      "comment" : "Ruby Annotation window, for VoiceOver: the choice between All of the Text and Each Character."
+    },
     "Received" : {
 
     },
@@ -8177,6 +8198,9 @@
     "Setting up forwarding…" : {
 
     },
+    "Several writers and many articles a day." : {
+
+    },
     "Shadows" : {
 
     },
@@ -8193,6 +8217,9 @@
 
     },
     "Show Help" : {
+
+    },
+    "Show on the Page" : {
 
     },
     "Shown under the question" : {
@@ -9006,12 +9033,6 @@
     "Squares" : {
 
     },
-    "Standard error" : {
-
-    },
-    "Standard output" : {
-
-    },
     "Start" : {
 
     },
@@ -9108,9 +9129,6 @@
 
     },
     "Stopping…" : {
-
-    },
-    "Stream" : {
 
     },
     "Strikethrough" : {
@@ -10569,6 +10587,9 @@
     "Warm and lively" : {
       "comment" : "Theme chooser: the heading over themes with much color and with people."
     },
+    "Warning" : {
+
+    },
     "Warning: %@" : {
 
     },
@@ -10716,9 +10737,6 @@
     "Who does this site speak to?" : {
 
     },
-    "Who writes this website's articles. This can't be changed after the website is created." : {
-
-    },
     "Wide" : {
 
     },
@@ -10771,9 +10789,6 @@
 
     },
     "Write, edit and publish this site's posts in EmDash." : {
-
-    },
-    "Writers:" : {
 
     },
     "Writing" : {
@@ -10831,6 +10846,9 @@
 
     },
     "You can change it later." : {
+
+    },
+    "You can't change this after the website is created." : {
 
     },
     "You can't undo a move" : {
@@ -11369,13 +11387,67 @@
     "^[%lld public post](inflect: true) will be left out. Something in it looks like an ID number or a password, and that stops you from publishing." : {
 
     },
+    "^[%lld redirect](inflect: true) added." : {
+
+    },
     "^[Follow %lld account](inflect: true) again after the move" : {
+
+    },
+    "Add a List of Redirects" : {
+
+    },
+    "Add a List…" : {
+
+    },
+    "Address of your old website" : {
+
+    },
+    "Anglesite can't import a website from %@ yet." : {
+
+    },
+    "Anglesite couldn't find out which pages are switched off on your old site. If you have such pages, they are in the new site now, so look for them before you publish." : {
+
+    },
+    "Anglesite couldn't import your website." : {
+
+    },
+    "Anglesite couldn't open that website." : {
+
+    },
+    "Anglesite doesn't know this website" : {
+
+    },
+    "Anglesite is making your new site and copying your pictures and files. This can take a few minutes for a large website." : {
+
+    },
+    "Anglesite reads the export file of WordPress, WordPress.com and Squarespace. Keep your old website open until the import is complete, because the pictures aren't in the file." : {
+
+    },
+    "Are these pages switched off?" : {
+
+    },
+    "Check that it's the export file of your website, then try again." : {
+
+    },
+    "Choose **All content**, then click **Download Export File**." : {
+
+    },
+    "Choose the File from Your Old Website" : {
+
+    },
+    "Choose the file from your old website. If one website has more than one file, choose all of them." : {
 
     },
     "Anglesite couldn't add this to your home page, because your site doesn't have Anglesite's own home page. It didn't change anything. Choose another style, if there is one, then try again." : {
 
     },
     "claude-code-acp" : {
+
+    },
+    "Click **Export**, then the **WordPress** icon." : {
+
+    },
+    "Couldn't Import the Website" : {
 
     },
     "default" : {
@@ -11408,6 +11480,12 @@
     "example.com, example.org" : {
 
     },
+    "Example: /old-page -> /new-page 301" : {
+
+    },
+    "For a large website, the file comes by email. Double-click it in the Finder to open it, and choose all the files in it." : {
+
+    },
     "gpt-4o-mini" : {
 
     },
@@ -11426,6 +11504,9 @@
     "https://example.com/license" : {
 
     },
+    "I Have the File" : {
+
+    },
     "iCloud Sync" : {
 
     },
@@ -11438,7 +11519,28 @@
     "iCloud sync status" : {
 
     },
+    "If you can get an export file for WordPress from it, Anglesite can import the file. It can't copy a website from its address yet." : {
+
+    },
+    "If you have more than one blog, choose one, and make a file for each of them. Then click **Export**." : {
+
+    },
+    "Import" : {
+
+    },
     "Import the files of one website at a time." : {
+
+    },
+    "Import Website" : {
+
+    },
+    "Import Website…" : {
+
+    },
+    "Import Your Old Website" : {
+
+    },
+    "Importing your website…" : {
 
     },
     "iPhone/iPad" : {
@@ -11456,7 +11558,13 @@
     "Made smaller for the web: ^[%lld image](inflect: true)." : {
 
     },
+    "Moving from WordPress or Squarespace? Choose File ▸ Import Website… to bring your pages and posts along." : {
+
+    },
     "name" : {
+
+    },
+    "Not added, because your site uses the old address already, or the line leads back to it:" : {
 
     },
     "Nothing was imported." : {
@@ -11465,7 +11573,13 @@
     "owner@example.com" : {
 
     },
+    "Paste the list from your old website, one redirect on each line. In Squarespace, it's in the Developer Tools panel, under URL Mappings." : {
+
+    },
     "property" : {
+
+    },
+    "Read the full steps from %@" : {
 
     },
     "running…" : {
@@ -11477,10 +11591,28 @@
     "selector" : {
 
     },
+    "Sign in to Squarespace and open the **Import & export content** panel." : {
+
+    },
+    "Sign in to WordPress.com, and open **Tools**, then **Export**." : {
+
+    },
+    "Sign in to your website's dashboard, and open **Tools**, then **Export**." : {
+
+    },
     "stays at %@" : {
 
     },
+    "That isn't the address of a website." : {
+
+    },
+    "The lines in the field aren't a redirect. Correct them and add them again, or leave them out." : {
+
+    },
     "These files are from different websites." : {
+
+    },
+    "They are in your file, but your old website doesn't list them for visitors. Choose the ones that you want in your new site. The others stay on your old website." : {
 
     },
     "trending down" : {
@@ -11492,7 +11624,13 @@
     "type" : {
 
     },
+    "Type an address such as example.com." : {
+
+    },
     "value" : {
+
+    },
+    "Wait until the file is ready, then click **Download**." : {
 
     },
     "wysiwyg.qualityGate.apply" : {
@@ -11527,6 +11665,18 @@
           }
         }
       }
+    },
+    "You can also make a new site and copy your text and pictures into it." : {
+
+    },
+    "You left these on your old site: %@." : {
+
+    },
+    "Your pages, posts, pictures and files come into a new Anglesite site. The look doesn't come with them: you choose a new one. Your old website stays as it is." : {
+
+    },
+    "Your website is on %@" : {
+
     },
     "{category} issue: {message}" : {
       "comment" : "VoiceOver label for a page-quality check. Keep {category} and {message} exactly as written; they are replaced at run time with the category name and the problem."

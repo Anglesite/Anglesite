@@ -58,6 +58,22 @@ precedence = "override"
 SPDX-FileCopyrightText = "2016 Glenn Jones"
 SPDX-License-Identifier = "MIT"
 
+# axe-core, which the site audit runs in the app's own web view: axe.min.js as it is in the npm package,
+# and its LICENSE with its LICENSE-3RD-PARTY.txt after it. To update, copy those files from the new
+# package and run scripts/generate-attributions.sh. No site gets this code.
+[[annotations]]
+path = ["Resources/PageCheck/axe.min.js", "Resources/PageCheck/axe-LICENSE.txt"]
+precedence = "override"
+SPDX-FileCopyrightText = "2015 Deque Systems, Inc."
+SPDX-License-Identifier = "MPL-2.0 AND MIT"
+
+# The tables of the WHATWG Encoding standard, generated from https://github.com/whatwg/encoding.
+[[annotations]]
+path = ["Sources/AnglesiteCore/TextDecoding/WebEncodingTables.swift", "scripts/lib/whatwg-encoding-license.txt"]
+precedence = "override"
+SPDX-FileCopyrightText = "WHATWG (Apple, Google, Mozilla, Microsoft)"
+SPDX-License-Identifier = "BSD-3-Clause"
+
 # Syne Mono, the font of the one-line terminal on the loading screen, unchanged from Google Fonts
 # (ofl/synemono), and of the Cyberpunk theme, as WOFF2 with nothing else changed. The license asks for its text beside the font, so SyneMono-OFL.txt ships with it.
 [[annotations]]
@@ -664,3 +680,11 @@ path = [
 precedence = "override"
 SPDX-FileCopyrightText = "The author that Resources/Template/integrations/site-kinds/pictures/credits.json names"
 SPDX-License-Identifier = "LicenseRef-Public-Domain"
+
+# The URL Standard's own test data, unchanged from web-platform-tests (url/resources) at commit 0acd8f6.
+# The license asks for its text with the files, so LICENSE.md is beside them.
+[[annotations]]
+path = "Tests/AnglesiteCorePortableTests/Fixtures/WebPlatformTests/**"
+precedence = "override"
+SPDX-FileCopyrightText = "web-platform-tests contributors"
+SPDX-License-Identifier = "BSD-3-Clause"

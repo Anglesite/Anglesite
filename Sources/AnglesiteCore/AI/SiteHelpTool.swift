@@ -42,7 +42,7 @@ public struct SiteHelpTool: Tool, Sendable {
             guard help.topic(for: arguments.question) != nil else { return answer }
             return "Closest help topic. If it doesn't fit the question, say that the help has no steps for it.\n" + answer
         } catch {
-            await LogCenter.shared.append(source: "help", stream: .stderr, text: "couldn't read the help topics: \(error)")
+            await LogCenter.shared.append(source: "help", level: .warn, text: "couldn't read the help topics: \(error)")
             return "The help can't be read. Tell the user to choose Help ▸ Anglesite Help."
         }
     }

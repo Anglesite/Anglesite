@@ -114,7 +114,7 @@ final class FeedXMLParser: NSObject, XMLParserDelegate {
     /// - Returns: The decoded entries, or an empty array if the document could not be parsed.
     static func entries(from body: String) -> [RawFeedEntry] {
         let delegate = FeedXMLParser()
-        let parser = XMLParser(data: Data(body.utf8))
+        let parser = XMLParser(data: WebText.forXMLParser(body))
         parser.delegate = delegate
         _ = parser.parse()
         return delegate.entries

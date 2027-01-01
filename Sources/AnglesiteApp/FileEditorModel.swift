@@ -216,7 +216,7 @@ final class FileEditorModel {
         let path = file.url.path(percentEncoded: false)
         Task {
             await LogCenter.shared.append(
-                source: "editor", stream: .stderr,
+                source: "editor", level: .warn,
                 text: EditableFileSession.missingModificationDateWarning(after: op, path: path)
             )
         }

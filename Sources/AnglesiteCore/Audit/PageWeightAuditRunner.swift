@@ -47,7 +47,7 @@ public struct PageWeightAuditRunner: AuditRunner {
             : ""
         await logCenter.append(
             source: source,
-            stream: .stdout,
+            level: .info,
             text: "page-weight check: \(report.pagesScanned) page\(report.pagesScanned == 1 ? "" : "s"), "
                 + "heaviest \(Self.formatBytes(report.heaviestPageBytes)), "
                 + "\(report.problems.count) problem\(report.problems.count == 1 ? "" : "s")\(externalNote)")

@@ -40,7 +40,7 @@ public struct HTTPLandingAddressProbe: LandingAddressProbing {
         guard let (_, response) = try? await transport(request),
               let landed = response.url?.host?.lowercased()
         else { return nil }
-        if landed == host.lowercased(), !(200..<300).contains(response.statusCode) { return nil }
+        if landed == WebAddress.asciiHost(host), !(200..<300).contains(response.statusCode) { return nil }
         return landed
     }
 }

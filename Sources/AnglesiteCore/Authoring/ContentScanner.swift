@@ -317,7 +317,7 @@ extension SiteContentGraph {
         let listing = await Task.detached(priority: .utility) { () async -> ContentListing? in
             guard (try? FileManager.default.contentsOfDirectory(atPath: projectRoot.path)) != nil else {
                 await LogCenter.shared.append(
-                    source: "content-graph:\(siteID)", stream: .stderr,
+                    source: "content-graph:\(siteID)", level: .warn,
                     text: "Couldn't list \(projectRoot.path) — leaving the content graph unpopulated "
                         + "for this scan (stale bookmark, or the directory is missing/unmounted?)"
                 )

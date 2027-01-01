@@ -1,0 +1,5 @@
+module CWslc {
+    header "CWslc.h"
+    link "wslcsdk"
+    export *
+}

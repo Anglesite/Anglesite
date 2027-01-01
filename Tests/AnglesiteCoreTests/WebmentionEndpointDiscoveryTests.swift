@@ -129,12 +129,9 @@ struct WebmentionEndpointDiscoveryTests {
         #expect(endpoint?.absoluteString == "https://target.example/correct")
     }
 
-    @Test("a non-UTF-8 (Latin-1) page still discovers a real endpoint via the ISO Latin-1 fallback")
-    func nonUTF8PageFallsBackToLatin1() async throws {
-        // 0xE9 is Latin-1 "é" but is not valid as a lone UTF-8 byte (it signals a 3-byte UTF-8
-        // lead byte with no continuation bytes following) — String(data:encoding:.utf8) returns
-        // nil for this whole body, which without a fallback would look identical to "this page
-        // declares no endpoint," even though the ASCII markup after the prose is perfectly valid.
+    @Test("a page that isn't UTF-8 still declares its endpoint")
+    func nonUTF8Page() async throws {
+        // 0xE9 is "é" in windows-1252, and alone it is wrong in UTF-8.
         var bytes = Array("<p>Caf".utf8)
         bytes.append(0xE9)
         bytes.append(contentsOf: Array(

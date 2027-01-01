@@ -63,20 +63,23 @@ final class OrphanReapingVirtualMachineManager: VirtualMachineManager {
                 do {
                     try await vm.stop()
                     onOutput(
-                        "[boot] stopped a VM stranded by the failed boot (apple/containerization#804)",
+                        ConsoleLevel.warn.marking(
+                            "[boot] stopped a VM stranded by the failed boot (apple/containerization#804)"),
                         .stderr)
                 } catch {
                     onOutput(
-                        "[boot] could not stop the VM stranded by the failed boot: \(error) — if "
-                            + "boots keep failing, check for a leftover "
-                            + "com.apple.Virtualization.VirtualMachine.xpc process (#785)",
+                        ConsoleLevel.error.marking(
+                            "[boot] could not stop the VM stranded by the failed boot: \(error) — if "
+                                + "boots keep failing, check for a leftover "
+                                + "com.apple.Virtualization.VirtualMachine.xpc process (#785)"),
                         .stderr)
                 }
             case .starting, .unknown:
                 onOutput(
-                    "[boot] a VM stranded by the failed boot is in state \(vm.state), which the "
-                        + "Containerization API cannot stop; if boots keep failing, check for a "
-                        + "leftover com.apple.Virtualization.VirtualMachine.xpc process (#785)",
+                    ConsoleLevel.error.marking(
+                        "[boot] a VM stranded by the failed boot is in state \(vm.state), which the "
+                            + "Containerization API cannot stop; if boots keep failing, check for a "
+                            + "leftover com.apple.Virtualization.VirtualMachine.xpc process (#785)"),
                     .stderr)
             }
         }

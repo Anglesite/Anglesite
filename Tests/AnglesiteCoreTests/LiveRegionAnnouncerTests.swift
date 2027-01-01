@@ -108,19 +108,19 @@ struct LiveRegionAnnouncerTests {
 
     @Test("The first stderr line warns once, before any terminal state")
     func deployFirstStderrWarns() {
-        #expect(LiveRegionAnnouncer.deployStderrAnnouncement(previousStderrCount: 0, currentStderrCount: 1)
+        #expect(LiveRegionAnnouncer.deployErrorAnnouncement(previousErrorCount: 0, currentErrorCount: 1)
                 == "Publish log has errors")
     }
 
     @Test("Subsequent stderr lines stay silent — the warning fires once, not per line")
     func deploySubsequentStderrIsSilent() {
-        #expect(LiveRegionAnnouncer.deployStderrAnnouncement(previousStderrCount: 1, currentStderrCount: 2) == nil)
-        #expect(LiveRegionAnnouncer.deployStderrAnnouncement(previousStderrCount: 3, currentStderrCount: 7) == nil)
+        #expect(LiveRegionAnnouncer.deployErrorAnnouncement(previousErrorCount: 1, currentErrorCount: 2) == nil)
+        #expect(LiveRegionAnnouncer.deployErrorAnnouncement(previousErrorCount: 3, currentErrorCount: 7) == nil)
     }
 
     @Test("No stderr means no warning")
     func deployNoStderrIsSilent() {
-        #expect(LiveRegionAnnouncer.deployStderrAnnouncement(previousStderrCount: 0, currentStderrCount: 0) == nil)
+        #expect(LiveRegionAnnouncer.deployErrorAnnouncement(previousErrorCount: 0, currentErrorCount: 0) == nil)
     }
 
     // MARK: Experiment lifecycle

@@ -217,7 +217,7 @@ public struct MTAStsPolicyHostCommand: Sendable {
                 hostname: host, workerScriptName: workerScriptName, apiToken: token)
         } catch {
             await LogCenter.shared.append(
-                source: source, stream: .stderr,
+                source: source, level: .warn,
                 text: "couldn't connect \(host) to the site's Worker \(workerScriptName): \(error)")
             return .failed(host: host)
         }
@@ -243,14 +243,14 @@ public struct MTAStsPolicyHostCommand: Sendable {
             // `http.url` differs from `url` only if a redirect was followed after all.
             guard http.statusCode == 200, http.url == nil || http.url == url else {
                 await LogCenter.shared.append(
-                    source: source, stream: .stderr,
+                    source: source, level: .warn,
                     text: "\(url.absoluteString) answered HTTP \(http.statusCode) at \(http.url?.absoluteString ?? "?"); mail servers need a direct 200, so the MTA-STS policy isn't served yet.")
                 return false
             }
             return Self.isPolicy(String(decoding: data, as: UTF8.self), mode: mode)
         } catch {
             await LogCenter.shared.append(
-                source: source, stream: .stderr,
+                source: source, level: .warn,
                 text: "couldn't fetch \(url.absoluteString): \(error)")
             return false
         }

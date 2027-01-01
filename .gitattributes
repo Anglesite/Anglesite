@@ -39,3 +39,6 @@ Sources/CWebKitGTK/** linguist-vendored
 *.zip binary
 *.tar binary
 *.gz binary
+
+# Written by scripts/generate-web-encoding-tables.py
+Sources/AnglesiteCore/TextDecoding/WebEncodingTables.swift linguist-generated

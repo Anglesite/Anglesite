@@ -83,7 +83,7 @@ final class GitHubSignInModel {
                 // `cancel()` already reset the state.
             } catch {
                 await self?.logCenter.append(
-                    source: "github-sign-in", stream: .stderr, text: "GitHub sign-in failed: \(error)")
+                    source: "github-sign-in", level: .error, text: "GitHub sign-in failed: \(error)")
                 self?.fail(error, for: mine)
             }
         }
@@ -131,7 +131,7 @@ final class GitHubSignInModel {
             } catch is CancellationError {
             } catch {
                 await self?.logCenter.append(
-                    source: "github-sign-in", stream: .stderr,
+                    source: "github-sign-in", level: .error,
                     text: "Checking the GitHub App installation failed: \(error)")
                 self?.finishCheckFailed(account, for: mine)
             }
