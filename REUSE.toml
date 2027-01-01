@@ -679,3 +679,11 @@ path = "Resources/CSSProperties/**"
 precedence = "override"
 SPDX-FileCopyrightText = ["2020 World Wide Web Consortium", "The web-features authors (https://github.com/web-platform-dx/web-features)"]
 SPDX-License-Identifier = "MIT AND Apache-2.0"
+
+# The URL Standard's own test data, unchanged from web-platform-tests (url/resources) at commit 0acd8f6.
+# The license asks for its text with the files, so LICENSE.md is beside them.
+[[annotations]]
+path = "Tests/AnglesiteCorePortableTests/Fixtures/WebPlatformTests/**"
+precedence = "override"
+SPDX-FileCopyrightText = "web-platform-tests contributors"
+SPDX-License-Identifier = "BSD-3-Clause"

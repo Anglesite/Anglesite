@@ -434,7 +434,7 @@ struct EmDashRungTests {
     @Test("only http(s) site URLs with a host are accepted")
     func validatesSiteURL() throws {
         #expect(try EmDashContentAPI.snapshotURL(siteURL: " HTTPS://Blog.Example:8443/x/ ").absoluteString
-                == "https://Blog.Example:8443/_emdash/api/snapshot")
+                == "https://blog.example:8443/_emdash/api/snapshot")
         #expect(throws: EmDashContentAPIError.invalidSiteURL("blog.example")) { try EmDashContentAPI.snapshotURL(siteURL: "blog.example") }
         #expect(throws: EmDashContentAPIError.invalidSiteURL("file:///etc/passwd")) { try EmDashContentAPI.snapshotURL(siteURL: "file:///etc/passwd") }
         #expect(throws: EmDashContentAPIError.invalidSiteURL("")) { try EmDashContentAPI.snapshotURL(siteURL: "") }
