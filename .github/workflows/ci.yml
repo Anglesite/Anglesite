@@ -96,7 +96,11 @@ jobs:
           set -euo pipefail
 
           if [ "$EVENT_NAME" = "pull_request" ]; then
+            # HEAD is GitHub's test merge, and its first parent is the `main` that went into it.
+            # BASE_SHA can be older than that. The diff then holds what others merged since, and
+            # starts jobs that this PR does not need.
             base="$BASE_SHA"
+            if git rev-parse -q --verify 'HEAD^2' >/dev/null; then base=$(git rev-parse 'HEAD^1'); fi
           elif [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             # A dispatched branch is checked as its PR would be: everything since it left main.
             # On main itself that is nothing, so the dispatcher names the commit to compare with.
@@ -183,11 +187,11 @@ jobs:
           # Swift pin, so a commit that changes only the digest must start the lane (#1291).
           matches 'container/CANONICAL_IMAGE_DIGEST' && swift=true
           matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Template/**' 'Resources/Attributions/**' 'Resources/CSSProperties/**' 'scripts/**' 'container/install-sidecar-deps*' 'packaging/flatpak/**' '.github/workflows/ci.yml' && swift=true
-          matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Assets-iOS.xcassets/**' 'scripts/check-xcodeproj-sync.sh' 'scripts/refresh-xcodeproj.sh' 'scripts/build-wysiwyg-engine.sh' 'scripts/build-import-engine.sh' '.github/workflows/ci.yml' && swiftMac=true
+          matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Assets-iOS.xcassets/**' 'scripts/check-xcodeproj-sync.sh' 'scripts/refresh-xcodeproj.sh' 'scripts/build-wysiwyg-engine.sh' 'scripts/build-import-engine.sh' 'scripts/ci-retry-no-memory.sh' '.github/workflows/ci.yml' && swiftMac=true
           matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Assets.xcassets/**' 'Resources/Assets-iOS.xcassets/**' 'Resources/Template/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/ci-swift-packages.sh' 'scripts/annotate-swift-log.sh' 'scripts/swift-test.sh' 'scripts/lib/live-model-tests.sh' 'scripts/check-test-userdefaults-leak.sh' '.github/workflows/ci.yml' && swiftMacApp=true
           matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/ci-swift-packages.sh' 'scripts/annotate-swift-log.sh' 'scripts/test-concurrency-tsan.sh' 'scripts/check-test-userdefaults-leak.sh' '.github/workflows/ci.yml' && swiftMacTsan=true
           # SiteHelpTopicsBookTests builds the help's topics and asks them questions.
-          matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Assets.xcassets/**' 'Resources/Assets-iOS.xcassets/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/ci-swift-packages.sh' 'scripts/annotate-swift-log.sh' 'scripts/check-test-userdefaults-leak.sh' 'Resources/Template/**' 'Resources/Attributions/**' 'Resources/Fonts/**' 'Resources/CSSProperties/**' 'Resources/PageCheck/**' 'scripts/node-version.txt' 'scripts/lib/timing-sensitive-tests.sh' 'scripts/lib/live-model-tests.sh' 'scripts/generate-npm-attributions.mjs' 'scripts/generate-container-attributions.sh' 'scripts/attributions-overrides.json' 'scripts/generate-swift-attributions.sh' 'scripts/generate-swift-attributions.test.sh' 'scripts/test-timing-sensitive.sh' 'scripts/swift-test.sh' 'scripts/build-industry-help.py' 'Resources/Anglesite.help/Contents/Resources/en.lproj/data/**' 'scripts/worker-catalog.lock.json' 'scripts/check-emdash-overlay.sh' 'container/install-sidecar-deps.sh' 'container/install-sidecar-deps.test.sh' '.github/workflows/ci.yml' && swiftMacTest=true
+          matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Assets.xcassets/**' 'Resources/Assets-iOS.xcassets/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/ci-retry-no-memory.sh' 'scripts/ci-swift-packages.sh' 'scripts/annotate-swift-log.sh' 'scripts/check-test-userdefaults-leak.sh' 'Resources/Template/**' 'Resources/Attributions/**' 'Resources/Fonts/**' 'Resources/CSSProperties/**' 'Resources/PageCheck/**' 'scripts/node-version.txt' 'scripts/lib/timing-sensitive-tests.sh' 'scripts/lib/live-model-tests.sh' 'scripts/generate-npm-attributions.mjs' 'scripts/generate-container-attributions.sh' 'scripts/attributions-overrides.json' 'scripts/generate-swift-attributions.sh' 'scripts/generate-swift-attributions.test.sh' 'scripts/test-timing-sensitive.sh' 'scripts/swift-test.sh' 'scripts/build-industry-help.py' 'Resources/Anglesite.help/Contents/Resources/en.lproj/data/**' 'scripts/worker-catalog.lock.json' 'scripts/check-emdash-overlay.sh' 'container/install-sidecar-deps.sh' 'container/install-sidecar-deps.test.sh' '.github/workflows/ci.yml' && swiftMacTest=true
           if [ "$swiftMacTest" = true ] && ! matches '.github/workflows/ci.yml'; then swiftMacApp=false; fi
           # Two steps of build-test read these: what decides the app-binary attributions manifest, and
           # the code whose crash the ten rounds of "abandoning a generate stream" are there to find.
@@ -730,6 +734,10 @@ jobs:
       - name: Test ci-stable-source-mtimes.sh
         run: scripts/ci-stable-source-mtimes.test.sh
 
+      # A stub command only: one more run for errno=12, none for another failure.
+      - name: Test ci-retry-no-memory.sh
+        run: scripts/ci-retry-no-memory.test.sh
+
       # Throwaway folders only: a job that passes hands its Swift packages on, and an incomplete set
       # is never kept.
       - name: Test ci-swift-packages.sh
@@ -928,6 +936,15 @@ jobs:
       ANGLESITE_TEST_PROGRAM_LIMIT_SECONDS: 600
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The leak check lists this folder. Without one of its own, a runner uses the account's shared
+      # temporary folder, which holds so many files that each listing took 50 seconds (2026-12-31).
+      - name: Use a test settings folder of this runner (self-hosted only)
+        if: runner.environment == 'self-hosted'
+        run: |
+          dir="${ANGLESITE_TEST_SCRATCH_DIR:-$RUNNER_WORKSPACE/_test-scratch}"
+          mkdir -p "$dir"
+          echo "ANGLESITE_TEST_SCRATCH_DIR=$dir" >> "$GITHUB_ENV"
 
       # The self-hosted Mac is not wiped between jobs, so the suites that a crashed or cancelled
       # test run left there fail the leak check at the end of every later job. Delete them before
@@ -1136,7 +1153,7 @@ jobs:
         run: |
           set -euo pipefail
           git checkout -- Package.resolved
-          swift package resolve
+          scripts/ci-retry-no-memory.sh swift package resolve
           scripts/generate-swift-attributions.sh "$PWD" "$RUNNER_TEMP/app-binary.json" scripts/attributions-overrides.json
           diff -u Resources/Attributions/app-binary.json "$RUNNER_TEMP/app-binary.json"
 
@@ -1282,6 +1299,14 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # See build-test's step of the same name.
+      - name: Use a test settings folder of this runner (self-hosted only)
+        if: runner.environment == 'self-hosted'
+        run: |
+          dir="${ANGLESITE_TEST_SCRATCH_DIR:-$RUNNER_WORKSPACE/_test-scratch}"
+          mkdir -p "$dir"
+          echo "ANGLESITE_TEST_SCRATCH_DIR=$dir" >> "$GITHUB_ENV"
 
       # See build-test's step of the same name.
       - name: Delete test UserDefaults suites left by an earlier job
@@ -1525,7 +1550,7 @@ jobs:
         # signing (xcconfig/Signing-Debug.xcconfig) is already CI-safe — no extra
         # CODE_SIGNING_ALLOWED override needed.
         run: |
-          xcodebuild -project Anglesite.xcodeproj -scheme AnglesiteMobile \
+          scripts/ci-retry-no-memory.sh xcodebuild -project Anglesite.xcodeproj -scheme AnglesiteMobile \
             -clonedSourcePackagesDirPath "$RUNNER_TEMP/xcode-packages" \
             -configuration Debug -destination 'generic/platform=iOS Simulator' build
 
@@ -1546,7 +1571,7 @@ jobs:
           # failing at project load.
           ANGLESITE_SKIP_CONTAINER: '0'
         run: |
-          xcodebuild -project Anglesite.xcodeproj -scheme AnglesiteIntents \
+          scripts/ci-retry-no-memory.sh xcodebuild -project Anglesite.xcodeproj -scheme AnglesiteIntents \
             -clonedSourcePackagesDirPath "$RUNNER_TEMP/xcode-packages" \
             -configuration Debug build
 
@@ -1571,6 +1596,14 @@ jobs:
     # the same deterministic coverage.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # See build-test's step of the same name.
+      - name: Use a test settings folder of this runner (self-hosted only)
+        if: runner.environment == 'self-hosted'
+        run: |
+          dir="${ANGLESITE_TEST_SCRATCH_DIR:-$RUNNER_WORKSPACE/_test-scratch}"
+          mkdir -p "$dir"
+          echo "ANGLESITE_TEST_SCRATCH_DIR=$dir" >> "$GITHUB_ENV"
 
       # See build-test's step of the same name.
       - name: Delete test UserDefaults suites left by an earlier job
