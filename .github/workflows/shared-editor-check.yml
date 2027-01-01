@@ -4,31 +4,39 @@ on:
     branches: [claude/windows-proof-spike]
 permissions:
   contents: read
+env:
+  ANGLESITE_SKIP_CONTAINER: "1"
 jobs:
   mac:
     runs-on: xcode-27
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [tests, docs, ios]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: scripts/ci-stable-source-mtimes.sh
-      - id: xcode
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+      - if: matrix.part == 'tests'
         run: |
-          LATEST=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
-          sudo xcode-select -s "$LATEST"
-          echo "version=$(basename "$LATEST")" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .build
-          key: swiftpm-xcode27-v1-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.resolved') }}-${{ github.sha }}
-          restore-keys: |
-            swiftpm-xcode27-v1-${{ steps.xcode.outputs.version }}-${{ hashFiles('Package.resolved') }}-
-      - run: |
-          swift build --build-tests -c debug 2>&1 | tail -4000 | tee build.log | grep -E "error|warning: |Compiling|Build" | grep -vE "Compiling" | sort -u | tail -120
-          test "${PIPESTATUS[0]}" = 0
-      - run: |
-          scripts/swift-test.sh -c debug --parallel --filter "^(AnglesiteAppTests|AnglesiteBridgeCoreTests|AnglesiteBridgeTests|AnglesiteCorePortableTests)\." 2>&1 | grep -vE "passed|started" | tail -200
-          test "${PIPESTATUS[0]}" = 0
-      - run: |
+          swift build --build-tests -c debug > build.log 2>&1 && ok=0 || ok=1
+          grep -E "error:|(BridgeCore|AnglesiteBridge|AnglesiteApp|MacWYSIWYG).*warning:" build.log | sort -u | tail -80
+          exit $ok
+      - if: matrix.part == 'tests'
+        run: |
+          scripts/swift-test.sh -c debug --parallel --filter "^(AnglesiteAppTests|AnglesiteBridgeCoreTests|AnglesiteBridgeTests|AnglesiteCorePortableTests)\." > test.log 2>&1 && ok=0 || ok=1
+          grep -E "✘|Test run with|error:" test.log | sort -u | tail -80
+          exit $ok
+      - if: matrix.part == 'docs'
+        run: |
+          bad=0
           for t in AnglesiteAppCore AnglesiteBridgeCore AnglesiteBridge AnglesiteCore; do
-            swift package generate-documentation --target $t --warnings-as-errors 2>&1 | grep -E "warning|error" | sort -u | tail -20; echo "$t ${PIPESTATUS[0]}"
+            swift package generate-documentation --target $t --warnings-as-errors > doc.log 2>&1 && r=0 || { r=1; bad=1; }
+            echo "$t $r"; grep -E "warning:|error:" doc.log | sort -u | tail -15
           done
+          exit $bad
+      - if: matrix.part == 'ios'
+        run: |
+          xcodebuild -scheme AnglesiteBridge -destination 'generic/platform=iOS Simulator' build > ios.log 2>&1 && ok=0 || ok=1
+          grep -E "error:|BUILD|does not contain" ios.log | sort -u | tail -40
+          exit $ok

@@ -143,6 +143,10 @@ struct WYSIWYGShellTests {
     @Test("a new formula with no text being edited is a new paragraph, and Cancel changes nothing")
     func equation() async {
         let controller = makeController()
+        var markup: [String?] = []
+        controller.addOpAppliedListener { op, _, _ in
+            if case .insertBlock(_, _, _, _, let block) = op { markup.append(block.markup) }
+        }
         await controller.editEquation()
         #expect(controller.model.version == "v0")
 
@@ -150,8 +154,8 @@ struct WYSIWYGShellTests {
         await controller.editEquation()
         #expect(page.focusCount == 2)
         #expect(controller.model.rootIds.count == 4)
-        let added = controller.selectedBlockId.flatMap { controller.model.blocks[$0] }
-        #expect(added?.richText?.map(\.value) == ["x^2"])
+        #expect(controller.selectedBlockId == controller.model.rootIds.last)
+        #expect(markup == ["<p>x^2</p>"])
     }
 
     @Test("a command that the page can't do makes a sound", .timeLimit(.minutes(1)))

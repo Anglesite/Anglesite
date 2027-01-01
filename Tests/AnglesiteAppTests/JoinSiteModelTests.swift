@@ -12,7 +12,7 @@ struct JoinSiteModelTests {
         id: "Club/site", name: "Our Club", owner: "Club", address: "https://github.com/Club/site.git", size: 1_000)
     private static let other = GitHubSharedSites.Site(
         id: "club/other", name: "Other", owner: "club", address: "https://github.com/club/other.git", size: nil)
-    private static let person = GitHubSharedSites.Person(login: "ana", author: .init(name: "Ana", email: "42+ana@users.noreply.github.com"))
+    private nonisolated static let person = GitHubSharedSites.Person(login: "ana", author: .init(name: "Ana", email: "42+ana@users.noreply.github.com"))
 
     private static func site(_ name: String) -> SiteStore.Site {
         SiteStore.Site(
