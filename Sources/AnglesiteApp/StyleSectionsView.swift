@@ -93,6 +93,7 @@ private struct StyleRowView: View {
     let variables: [(name: String, value: String)]
     let actions: StyleActions
     @State private var showsParts = false
+    @State private var showsCompetitors = false
     /// Shows the value as text, also when a control can show it.
     @State private var editsText = false
     @State private var draft: String?
@@ -116,6 +117,7 @@ private struct StyleRowView: View {
                 Text("CSS does not accept this value, so the file did not change.")
                     .font(.caption).foregroundStyle(.red)
             }
+            sourceLine
             if showsParts {
                 ForEach(row.parts) { part in
                     StyleRowView(row: part, shorthand: row.id, support: support, variables: variables, actions: actions)
@@ -123,6 +125,7 @@ private struct StyleRowView: View {
                 .padding(.leading, 12)
             }
         }
+        .popover(isPresented: $showsCompetitors, arrowEdge: .leading) { competitors }
         .onChange(of: row.value) {
             draft = nil
             isRefused = false
@@ -163,6 +166,57 @@ private struct StyleRowView: View {
             .buttonStyle(.plain)
             .accessibilityValue(showsParts ? Text("Expanded") : Text("Collapsed"))
         }
+    }
+
+    // MARK: - Where the value comes from
+
+    /// Only when the value of this rule is not the one that the element has.
+    @ViewBuilder private var sourceLine: some View {
+        if let winner = row.competitors.first, row.value == nil || row.isBeaten {
+            Button {
+                showsCompetitors = true
+            } label: {
+                sourceText(winner)
+                    .font(.caption)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(row.isBeaten ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+            .help("Show where this value comes from")
+        }
+    }
+
+    private func sourceText(_ winner: StyleCascade.Entry) -> Text {
+        let source = StyleNames.source(of: winner)
+        if row.isBeaten { return Text("No effect here: \(source) has \(winner.value)") }
+        return winner.distance > 0 ? Text("Inherited from \(source)") : Text("From \(source)")
+    }
+
+    private var competitors: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Where \(row.id) comes from").bold()
+                ForEach(Array(row.competitors.enumerated()), id: \.offset) { _, entry in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: entry.value + (entry.isImportant ? " !important" : ""))
+                            .font(.system(.body, design: .monospaced))
+                            .strikethrough(entry.beatenBy != nil)
+                        Text(verbatim: StyleNames.source(of: entry)).font(.caption)
+                        if let reason = entry.beatenBy {
+                            Text(verbatim: StyleNames.explanation(of: reason)).font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Text("This one has the effect.").font(.caption).foregroundStyle(.green)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .padding(12)
+            .frame(width: 280, alignment: .leading)
+        }
+        .frame(maxHeight: 360)
     }
 
     // MARK: - The value
@@ -263,6 +317,10 @@ private struct StyleRowView: View {
             Divider()
             Menu("Reset") { keywordButtons(StyleControl.cssWideKeywords) }
             Toggle("Edit as CSS", isOn: $editsText)
+            // The line below the row opens it too, when there is one.
+            if !row.competitors.isEmpty, row.value != nil, !row.isBeaten {
+                Button("Where It Comes From…") { showsCompetitors = true }
+            }
             Link(destination: row.property.specification) { Text("About \(row.id)") }
             if row.isDeclared {
                 Divider()

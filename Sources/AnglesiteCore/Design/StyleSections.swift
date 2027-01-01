@@ -13,6 +13,11 @@ public struct StyleRow: Identifiable, Equatable, Sendable {
     public let shorthand: String?
     /// What the element has now from any rule, or what it has when no rule sets one.
     public let effective: String?
+    /// The declarations that compete for the property now, the strongest first. Empty for a shorthand, and
+    /// when the element has the browser's own value.
+    public let competitors: [StyleCascade.Entry]
+    /// Whether another rule wins over the one that the tab shows, so that its value has no effect.
+    public let isBeaten: Bool
     /// The properties that this one sets together, when it is a shorthand.
     public let parts: [StyleRow]
 
@@ -44,20 +49,23 @@ public struct StyleSections: Sendable {
     private let declarations: [ComponentModel.Declaration]
     private let reported: [String: MatchedStylesReport.Declaration]
     private let cascade: StyleCascade?
+    private let shown: (file: String?, index: Int)?
     /// The value of `display` that the element has, or `nil` when it is not known.
     private let display: String?
 
     /// - Parameters:
     ///   - declarations: What the rule has in the source.
-    ///   - reported: The same rule as the browser has it, where a shorthand is split.
+    ///   - reported: The same rule as the browser has it, where a shorthand is split. More than one part when
+    ///     the source has nested rules between its declarations.
     ///   - cascade: What the selected element has from all rules. `nil` with no element selected.
     public init(
         catalog: CSSPropertyCatalog, declarations: [ComponentModel.Declaration],
-        reported: [MatchedStylesReport.Declaration] = [], cascade: StyleCascade? = nil
+        reported: [MatchedStylesReport.Rule] = [], cascade: StyleCascade? = nil
     ) {
         self.catalog = catalog
         self.declarations = declarations
-        self.reported = Dictionary(reported.map { ($0.property, $0) }) { _, last in last }
+        self.reported = Dictionary(reported.flatMap(\.declarations).map { ($0.property, $0) }) { _, last in last }
+        shown = reported.first.map { ($0.file, $0.index) }
         self.cascade = cascade
         display = cascade?.entries(for: "display").first?.value
     }
@@ -98,10 +106,15 @@ public struct StyleSections: Sendable {
         let shorthand = declared == nil && part != nil
             ? declarations.last { isPart(property.name, of: $0.property) }.flatMap { catalog[$0.property]?.name } : nil
         let value = declared?.value ?? (shorthand == nil ? nil : part?.value)
+        let competitors = property.isShorthand ? [] : cascade?.entries(for: property.name) ?? []
+        let isShown = { (rule: MatchedStylesReport.Rule?) in rule.map { $0.file == shown?.file && $0.index == shown?.index } ?? false }
         return StyleRow(
             property: property, value: value, isImportant: (declared?.important ?? part?.important) == true && value != nil,
             shorthand: shorthand,
-            effective: property.isShorthand ? nil : cascade?.entries(for: property.name).first?.value ?? property.initialValue,
+            effective: property.isShorthand ? nil : competitors.first?.value ?? property.initialValue,
+            competitors: competitors,
+            // A rule for a state or a condition is not there when it does not apply, and then it can't lose.
+            isBeaten: value != nil && competitors.contains { isShown($0.rule) } && !isShown(competitors.first?.rule),
             parts: property.longhands.compactMap { catalog[$0] }.map(row))
     }
 
@@ -147,14 +160,17 @@ public struct StyleTarget: Identifiable, Equatable, Sendable {
     /// The selector as the browser has it, for a preview of a change. It has Astro's scope, so that the
     /// preview is as strong as the rule.
     public let browserSelector: String
+    /// What is around the rule: the layer of the rules next to it, and the condition.
+    public let atRules: [ComponentModel.AtRule]
     /// Two rules can have one selector, so this has a number too.
     public let id: String
 
     /// A rule that a person picked from the list of all rules, whatever it applies to.
     public static func rule(at index: Int, in model: ComponentModel) -> StyleTarget? {
         guard model.styles.indices.contains(index) else { return nil }
-        let selector = model.styles[index].selector
-        return StyleTarget(selector: selector, ruleIndex: index, browserSelector: selector, id: "#\(index)")
+        let rule = model.styles[index]
+        return StyleTarget(
+            selector: rule.selector, ruleIndex: index, browserSelector: rule.selector, atRules: rule.conditions, id: "#\(index)")
     }
 
     /// The rules of the component that apply to the selected element without a condition, the strongest
@@ -168,6 +184,7 @@ public struct StyleTarget: Identifiable, Equatable, Sendable {
             counts[selector] = count + 1
             targets.append(StyleTarget(
                 selector: selector, ruleIndex: index, browserSelector: browserSelector,
+                atRules: index.map { model.styles[$0].conditions } ?? model.usualLayer,
                 id: count == 0 ? selector : "\(selector) \(count + 1)"))
         }
         let rules = element.matches
@@ -181,8 +198,7 @@ public struct StyleTarget: Identifiable, Equatable, Sendable {
         // The report can be older than the model: the rule that the last change made is only in the source.
         func inSource(_ selector: String) -> Int? {
             model.styles.lastIndex { rule in
-                rule.selector == selector && rule.media == nil && rule.parents == nil
-                    && rule.atRules?.allSatisfy { $0.name == "layer" } != false
+                rule.selector == selector && rule.parents == nil && rule.conditions.allSatisfy { $0.name == "layer" }
             }
         }
         let classes = element.classes.filter { !$0.hasPrefix("astro-") }.map { ".\($0)" }
@@ -191,5 +207,93 @@ public struct StyleTarget: Identifiable, Equatable, Sendable {
         }
         if targets.isEmpty { add(element.tag, inSource(element.tag), element.tag) }
         return targets
+    }
+
+    /// The rule with the same selector that applies only in `condition`: the one of the component, or a
+    /// new one when it has none.
+    public func target(when condition: StyleCondition, in model: ComponentModel) -> StyleTarget {
+        guard condition != .always else { return self }
+        let selector = condition.selector(from: selector)
+        let layer = atRules.filter { $0.name == "layer" }
+        let index = model.styles.lastIndex { rule in
+            ComponentModel.comparableSelector(rule.selector) == ComponentModel.comparableSelector(selector) && rule.parents == nil
+                && StyleCondition(atRules: rule.conditions).atRules == condition.atRules
+        }
+        return StyleTarget(
+            selector: selector, ruleIndex: index, browserSelector: condition.selector(from: browserSelector),
+            atRules: index.map { model.styles[$0].conditions } ?? layer + condition.atRules, id: "\(id) \(condition.id)")
+    }
+}
+
+/// When a rule applies: always, in a state of the element such as `hover`, or in a condition of the page.
+public struct StyleCondition: Hashable, Identifiable, Sendable {
+    /// The conditions around the rule, outermost first. A layer is not one.
+    public let atRules: [ComponentModel.AtRule]
+    /// The pseudo-class that the selector ends with, such as `hover`.
+    public let state: String?
+
+    /// No condition.
+    public static let always = StyleCondition(atRules: [])
+    /// The states that an owner can see on a page with a pointer and a keyboard.
+    public static let states = ["hover", "focus-visible", "active"].map { StyleCondition(atRules: [], state: $0) }
+    /// The Mac or the phone is in dark mode.
+    public static let dark = StyleCondition(atRules: [.init(name: "media", prelude: "(prefers-color-scheme: dark)")])
+    /// The window has the width at which the template's own pages get their columns.
+    public static let wide = StyleCondition(atRules: [.init(name: "media", prelude: "(min-width: 48rem)")])
+
+    init(atRules: [ComponentModel.AtRule], state: String? = nil) {
+        self.atRules = atRules.filter { $0.name != "layer" }.map {
+            ComponentModel.AtRule(name: $0.name.lowercased(), prelude: $0.prelude.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression))
+        }
+        self.state = state
+    }
+
+    /// As in CSS: `:hover`, or `@media (min-width: 48rem)`. Empty for ``always``.
+    public var id: String {
+        (atRules.map { "@\($0.name) \($0.prelude)" } + (state.map { [":\($0)"] } ?? [])).joined(separator: " ")
+    }
+
+    /// The conditions that the rules of a component have, in the order of the source. Then the usual ones
+    /// that it does not have.
+    public static func conditions(in model: ComponentModel) -> (used: [StyleCondition], other: [StyleCondition]) {
+        var used: [StyleCondition] = []
+        for rule in model.styles {
+            let state = states.first { rule.selector.hasSuffix(":\($0.state ?? "")") }?.state
+            let condition = StyleCondition(atRules: rule.conditions, state: state)
+            if condition != .always, !used.contains(condition) { used.append(condition) }
+        }
+        return (used, (states + [dark, wide]).filter { !used.contains($0) })
+    }
+
+    /// The selector for the state: `.a:hover, .b:hover` for `.a, .b`.
+    func selector(from selector: String) -> String {
+        guard let state else { return selector }
+        return Self.splitList(selector).map { "\($0):\(state)" }.joined(separator: ", ")
+    }
+
+    /// Splits at the commas that are not in brackets: `:is(.a, .b)` is one selector.
+    private static func splitList(_ selector: String) -> [String] {
+        var parts = [""]
+        var depth = 0
+        for character in selector {
+            if "([".contains(character) { depth += 1 }
+            if ")]".contains(character) { depth -= 1 }
+            if character == ",", depth == 0 { parts.append("") } else { parts[parts.count - 1].append(character) }
+        }
+        return parts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+}
+
+extension ComponentModel {
+    /// The layer that the component's own rules are in, for a new rule next to them.
+    var usualLayer: [AtRule] {
+        styles.first { $0.parents == nil }?.conditions.filter { $0.name == "layer" } ?? []
+    }
+}
+
+extension ComponentModel.StyleRule {
+    /// All that is around the rule. A server before 1.20 gives only the media query.
+    var conditions: [ComponentModel.AtRule] {
+        atRules ?? media.map { [ComponentModel.AtRule(name: "media", prelude: $0)] } ?? []
     }
 }

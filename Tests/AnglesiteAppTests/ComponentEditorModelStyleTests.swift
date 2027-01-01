@@ -76,6 +76,25 @@ struct ComponentEditorModelStyleTests {
         #expect(field("selector", of: router.messages.last) == .string(".wide"))
     }
 
+    @Test("a condition gets a rule of its own, and a new selection starts without one")
+    func condition() async throws {
+        let router = Fixture.ScriptedRouter(replies: [EditReply(id: "1", status: .applied, message: nil)])
+        let model = try await makeModel(router: router)
+        try click(classes: ["wrap"], in: model)
+        model.styleCondition = .dark
+        #expect(model.styleTarget?.ruleIndex == nil)
+        #expect(await model.setStyle("padding", to: "0"))
+        #expect(field("selector", of: router.messages.last) == .string(".wrap"))
+        // One media query goes in the field that each edit server knows.
+        #expect(field("media", of: router.messages.last) == .string("(prefers-color-scheme: dark)"))
+        #expect(field("atRules", of: router.messages.last) == nil)
+
+        model.styleCondition = StyleCondition.states[0]
+        #expect(model.styleTarget?.selector == ".wrap:hover")
+        model.canvasSelected(CanvasSelectionMessage(file: nil, line: nil, column: nil))
+        #expect(model.styleCondition == .always)
+    }
+
     @Test("a property with its old name in the file keeps that name")
     func oldName() async throws {
         let router = Fixture.ScriptedRouter(replies: [EditReply(id: "1", status: .applied, message: nil)])

@@ -15,7 +15,8 @@ extension ComponentEditorModel {
     var styleTarget: StyleTarget? {
         if let pickedRuleIndex, let model { return StyleTarget.rule(at: pickedRuleIndex, in: model) }
         let targets = styleTargets
-        return targets.first { $0.id == styleTargetID } ?? targets.first
+        guard let model, let base = targets.first(where: { $0.id == styleTargetID }) ?? targets.first else { return nil }
+        return base.target(when: styleCondition, in: model)
     }
 
     /// Where the values of the selected element come from.
@@ -28,7 +29,7 @@ extension ComponentEditorModel {
     var styleSections: StyleSections? {
         guard let cssProperties, let model, let target = styleTarget else { return nil }
         let reported = matchedStyles.map { report in
-            report.rules.filter { target.ruleIndex != nil && model.styleIndex(of: $0) == target.ruleIndex }.flatMap(\.declarations)
+            report.rules.filter { target.ruleIndex != nil && model.styleIndex(of: $0) == target.ruleIndex }
         }
         return StyleSections(
             catalog: cssProperties, declarations: target.ruleIndex.map { model.styles[$0].declarations } ?? [],
@@ -40,7 +41,11 @@ extension ComponentEditorModel {
     func setStyle(_ property: String, to value: String) async -> Bool {
         guard let target = styleTarget else { return false }
         guard let index = target.ruleIndex, let span = ruleSpan(atIndex: index) else {
-            return await addStyleRule(selector: target.selector, media: nil, declarations: [(property: property, value: value)])
+            // An edit server before 1.20 knows one media query around a rule, and nothing else.
+            let media = target.atRules.count == 1 && target.atRules[0].name == "media" ? target.atRules[0].prelude : nil
+            return await addStyleRule(
+                selector: target.selector, media: media, atRules: media == nil ? target.atRules : [],
+                declarations: [(property: property, value: value)])
         }
         return await setStyleProperty(
             ruleSpan: [span.start, span.end], property: writtenName(of: property, inRuleAt: index) ?? property, value: value)

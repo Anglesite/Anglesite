@@ -221,7 +221,7 @@ public struct ComponentModel: Sendable, Equatable, Codable {
     }
 
     /// A condition or a layer around a ``StyleRule``.
-    public struct AtRule: Sendable, Equatable, Codable {
+    public struct AtRule: Sendable, Hashable, Codable {
         /// The name with no `@`, such as `media` or `layer`.
         public let name: String
         /// What comes after the name, such as `(min-width: 40rem)`. Empty when there is nothing.

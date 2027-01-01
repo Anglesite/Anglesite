@@ -96,12 +96,10 @@ struct StyleSectionsTests {
 
     @Test("a shorthand shows its parts, as the browser splits it")
     func shorthand() throws {
+        let rule = reportedRule(".a", ["padding-top": "1px", "padding-right": "2px", "padding-bottom": "1px", "padding-left": "9px!important"])
         let sections = StyleSections(
             catalog: catalog, declarations: [declaration("padding", "1px 2px"), declaration("padding-left", "9px", important: true)],
-            reported: [
-                .init(property: "padding-top", value: "1px", important: nil), .init(property: "padding-right", value: "2px", important: nil),
-                .init(property: "padding-bottom", value: "1px", important: nil), .init(property: "padding-left", value: "9px", important: true),
-            ])
+            reported: try report([rule], []).rules)
         let row = sections.row(for: try #require(catalog["padding"]))
         #expect(row.value == "1px 2px")
         #expect(row.parts.map(\.value) == ["1px", "2px", "1px", "9px"])
@@ -126,6 +124,23 @@ struct StyleSectionsTests {
         #expect(sections.row(for: try #require(catalog["color"])).effective == "red")
         #expect(sections.row(for: try #require(catalog["width"])).effective == "auto")
         #expect(sections.row(for: try #require(catalog["padding"])).effective == nil)
+    }
+
+    @Test("a value of the shown rule that another rule beats says so, with what competes")
+    func beaten() throws {
+        let report = try report(
+            [reportedRule(".a", ["color": "red", "top": "1px"], ["index": 4, "file": "/a"]), reportedRule("#b", ["color": "blue"], ["index": 5, "file": "/a"])],
+            [["matches": [reportedMatch(0), reportedMatch(1, [1, 0, 0])]]])
+        let sections = StyleSections(
+            catalog: catalog, declarations: [declaration("color", "red"), declaration("top", "1px")], reported: [report.rules[0]],
+            cascade: StyleCascade(report: report, catalog: catalog))
+        let color = sections.row(for: try #require(catalog["color"]))
+        #expect(color.isBeaten)
+        #expect(color.value == "red")
+        #expect(color.effective == "blue")
+        #expect(color.competitors.map(\.beatenBy) == [nil, .specificity])
+        #expect(!sections.row(for: try #require(catalog["top"])).isBeaten)
+        #expect(!sections.row(for: try #require(catalog["left"])).isBeaten)
     }
 
     @Test("flexbox and grid show only where they have an effect, or where the rule has them")
@@ -170,6 +185,44 @@ struct StyleSectionsTests {
         #expect(old.map(\.ruleIndex) == [3])
         #expect(StyleTarget.rule(at: 1, in: model)?.selector == ".card:hover")
         #expect(StyleTarget.rule(at: 4, in: model) == nil)
+    }
+
+    private func model(_ rules: [(String, [(String, String)])]) throws -> ComponentModel {
+        let styles: [[String: Any]] = rules.map { selector, atRules in
+            ["selector": selector, "span": [0, 1], "declarations": [], "atRules": atRules.map { ["name": $0.0, "prelude": $0.1] }]
+        }
+        return try JSONDecoder().decode(ComponentModel.self, from: JSONSerialization.data(withJSONObject: [
+            "version": "1", "path": "src/components/Card.astro", "template": ["id": "0", "kind": "fragment"], "styles": styles,
+        ] as [String: Any]))
+    }
+
+    @Test("a condition has its own rule, in the layer of the others")
+    func conditions() throws {
+        let block = ("layer", "block"), dark = ("media", "(prefers-color-scheme:  dark)")
+        let model = try model([(".a, .b", [block]), (".a", [block]), (".a", [block, dark]), (".a:hover", [block])])
+        let base = try #require(StyleTarget.rule(at: 1, in: model))
+        #expect(base.target(when: .always, in: model) == base)
+        #expect(base.target(when: .dark, in: model).ruleIndex == 2)
+        #expect(base.target(when: StyleCondition.states[0], in: model).ruleIndex == 3)
+
+        let wide = base.target(when: .wide, in: model)
+        #expect(wide.ruleIndex == nil)
+        #expect(wide.selector == ".a")
+        #expect(wide.atRules.map(\.prelude) == ["block", "(min-width: 48rem)"])
+        let list = try #require(StyleTarget.rule(at: 0, in: model)).target(when: StyleCondition.states[1], in: model)
+        #expect(list.selector == ".a:focus-visible, .b:focus-visible")
+        #expect(list.ruleIndex == nil)
+    }
+
+    @Test("the menu has the conditions of the component first, each one once")
+    func conditionList() throws {
+        let conditions = StyleCondition.conditions(in: try model([
+            (".a", []), (".b", [("container", "(width > 20rem)")]), (".a:hover", []), (".b:hover", []), (".c", [("container", "(width  > 20rem)")]),
+        ]))
+        #expect(conditions.used.map(\.id) == ["@container (width > 20rem)", ":hover"])
+        #expect(conditions.other.map(\.id) == [
+            ":focus-visible", ":active", "@media (prefers-color-scheme: dark)", "@media (min-width: 48rem)"])
+        #expect(StyleCondition.always.id.isEmpty)
     }
 
     @Test("custom properties come with the value that the element has")

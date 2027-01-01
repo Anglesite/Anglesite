@@ -31,6 +31,11 @@ public struct MatchedStylesReport: Sendable, Equatable, Decodable {
         public let layerName: String?
         /// The browser splits a shorthand into its longhands, unless the value has a variable.
         public let declarations: [Declaration]
+
+        /// The selector as the source has it, for a person to read: with no scope attribute of Astro.
+        public var readableSelector: String {
+            selector.replacingOccurrences(of: #"\[data-astro-cid-[\w-]+\]"#, with: "", options: .regularExpression)
+        }
     }
 
     /// A condition or a layer around a ``Rule``.
@@ -123,7 +128,7 @@ extension ComponentModel {
         func isSame(_ index: Int) -> Bool {
             let source = styles[index]
             return Self.comparableSelector(source.selector) == selector
-                && (source.atRules?.map(\.name) ?? (source.media == nil ? [] : ["media"])) == atRules
+                && source.conditions.map(\.name) == atRules
         }
         if rule.of == styles.count, styles.indices.contains(rule.index) {
             return isSame(rule.index) ? rule.index : nil

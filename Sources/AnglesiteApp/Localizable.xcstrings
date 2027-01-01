@@ -88,6 +88,9 @@
     "%@ doesn't renew automatically. Your site's address stops working when it expires, unless you renew it." : {
 
     },
+    "%@ in %@" : {
+      "comment" : "Style tab: where a value comes from: a selector in a file"
+    },
     "%@ isn't confirmed yet. Open the link in Cloudflare's email, then choose Check Again." : {
 
     },
@@ -538,6 +541,9 @@
     },
     "Alternate Voice" : {
       "comment" : "Format menu: the HTML element i, for words of another kind, such as a term or another language."
+    },
+    "Always" : {
+      "comment" : "Style tab: a style with no condition"
     },
     "Anglesite can't read the forms of this site, so it doesn't change them." : {
 
@@ -5407,6 +5413,9 @@
     "In %@" : {
 
     },
+    "In a wide window" : {
+      "comment" : "Style tab: when a style applies"
+    },
     "In Apple Business, open Settings, then Domains, then Add Domain. Choose Copy next to the code." : {
 
     },
@@ -5434,6 +5443,9 @@
     "In a few minutes, check your site's posts before you publish it again." : {
 
     },
+    "In dark mode" : {
+      "comment" : "Style tab: when a style applies"
+    },
     "In progress" : {
 
     },
@@ -5452,6 +5464,9 @@
     "In the Zoho Mail admin console, open Domains, choose your domain, then Verify Domain Ownership. Choose TXT and copy the value." : {
 
     },
+    "In this component" : {
+
+    },
     "Inactive — not used" : {
 
     },
@@ -5465,6 +5480,9 @@
 
     },
     "Increase List Level" : {
+
+    },
+    "Inherited from %@" : {
 
     },
     "Inline Quotation" : {
@@ -5536,6 +5554,9 @@
     "It can take a few minutes to start. Send a message from another mailbox to test it." : {
 
     },
+    "It comes earlier on the page." : {
+      "comment" : "Style tab: why a value has no effect"
+    },
     "It contains something that looks like a password or access key." : {
 
     },
@@ -5550,6 +5571,9 @@
     },
     "It has a Fediverse account, but not at %@. Tell Anglesite where it is, or the people who follow it won't follow this site." : {
 
+    },
+    "It is from an element further out." : {
+      "comment" : "Style tab: why a value has no effect"
     },
     "It is no longer in your site." : {
 
@@ -5620,8 +5644,14 @@
     "Its image stays in your website at %@, so pages that show it keep working." : {
 
     },
+    "Its layer is weaker." : {
+      "comment" : "Style tab: why a value has no effect"
+    },
     "Its link stops working for everyone. Your live site doesn't change." : {
 
+    },
+    "Its selector is less specific." : {
+      "comment" : "Style tab: why a value has no effect"
     },
     "Join" : {
 
@@ -6548,6 +6578,9 @@
     "No drafts for this site" : {
 
     },
+    "No effect here: %@ has %@" : {
+
+    },
     "No EmDash sites were found in your Cloudflare account." : {
 
     },
@@ -7418,6 +7451,9 @@
     },
     "Pointer" : {
       "comment" : "Style tab: the CSS property cursor"
+    },
+    "Pointer over it" : {
+      "comment" : "Style tab: when a style applies"
     },
     "Polar" : {
 
@@ -8311,6 +8347,9 @@
     },
     "Select an element in the canvas to change its style." : {
 
+    },
+    "Selected with the keyboard" : {
+      "comment" : "Style tab: when a style applies"
     },
     "Send the selected element with your next message" : {
 
@@ -9464,8 +9503,17 @@
     "The edge, its corners and its shadow" : {
       "comment" : "Style tab: the section for the CSS module css-borders"
     },
+    "the element's own style attribute" : {
+      "comment" : "Style tab: where a value comes from"
+    },
     "The file has personal details of your visitors. Anglesite doesn't delete it later." : {
 
+    },
+    "The first one has !important." : {
+      "comment" : "Style tab: why a value has no effect"
+    },
+    "The first one is on the element itself." : {
+      "comment" : "Style tab: why a value has no effect"
     },
     "The height of a line" : {
       "comment" : "Style tab: the section for the CSS module css-inline"
@@ -9549,6 +9597,9 @@
 
     },
     "This isn't an address or an embed code. Copy it again from the service." : {
+
+    },
+    "This one has the effect." : {
 
     },
     "This page is no longer in your site." : {
@@ -10938,6 +10989,12 @@
     "When your Bluesky account is connected, Anglesite also publishes each post as a Standard.site record in your own account. That gives your posts richer preview cards on Bluesky and makes them discoverable by independent Atmosphere search tools, without changing where your site is hosted." : {
 
     },
+    "Where %@ comes from" : {
+
+    },
+    "Where It Comes From…" : {
+
+    },
     "Where Keep a Copy puts a site's private copy. A site that already has a copy stays where it is." : {
 
     },
@@ -10955,6 +11012,9 @@
     },
     "While Custom Endpoint is the active model, your chat messages, the recent conversation, and the text of the page you're editing are sent to this server with every request — they leave this Mac unless the server is one you run here. Choose a provider you trust with your site's content." : {
 
+    },
+    "While it is clicked" : {
+      "comment" : "Style tab: when a style applies"
     },
     "While the agent is the active model, your chat messages, the address of the page you're on, and the element you selected are sent to this address over the network. Only add agents you trust with your site's content." : {
 

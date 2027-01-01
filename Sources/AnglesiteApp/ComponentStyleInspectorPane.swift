@@ -39,6 +39,7 @@ struct ComponentStyleInspectorPane: View {
     @ViewBuilder private var valuesGroup: some View {
         if let sections = model.styleSections, let catalog = model.cssProperties, let target = model.styleTarget {
             targetPicker(target)
+            if model.pickedRuleIndex == nil { conditionPicker }
             StyleSectionsView(
                 sections: sections, catalog: catalog, support: support,
                 variables: model.styleCascade?.customProperties ?? [], actions: actions)
@@ -67,6 +68,28 @@ struct ComponentStyleInspectorPane: View {
         }
     }
 
+    /// Says when a change applies. The conditions that the component has come first.
+    private var conditionPicker: some View {
+        LabeledContent("When") {
+            Menu {
+                let conditions = model.model.map { StyleCondition.conditions(in: $0) } ?? (used: [], other: [])
+                Button("Always") { model.styleCondition = .always }
+                if !conditions.used.isEmpty {
+                    Section("In this component") { conditionButtons(conditions.used) }
+                }
+                Section("New") { conditionButtons(conditions.other) }
+            } label: {
+                Text(verbatim: StyleNames.title(of: model.styleCondition))
+            }
+        }
+    }
+
+    private func conditionButtons(_ conditions: [StyleCondition]) -> some View {
+        ForEach(conditions) { condition in
+            Button { model.styleCondition = condition } label: { Text(verbatim: StyleNames.title(of: condition)) }
+        }
+    }
+
     private var actions: StyleActions {
         StyleActions(
             set: { property, value in
@@ -75,7 +98,8 @@ struct ComponentStyleInspectorPane: View {
             },
             remove: { property in await model.removeStyle(property.name) },
             preview: { property, value in
-                guard let target = model.styleTarget else { return }
+                // The preview can't be in a condition, so it would show a change that the page does not have now.
+                guard let target = model.styleTarget, target.atRules.allSatisfy({ $0.name == "layer" }) else { return }
                 let script = value.map {
                     "window.anglesiteCanvas?.scrub?.(\(jsStringLiteral(target.browserSelector)), \(jsStringLiteral(property.name)), \(jsStringLiteral($0)))"
                 }

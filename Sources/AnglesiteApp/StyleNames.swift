@@ -1,4 +1,5 @@
 import Foundation
+import AnglesiteCore
 
 /// The words that the Style tab has for CSS: a plain name for each property that most pages use, and one
 /// line for each section. All other properties show their name in CSS.
@@ -64,6 +65,41 @@ enum StyleNames {
         ("translate", String(localized: "Shift", comment: "Style tab: the CSS property translate")),
         ("cursor", String(localized: "Pointer", comment: "Style tab: the CSS property cursor")),
     ]
+
+    /// A plain name for when a style applies, or the condition as it is in CSS.
+    static func title(of condition: StyleCondition) -> String {
+        switch condition {
+        case .always: String(localized: "Always", comment: "Style tab: a style with no condition")
+        case .dark: String(localized: "In dark mode", comment: "Style tab: when a style applies")
+        case .wide: String(localized: "In a wide window", comment: "Style tab: when a style applies")
+        default:
+            switch (condition.atRules.isEmpty, condition.state) {
+            case (true, "hover"): String(localized: "Pointer over it", comment: "Style tab: when a style applies")
+            case (true, "focus-visible"): String(localized: "Selected with the keyboard", comment: "Style tab: when a style applies")
+            case (true, "active"): String(localized: "While it is clicked", comment: "Style tab: when a style applies")
+            default: condition.id
+            }
+        }
+    }
+
+    /// Where a value comes from, in a few words.
+    static func source(of entry: StyleCascade.Entry) -> String {
+        guard let rule = entry.rule else { return String(localized: "the element's own style attribute", comment: "Style tab: where a value comes from") }
+        guard let file = rule.file?.split(separator: "/").last else { return rule.readableSelector }
+        return String(localized: "\(rule.readableSelector) in \(String(file))", comment: "Style tab: where a value comes from: a selector in a file")
+    }
+
+    /// Why a value loses to the first one.
+    static func explanation(of reason: StyleCascade.Reason) -> String {
+        switch reason {
+        case .inheritance: String(localized: "It is from an element further out.", comment: "Style tab: why a value has no effect")
+        case .importance: String(localized: "The first one has !important.", comment: "Style tab: why a value has no effect")
+        case .styleAttribute: String(localized: "The first one is on the element itself.", comment: "Style tab: why a value has no effect")
+        case .layer: String(localized: "Its layer is weaker.", comment: "Style tab: why a value has no effect")
+        case .specificity: String(localized: "Its selector is less specific.", comment: "Style tab: why a value has no effect")
+        case .order: String(localized: "It comes earlier on the page.", comment: "Style tab: why a value has no effect")
+        }
+    }
 
     /// One plain line about a section, for its CSS module. `nil` for a module that few pages use.
     static func summary(ofSection module: String) -> String? { summaries[module] }

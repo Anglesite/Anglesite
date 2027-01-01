@@ -32,8 +32,7 @@ public enum ComponentStyleGrouping {
         var order: [String] = []
         var byKey: [String: [IndexedRule]] = [:]
         for (index, rule) in styles.enumerated() {
-            let atRules = rule.atRules?.map { "@\($0.name) \($0.prelude)".trimmingCharacters(in: .whitespaces) }
-            let key = atRules?.joined(separator: "\n") ?? rule.media.map { "@media \($0)" } ?? ""
+            let key = rule.conditions.map { "@\($0.name) \($0.prelude)".trimmingCharacters(in: .whitespaces) }.joined(separator: "\n")
             if byKey[key] == nil {
                 byKey[key] = []
                 order.append(key)
