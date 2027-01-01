@@ -30,6 +30,12 @@ export function extractFragment(doc: Document): FragmentRecord {
   }
   for (const frame of body.querySelectorAll("iframe")) frame.replaceWith(...linkTo(frame));
 
+  for (const element of body.querySelectorAll("a[href], img[src]")) {
+    // Markdown ends an address at a space.
+    const name = element.tagName === "A" ? "href" : "src";
+    element.setAttribute(name, element.getAttribute(name)!.trim().replace(/\s/g, "%20"));
+  }
+
   const turndown = new TurndownService({ headingStyle: "atx", codeBlockStyle: "fenced" });
   turndown.remove(["script", "style", "button", "input", "select", "textarea"]);
   return {

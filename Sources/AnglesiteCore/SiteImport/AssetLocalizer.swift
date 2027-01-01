@@ -9,6 +9,31 @@ import Foundation
 /// `public/images/` (via ``LinkImageAsset``) and rewrites the markdown to point at the local copy
 /// instead.
 public enum AssetLocalizer {
+    /// What ``standardPreparation`` made of a picture.
+    public enum PreparedPicture: Sendable, Equatable {
+        /// The bytes to write, and whether the picture was larger before.
+        case ready(Data, madeSmaller: Bool)
+        /// The picture can't be in the new site.
+        case refused(String)
+    }
+
+    /// Makes a picture ready for the web as a picture that the owner drops on a page (``ImageOptimizer``):
+    /// not larger than a screen needs, in a format that browsers show, and without the place where it was
+    /// taken. An animated picture stays as it is. Only Apple's systems can change a picture.
+    public static let standardPreparation: @Sendable (Data) -> PreparedPicture = { bytes in
+        #if canImport(Darwin)
+        switch ImageOptimizer.optimise(bytes) {
+        case .optimised(let result):
+            let smaller = result.changes.contains { if case .downscaled = $0 { true } else { false } }
+            return .ready(result.data, madeSmaller: smaller)
+        case .unchanged, .failed: return .ready(bytes, madeSmaller: false)
+        case .locationNotRemoved(let reason): return .refused(reason)
+        }
+        #else
+        return .ready(bytes, madeSmaller: false)
+        #endif
+    }
+
     /// Rewrites remote image URLs in `markdown` to local `/images/…` paths, installing the
     /// captured bytes into the site's `public/images/`. Unmatched or refused images keep
     /// their remote URL and gain a problem entry (the strict CSP will block them at runtime).
@@ -24,9 +49,10 @@ public enum AssetLocalizer {
     ///     `relativePath` is relative to this.
     ///   - siteDirectory: The destination site's `Source/` directory, where `public/images/` is
     ///     created if needed.
+    ///   - prepare: Makes each picture ready for the web.
     /// - Returns: The rewritten markdown, the site-relative paths of every image actually
     ///   installed (in `imageURLs` order), the remote-URL → served-path mapping for those same
-    ///   images, and one ``ImportProblem`` per URL that was refused or couldn't be resolved.
+    ///   images, how many of them were made smaller, and one ``ImportProblem`` per URL that was refused or couldn't be resolved.
     ///
     ///   `localizedURLs` exists because Markdown isn't the only place an imported image URL
     ///   lands: the `photos` collection's `image:` frontmatter field and the `bookmarks`
@@ -37,14 +63,16 @@ public enum AssetLocalizer {
     ///   image was refused, which is exactly the case that has to stay visible.
     public static func localize(
         markdown: String, imageURLs: [String], itemSlug: String,
-        snapshot: ImportSnapshot, snapshotDirectory: URL, siteDirectory: URL
+        snapshot: ImportSnapshot, snapshotDirectory: URL, siteDirectory: URL,
+        prepare: (Data) -> PreparedPicture = standardPreparation
     ) -> (markdown: String, installedPaths: [String], localizedURLs: [String: String],
-          problems: [ImportProblem]) {
+          madeSmaller: Int, problems: [ImportProblem]) {
         var rewritten = markdown
         var installedPaths: [String] = []
         var localizedURLs: [String: String] = [:]
         var problems: [ImportProblem] = []
         var processedURLs: Set<String> = []
+        var madeSmaller = 0
 
         for (index, url) in imageURLs.enumerated() {
             // A duplicate URL later in the list would otherwise re-install the same bytes under
@@ -65,12 +93,20 @@ public enum AssetLocalizer {
                 continue
             }
             let assetFile = snapshotDirectory.appendingPathComponent(asset.relativePath)
-            guard let bytes = try? Data(contentsOf: assetFile) else {
+            guard let original = try? Data(contentsOf: assetFile) else {
                 refuse("captured file is unreadable")
                 continue
             }
-            guard bytes.count <= LinkImageAsset.maximumImageBytes else {
-                refuse("image exceeds the \(LinkImageAsset.maximumImageBytes)-byte limit")
+            let bytes: Data
+            let isSmaller: Bool
+            switch prepare(original) {
+            case .ready(let data, let smaller): (bytes, isSmaller) = (data, smaller)
+            case .refused(let reason):
+                refuse(reason)
+                continue
+            }
+            guard bytes.count <= ImportedFile.maximumBytes else {
+                refuse("image exceeds the \(ImportedFile.maximumBytes)-byte limit")
                 continue
             }
             guard let format = LinkImageAsset.format(sniffing: bytes) else {
@@ -87,12 +123,48 @@ public enum AssetLocalizer {
             }
 
             installedPaths.append(installedPath)
+            if isSmaller { madeSmaller += 1 }
             let publicPath = LinkImageAsset.publicURLPath(slug: slug, format: format)
             localizedURLs[url] = publicPath
             rewritten = Self.replacingURL(url, in: rewritten, with: publicPath)
         }
 
-        return (rewritten, installedPaths, localizedURLs, problems)
+        return (rewritten, installedPaths, localizedURLs, madeSmaller, problems)
+    }
+
+    /// Writes the files that `markdown` has links to into the site, and changes the links. A link to a
+    /// file that can't come over still opens the old site, and gets one ``ImportProblem``.
+    ///
+    /// - Parameters:
+    ///   - markdown: The item's Markdown body.
+    ///   - files: The addresses of the files (``ImportItem/files``).
+    ///   - siteURL: The address of the old site.
+    ///   - snapshot: Has the record of each downloaded file.
+    ///   - snapshotDirectory: The directory of the downloaded files.
+    ///   - siteDirectory: The destination site's `Source/` directory.
+    /// - Returns: The changed text, the site-relative paths of the files, and the problems.
+    public static func localizeFiles(
+        markdown: String, files: [String], siteURL: String?,
+        snapshot: ImportSnapshot, snapshotDirectory: URL, siteDirectory: URL
+    ) -> (markdown: String, installedPaths: [String], problems: [ImportProblem]) {
+        var rewritten = markdown
+        var installedPaths: [String] = []
+        var problems: [ImportProblem] = []
+        for url in files {
+            do {
+                guard ImportedFile.canComeOver(url) else { throw ImportedFile.Refusal.kind }
+                guard let asset = snapshot.asset(forURL: url),
+                      let bytes = try? Data(contentsOf: snapshotDirectory.appendingPathComponent(asset.relativePath))
+                else { throw ImportedFile.Refusal(reason: "it wasn't downloaded") }
+                let installed = try ImportedFile.install(bytes, from: url, siteURL: siteURL, siteDirectory: siteDirectory)
+                installedPaths.append(installed.path)
+                rewritten = replacingURL(url, in: rewritten, with: installed.address)
+            } catch {
+                problems.append(ImportProblem(
+                    sourceURL: url, message: "File could not be imported: \(error.localizedDescription)", kind: .fileNotCopied))
+            }
+        }
+        return (rewritten, installedPaths, problems)
     }
 
     /// Replaces every occurrence of `url` in `markdown` with `replacement`, but only where `url`

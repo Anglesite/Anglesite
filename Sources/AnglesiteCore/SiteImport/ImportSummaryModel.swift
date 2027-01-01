@@ -5,7 +5,7 @@ import Foundation
 /// rung names).
 public struct ImportSummaryModel: Sendable, Equatable {
     /// e.g. `["42 blog posts", "6 pages", "3 notes", "310 images"]` — non-zero counts only,
-    /// fixed order: blog, pages, notes, photos, bookmarks, replies, likes, then images.
+    /// fixed order: blog, pages, notes, photos, bookmarks, replies, likes, then images and other files.
     public var countLines: [String]
 
     /// e.g. `"3 pages couldn't be brought over cleanly"` — nil when problems is empty.
@@ -26,6 +26,8 @@ public struct ImportSummaryModel: Sendable, Equatable {
         public var posts = 0
         /// Distinct images that weren't copied into the site.
         public var images = 0
+        /// Distinct files, such as PDFs, that weren't copied into the site.
+        public var files = 0
         /// Whether the redirects for old links weren't saved.
         public var redirects = false
         /// Whether the imported site name and settings weren't saved.
@@ -34,7 +36,7 @@ public struct ImportSummaryModel: Sendable, Equatable {
         public var menu = false
 
         /// Whether nothing failed to write.
-        public var isEmpty: Bool { posts == 0 && images == 0 && !redirects && !settings && !menu }
+        public var isEmpty: Bool { posts == 0 && images == 0 && files == 0 && !redirects && !settings && !menu }
 
         /// Creates empty counts.
         public init() {}
@@ -46,6 +48,7 @@ public struct ImportSummaryModel: Sendable, Equatable {
             }
             posts = distinct([.postNotSaved, nil])
             images = distinct([.imageNotCopied])
+            files = distinct([.fileNotCopied])
             redirects = problems.contains { $0.kind == .redirectsNotSaved }
             settings = problems.contains { $0.kind == .settingsNotSaved }
             menu = problems.contains { $0.kind == .menuNotSaved }
@@ -64,6 +67,9 @@ public struct ImportSummaryModel: Sendable, Equatable {
     public init(report: ImportReport) {
         self.init(plan: report.plan)
         self.notSaved = NotSaved(report.writeProblems)
+        if let files = report.installedFilePaths?.count, files > 0 {
+            countLines.append("\(files) \(Self.displayName(for: "files", count: files))")
+        }
         let lines = (report.plan.problems + report.writeProblems).map { "\($0.sourceURL): \($0.message)" }
         self.problemDetail = lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
@@ -134,6 +140,8 @@ public struct ImportSummaryModel: Sendable, Equatable {
             singular = "like"
         case "images":
             singular = "image"
+        case "files":
+            singular = "file"
         case "archive-page":
             singular = "archive page"
         case _:

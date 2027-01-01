@@ -1,5 +1,10 @@
 import Foundation
 import Testing
+#if canImport(Darwin)
+import CoreGraphics
+import ImageIO
+import UniformTypeIdentifiers
+#endif
 @testable import AnglesiteCore
 
 @Suite struct SiteImportAssetLocalizerTests {
@@ -119,7 +124,7 @@ import Testing
 
         // Build an oversized but still PNG-signed payload so only the size check trips.
         var oversized = Self.pngBytes
-        oversized.append(Data(repeating: 0, count: LinkImageAsset.maximumImageBytes + 1))
+        oversized.append(Data(repeating: 0, count: ImportedFile.maximumBytes + 1))
         let imageURL = "https://example.com/huge.png"
         try oversized.write(to: snapshotDirectory.appendingPathComponent("assets/huge.png"))
         let snapshot = ImportSnapshot(
@@ -256,4 +261,40 @@ import Testing
         #expect(result.markdown == "[track](\(trackingURL)) and ![img](/images/link-hello-1.png)")
         #expect(result.problems.isEmpty)
     }
+
+    #if canImport(Darwin)
+    @Test("A photo of more than 10 MB comes in smaller, and without the place where it was taken")
+    func largePhoto() throws {
+        let (snapshotDirectory, siteDirectory) = try makeFixture()
+        defer { cleanup(snapshotDirectory) }
+        // Each pixel has a color of its own, as in a photo, so the file is large.
+        let width = 4000, height = 3000
+        var pixels = Data(count: width * height * 4)
+        pixels.withUnsafeMutableBytes { arc4random_buf($0.baseAddress!, $0.count) }
+        let provider = try #require(CGDataProvider(data: pixels as CFData))
+        let image = try #require(CGImage(
+            width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
+            provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+        var properties = ImageOptimizerTests.taggedProperties()
+        properties[kCGImageDestinationLossyCompressionQuality] = 1.0
+        let photo = ImageOptimizerTests.encode(image, type: .jpeg, properties: properties)
+        #expect(photo.count > 10_000_000)
+        try photo.write(to: snapshotDirectory.appendingPathComponent("assets/photo.jpg"))
+
+        let url = "https://example.com/photo.jpg"
+        let result = AssetLocalizer.localize(
+            markdown: "![Kiln](\(url))", imageURLs: [url], itemSlug: "kiln",
+            snapshot: ImportSnapshot(
+                siteURL: "https://example.com", probes: SiteProbes(), pages: [],
+                assets: [CapturedAsset(sourceURL: url, relativePath: "assets/photo.jpg")], conversions: [:]),
+            snapshotDirectory: snapshotDirectory, siteDirectory: siteDirectory)
+        #expect(result.markdown == "![Kiln](/images/link-kiln-1.jpg)")
+        #expect(result.madeSmaller == 1 && result.problems.isEmpty)
+        let written = try Data(contentsOf: siteDirectory.appendingPathComponent("public/images/link-kiln-1.jpg"))
+        #expect(written.count < photo.count)
+        #expect(!ImageOptimizer.containsLocation(written))
+        #expect(ImageOptimizerTests.properties(of: written)[kCGImagePropertyPixelWidth] as? Int == ImageOptimizer.defaultMaxPixelSize)
+    }
+    #endif
 }

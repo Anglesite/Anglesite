@@ -31,6 +31,9 @@ enum ImportSummaryCopy {
         if !counts.isEmpty { lines.append(counts) }
         if let attentionLine = summary.attentionLine { lines.append(attentionLine) }
         if let skippedLine = summary.skippedLine { lines.append(skippedLine) }
+        if let smaller = report.picturesMadeSmaller {
+            lines.append(inflected(AttributedString(localized: "Made smaller for the web: ^[\(smaller) image](inflect: true).")))
+        }
         if let leftOut = report.menuLinksLeftOut, !leftOut.isEmpty {
             let links = leftOut.map(DisplayString.safe).formatted(.list(type: .and))
             lines.append(String(localized: "Your menu doesn't have these links, because the new site doesn't have their pages: \(links)."))
@@ -82,6 +85,9 @@ enum ImportSummaryCopy {
         }
         if notSaved.images > 0 {
             sentences.append(inflected(AttributedString(localized: "^[\(notSaved.images) image](inflect: true) couldn't be copied, so some posts still show images from your old site.")))
+        }
+        if notSaved.files > 0 {
+            sentences.append(inflected(AttributedString(localized: "^[\(notSaved.files) file](inflect: true) couldn't be copied, so the links still open your old site.")))
         }
         if notSaved.redirects {
             sentences.append(String(localized: "Links to your old posts may not reach the new pages."))

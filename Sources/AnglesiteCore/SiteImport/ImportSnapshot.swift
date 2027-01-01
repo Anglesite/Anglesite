@@ -66,6 +66,8 @@ public struct ImportSnapshot: Codable, Sendable, Equatable {
 
     /// Finds an asset by its source URL.
     public func asset(forURL url: String) -> CapturedAsset? {
+        // An import can ask thousands of times, and most of the time with the address as it was written.
+        if let same = assets.first(where: { $0.sourceURL == url }) { return same }
         let key = Self.normalizeURL(url)
         return assets.first { Self.normalizeURL($0.sourceURL) == key }
     }
