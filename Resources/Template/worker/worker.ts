@@ -112,6 +112,7 @@ import {
 import { handleGatedFallback, handlePrivateFeed } from "./gated-content.ts";
 import { withSiteLook } from "./sign-in-look.ts";
 import { handleMcp } from "./mcp-server.ts";
+import { mimeEssence } from "./mime.ts";
 import {
   createPrivateFeedFetch,
   forgetUnfollowedFeeds,
@@ -593,7 +594,7 @@ ${hidden}
 }
 
 async function readBoundedForm(request: Request): Promise<URLSearchParams | null> {
-  if (!(request.headers.get("content-type") ?? "").includes("application/x-www-form-urlencoded")) return null;
+  if (mimeEssence(request.headers.get("content-type")) !== "application/x-www-form-urlencoded") return null;
   const body = await readBoundedBody(request);
   return body && new URLSearchParams(new TextDecoder().decode(body));
 }
@@ -2123,7 +2124,7 @@ function hasSharedInbox(env: Pick<WorkerEnv, "AP_SHARED_INBOX">): boolean {
  */
 export function isSharedInboxDelivery(request: Request, env: Pick<WorkerEnv, "AP_SHARED_INBOX">): boolean {
   if (!hasSharedInbox(env)) return false;
-  const mediaType = (request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
+  const mediaType = mimeEssence(request.headers.get("content-type"));
   return mediaType === "application/activity+json" || mediaType === "application/ld+json";
 }
 
@@ -3097,17 +3098,14 @@ async function passesTurnstile(secret: string, token: string | undefined, ip: st
 /** The values of each field in the request, or null for a content type that no form has. A form sends
  *  a field several times when a visitor chooses several answers; JSON has a list there. */
 async function parseRequestFields(request: Request): Promise<Map<string, string[]> | null> {
-  const contentType = request.headers.get("content-type") ?? "";
-  if (contentType.includes("application/json")) {
+  const contentType = mimeEssence(request.headers.get("content-type"));
+  if (contentType === "application/json") {
     const body = (await request.json()) as Record<string, unknown>;
     return new Map(
       Object.entries(body).map(([name, value]) => [name, (Array.isArray(value) ? value : [value]).map(String)]),
     );
   }
-  if (
-    contentType.includes("application/x-www-form-urlencoded") ||
-    contentType.includes("multipart/form-data")
-  ) {
+  if (contentType === "application/x-www-form-urlencoded" || contentType === "multipart/form-data") {
     const fields = new Map<string, string[]>();
     for (const [name, value] of (await request.formData()).entries()) {
       // No form here asks for a file.

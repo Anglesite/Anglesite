@@ -10,25 +10,28 @@
 import { createMicropubMediaStore, type MicropubMediaStore } from "@dwk/micropub";
 import { DEFAULT_LIMIT, MAX_LIMIT } from "@dwk/micropub";
 import type { ToolDefinition } from "@dwk/mcp";
+import { mimeEssence, sniffMediaType, type MediaType } from "./mime.ts";
 
 const REQUIRED_SCOPE = "media";
 
 /**
  * `@dwk/micropub`'s `media.d.ts` declares `MEDIA_EXTENSIONS`, but the installed
- * `1.0.0-beta.3`'s public `index.js` doesn't actually re-export it (a types/runtime mismatch —
+ * `1.0.0-beta.11`'s public `index.js` doesn't actually re-export it (a types/runtime mismatch —
  * `node -e "import('@dwk/micropub').then(m => console.log(Object.keys(m)))"` confirms it's
  * absent, and the package's `exports` map blocks reaching `dist/media.js` directly to work
  * around it). Mirrored here rather than blocked on an upstream fix; keep in sync if the upstream
  * list changes.
  */
-const SUPPORTED_MEDIA_TYPES: Record<string, string> = {
+const SUPPORTED_MEDIA_TYPES: Record<MediaType, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
   "image/gif": "gif",
   "image/webp": "webp",
+  "image/avif": "avif",
   "video/mp4": "mp4",
   "audio/mpeg": "mp3",
 };
+const SUPPORTED_MEDIA_LIST = Object.keys(SUPPORTED_MEDIA_TYPES).join(", ");
 
 function clampLimit(value: unknown): number {
   const n = typeof value === "number" && Number.isFinite(value) ? Math.trunc(value) : DEFAULT_LIMIT;
@@ -94,7 +97,7 @@ export function createMicropubMediaMcpTools(config: MicropubMediaToolsConfig): T
           contentBase64: { type: "string", description: "The file's bytes, base64-encoded" },
           contentType: {
             type: "string",
-            description: `MIME type of the upload. Supported: ${Object.keys(SUPPORTED_MEDIA_TYPES).join(", ")}`,
+            description: `MIME type of the upload. Supported: ${SUPPORTED_MEDIA_LIST}. The file's first bytes decide the type it is saved as.`,
           },
         },
         required: ["contentBase64", "contentType"],
@@ -102,15 +105,14 @@ export function createMicropubMediaMcpTools(config: MicropubMediaToolsConfig): T
       requiredScope: REQUIRED_SCOPE,
       annotations: { readOnlyHint: false, destructiveHint: false },
       async handler(args) {
-        const contentType = typeof args.contentType === "string" ? args.contentType : "";
-        const extension = SUPPORTED_MEDIA_TYPES[contentType];
-        if (!extension) {
+        const claimed = typeof args.contentType === "string" ? args.contentType : "";
+        if (!Object.hasOwn(SUPPORTED_MEDIA_TYPES, mimeEssence(claimed))) {
           return {
             isError: true,
             content: [
               {
                 type: "text",
-                text: `Unsupported content type "${contentType}". Supported: ${Object.keys(SUPPORTED_MEDIA_TYPES).join(", ")}`,
+                text: `Unsupported content type "${claimed}". Supported: ${SUPPORTED_MEDIA_LIST}`,
               },
             ],
           };
@@ -125,7 +127,21 @@ export function createMicropubMediaMcpTools(config: MicropubMediaToolsConfig): T
             content: [{ type: "text", text: `Upload exceeds the ${config.maxMediaBytes}-byte limit.` }],
           };
         }
-        const key = `${crypto.randomUUID()}.${extension}`;
+        // The bytes decide, not the tool's word: a picture with the wrong type is saved as what it is, and
+        // a file that is no media at all, such as a web page with an error, doesn't get on the site.
+        const contentType = sniffMediaType(bytes);
+        if (!contentType) {
+          return {
+            isError: true,
+            content: [
+              {
+                type: "text",
+                text: `This file isn't ${mimeEssence(claimed)}, and it isn't another type that this site keeps (${SUPPORTED_MEDIA_LIST}). Nothing was saved. Check the file, then upload it again.`,
+              },
+            ],
+          };
+        }
+        const key = `${crypto.randomUUID()}.${SUPPORTED_MEDIA_TYPES[contentType]}`;
         await config.media.put(key, bytes, { httpMetadata: { contentType } });
         await config.store.record({ key, contentType, sizeBytes: bytes.byteLength, now: Math.floor(Date.now() / 1000) });
         const url = `${config.mediaEndpoint}/${key}`;
