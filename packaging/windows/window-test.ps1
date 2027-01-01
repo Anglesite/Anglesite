@@ -43,6 +43,19 @@ function Wait-Line([string]$pattern, [int]$seconds = 30, [int]$count = 1) {
   }
 }
 
+# Waits until a file has $pattern $count times. The app saves each change of a page in the site's files.
+function Wait-File([string]$path, [string]$pattern, [int]$count = 1, [int]$seconds = 30) {
+  $start = Get-Date
+  while (($found = ([regex]::Matches("$(Get-Content -Raw $path -ErrorAction SilentlyContinue)", $pattern)).Count) -ne $count) {
+    if (((Get-Date) - $start).TotalSeconds -gt $seconds) {
+      Get-Content $path
+      throw "The file has '$pattern' $found times, and not $count."
+    }
+    Start-Sleep -Milliseconds 100
+  }
+  "SAVED | $pattern, $count times | $([math]::Round(((Get-Date) - $start).TotalSeconds, 1)) s"
+}
+
 # Waits until a file is there, or is gone.
 function Wait-Path([string]$path, [bool]$isThere, [int]$seconds = 30) {
   $end = (Get-Date).AddSeconds($seconds)
@@ -74,7 +87,9 @@ function Focus-Item([string]$name, [string]$title = '', [int]$seconds = 20) {
     }
     Start-Sleep -Milliseconds 500
   } until ((Get-Date) -gt $end)
-  throw "The window has nothing with the name '$name' that can have the focus."
+  $canFocus = [Windows.Automation.PropertyCondition]::new($uia::IsKeyboardFocusableProperty, $true)
+  $names = foreach ($window in Get-AppWindows) { $window.FindAll('Descendants', $canFocus) | ForEach-Object { "'$($_.Current.Name)'" } }
+  throw "The window has nothing with the name '$name' that can have the focus. It has $($names -join ', ')."
 }
 
 function Press-Keys([string]$keys) {

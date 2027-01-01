@@ -105,7 +105,7 @@ public enum ContainerEditExport {
     ///     when `commit` fails — callers own 100% of failure logging, from the thrown error, to
     ///     their own log sink (`LogCenter`, stderr, `os.Logger`, ...).
     ///   - importBundle: The host-side import hop. Defaults to
-    ///     `InProcessEditPersistence.importBundle`; injectable so callers can fake the libgit2 hop
+    ///     `InProcessEditPersistence.importBundle`, or `GitEditPersistence`'s off-Darwin; injectable so callers can fake the libgit2 hop
     ///     in tests without touching a real repository. Throws ``MissingBase`` when the host lacks
     ///     the commit the edit is built on, and ``OutsideChange`` when there's no edit to save.
     public static func exportAndImport(
@@ -115,14 +115,10 @@ public enum ContainerEditExport {
         sourceDirectory: URL,
         onLog: @escaping @Sendable (String, LogCenter.Stream) -> Void,
         importBundle: @escaping @Sendable (URL, String, URL) async throws -> Void = { bundle, commit, source in
-            // Must match InProcessEditPersistence's own `#if canImport(Darwin)` gate exactly —
-            // `#if !os(iOS)` is also true on Linux, where that type doesn't exist at all (#1444
-            // CI: this compiled on every macOS run, since Darwin and !iOS agree there, and only
-            // broke on the Linux portable-target build).
             #if canImport(Darwin)
             try await InProcessEditPersistence.importBundle(bundle, commit: commit, into: source)
             #else
-            throw SiteRuntimePersistenceError.syncFailed("edit persistence is unavailable on this platform")
+            try await GitEditPersistence.importBundle(bundle, commit: commit, into: source)
             #endif
         }
     ) async throws {

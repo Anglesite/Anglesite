@@ -71,3 +71,26 @@ public struct WYSIWYGSlashMenuItem: Encodable, Equatable, Identifiable, Sendable
         self.block = block
     }
 }
+
+extension WYSIWYGSlashMenuItem.Block {
+    /// The new block for one of the HTML elements that each page can have, with what it needs to have a
+    /// place to type: a list has an item, and a table has two columns with their names and an empty row.
+    public static func element(_ tag: String) -> Self {
+        func text(_ tag: String) -> Self { .init(kind: .text, componentName: tag) }
+        func element(_ tag: String, _ children: [Self] = []) -> Self { .init(kind: .element, componentName: tag, children: children) }
+        return switch tag {
+        case "ul", "ol": element(tag, [text("li")])
+        case "dl": element(tag, [text("dt"), text("dd")])
+        case "blockquote": element(tag, [text("p")])
+        case "table":
+            element(tag, [
+                element("thead", [element("tr", [text("th"), text("th")])]),
+                element("tbody", [element("tr", [text("td"), text("td")])]),
+            ])
+        // The page model reports a plain tag as an element. The engine pairs the new block with the one in
+        // the answer, so the two kinds must be the same.
+        case "hr", "img", WYSIWYGTextType.equation: element(tag)
+        default: text(tag)
+        }
+    }
+}

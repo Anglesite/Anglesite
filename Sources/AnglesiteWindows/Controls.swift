@@ -34,6 +34,17 @@ protocol RoutedEventHandlerSource: AnyObject {
 extension ButtonBase: RoutedEventHandlerSource {}
 extension MenuFlyoutItem: RoutedEventHandlerSource {}
 
+extension DateTime {
+    /// Windows counts units of 100 nanoseconds from the year 1601.
+    init(_ date: Date) { self.init(universalTime: Int64((date.timeIntervalSince1970 + 11_644_473_600) * 10_000_000)) }
+    var date: Date { Date(timeIntervalSince1970: Double(universalTime) / 10_000_000 - 11_644_473_600) }
+}
+
+extension TimeSpan {
+    init(seconds: Double) { self.init(duration: Int64(seconds * 10_000_000)) }
+    var seconds: Double { Double(duration) / 10_000_000 }
+}
+
 extension Shortcut {
     /// WinUI's own form, one for each key that types the character.
     @MainActor
