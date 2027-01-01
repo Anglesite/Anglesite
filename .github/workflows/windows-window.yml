@@ -1,7 +1,7 @@
 name: Windows window
 
-# Builds the Windows test window (#568, #569), opens it, and keeps a picture of it. Only for a change
-# to the window itself: the shared code has windows.yml. The runbook is in
+# Builds the Windows app (#569), uses it with the keyboard, and keeps pictures of it. Only for a change
+# to the app itself: the shared code has windows.yml. The runbook is in
 # docs/ci-troubleshooting.md, "windows-window".
 
 on:
@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - 'Sources/AnglesiteWindows/**'
+      - 'Sources/AnglesiteShellCore/**'
       - 'packaging/windows/**'
       - 'scripts/windows-swift.ps1'
       - '.github/workflows/windows-window.yml'
@@ -27,14 +28,14 @@ env:
 
 jobs:
   windows-window:
-    name: Windows (test window, ${{ matrix.arch }})
+    name: Windows (app, ${{ matrix.arch }})
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Not windows-2022: only this image has the WSL app, which serves the site in the last step.
+          # Not windows-2022: only this image has the WSL app, which the preview needs.
           - { arch: x64, os: windows-2025, platform: windows10 }
-          # For ARM PCs, and for a virtual machine on a Mac.
+          # For ARM PCs, and for a virtual machine on a Mac. It has no WSL, so it shows the first start.
           - { arch: arm64, os: windows-11-arm, platform: windows10-arm64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
@@ -77,6 +78,9 @@ jobs:
       - name: Make the Swift code for the window parts
         run: packaging/windows/WindowsUI/generate.ps1
 
+      - name: Get Microsoft's API for WSL containers
+        run: packaging/windows/get-wslc-sdk.ps1
+
       # This image has Visual Studio 2026, whose C++ library refuses the clang in Swift 6.4. The
       # library names this definition for that case. windows-2022 does not need it.
       - name: Build the window (debug)
@@ -86,10 +90,64 @@ jobs:
             '-Xcxx', '-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH'
 
       - name: Install the window parts
-        run: packaging/windows/install-runtime.ps1
+        run: |
+          packaging/windows/install-runtime.ps1
+          packaging/windows/add-parts.ps1 -Output .build\debug
 
-      - name: Open the window with its test page
-        run: packaging/windows/window-test.ps1 -Picture "$env:RUNNER_TEMP\test-page.png"
+      - name: Open the app without a site
+        run: |
+          packaging/windows/window-test.ps1 -Steps {
+            Wait-Line 'status: No Site Open'
+            Save-Picture "$env:RUNNER_TEMP\1-no-site.png"
+            Press-Keys '^+n'
+            Wait-Line 'status: No Site Open' -Count 2
+          }
+
+      - name: Make two sites
+        run: |
+          packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Garden.anglesite" -Name 'Garden Club'
+          packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Books.anglesite" -Name 'Book Shop'
+
+      - name: Open a site on a PC that isn't ready
+        if: matrix.arch == 'arm64'
+        run: |
+          packaging/windows/window-test.ps1 -Arguments "$env:RUNNER_TEMP\Garden.anglesite" -Steps {
+            Wait-Line 'status: Get This PC Ready for Previews' 60
+            Wait-Line 'the list has'
+            Save-Picture "$env:RUNNER_TEMP\2-first-start.png"
+          }
+
+      - name: Use two sites in two windows
+        if: matrix.arch == 'x64'
+        run: |
+          packaging/windows/window-test.ps1 -Arguments "$env:RUNNER_TEMP\Garden.anglesite" -Steps {
+            Wait-Line 'status: Starting' 60
+            Save-Picture "$env:RUNNER_TEMP\2-start.png"
+            Wait-Line 'preview ready' 600
+            Wait-Line ':\d+/ opened' 120
+            Save-Picture "$env:RUNNER_TEMP\3-site.png"
+
+            # A page from the list, and then the keys while the page has the focus.
+            Focus-Item 'About'
+            Press-Keys '{ENTER}'
+            Wait-Line '/about/? opened' 60
+            Press-Keys '{F6}'
+            Wait-Line 'command: nextArea'
+            Press-Keys '{F5}'
+            Wait-Line 'command: reload'
+            Wait-Line '/about/? opened' 60 2
+            Press-Keys '%{LEFT}'
+            Wait-Line ':\d+/ opened' 60 2
+            if ((Measure-Line 'command: reload') -ne 1) { throw 'One key did its command two times.' }
+
+            # A second start of the app gives its site to the one that runs, which opens a second window.
+            $second = Start-App "$env:RUNNER_TEMP\Books.anglesite" "$env:TEMP\second.log"
+            if (-not $second.WaitForExit(30000)) { throw 'The second start did not end.' }
+            Get-Content "$env:TEMP\second.log"
+            Wait-Line 'status: Starting Book Shop' 30
+            Wait-Line 'preview ready' 300 2
+            Save-Picture "$env:RUNNER_TEMP\4-second-site.png" 'Book Shop'
+          }
 
       # The developers' option that shows a site from another computer. Our own container image takes
       # the place of the Mac: it has the same two servers.
@@ -97,11 +155,17 @@ jobs:
         if: matrix.arch == 'x64'
         run: packaging/windows/serve-template.ps1
 
-      - name: Open the window with that site
+      - name: Open that site
         if: matrix.arch == 'x64'
         run: |
-          packaging/windows/window-test.ps1 -LanHost 127.0.0.1 -Picture "$env:RUNNER_TEMP\site.png" `
-            -Expect 'message bar: Preview from another computer' -Open '/blog/hello-post/'
+          packaging/windows/window-test.ps1 -LanHost 127.0.0.1 -Steps {
+            Wait-Line 'message bar: Preview from another computer' 60
+            # The list selects that page when it is there, which also moves the keyboard.
+            Wait-Line ':4321/ opened' 60
+            Focus-Item '/blog/hello-post/'
+            Press-Keys '{ENTER}'
+            Wait-Line '/blog/hello-post/? opened' 60
+          }
 
       - name: Keep the pictures
         if: always()
@@ -111,11 +175,11 @@ jobs:
           path: ${{ runner.temp }}/*.png
           if-no-files-found: warn
 
-      - name: Put the window in one folder
+      - name: Put the app in one folder
         run: packaging/windows/pack-test-window.ps1 -Output "$env:RUNNER_TEMP\pack"
 
       # For the README's steps with a virtual machine.
-      - name: Keep the window
+      - name: Keep the app
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-window-${{ matrix.arch }}

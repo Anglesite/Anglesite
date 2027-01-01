@@ -145,26 +145,31 @@ The checked-in `SessionStart` hook ([`.claude/hooks/session-start.sh`](.claude/h
 
 ## Developing on Windows
 
-The portable SwiftPM targets also build and test on Windows. There is no Windows app yet ([#569](https://github.com/Anglesite/Anglesite/issues/569)). The [`Windows` workflow](.github/workflows/windows.yml) builds and tests these targets on each pull request that changes them; [its runbook](docs/ci-troubleshooting.md) says what a red run means. It does not build the test window below.
+The portable SwiftPM targets also build and test on Windows. The [`Windows` workflow](.github/workflows/windows.yml) builds and tests these targets on each pull request that changes them; [its runbook](docs/ci-troubleshooting.md) says what a red run means. It does not build the app below.
 
 You need [Swift 6.4+](https://www.swift.org/install/windows/) and [Git for Windows](https://gitforwindows.org) on `PATH`, with `git config --global core.longpaths true`. Some tests that publish a site fail if git changes line ends, so also use `git config --global core.autocrlf false`. Then use `swift build` and `swift test` as on Linux. The app will bring a small git of its own; to use it in a build from source, run `packaging\windows\get-git.ps1 -Output .build\debug`. Tests that start `/bin/sh` need `\bin` and `\usr` on the checkout's drive to point at Git for Windows' `usr\bin` and `usr`.
 
 A build on Windows changes `Package.resolved`, because the MCP SDK has another pin there. Don't commit that change: `git restore Package.resolved` takes it back.
 
-A test window ([#568](https://github.com/Anglesite/Anglesite/issues/568)) shows a tree of pages and a page in WebView2, and answers a message from that page. Its controls come from Microsoft's Windows App SDK. Make the Swift code for them one time, install their runtime, and start the window:
+The Windows app is in work ([#569](https://github.com/Anglesite/Anglesite/issues/569)). It opens a site, with its list of pages and its preview, and it can't edit yet. Its controls come from Microsoft's Windows App SDK, and the preview runs in [WSL containers](https://learn.microsoft.com/windows/wsl/). Make the Swift code for the controls one time, get the other parts, and start the app:
 
 ```powershell
 packaging\windows\WindowsUI\generate.ps1
 packaging\windows\install-runtime.ps1
+packaging\windows\get-wslc-sdk.ps1
 $env:ANGLESITE_WINDOWS_SHELL = '1'
-swift run anglesite-windows
+swift build --product anglesite-windows
+packaging\windows\add-parts.ps1 -Output .build\debug
+.build\debug\anglesite-windows.exe D:\Example.anglesite
 ```
 
-If you have Visual Studio 2026 and not 2022, its C++ library refuses the clang in Swift 6.4. Then add `-Xcxx -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH` to the last command.
+Without a path, the app shows the sites that were open last. `packaging\windows\make-test-site.ps1` makes a site from the template.
 
-### The test window in a virtual machine on a Mac
+If you have Visual Studio 2026 and not 2022, its C++ library refuses the clang in Swift 6.4. Then add `-Xcxx -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH` to the build command.
 
-Windows can't run its Linux containers in a virtual machine on a Mac with Apple silicon. So the window has an option for developers: it shows the preview of a site that the Mac serves. It tests only the window. It does not test the container on a PC, the speed, or files and Git on Windows.
+### The Windows app in a virtual machine on a Mac
+
+Windows can't run its Linux containers in a virtual machine on a Mac with Apple silicon. So the app has an option for developers: it shows the preview of a site that the Mac serves. It tests only the window. It does not test the container on a PC, the speed, or files and Git on Windows.
 
 1. Start the virtual machine. In Windows, download the `windows-window-arm64` file from a run of the [`Windows window` workflow](https://github.com/Anglesite/Anglesite/actions/workflows/windows-window.yml), and extract it.
 2. On the Mac, in this folder, with the sidecar repo next to it and the site closed in Anglesite:

@@ -53,7 +53,17 @@ public enum ShellFailureCopy {
         case .unknown:
             // Already owner copy, or unrecognized: show it as-is, with nothing behind it.
             return Failure(summary: detail, detail: nil)
-        case .virtualizationUnavailable, .runtimeUnavailable:
+        case .virtualizationUnavailable:
+            summary = OwnerPhrasing.compose(
+                happened: "This computer can't run the preview, because virtualization is off.",
+                safe: safe,
+                next: "It is a setting of the computer itself. Microsoft's page “Enable virtualization on Windows” has the steps.")
+        case .blockedByOrganization:
+            summary = OwnerPhrasing.compose(
+                happened: "This computer can't run the preview, because your organization turned \(containerTool) off.",
+                safe: safe,
+                next: "Ask your administrator to allow containers for Anglesite, then open the site again.")
+        case .runtimeUnavailable:
             // `LocalContainerError.runtimeMissing`: what runs the container isn't installed.
             summary = OwnerPhrasing.compose(
                 happened: "This computer can't run the preview, because \(containerTool) isn't installed.",

@@ -692,34 +692,12 @@ if ProcessInfo.processInfo.environment["ANGLESITE_LINUX_SHELL"] == "1" {
 #endif
 
 #if os(Windows)
-// Cross-platform port phase 3 (#568): a test window, not a product yet. It shows that WinUI 3 and
-// WebView2 work from Swift and that a page can talk to AnglesiteBridgeCore; the Windows MVP (#569)
-// builds the real shell. Opt-in like the Linux shell above, because the Swift code for the window
-// parts is large and is not in git: packaging/windows/WindowsUI/generate.ps1 makes it first.
-if ProcessInfo.processInfo.environment["ANGLESITE_WINDOWS_SHELL"] == "1" {
-    packageDependencies.append(.package(path: "packaging/windows/WindowsUI"))
-    packageTargets.append(
-        .executableTarget(
-            name: "AnglesiteWindows",
-            dependencies: [
-                "AnglesiteCore",
-                "AnglesiteBridgeCore",
-                .product(name: "WindowsUI", package: "WindowsUI"),
-            ],
-            path: "Sources/AnglesiteWindows",
-            // Still Swift 5. Move it to Swift 6 (#1825) with the Windows shell (#569): the made code
-            // for the window parts has no Sendable types, so this needs a design. The warnings of a
-            // build list what is left to fix.
-            swiftSettings: [.swiftLanguageMode(.v5), .enableUpcomingFeature("StrictConcurrency")]
-        )
-    )
-    packageProducts.append(.executable(name: "anglesite-windows", targets: ["AnglesiteWindows"]))
-}
-
 // The preview's container (#569), on Microsoft's API for WSL containers, with the program that checks
 // it on a real virtual machine. Opt-in, because Microsoft's header and library must be there first:
-// packaging/windows/get-wslc-sdk.ps1 gets them. So the portable build needs no download.
-if ProcessInfo.processInfo.environment["ANGLESITE_WINDOWS_CONTAINER"] == "1" {
+// packaging/windows/get-wslc-sdk.ps1 gets them. So the portable build needs no download. The app's
+// window below needs it too.
+let hasWindowsShell = ProcessInfo.processInfo.environment["ANGLESITE_WINDOWS_SHELL"] == "1"
+if hasWindowsShell || ProcessInfo.processInfo.environment["ANGLESITE_WINDOWS_CONTAINER"] == "1" {
     packageTargets += [
         .target(
             name: "CWslc",
@@ -740,6 +718,32 @@ if ProcessInfo.processInfo.environment["ANGLESITE_WINDOWS_CONTAINER"] == "1" {
     ]
     packageProducts.append(
         .executable(name: "anglesite-windows-container-probe", targets: ["AnglesiteWindowsContainerProbe"]))
+}
+
+// Cross-platform port phase 3 (#568, #569): the Windows app, with WinUI 3 and WebView2. It is not a
+// product yet: the editor comes next. Opt-in like the Linux shell above, because the Swift code for the window
+// parts is large and is not in git: packaging/windows/WindowsUI/generate.ps1 makes it first.
+if hasWindowsShell {
+    packageDependencies.append(.package(path: "packaging/windows/WindowsUI"))
+    packageTargets.append(
+        .executableTarget(
+            name: "AnglesiteWindows",
+            dependencies: [
+                "AnglesiteCore",
+                "AnglesiteBridgeCore",
+                "AnglesiteShellCore",
+                "AnglesiteSiteModel",
+                "AnglesiteWindowsContainer",
+                .product(name: "WindowsUI", package: "WindowsUI"),
+            ],
+            path: "Sources/AnglesiteWindows",
+            // Still Swift 5. Move it to Swift 6 (#1825) with the Windows shell (#569): the made code
+            // for the window parts has no Sendable types, so this needs a design. The warnings of a
+            // build list what is left to fix.
+            swiftSettings: [.swiftLanguageMode(.v5), .enableUpcomingFeature("StrictConcurrency")]
+        )
+    )
+    packageProducts.append(.executable(name: "anglesite-windows", targets: ["AnglesiteWindows"]))
 }
 #endif
 #endif

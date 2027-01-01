@@ -1,4 +1,4 @@
-# Puts the built test window and all that it needs in one folder, so that a PC or a virtual machine
+# Puts the built app and all that it needs in one folder, so that a PC or a virtual machine
 # without Swift can open it. The product's package (MSIX) comes later (#569).
 #
 #   packaging/windows/pack-test-window.ps1 -Output D:\window
@@ -9,6 +9,7 @@ $build = Split-Path (Get-ChildItem .build -Recurse -Filter anglesite-windows.exe
 New-Item -ItemType Directory -Force $Output | Out-Null
 Copy-Item "$build\anglesite-windows.exe" $Output
 Get-ChildItem $build -Directory | Where-Object { $_.Name -match '\.(resources|bundle)$' } | Copy-Item -Destination $Output -Recurse
+& "$PSScriptRoot\add-parts.ps1" -Output $Output
 
 # The libraries of Swift and of Visual C++, which their licenses permit an app to ship.
 $swift = Split-Path (Get-Command swiftCore.dll -ErrorAction Stop).Source
@@ -19,7 +20,7 @@ Get-ChildItem "$studio\VC\Redist\MSVC\*\$arch\Microsoft.VC*.CRT\*.dll" | Copy-It
 Copy-Item "$PSScriptRoot\install-runtime.ps1" $Output
 Set-Content "$Output\Start.cmd" -Encoding ascii @'
 @echo off
-rem Start.cmd               opens the window with its test page
+rem Start.cmd               opens the app
 rem Start.cmd 10.211.55.2   opens it with the site that a Mac serves (see README.md in the repository)
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install-runtime.ps1" || (pause & exit /b 1)
 set ANGLESITE_LAN_HOST=%1
