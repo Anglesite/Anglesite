@@ -23,7 +23,7 @@ public enum BlogrollTrustSync {
             try await client.putTrustedDomains(domains)
         } catch {
             await LogCenter.shared.append(
-                source: "BlogrollTrustSync", stream: .stderr,
+                source: "BlogrollTrustSync", level: .warn,
                 text: "Failed to push blogroll trust list to SOCIAL_KV: \(error). Will retry on "
                     + "the next deploy.")
         }

@@ -66,10 +66,8 @@ public struct LinkMetadataFetcher: Sendable {
     /// against nothing. Pure, so the whole table is unit-testable without a network.
     static func resolvedImageURL(_ raw: String?, relativeTo pageURL: URL) -> String? {
         guard let raw, !raw.isEmpty,
-              let resolved = URL(string: raw, relativeTo: pageURL)?.absoluteURL,
-              let scheme = resolved.scheme?.lowercased(),
-              scheme == "http" || scheme == "https",
-              resolved.host?.isEmpty == false
+              let resolved = URL(webAddress: raw, relativeTo: pageURL),
+              resolved.scheme == "http" || resolved.scheme == "https"
         else { return nil }
         return resolved.absoluteString
     }

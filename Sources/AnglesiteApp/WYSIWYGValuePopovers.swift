@@ -56,40 +56,74 @@ struct WYSIWYGDatePopoverView: View {
     }
 }
 
-/// The field of Format ▸ Phrase ▸ Ruby Annotation… (#2831): how to say the selected characters, which the
-/// page shows small over them. An empty field takes it off.
+/// The fields of Format ▸ Phrase ▸ Ruby Annotation… (#2831): how to say the selected characters, which the
+/// page shows small over them. Either all of them have one reading, or each has its own. With nothing in
+/// the fields it takes the readings off.
 struct WYSIWYGRubyPopoverView: View {
     let context: WYSIWYGValueEdit.Context
-    let onCommit: (String?) -> Void
+    let onCommit: (WYSIWYGValueEdit.Value?) -> Void
     let onCancel: () -> Void
-    @State private var reading: String
-    @FocusState private var isFieldFocused: Bool
+    @State private var fields: WYSIWYGValueEdit.RubyFields
+    @FocusState private var focusedField: Int?
 
-    init(context: WYSIWYGValueEdit.Context, onCommit: @escaping (String?) -> Void, onCancel: @escaping () -> Void) {
+    init(
+        context: WYSIWYGValueEdit.Context, onCommit: @escaping (WYSIWYGValueEdit.Value?) -> Void, onCancel: @escaping () -> Void
+    ) {
         self.context = context
         self.onCommit = onCommit
         self.onCancel = onCancel
-        _reading = State(initialValue: context.value ?? "")
+        _fields = State(initialValue: .init(context))
     }
 
     private func commit() {
-        let reading = reading.trimmingCharacters(in: .whitespacesAndNewlines)
-        onCommit(reading.isEmpty ? nil : reading)
+        onCommit(fields.value)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField("Reading", text: $reading, prompt: Text("How to say it"))
-                .textFieldStyle(.roundedBorder)
-                .frame(width: 240)
-                .focused($isFieldFocused)
-                .onSubmit(commit)
-                .accessibilityLabel(Text("Reading of “\(context.text)”"))
+            if fields.canSplit {
+                Picker("Reading over", selection: Binding(get: { fields.isSplit }, set: { fields.split($0) })) {
+                    Text("All of the Text").tag(false)
+                    Text("Each Character").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+            if !fields.isSplit {
+                field($fields.whole, of: context.text, at: 0)
+            } else if fields.parts.count > 8 {
+                ScrollView { parts }.frame(height: 260)
+            } else {
+                parts
+            }
             WYSIWYGValuePopoverButtons(
                 isNew: context.value == nil, onCommit: commit, onRemove: { onCommit(nil) }, onCancel: onCancel)
         }
+        .frame(width: 260)
         .padding(12)
-        .onAppear { isFieldFocused = true }
+        .onAppear { focusedField = 0 }
+        .onChange(of: fields.isSplit) { focusedField = 0 }
+    }
+
+    /// Tab goes from one character to the next.
+    private var parts: some View {
+        Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
+            ForEach(fields.parts.indices, id: \.self) { i in
+                GridRow {
+                    Text(verbatim: fields.parts[i].text)
+                        .accessibilityHidden(true) // the field says it
+                    field($fields.parts[i].value, of: fields.parts[i].text, at: i)
+                }
+            }
+        }
+    }
+
+    private func field(_ reading: Binding<String>, of text: String, at index: Int) -> some View {
+        TextField("Reading", text: reading, prompt: Text("How to say it"))
+            .textFieldStyle(.roundedBorder)
+            .focused($focusedField, equals: index)
+            .onSubmit(commit)
+            .accessibilityLabel(Text("Reading of “\(text)”"))
     }
 }
 

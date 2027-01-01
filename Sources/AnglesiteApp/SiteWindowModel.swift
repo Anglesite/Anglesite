@@ -1626,7 +1626,7 @@ final class SiteWindowModel {
                     // No owner surface is left at teardown, so the Debug pane is the only record
                     // that these edits were not written (#2292 review: logs are sacred).
                     await LogCenter.shared.append(
-                        source: "editor", stream: .stderr,
+                        source: "editor", level: .error,
                         text: "couldn't save \(url.lastPathComponent) when its editor closed; the unsaved edits were not written: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
                 }
             }
@@ -2418,12 +2418,12 @@ final class SiteWindowModel {
         } catch {
             raw = nil
             await LogCenter.shared.append(
-                source: "safety-check", stream: .stderr,
+                source: "safety-check", level: .error,
                 text: "Make It a Link: couldn't ask the page to link the email: \(error.localizedDescription)")  // owner-error-text: not shown (Debug pane)
         }
         let result = raw.flatMap(FindingReveal.LinkResult.decode)
         await LogCenter.shared.append(
-            source: "safety-check", stream: result?.linked == true ? .stdout : .stderr,
+            source: "safety-check", level: result?.linked == true ? .info : .error,
             text: "Make It a Link: linked=\(result?.linked ?? false) reason=\(result?.reason?.rawValue ?? "none") block=\(result?.blockId ?? "none")")
         if result?.linked == true {
             // The change is on the page, not in this window's chrome, so VoiceOver hears it here.
@@ -2460,7 +2460,7 @@ final class SiteWindowModel {
         case .repaired, .alreadyRepaired: failed = false
         case .refused, .failed: failed = true
         }
-        await LogCenter.shared.append(source: "safety-check", stream: failed ? .stderr : .stdout, text: text)
+        await LogCenter.shared.append(source: "safety-check", level: failed ? .error : .info, text: text)
         return outcome
     }
 
@@ -2474,7 +2474,7 @@ final class SiteWindowModel {
         guard let site else { return .failed("No site is open.") }
         guard let container = await preview.activeContainerControl() else {
             await LogCenter.shared.append(
-                source: "safety-check", stream: .stderr,
+                source: "safety-check", level: .error,
                 text: "Fix Punctuation: \(path): the preview isn't running, so the check can't run.")
             return .failed("The preview isn't running.")
         }
@@ -2508,7 +2508,7 @@ final class SiteWindowModel {
             text = "Fix Punctuation: \(path): \(reason)"
             failed = true
         }
-        await LogCenter.shared.append(source: "safety-check", stream: failed ? .stderr : .stdout, text: text)
+        await LogCenter.shared.append(source: "safety-check", level: failed ? .error : .info, text: text)
         return outcome
     }
 
@@ -2526,12 +2526,12 @@ final class SiteWindowModel {
                     let isAllowed = try await numbers.allow(candidate.digits)
                     // Not the number: the log can leave the Mac in a bug report.
                     await LogCenter.shared.append(
-                        source: "safety-check", stream: isAllowed ? .stdout : .stderr,
+                        source: "safety-check", level: isAllowed ? .info : .error,
                         text: "Allow This Number: a number in \(candidate.file) \(isAllowed ? "is now public" : "wasn't added")")
                     return isAllowed
                 } catch {
                     await LogCenter.shared.append(
-                        source: "safety-check", stream: .stderr,
+                        source: "safety-check", level: .error,
                         text: "Allow This Number: couldn't change \(PublicPhoneNumbers.relativePath): \(error)")
                     return false
                 }
@@ -2548,18 +2548,18 @@ final class SiteWindowModel {
             raw = try await webView.evaluateJavaScript(script) as? String
         } catch {
             await LogCenter.shared.append(
-                source: source, stream: .stderr,
+                source: source, level: .warn,
                 text: "Show the Page: couldn't ask the page to mark the \(what): \(error.localizedDescription)")  // owner-error-text: not shown (Debug pane)
             return
         }
         guard let result = raw.flatMap(FindingReveal.Result.decode) else {
             await LogCenter.shared.append(
-                source: source, stream: .stderr,
+                source: source, level: .warn,
                 text: "Show the Page: the page bridge isn't loaded, so the \(what) wasn't marked.")
             return
         }
         await LogCenter.shared.append(
-            source: source, stream: .stdout,
+            source: source, level: .info,
             text: "Show the Page: \(what) found=\(result.found) exact=\(result.exact) block=\(result.blockId ?? "none")")
         // Say so rather than leave the owner looking for a mark that isn't there.
         if !result.exact {
@@ -2614,7 +2614,7 @@ final class SiteWindowModel {
     private func syncBlockManifest(site: SiteStore.Site) async {
         guard let templateDirectory = TemplateRuntime.resolve().url else {
             await LogCenter.shared.append(
-                source: "effects", stream: .stderr,
+                source: "effects", level: .warn,
                 text: "Skipped placeable-effect sync: the website template isn't available.")
             return
         }
@@ -2625,17 +2625,17 @@ final class SiteWindowModel {
                 templateBlocksManifest: templateManifest, siteBlocksManifest: siteManifest)
             if !outcome.addedPaths.isEmpty || !outcome.copiedComponentPaths.isEmpty {
                 await LogCenter.shared.append(
-                    source: "effects", stream: .stdout,
+                    source: "effects", level: .info,
                     text: "Registered \(outcome.addedPaths.count) placeable effect(s); copied \(outcome.copiedComponentPaths.count) component file(s) into the site.")
             }
             if !outcome.skippedMissingComponentPaths.isEmpty {
                 await LogCenter.shared.append(
-                    source: "effects", stream: .stderr,
+                    source: "effects", level: .warn,
                     text: "Left \(outcome.skippedMissingComponentPaths.count) effect(s) unregistered — their component files are missing from the template: \(outcome.skippedMissingComponentPaths.joined(separator: ", "))")
             }
         } catch {
             await LogCenter.shared.append(
-                source: "effects", stream: .stderr,
+                source: "effects", level: .error,
                 text: "Couldn't sync placeable effects into blocks.manifest.json: \(error)")
         }
     }
@@ -2763,7 +2763,7 @@ final class SiteWindowModel {
             return (try await SiteStore.shared.setDisplayName(title, for: id), nil)
         } catch {
             await LogCenter.shared.append(
-                source: "editor", stream: .stderr,
+                source: "editor", level: .error,
                 text: "Saving website title failed: \(OwnerPhrasing.technicalDetail(for: error))"
             )
             return (nil, error)
@@ -3087,7 +3087,7 @@ final class SiteWindowModel {
         if case .failure(let error)? = outcome.result {
             Task {
                 await LogCenter.shared.append(
-                    source: "design:\(siteID)", stream: .stderr,
+                    source: "design:\(siteID)", level: .warn,
                     text: "design: couldn't follow DESIGN.md: \(error)")
             }
         }
@@ -3200,7 +3200,7 @@ extension SiteWindowModel: SitePublishingHost {
             // No preview running; it starts from the restored files.
         } catch {
             await LogCenter.shared.append(
-                source: "publish:\(siteID)", stream: .stderr,
+                source: "publish:\(siteID)", level: .warn,
                 text: "the preview couldn't catch up with the restored files: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
         }
         preview.reloadPreview()

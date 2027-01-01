@@ -83,7 +83,7 @@ public struct RemotePublishRunner: Sendable {
         let log = Task {
             for await line in subscription.stream where sources.contains(line.source) {
                 for piece in Self.pieces(of: line.text) {
-                    onUpdate(.log(text: piece, isError: line.stream == .stderr))
+                    onUpdate(.log(text: piece, level: line.level))
                 }
             }
         }
@@ -191,7 +191,7 @@ public actor RemotePublishInbox {
             }
         } catch {
             await logCenter.append(
-                source: "remote-publish", stream: .stderr,
+                source: "remote-publish", level: .error,
                 text: "can't watch for publishes from an iPhone or iPad: \(error)")
         }
         mailbox.removeOldRequests()
@@ -208,7 +208,7 @@ public actor RemotePublishInbox {
     private func carryOut(_ request: RemotePublishRequest) async {
         let journal = mailbox.journal(for: request.id)
         await logCenter.append(
-            source: "remote-publish", stream: .stdout, text: "an iPhone or iPad asked to publish site \(request.siteID)")
+            source: "remote-publish", level: .info, text: "an iPhone or iPad asked to publish site \(request.siteID)")
         let publish = Task { [run] in
             await run(request) { journal.append($0) }
         }

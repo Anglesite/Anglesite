@@ -198,7 +198,7 @@ public struct PublishGoBack: Sendable {
             do {
                 try PublishedHeaders.record(nil, in: request.configDirectory)
             } catch {
-                await log(request, "couldn't remove the last publish's security headers, so the domain check may compare the wrong ones: \(error)")
+                await log(request, "couldn't remove the last publish's security headers, so the domain check may compare the wrong ones: \(error)", level: .warn)
             }
 
             var entry = PublishHistoryEntry(
@@ -210,7 +210,7 @@ public struct PublishGoBack: Sendable {
                 entry = try await store.append(entry, manifest: manifest)
             } catch {
                 // The live site did go back; only the bookkeeping failed.
-                await log(request, "went back to version \(chosen), but couldn't save it in the site's publish history: \(error)")
+                await log(request, "went back to version \(chosen), but couldn't save it in the site's publish history: \(error)", level: .warn)
             }
             return .success(entry)
         } catch {
@@ -361,7 +361,7 @@ public struct PublishGoBack: Sendable {
         }
     }
 
-    private func log(_ request: Request, _ text: String) async {
-        await logCenter.append(source: request.logSource, stream: .stderr, text: text)
+    private func log(_ request: Request, _ text: String, level: ConsoleLevel = .error) async {
+        await logCenter.append(source: request.logSource, level: level, text: text)
     }
 }

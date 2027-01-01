@@ -57,7 +57,7 @@ public struct LinkPostImageCapture: Sendable {
     ) async -> String? {
         guard case let .created(filePath, identifier) = createResult,
               let siteDirectory,
-              let imageURL, let url = URL(string: imageURL)
+              let imageURL, let url = URL(webAddress: imageURL)
         else { return nil }
         return await capture(
             imageURL: url, entryRelativePath: filePath, slug: identifier,
@@ -165,7 +165,7 @@ public struct LinkPostImageCapture: Sendable {
     }
 
     private func log(_ text: String) async {
-        await LogCenter.shared.append(source: "quick-capture:image", stream: .stderr, text: text)
+        await LogCenter.shared.append(source: "quick-capture:image", level: .warn, text: text)
     }
 
     static let session = CappedHTTPTransport.session(

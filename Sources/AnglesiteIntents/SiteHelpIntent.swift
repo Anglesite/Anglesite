@@ -46,7 +46,7 @@ public struct SiteHelpIntent: AppIntent {
             guard let book else { throw CocoaError(.fileNoSuchFile) }
             return try SiteHelpTopics.load(forSiteAt: AnglesitePackage(url: package).sourceURL, book: book).answer(to: question)
         } catch {
-            await LogCenter.shared.append(source: "help", stream: .stderr, text: "couldn't read the help topics: \(error)")
+            await LogCenter.shared.append(source: "help", level: .warn, text: "couldn't read the help topics: \(error)")
             return ContentHelpDialogs.helpUnavailable
         }
     }

@@ -1,0 +1,46 @@
+# Logs follow the console standard
+
+**Date:** 2026-12-31
+**Status:** current
+**Issue:** — (owner decision)
+
+The owner decided on 2026-12-31:
+
+> Logs should follow the console standard https://console.spec.whatwg.org
+
+This record says what that means for a log that isn't in a browser: the app's `LogCenter`, the views
+that show it, and the programs that write to it through a pipe.
+
+## Decision
+
+1. **Each line has a level.** `ConsoleLevel` has the standard's own names, and `severity` is the
+   standard's [table of four groups](https://console.spec.whatwg.org/#loglevel-severity): log, info,
+   warn, error. Readers filter by group and mark a line by group. They never go by the pipe.
+2. **The app's own lines state their level.** `error` is for something that was asked for and didn't
+   happen. `warn` is for work that goes on without a part, or that is tried again later. `info` is for a
+   step or a result. Such a line goes to the pipe that Node uses for its level.
+3. **stderr isn't an error.** git, npm and others write their progress there. A program's line gets the
+   level that it carries in a mark (4), or the one that its text states in a form that we know, such as
+   `[WARN]`, `npm error` or `fatal:`. All others are `log`.
+4. **A level crosses a pipe as a mark.** A pipe has only text, so `ConsoleLevel.marking(_:)` puts the
+   level in an escape sequence that a terminal doesn't show, and `LogCenter` takes it out. A mark goes
+   only on stderr. stdout can be a program's result, such as a JSON report, so it stays as it was.
+
+## What the standard has, and what this has
+
+| Standard | Here |
+|---|---|
+| `log`, `debug`, `trace`, `info`, `warn`, `error`, `assert` | A level each |
+| The four groups of levels | The filters of the Debug pane, and the symbol of each line |
+| `clear` | The Debug pane's Clear button |
+| `group`, `groupCollapsed`, `groupEnd`, `count`, `countReset`, `time`, `timeLog`, `timeEnd` | Not yet. Node prints a program's groups as indented text, and its counters and timers as plain lines |
+| `%s` and the other format specifiers | Not needed: Swift and JavaScript put values in the text before it is logged |
+| `table` | Not as a table: a program draws it as text |
+| `dir`, `dirxml` | Don't fit. They show a live object or element, and the log holds only text |
+
+## What doesn't change
+
+- Code that reads log lines to learn that something is ready or has failed reads the same text from the
+  same pipe.
+- A log line holds no more than before. A level says nothing about the site, the account or the owner.
+- Apple's unified log keeps its own levels. `LogCenter` doesn't write to it.

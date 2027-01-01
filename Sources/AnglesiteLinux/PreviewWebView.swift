@@ -83,11 +83,11 @@ struct PreviewWebView: AdwaitaWidget {
                 // would otherwise be a completely silent dead bridge — logs are sacred.
                 let got: String
                 if let first = args.first { got = String(describing: Swift.type(of: first)) } else { got = "nothing" }
-                Task { await logCenter.append(source: "bridge-gtk", stream: .stderr, text: "script-message signal argument was not a pointer (got \(got))") }
+                Task { await logCenter.append(source: "bridge-gtk", level: .warn, text: "script-message signal argument was not a pointer (got \(got))") }
                 return
             }
             guard let jsonC = jsc_value_to_json(OpaquePointer(raw), 0) else {
-                Task { await logCenter.append(source: "bridge-gtk", stream: .stderr, text: "jsc_value_to_json returned NULL for a script message") }
+                Task { await logCenter.append(source: "bridge-gtk", level: .warn, text: "jsc_value_to_json returned NULL for a script message") }
                 return
             }
             let json = String(cString: jsonC)
@@ -100,7 +100,7 @@ struct PreviewWebView: AdwaitaWidget {
                 guard let data = json.data(using: .utf8),
                       let body = try? JSONSerialization.jsonObject(with: data)
                 else {
-                    await logCenter.append(source: "bridge-gtk", stream: .stderr, text: "undecodable script message: \(json)")
+                    await logCenter.append(source: "bridge-gtk", level: .warn, text: "undecodable script message: \(json)")
                     return
                 }
                 // Evaluates `window.__anglesiteWysiwygHost?.<callback>?.(<requestId>, <payload>)`
@@ -112,7 +112,7 @@ struct PreviewWebView: AdwaitaWidget {
                           let idData = try? JSONEncoder().encode(requestId),
                           let idJSON = String(data: idData, encoding: .utf8)
                     else {
-                        await logCenter.append(source: "bridge-gtk", stream: .stderr, text: "failed to encode \(callback) reply for id=\(requestId)")
+                        await logCenter.append(source: "bridge-gtk", level: .warn, text: "failed to encode \(callback) reply for id=\(requestId)")
                         return
                     }
                     let script = "window.__anglesiteWysiwygHost?.\(callback)?.(\(idJSON), \(payloadJSON))"
@@ -142,9 +142,9 @@ struct PreviewWebView: AdwaitaWidget {
                     // wiring and is logged.
                     return
                 case .log(let message, let isWarning):
-                    await logCenter.append(source: "wysiwyg-engine", stream: isWarning ? .stderr : .stdout, text: message)
+                    await logCenter.append(source: "wysiwyg-engine", level: isWarning ? .warn : .info, text: message)
                 case .rejected(let reason):
-                    await logCenter.append(source: "bridge-gtk", stream: .stderr, text: "rejected message: \(reason)")
+                    await logCenter.append(source: "bridge-gtk", level: .warn, text: "rejected message: \(reason)")
                 }
             }
         }

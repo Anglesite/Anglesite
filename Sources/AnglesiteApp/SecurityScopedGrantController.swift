@@ -27,7 +27,7 @@ final class SecurityScopedGrantController {
         }
         guard let bookmark = await store.bookmarkData(for: site.id) else {
             await LogCenter.shared.append(
-                source: "grant:\(site.id)", stream: .stderr,
+                source: "grant:\(site.id)", level: .error,
                 text: "No security-scoped bookmark for \(site.name); preview will fail until the package is re-added via Open Site…"
             )
             return
@@ -36,7 +36,7 @@ final class SecurityScopedGrantController {
             let resolved = try SecurityScopedBookmark.resolve(bookmark)
             guard resolved.url.startAccessingSecurityScopedResource() else {
                 await LogCenter.shared.append(
-                    source: "grant:\(site.id)", stream: .stderr,
+                    source: "grant:\(site.id)", level: .error,
                     text: "startAccessingSecurityScopedResource() returned false for \(resolved.url.path)"
                 )
                 return
@@ -47,7 +47,7 @@ final class SecurityScopedGrantController {
             }
         } catch {
             await LogCenter.shared.append(
-                source: "grant:\(site.id)", stream: .stderr,
+                source: "grant:\(site.id)", level: .error,
                 text: "Couldn't resolve security-scoped bookmark for \(site.name): \(error)"
             )
         }

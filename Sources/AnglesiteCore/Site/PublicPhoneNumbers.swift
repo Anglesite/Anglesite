@@ -99,7 +99,7 @@ public struct PublicPhoneNumbers: Sendable {
             let reason = "\(error)"
             return Task {
                 await LogCenter.shared.append(
-                    source: "phone-numbers", stream: .stderr,
+                    source: "phone-numbers", level: .warn,
                     text: "Couldn't add a typed phone number to \(Self.relativePath): \(reason)")
             }
         }

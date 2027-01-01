@@ -21,10 +21,9 @@ struct EmDashNewSiteTests {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("Resources/Template/src/content", isDirectory: true)
 
-    @Test("a new site is an Anglesite site unless the owner picks EmDash")
+    @Test("a new site is an Anglesite site by default")
     func defaultKind() {
         #expect(NewSiteDraft(siteType: .blank, name: "Untitled").siteKind == .anglesite)
-        #expect(NewSiteWizardModel.siteKindChoices == [.anglesite, .emdash])
     }
 
     @Test("starter content is removed from every collection, which keeps its folder")

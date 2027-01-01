@@ -33,7 +33,7 @@ enum FeedEndpointDiscovery {
                   let type = HTMLLinkAttributeScanning.attributeValue("type", in: attrs),
                   types.contains(type.trimmingCharacters(in: .whitespaces).lowercased()),
                   let href = HTMLLinkAttributeScanning.attributeValue("href", in: attrs),
-                  let url = URL(string: decodeHTMLEntities(href), relativeTo: base)?.absoluteURL, isHTTPOrHTTPS(url)
+                  let url = URL(webAddress: decodeHTMLEntities(href), relativeTo: base), isHTTPOrHTTPS(url)
             else { return nil }
             return url
         }

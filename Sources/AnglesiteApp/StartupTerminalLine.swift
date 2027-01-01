@@ -106,8 +106,7 @@ struct StartupLogReader: View {
                                 .foregroundStyle(.secondary)
                         }
                         ForEach(model.log) { line in
-                            Text(verbatim: line.plainText)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            LogLineRow(line: line, text: line.plainText)
                         }
                     }
                     .font(.caption.monospaced())
