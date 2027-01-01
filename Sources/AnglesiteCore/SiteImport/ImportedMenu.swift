@@ -225,18 +225,18 @@ public struct ImportedMenu: Sendable, Equatable {
         guard let url = url?.trimmingCharacters(in: .whitespacesAndNewlines), !Self.opensNothing(url),
               let address = SiteMenu.address(from: url) else { return nil }
         if address.hasPrefix("#") { return address }
-        guard let parts = URLComponents(string: address), let site = URLComponents(string: siteURL) else { return nil }
-        if parts.scheme != nil, parts.host == nil || Self.host(parts) != Self.host(site) { return address }
-        let end = parts.fragment.map { "#\($0)" } ?? ""
-        let key = Self.key(address)
+        guard let site = WebAddress(siteURL), let target = WebAddress(address, relativeTo: site) else { return nil }
+        if !target.isWeb || Self.host(target) != Self.host(site) { return address }
+        let end = target.fragment.map { "#\($0)" } ?? ""
+        let key = Self.key(target.url?.absoluteString ?? address)
         if let path = served[key] { return path + end }
         if key == Self.key(siteURL) || key.isEmpty { return "/" + end }
         guard !closed.contains(key) else { return nil }
         return routes.contains(key + "/") ? key + "/" + end : nil
     }
 
-    private static func host(_ parts: URLComponents) -> String {
-        let host = parts.host?.lowercased() ?? ""
+    private static func host(_ address: WebAddress) -> String {
+        let host = address.host ?? ""
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 

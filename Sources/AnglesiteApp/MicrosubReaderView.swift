@@ -181,7 +181,7 @@ struct MicrosubReaderView: View {
         }
         .padding(.vertical, 4)
         .contextMenu {
-            if let urlString = entry.url, let url = URL(string: urlString) {
+            if let urlString = entry.url, let url = URL(webAddress: urlString) {
                 Button("Open in Browser") { NSWorkspace.shared.open(url) }
             }
         }

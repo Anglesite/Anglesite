@@ -44,16 +44,16 @@ public struct ImportSnapshot: Codable, Sendable, Equatable {
         conversions[Self.htmlKey(html)]
     }
 
-    /// Normalizes a URL: trims whitespace; lowercases scheme and host; drops fragment; drops a single
-    /// trailing `/` unless the path is `/` or empty; keeps the query string.
+    /// Normalizes a URL: writes it as a browser does (``WebAddress``), then drops the fragment and a
+    /// single trailing `/` unless the path is only `/`; keeps the query string.
     public static func normalizeURL(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard var components = URLComponents(string: trimmed) else { return trimmed }
+        let complete = URL(webAddress: trimmed).flatMap { URLComponents(url: $0, resolvingAgainstBaseURL: false) }
+        // An export without the site's address can have a path alone.
+        guard var components = complete ?? URLComponents(string: trimmed) else { return trimmed }
         components.fragment = nil
-        components.scheme = components.scheme?.lowercased()
-        components.host = components.host?.lowercased()
-        if components.path.count > 1, components.path.hasSuffix("/") {
-            components.path = String(components.path.dropLast())
+        if components.percentEncodedPath.count > 1, components.percentEncodedPath.hasSuffix("/") {
+            components.percentEncodedPath = String(components.percentEncodedPath.dropLast())
         }
         return components.string ?? trimmed
     }

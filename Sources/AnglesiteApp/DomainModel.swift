@@ -258,9 +258,9 @@ final class DomainModel {
     private static func isDeployed(at domain: String, sourceDirectory: URL) -> Bool {
         guard let siteURL = DeployCoordinator.resolveSiteURL(siteDirectory: sourceDirectory),
               siteURL != scaffoldDefaultSiteURL,
-              let host = URL(string: siteURL)?.host
+              let host = WebAddress(siteURL)?.host
         else { return false }
-        return host.lowercased() == domain.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return host == WebAddress("https://\(domain.trimmingCharacters(in: .whitespacesAndNewlines))")?.host
     }
 
     private func runVerifyBlueskyHandle(domain: String, did: String) async {

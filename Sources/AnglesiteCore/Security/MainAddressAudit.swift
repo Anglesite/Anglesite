@@ -55,7 +55,7 @@ public enum MainAddressAudit {
     /// which ``SiteAddress/published(in:)`` keeps, else the declared domain itself.
     static func mainAddress(domain: String, config: String) -> String {
         let domain = domain.lowercased(), www = "www.\(domain)"
-        let published = SiteAddress.published(in: config).flatMap { URL(string: $0)?.host?.lowercased() }
+        let published = SiteAddress.published(in: config).flatMap { WebAddress($0)?.host }
         return published == www ? www : domain
     }
 

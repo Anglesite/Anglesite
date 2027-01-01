@@ -20,50 +20,19 @@ public struct LicenseRef: Sendable, Equatable, Hashable {
     /// Whether `url` is safe to emit unguarded into `href`/`rel="license"`. A Swift mirror of
     /// `hasSafeLicenseScheme` in `licensing.ts`: allow-list `http`/`https` so an unanticipated
     /// scheme is rejected by default, and additionally accept a root-relative path for a
-    /// site-local license page. A protocol-relative URL is rejected because it hands an
-    /// attacker-chosen host to `href`; a bare relative path is rejected because its resolution
-    /// depends on which page renders it. `hasSafeLicenseScheme` also requires a non-empty host
-    /// (`new URL("http://")` throws in WHATWG parsing — there is no authority to point at), so
-    /// this checks `parsed.host` too rather than stopping at the scheme.
+    /// site-local license page. An address that a browser would read as another host's, such as
+    /// `//host/x` or `/\host/x`, is rejected because it hands an attacker-chosen host to `href`; a
+    /// bare relative path is rejected because its resolution depends on which page renders it.
     ///
     /// The template checks this too, at read time. This copy exists because the app is now a
     /// *writer* of `licensing.json`, and a write path that can store a `javascript:` URL is a
     /// worse failure than one that renders it — the file outlives the session that wrote it.
     public static func isSafeLicenseURL(_ url: String) -> Bool {
-        // The leading-slash fast path must run against the *sanitized* string, not the raw one:
-        // browsers strip ASCII tab/CR/LF before parsing a URL, so an unsanitized check on
-        // `"/\t/evil.com"` sees a single leading slash and (wrongly) accepts it as root-relative,
-        // while a browser resolves the sanitized `"//evil.com"` as protocol-relative — handing an
-        // attacker-chosen host to href. Sanitizing first is what makes this guard match the
-        // protocol-relative rejection it claims to provide (#991 review finding 2).
-        let sanitized = whatwgTrim(url)
-        // A backslash right after the leading slash must be rejected exactly like a second
-        // slash: WHATWG's relative-slash state treats `\` the same as `/` for special schemes, so
-        // `/\evil.com` and `/\/evil.com` both enter "special authority ignore slashes" and parse
-        // `evil.com` as the authority once a browser resolves them against an `http(s)` base —
-        // the same attacker-chosen-host hazard the `//` check exists for (#991 review finding 2).
-        let afterLeadingSlash = sanitized.hasPrefix("/") ? sanitized.dropFirst() : Substring()
-        let isUnambiguousRootRelative = sanitized.hasPrefix("/")
-            && !afterLeadingSlash.hasPrefix("/") && !afterLeadingSlash.hasPrefix("\\")
-        if isUnambiguousRootRelative { return true }
-        guard let parsed = URL(string: sanitized), let scheme = parsed.scheme?.lowercased() else { return false }
-        guard scheme == "http" || scheme == "https" else { return false }
-        guard let host = parsed.host, !host.isEmpty else { return false }
-        return true
-    }
-
-    /// Mirrors the input-sanitization step the WHATWG URL parser runs before parsing: strip every
-    /// ASCII tab/CR/LF wherever it occurs, then trim leading/trailing C0 control characters or
-    /// space. `new URL()` in the TS original tolerates (and silently cleans) `" http://evil.com"`
-    /// or a trailing tab; Foundation's `URL(string:)` just fails to parse a string carrying any of
-    /// these, so without this step Swift would be *stricter* than the rule it is meant to mirror.
-    private static func whatwgTrim(_ url: String) -> String {
-        let withoutTabsOrNewlines = url.unicodeScalars.filter { $0 != "\t" && $0 != "\n" && $0 != "\r" }
-        var scalars = Array(withoutTabsOrNewlines)
-        func isC0OrSpace(_ scalar: Unicode.Scalar) -> Bool { scalar.value <= 0x20 }
-        while let first = scalars.first, isC0OrSpace(first) { scalars.removeFirst() }
-        while let last = scalars.last, isC0OrSpace(last) { scalars.removeLast() }
-        return String(String.UnicodeScalarView(scalars))
+        if let address = WebAddress(url) { return address.isWeb }
+        // Browsers skip spaces and control characters at the start.
+        guard url.unicodeScalars.first(where: { $0.value > 0x20 }) == "/",
+              let site = WebAddress("https://site.invalid/") else { return false }
+        return WebAddress(url, relativeTo: site)?.origin == site.origin
     }
 }
 
@@ -384,15 +353,8 @@ extension LicensingPolicy: Codable {
         // hand-edited unsafe URL at *load* time: `Self.validate`/`save()` cover the write path,
         // this covers the read path, and they are deliberately different guarantees.
         //
-        // This degrade is silent by design — no `licensingError`, no `licensingLoadFailed` — and
-        // that has a real, if narrow, cost: a hand-edited `licensing.json` with a URL WHATWG's
-        // parser accepts but Foundation's `URL(string:)` does not (e.g. a single-slash
-        // `"http:/example.com/license"`) still builds and renders correctly on the site, but the
-        // app shows "All rights reserved" for it, and the next save of *any* licensing field
-        // re-encodes the in-memory (now-nil) `defaultLicense`, permanently dropping the license
-        // from the file. This is intentionally left as-is — failing safe (never asserting an
-        // unparseable license) matters more than surfacing every parser divergence — but a future
-        // reader should not be surprised by it (#991 review finding 5).
+        // This degrade is silent by design — no `licensingError`, no `licensingLoadFailed`. The site
+        // drops the same addresses, because both sides read them as a browser does.
         let defaultLicense = (try? container.decodeIfPresent(LicenseRef.self, forKey: .default)) ?? nil
         // A wrong-typed `usage` (a string, number, or array rather than an object) degrades to the
         // all-unset default instead of throwing — matching `normalizeUsage`'s `typeof raw !==

@@ -281,7 +281,7 @@ struct MastodonAccountClient: Sendable {
         guard let linkHeader,
               let href = MicropubEndpointDiscovery.href(rel: "next", inLinkHeader: linkHeader)
         else { return nil }
-        guard let url = URL(string: href, relativeTo: server)?.absoluteURL, isOnServer(url) else {
+        guard let url = URL(webAddress: href, relativeTo: server), isOnServer(url) else {
             throw MastodonAccountError.leftServer
         }
         return url

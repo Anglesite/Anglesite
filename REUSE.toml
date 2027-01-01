@@ -664,3 +664,11 @@ path = [
 precedence = "override"
 SPDX-FileCopyrightText = "The author that Resources/Template/integrations/site-kinds/pictures/credits.json names"
 SPDX-License-Identifier = "LicenseRef-Public-Domain"
+
+# The URL Standard's own test data, unchanged from web-platform-tests (url/resources) at commit 0acd8f6.
+# The license asks for its text with the files, so LICENSE.md is beside them.
+[[annotations]]
+path = "Tests/AnglesiteCorePortableTests/Fixtures/WebPlatformTests/**"
+precedence = "override"
+SPDX-FileCopyrightText = "web-platform-tests contributors"
+SPDX-License-Identifier = "BSD-3-Clause"
