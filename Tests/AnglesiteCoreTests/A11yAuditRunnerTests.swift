@@ -85,6 +85,20 @@ struct A11yAuditRunnerTests {
             )
         }
     }
+
+    @Test("The rules left to the owner are the ones in the template's own report")
+    func handChecksMatchTheTemplate() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let script = try String(
+            contentsOf: root.appendingPathComponent("Resources/Template/scripts/wcag22.ts"), encoding: .utf8)
+        let checks = A11yAuditRunner().handChecks
+        #expect(script.components(separatedBy: "\n    criterion: \"").count - 1 == checks.count)
+        for check in checks {
+            #expect(script.contains("    criterion: \"\(check.criterion)\",\n    name: \"\(check.name)\","))
+            #expect(script.contains("    person: \"\(check.instruction)\","))
+        }
+    }
 }
 
 private struct FakeAuditExecutor: AuditExecutor {

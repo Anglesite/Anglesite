@@ -405,6 +405,36 @@
       }
     },
     {
+      "path": "src/components/Drawing.astro",
+      "export": "Drawing",
+      "kind": "astro",
+      "name": "Drawing",
+      "description": "An SVG drawing from the site's images, in the theme's colors. Say what it shows, for people who can't see it.",
+      "icon": null,
+      "propEditors": [
+        {
+          "prop": "src",
+          "editor": "image"
+        },
+        {
+          "prop": "description",
+          "editor": "text"
+        },
+        {
+          "prop": "decorative",
+          "editor": "boolean"
+        },
+        {
+          "prop": "caption",
+          "editor": "text"
+        }
+      ],
+      "slots": [],
+      "placement": {
+        "allowedParents": null
+      }
+    },
+    {
       "path": "src/components/AudioPlayer.astro",
       "export": "AudioPlayer",
       "kind": "astro",

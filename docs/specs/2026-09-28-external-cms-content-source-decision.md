@@ -59,8 +59,14 @@ form of option B.
    static build over it. A kind this build doesn't recognise also opens read-only. The app's
    `Info.plist` editor exposes only the site title, so the kind can't be edited in-app.
 
-   New Site asks the question once, as **Writers: Me, in Anglesite / A team, in EmDash**
-   (`NewSiteDraft.siteKind`). An EmDash site is scaffolded without the template's starter
+   New Site offers an EmDash site only as the **Newsroom** starter (owner decision 2026-12-31). Every
+   other starter, and the blank site, is an Anglesite site. Until then the window asked each owner
+   **Writers: Me, in Anglesite / A team, in EmDash** before anything else. Most owners had no reason
+   to answer that, they couldn't change the answer later, and "A team" also described a few people who
+   share a small site. The starter says who it is for: several writers who sign in with a browser, and
+   many articles a day. A search for "news" or "newspaper" shows it, but chooses a starter for one
+   writer, so an owner gets an EmDash site only by choosing Newsroom (`NewSiteWizardModel.Choice`
+   sets `NewSiteDraft.siteKind`). An EmDash site is scaffolded without the template's starter
    entries (`EmDashScaffold`), per decision 2. It publishes only as its EmDash Worker (decision 7):
    `DeployCommand` refuses any target whose `rendersOnServer` doesn't match the site's kind
    (`SiteEditingSurfaces.deployRefusal`), because a static build would replace the live site with
@@ -192,7 +198,7 @@ form of option B.
        stay off, as they did before.
      - Plugins written into the install's own code are replaced with it. The pre-connect notice
        names them, and the owner confirms or cancels.
-     - The owner connects from the New Site wizard. After "A team, in EmDash" they choose
+     - The owner connects from the New Site wizard. After the Newsroom starter they choose
        "Connect One I Already Have"; the wizard signs in to Cloudflare if needed
        (`EmDashSearchSignIn`, the same credential Publish Site uses), lists the account's
        installs (`EmDashInstallSearch`) and, before creating the site, asks the owner to confirm

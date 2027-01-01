@@ -21,13 +21,26 @@ const links = await headerMenu();
 
 <style>
   .aw-header {
-    position: sticky;
-    top: 0;
+    position: relative;
     z-index: 50;
     border-bottom: 1px solid var(--aw-border);
     background-color: color-mix(in srgb, var(--color-background) 82%, transparent);
     -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
+  }
+
+  /* In a window with room for it, the header stays at the top. So the page stops below it, also when
+     its menu has two rows, as the keyboard or a link goes to something further up. Without this the
+     header can cover it (WCAG 2.2, 2.4.11). On a phone the header takes too much of the window. */
+  @media (min-width: 48rem) {
+    :global(html) {
+      scroll-padding-block-start: 7.5rem;
+    }
+
+    .aw-header {
+      position: sticky;
+      top: 0;
+    }
   }
 
   .aw-header-inner {

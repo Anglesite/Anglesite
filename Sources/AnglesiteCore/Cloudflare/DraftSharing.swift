@@ -242,12 +242,12 @@ public struct DraftSharing: Sendable {
             try await client.deleteWorkerPreview(
                 accountID: worker.accountID, workerName: worker.name, id: previewName, apiToken: worker.apiToken)
         } catch {
-            await log(site, "couldn't delete the draft \(previewName): \(error)")
+            await log(site, "couldn't delete the draft \(previewName): \(error)", level: .warn)
         }
     }
 
-    private func log(_ site: Site, _ text: String) async {
-        await logCenter.append(source: site.logSource, stream: .stderr, text: text)
+    private func log(_ site: Site, _ text: String, level: ConsoleLevel = .error) async {
+        await logCenter.append(source: site.logSource, level: level, text: text)
     }
 
     // MARK: What a draft is made of

@@ -114,7 +114,7 @@ struct QuickCaptureSheet: View {
             let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
             guard ContentFieldValidation.isAbsoluteURL(trimmed),
                   trimmed != fetchedURLString,
-                  let url = URL(string: trimmed) else { return }
+                  let url = URL(webAddress: trimmed) else { return }
             // Before the debounce, not after: a Save during the sleep must not attach the previous
             // page's card image to this one.
             fetchedImageURL = nil

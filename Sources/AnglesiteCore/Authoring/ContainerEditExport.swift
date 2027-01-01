@@ -221,12 +221,12 @@ public enum ContainerEditExport {
                         commit: edit.commit, restoringGuest: !isEarlier, siteID: siteID, control: control,
                         sourceDirectory: sourceDirectory, onLog: onLog)
                     guard isEarlier else { throw error }
-                    onLog("gave up on earlier edit \(edit.commit): \(error.localizedDescription)", .stderr)
+                    onLog(ConsoleLevel.error.marking("gave up on earlier edit \(edit.commit): \(error.localizedDescription)"), .stderr)
                 } catch {
                     let error = error as? SiteRuntimePersistenceError ?? .syncFailed(error.localizedDescription)
                     await UnsavedEdits.shared.insert(edit.commit, in: sourceDirectory)
                     guard isEarlier else { throw error }
-                    onLog("earlier edit \(edit.commit) still not saved: \(error.localizedDescription)", .stderr)
+                    onLog(ConsoleLevel.warn.marking("earlier edit \(edit.commit) still not saved: \(error.localizedDescription)"), .stderr)
                     held[edit.commit] = (try await touchedPaths(of: [edit.commit], before: edit.commit)[edit.commit] ?? [], error)
                     return
                 }
@@ -498,16 +498,16 @@ public enum ContainerEditExport {
                     onLog(line, stream)
                 })
         } catch {
-            onLog("couldn't set aside edit \(commit): \(error.localizedDescription)", .stderr)
+            onLog(ConsoleLevel.error.marking("couldn't set aside edit \(commit): \(error.localizedDescription)"), .stderr)
             return
         }
         if result.exitCode != 0 {
-            onLog("setting aside edit \(commit) exited \(result.exitCode)", .stderr)
+            onLog(ConsoleLevel.error.marking("setting aside edit \(commit) exited \(result.exitCode)"), .stderr)
         }
         let files = parseSetAside(result.stdout).filter { $0.contents != nil }
         guard !files.isEmpty else { return }
         guard let directory = setAsideDirectory(for: sourceDirectory) else {
-            onLog("no place to keep a copy of edit \(commit): the site has no Config folder", .stderr)
+            onLog(ConsoleLevel.error.marking("no place to keep a copy of edit \(commit): the site has no Config folder"), .stderr)
             return
         }
         for file in files {
@@ -517,7 +517,7 @@ public enum ContainerEditExport {
                 try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try contents.write(to: target, options: .atomic)
             } catch {
-                onLog("couldn't keep a copy of \(file.path): \(error.localizedDescription)", .stderr)
+                onLog(ConsoleLevel.error.marking("couldn't keep a copy of \(file.path): \(error.localizedDescription)"), .stderr)
             }
         }
         onLog("kept a copy of the unsaved change in \(directory.path)", .stdout)

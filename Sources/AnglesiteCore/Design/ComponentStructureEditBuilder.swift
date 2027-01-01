@@ -337,7 +337,7 @@ public enum ComponentStructureEditBuilder {
         )
     }
 
-    /// Flattens one `RichTextRun` into the sidecar's flat `{text, marks, href?, time?, ruby?, br?, wbr?}` wire runs.
+    /// Flattens one `RichTextRun` into the sidecar's flat `{text, marks, href?, time?, ruby?, rubyStart?, rp?, br?, wbr?}` wire runs.
     /// `.link` carries no mark of its own on the wire — the sidecar's `serializeRuns` wraps in
     /// `<a href="...">` from `href` alone. A run with `children` (formatting inside formatting,
     /// e.g. italic inside bold) becomes one wire run per innermost child, each with every mark
@@ -352,11 +352,16 @@ public enum ComponentStructureEditBuilder {
             if let href = run.href { values["href"] = .string(href) }
         case .time, .ruby:
             values[run.kind.rawValue] = .string(run.value ?? "")
+            if let start = run.start { values["rubyStart"] = .string(start.rawValue) }
+            if let brackets = run.brackets { values["rp"] = .array(brackets.map(JSONValue.string)) }
         default:
             marks.append(run.kind.rawValue)
         }
         if let children = run.children, !children.isEmpty {
-            return children.flatMap { wireRuns($0, marks: marks, values: values) }
+            return children.flatMap { child in
+                defer { values["rubyStart"] = nil } // only the first one starts there
+                return wireRuns(child, marks: marks, values: values)
+            }
         }
         let canonical = RichTextRun.Kind.marks.map(\.rawValue).filter(marks.contains)
         var obj = values.merging(["text": .string(run.text), "marks": .array(canonical.map(JSONValue.string))]) { $1 }

@@ -19,6 +19,7 @@ struct PublishSequenceTests {
         /// The addresses that the hub was told about.
         let pinged = Requests()
         let secrets = InMemorySecretStore()
+        let log = LogCenter()
         var workers: [WorkerDescriptor]
 
         var source: URL { directory.appendingPathComponent("Source") }
@@ -58,7 +59,7 @@ struct PublishSequenceTests {
                 },
                 outboxBackfill: ActivityPubOutboxBackfill { _ in throw Offline() },
                 secrets: secrets, contentGraph: SiteContentGraph(), workerCatalog: { workers },
-                conformance: { .init(packages: [:]) })
+                conformance: { .init(packages: [:]) }, logCenter: log)
         }
 
         /// - Parameters:
@@ -240,6 +241,17 @@ struct PublishSequenceTests {
         #expect(saved.provisionedWorkerResources?.d1DatabaseID == "d1-id")
         #expect(saved.lastDeployedWorkerIDs == nil)
         #expect(site.executor.steps.filter { $0.hasPrefix("cf d1 create") }.count == 1)
+    }
+
+    @Test("a publish that fails has an error in its log, however the tool words it") func failureIsLogged() async throws {
+        let site = try await Fixture(
+            settings: SiteSettings(), workers: [], outputs: ["build": .init(exitCode: 1, output: "no luck")])
+        defer { site.remove() }
+        guard case .finished(let published) = await site.publish(), case .failed(let reason, _) = published.result else {
+            Issue.record("expected the publish to fail: \(site.executor.steps)")
+            return
+        }
+        #expect(await site.log.snapshot().filter { $0.level == .error }.map(\.text) == [reason])
     }
 
     // MARK: What goes out afterward

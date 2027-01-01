@@ -26,7 +26,7 @@ struct RemotePublishTests {
             onProgress?(.deployBuilding)
             await logCenter.append(source: "deploy:\(site.id):build", stream: .stdout, text: "built 3 pages")
             await logCenter.append(source: "mcp", stream: .stdout, text: "not about the publish")
-            await logCenter.append(source: "deploy:\(site.id)", stream: .stderr, text: "a warning")
+            await logCenter.append(source: "deploy:\(site.id)", level: .warn, text: "a warning")
             if waitsForStop {
                 try? await Task.sleep(for: .seconds(60)) // sleep-is-subject: a publish that only its cancellation ends
                 return .failed(reason: PublishCancellation.canceledReason, exitCode: nil)
@@ -88,7 +88,7 @@ struct RemotePublishTests {
         #expect(outcome == .published(address: Self.address))
         #expect(updates.all.contains(.step(phase: OperationProgress.deployBuilding.phase)))
         let log = updates.all.filter { if case .log = $0 { true } else { false } }
-        #expect(log == [.log(text: "built 3 pages", isError: false), .log(text: "a warning", isError: true)])
+        #expect(log == [.log(text: "built 3 pages", level: .log), .log(text: "a warning", level: .warn)])
     }
 
     @Test("asks before it replaces an earlier version, and publishes once the owner agreed")
@@ -227,7 +227,7 @@ struct RemotePublishTests {
 
             let updates = await collect(mailbox.updates(for: request.id, pollInterval: .milliseconds(5)))
             #expect(updates.last == .finished(.published(address: Self.address)))
-            #expect(updates.contains(.log(text: "built 3 pages", isError: false)))
+            #expect(updates.contains(.log(text: "built 3 pages", level: .log)))
             #expect(mailbox.waitingRequests().isEmpty)
         }
     }

@@ -70,6 +70,7 @@
     {"words": ["labor union", "trade union", "mutual aid", "community organizer"], "kinds": ["campaign", "nonprofit", "neighborhood-group"]},
     {"words": ["podcast", "podcaster"], "kinds": ["audio", "influencer", "filmmaker"]},
     {"words": ["newsletter"], "kinds": ["writer", "blogger", "web-service"]},
+    {"words": ["news", "newsroom", "newspaper", "magazine", "reporter", "journalism"], "kinds": ["blogger", "writer"]},
     {"words": ["open source", "developer tool"], "kinds": ["software-developer", "app"]},
     {"words": ["supermarket", "corner store"], "kinds": ["grocery", "mall-or-entertainment-district"]},
     {"words": ["cosmetics"], "kinds": ["beauty-and-health", "skin-care-studio"]},

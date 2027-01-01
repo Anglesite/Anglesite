@@ -121,20 +121,13 @@ public struct EmDashContentAPI: Sendable {
     ///   URL with a host; ``EmDashContentAPIError/insecureSiteURL(_:)`` for `http` on a host that
     ///   isn't loopback.
     public static func snapshotURL(siteURL: String) throws -> URL {
-        let trimmed = siteURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard var components = URLComponents(string: trimmed),
-              let scheme = components.scheme?.lowercased(), scheme == "http" || scheme == "https",
-              let host = components.host, !host.isEmpty else {
+        guard let address = WebAddress(siteURL), let origin = address.origin, let host = address.host,
+              let url = URL(string: origin + "/_emdash/api/snapshot") else {
             throw EmDashContentAPIError.invalidSiteURL(siteURL)
         }
-        guard scheme == "https" || isLoopbackHost(host) else {
+        guard address.scheme == "https" || isLoopbackHost(host) else {
             throw EmDashContentAPIError.insecureSiteURL(siteURL)
         }
-        components.scheme = scheme
-        components.path = "/_emdash/api/snapshot"
-        components.query = nil
-        components.fragment = nil
-        guard let url = components.url else { throw EmDashContentAPIError.invalidSiteURL(siteURL) }
         return url
     }
 
