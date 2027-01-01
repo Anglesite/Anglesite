@@ -659,6 +659,8 @@ extension SVGDrawing {
         let ids = Set(parts.map(\.id))
         var root = document.root
         color(&root)
+        // The view gives the drawing another size, and without an area its parts would keep theirs.
+        if root["viewBox"] == nil { root["viewBox"] = "0 0 \(viewBox.width) \(viewBox.height)" }
         root.children = root.children.compactMap { node in
             guard case .element(let element) = node else { return node }
             // The style follows the Mac's own dark mode, and the sheet has a switch.

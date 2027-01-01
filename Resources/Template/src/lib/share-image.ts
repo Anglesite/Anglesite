@@ -8,13 +8,15 @@
  * to replace a picture they never chose for this.
  *
  * Only pictures written in the page itself and stored under `public/` count: a picture on another
- * site isn't the owner's to share, and one inside a component belongs to the component. Reads
+ * site isn't the owner's to share, and one inside a component belongs to the component. The Drawing
+ * block counts too, because its file is the owner's. Its PNG copy is what the networks get. Reads
  * files at build time only. Where there is no site folder (a page rendered on request) nothing is
  * found, and the page has no share image, as before.
  */
 import { readFileSync } from "node:fs";
 import { join, sep } from "node:path";
 import { fillsShareCard, imageSize } from "../../scripts/image-size.ts";
+import { pictureCopy } from "./drawing-copy.ts";
 
 /** The kinds of file under `src/pages/` that hold a page of the owner's. */
 export type PageExtension = ".astro" | ".md" | ".mdx";
@@ -29,7 +31,7 @@ const FRONTMATTER = /^\uFEFF?\s*---[^\n]*\n[\s\S]*?\n---[ \t]*(?:\n|$)/;
  * text may hold escaped or paired brackets, and a path paired parentheses or, inside `<>`, spaces.
  */
 const PICTURE =
-  /!\[(?:\\.|\[[^[\]]*\]|[^[\]\\])*\]\(\s*(?:<([^<>\n]+)>|((?:[^\s()<>]|\([^\s()]*\))+))|<(?:img|image)\b(?:[^>"']|"[^"]*"|'[^']*')*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
+  /!\[(?:\\.|\[[^[\]]*\]|[^[\]\\])*\]\(\s*(?:<([^<>\n]+)>|((?:[^\s()<>]|\([^\s()]*\))+))|<(?:img|image|drawing)\b(?:[^>"']|"[^"]*"|'[^']*')*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
 
 /**
  * The first picture in `source` (Markdown, HTML or Astro markup) that is big enough to share, as
@@ -40,7 +42,8 @@ export function shareImageIn(source: string | undefined, siteRoot: string = proc
   const shown = source.replace(FRONTMATTER, "").replace(NOT_SHOWN, " ");
   for (const match of shown.matchAll(PICTURE)) {
     const path = match[1] ?? match[2] ?? match[3] ?? match[4];
-    if (path && isShareable(path, siteRoot)) return path;
+    const picture = path && pictureCopy(path, siteRoot);
+    if (picture && isShareable(picture, siteRoot)) return picture;
   }
   return undefined;
 }

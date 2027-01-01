@@ -39,30 +39,6 @@ final class DrawingCanvasView: NSView, WKNavigationDelegate {
     /// How far from a handle the pointer still takes it.
     private static let reach = 9.0
 
-    /// The policy lets nothing in a drawing load or run.
-    private static let page = """
-        <!doctype html><meta charset="utf-8">
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
-        <style>
-        html, body { margin: 0; height: 100%; overflow: hidden; user-select: none; }
-        body > svg { position: absolute; }
-        </style>
-        """
-
-    private static let drawScript = """
-        document.body.style.background = background;
-        const file = new DOMParser().parseFromString(svg, "image/svg+xml").documentElement;
-        const drawing = document.importNode(file, true);
-        Object.assign(drawing.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px`, overflow: "visible" });
-        document.body.replaceChildren(drawing);
-        const boxes = {};
-        for (const part of drawing.querySelectorAll(":scope > [data-part]")) {
-          const box = part.getBBox();
-          boxes[part.dataset.part] = [box.x, box.y, box.width, box.height];
-        }
-        return boxes;
-        """
-
     /// The part under the pointer, or one that is so near that a hand means it: a line is thin.
     private static let hitScript = """
         for (const [dx, dy] of [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]]) {
@@ -82,7 +58,7 @@ final class DrawingCanvasView: NSView, WKNavigationDelegate {
             view.autoresizingMask = [.width, .height]
             addSubview(view)
         }
-        webView.loadHTMLString(Self.page, baseURL: nil)
+        webView.loadHTMLString(DrawingPage.html, baseURL: nil)
     }
 
     @available(*, unavailable)
@@ -108,13 +84,10 @@ final class DrawingCanvasView: NSView, WKNavigationDelegate {
     private func drawNext() {
         guard isLoaded, !isDrawing, let now = next else { return }
         (next, shown, isDrawing) = (nil, now, true)
-        let arguments: [String: Any] = [
-            "svg": now.svg, "background": now.background, "x": now.frame.minX, "y": now.frame.minY, "width": now.frame.width, "height": now.frame.height,
-        ]
         Task {
-            let reply = try? await webView.callAsyncJavaScript(Self.drawScript, arguments: arguments, in: nil, contentWorld: .defaultClient)
+            let boxes = await DrawingPage.draw(now.svg, background: now.background, in: now.frame, isCut: false, webView: webView)
             isDrawing = false
-            if let boxes = reply as? [String: [Double]] { model.measured(boxes) }
+            if let boxes { model.measured(boxes) }
             drawNext()
         }
     }
