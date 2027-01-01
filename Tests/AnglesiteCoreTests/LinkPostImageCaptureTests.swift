@@ -11,7 +11,7 @@ private enum ImageFixture {
     static let jpeg = padded([0xFF, 0xD8, 0xFF, 0xE0])
     static let png = padded([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
     static let gif = padded(Array("GIF89a".utf8))
-    static let webp = padded(Array("RIFF".utf8) + [0x10, 0x00, 0x00, 0x00] + Array("WEBP".utf8))
+    static let webp = padded(Array("RIFF".utf8) + [0x10, 0x00, 0x00, 0x00] + Array("WEBPVP8 ".utf8))
     static let avif = padded([0x00, 0x00, 0x00, 0x20] + Array("ftyp".utf8) + Array("avif".utf8))
     static let svg = Data(#"<svg xmlns="http://www.w3.org/2000/svg"><script>x()</script></svg>"#.utf8)
     static let html = Data("<!doctype html><html><body>404</body></html>".utf8)

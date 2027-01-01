@@ -13,7 +13,8 @@ import UniformTypeIdentifiers
 ///
 /// Accepted files are matched by extension, not `UTType` conformance, so the rule is the same on
 /// every platform (`UniformTypeIdentifiers` is Darwin-only) and only names formats browsers play:
-/// an AIFF file conforms to `public.audio` but no browser plays it on a web page.
+/// an AIFF file conforms to `public.audio` but no browser plays it on a web page. What a file really
+/// is, its first bytes say (`publishedExtension(of:named:)`).
 public enum WYSIWYGMediaFileKind: String, Codable, Equatable, Sendable, CaseIterable {
     case audio
     case video
@@ -43,6 +44,34 @@ public enum WYSIWYGMediaFileKind: String, Codable, Equatable, Sendable, CaseIter
     /// Whether a file with this name is one this kind accepts.
     public func accepts(fileNamed name: String) -> Bool {
         fileExtensions.contains((name as NSString).pathExtension.lowercased())
+    }
+
+    /// The extension that the copy of a file gets on the site, from what the file is. A WebM video with
+    /// the name `tour.ogv` becomes `tour.webm`, because the host gives a file its type by its extension.
+    ///
+    /// - Parameters:
+    ///   - type: The type that the file's first bytes show.
+    ///   - fileExtension: The file's own extension, in lower case.
+    /// - Returns: The extension, or `nil` when the file isn't one that this kind can use.
+    func publishedExtension(of type: SniffedFileType?, named fileExtension: String) -> String? {
+        func own(_ known: [String], or usual: String) -> String { known.contains(fileExtension) ? fileExtension : usual }
+        switch (self, type) {
+        // A picture has its own checks (``WYSIWYGImageAssetIngestor``), and captions are text.
+        case (.image, _), (.captions, _): return fileExtension
+        // AAC and FLAC files can also start with an ID3 tag.
+        case (.audio, .mp3): return own(["aac", "flac"], or: "mp3")
+        case (.audio, .ogg): return own(["ogg", "oga", "opus"], or: "ogg")
+        case (.audio, .mp4), (.audio, .m4a): return "m4a"
+        case (.audio, .wave): return "wav"
+        case (.audio, .flac): return "flac"
+        case (.audio, .aac): return "aac"
+        case (.video, .webm): return "webm"
+        case (.video, .ogg): return "ogv"
+        case (.video, .mp4), (.video, .quickTime): return "mp4"
+        // AVFoundation reads more of these than there are patterns for, and refuses what isn't a video.
+        case (.video, _) where WYSIWYGMediaAssetImporter.reexportedVideoExtensions.contains(fileExtension): return "mp4"
+        default: return nil
+        }
     }
 
     /// The player block a dropped file starts (#2366 drag and drop): `.audio` or `.video`, or
@@ -105,8 +134,10 @@ public enum WYSIWYGMediaFileStatus: Equatable, Sendable {
 ///   folder is refused, so nothing in `public/` ever points outside the site.
 /// - Nothing over ``maximumFileSize`` is added: Cloudflare refuses to publish a larger file, and
 ///   the copy also lands in the site's git history.
-/// - A QuickTime-family video (`.mov`, `.mp4`, `.m4v`) is re-exported as H.264/AAC `.mp4` with
-///   location and other personal metadata removed (`AVMetadataItemFilter.forSharing()`). An
+/// - The copy's extension is that of what the file is, by its first bytes. A file that isn't a sound or a
+///   video at all, such as a web page with the name `song.mp3`, is refused.
+/// - A QuickTime-family video (`.mov`, `.mp4`, `.m4v`, or one of these with another name) is
+///   re-exported as H.264/AAC `.mp4` with location and other personal metadata removed (`AVMetadataItemFilter.forSharing()`). An
 ///   iPhone recording is HEVC `.mov` with GPS coordinates in it: as is, it plays in Safari only
 ///   and publishes where it was filmed. Where AVFoundation isn't available, those videos are
 ///   refused rather than copied with their location.
@@ -121,12 +152,12 @@ public enum WYSIWYGMediaAssetImporter {
     /// pre-deploy check enforces (`MAX_ASSET_SIZE` in `scripts/asset-manifest.ts`).
     public static let maximumFileSize = 26_214_400
 
-    /// Video extensions re-exported through AVFoundation; the others (`.webm`, `.ogv`) are copied
+    /// Extensions of the videos re-exported through AVFoundation; the others (`.webm`, `.ogv`) are copied
     /// as they are, since AVFoundation can't read them and they rarely carry location.
     static let reexportedVideoExtensions: Set<String> = ["mov", "mp4", "m4v"]
 
     public enum ImportError: Error, Equatable {
-        /// The file's type isn't one `kind` accepts.
+        /// The file's type isn't one `kind` accepts, by its name or by its first bytes.
         case unsupportedFile(kind: WYSIWYGMediaFileKind, fileName: String)
         /// The item isn't a regular file (a folder, or an alias whose file is gone).
         case notAFile(fileName: String)
@@ -173,8 +204,13 @@ public enum WYSIWYGMediaAssetImporter {
             return path
         }
 
-        let (base, sourceExtension) = tidiedName(originalName, fallback: kind.rawValue)
-        if kind == .video, reexportedVideoExtensions.contains(sourceExtension) {
+        let (base, nameExtension) = tidiedName(originalName, fallback: kind.rawValue)
+        let type = SniffedFileType(contentsOf: resolved)
+        guard let fileExtension = kind.publishedExtension(of: type, named: nameExtension) else {
+            log("\(originalName) isn't a \(kind.rawValue) file this block can use: its first bytes are those of \(type?.mimeType ?? "no known type") — not added", to: logCenter)
+            throw ImportError.unsupportedFile(kind: kind, fileName: originalName)
+        }
+        if kind == .video, reexportedVideoExtensions.contains(fileExtension) {
             let exported = try await reexportVideo(resolved, originalName: originalName, fileManager: fileManager, logCenter: logCenter)
             defer { try? fileManager.removeItem(at: exported.deletingLastPathComponent()) }
             try checkSize(of: exported, originalName: originalName, limit: maximumFileSize, logCenter: logCenter)
@@ -182,7 +218,7 @@ public enum WYSIWYGMediaAssetImporter {
                              siteDirectory: siteDirectory, fileManager: fileManager, logCenter: logCenter)
         }
         try checkSize(of: resolved, originalName: originalName, limit: maximumFileSize, logCenter: logCenter)
-        return try place(resolved, base: base, fileExtension: sourceExtension, kind: kind, originalName: originalName,
+        return try place(resolved, base: base, fileExtension: fileExtension, kind: kind, originalName: originalName,
                          siteDirectory: siteDirectory, fileManager: fileManager, logCenter: logCenter)
     }
 

@@ -4671,13 +4671,12 @@ test("handleMcp: a replayed DPoP proof is rejected on a second /mcp call", async
   expect(second.status).toBe(401);
 });
 
-test("handleMcp: micropub_media_upload with a valid media-scoped token stores the file", async () => {
-  const config: McpConfigArtifact = { enabled: true, feedPaths: [] };
-  const handleMcp = createHandleMcp(config);
+/** Calls `micropub_media_upload` as a tool that has the `media` scope. */
+async function uploadMedia(content: string, contentType: string) {
+  const handleMcp = createHandleMcp({ enabled: true, feedPaths: [] });
   const env = { ...testEnv, SOCIAL_KV: makeFakeKV(), ASSETS: makeFakeAssets({}) };
   const { token, keyPair } = await mintAccessToken("media");
   const url = "https://owner.example/mcp";
-  const contentBase64 = btoa("not really a jpeg, just test bytes");
   const request = new Request(url, {
     method: "POST",
     headers: {
@@ -4689,13 +4688,43 @@ test("handleMcp: micropub_media_upload with a valid media-scoped token stores th
       jsonrpc: "2.0",
       id: 1,
       method: "tools/call",
-      params: { name: "micropub_media_upload", arguments: { contentBase64, contentType: "image/jpeg" } },
+      params: { name: "micropub_media_upload", arguments: { contentBase64: btoa(content), contentType } },
     }),
   });
   const response = await handleMcp(request, env, createExecutionContext());
   expect(response.status).toBe(200);
   const body = parseJsonRpcResult(await response.text());
   expect(body.error).toBeUndefined();
+  return body.result as {
+    isError?: boolean;
+    content: { type: string; text?: string; name?: string; mimeType?: string }[];
+  };
+}
+
+test("handleMcp: micropub_media_upload with a valid media-scoped token stores the file", async () => {
+  const result = await uploadMedia("\xff\xd8\xff\xe0 picture", "image/jpeg");
+  expect(result.isError).toBeFalsy();
+  const { name, mimeType } = result.content[0];
+  expect(name).toMatch(/\.jpg$/);
+  expect(mimeType).toBe("image/jpeg");
+  expect((await testEnv.MEDIA!.head(name!))?.httpMetadata?.contentType).toBe("image/jpeg");
+});
+
+test("micropub_media_upload: saves a picture as what it is, not as what the tool says", async () => {
+  const result = await uploadMedia("\x89PNG\r\n\x1a\n picture", "image/jpeg");
+  const { name, mimeType } = result.content[0];
+  expect(name).toMatch(/\.png$/);
+  expect(mimeType).toBe("image/png");
+  expect((await testEnv.MEDIA!.head(name!))?.httpMetadata?.contentType).toBe("image/png");
+});
+
+test("micropub_media_upload: refuses a file that is no media, and saves nothing", async () => {
+  const before = (await testEnv.MEDIA!.list()).objects.length;
+  const result = await uploadMedia("<!doctype html><script>alert(1)</script>", "image/png");
+  expect(result.isError).toBe(true);
+  expect(result.content[0].text).toContain("This file isn't image/png");
+  expect(result.content[0].text).toContain("Nothing was saved");
+  expect((await testEnv.MEDIA!.list()).objects.length).toBe(before);
 });
 
 test("tools/call fetch_page_content: serves the .md mirror when one exists", async () => {

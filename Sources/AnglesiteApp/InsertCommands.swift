@@ -113,13 +113,19 @@ struct InsertCommands: Commands {
             return
         }
 
+        let claimedType = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType
+        guard let mimeType = SniffedFileType.imageType(of: bytes, claimed: claimedType) else {
+            presentFailure(WYSIWYGDropFailure.notUsableImage)
+            return
+        }
+
         if !suppressesEmbedding, let checkbox = licenseCheckbox, let popup = licensePopup {
             let choice = InsertImageLicenseChoice(
                 isEnabled: checkbox.state == .on,
                 catalogID: popup.selectedItem?.representedObject as? String ?? initialChoice.catalogID)
             AppSettings.shared.lastUsedFileLicenseSelection = choice.persisted
             if let license = choice.resolvedLicense(),
-               let type = UTType(filenameExtension: url.pathExtension) {
+               let type = UTType(mimeType: mimeType) {
                 do {
                     let result = try LicenseMetadataEmbedder.embed(license, into: bytes, type: type)
                     if case .embedded(let embeddedData) = result {
@@ -132,7 +138,6 @@ struct InsertCommands: Commands {
             }
         }
 
-        let mimeType = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
         let dataURL = InsertImageEditBuilder.dataURL(bytes: bytes, mimeType: mimeType)
         let message = InsertImageEditBuilder.message(
             path: preview.activeRoute ?? "/",

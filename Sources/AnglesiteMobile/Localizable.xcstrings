@@ -341,6 +341,9 @@
     "That content type isn't available." : {
 
     },
+    "That file can't be used as an image. Try a different one." : {
+
+    },
     "That file couldn't be read." : {
 
     },

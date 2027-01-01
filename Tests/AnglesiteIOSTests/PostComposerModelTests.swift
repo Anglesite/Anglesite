@@ -580,7 +580,7 @@ struct PostComposerModelTests {
             .unsupportedFormat(mimeType: "image/heic"))
         ) {
             _ = try await model.uploadImage(
-                data: Data([1]), filename: "a.heic", mimeType: "image/heic")
+                data: MediaFixture.heic, filename: "a.heic", mimeType: "image/heic")
         }
         let oversized = Data(count: MediaUploadGuard.maximumBytes + 1)
         await #expect(throws: PostComposerModel.MediaUploadError.rejected(
@@ -589,10 +589,14 @@ struct PostComposerModelTests {
             _ = try await model.uploadImage(
                 data: oversized, filename: "a.jpg", mimeType: "image/jpeg")
         }
+        await #expect(throws: PostComposerModel.MediaUploadError.rejected(.notAnImage)) {
+            _ = try await model.uploadImage(
+                data: MediaFixture.webPage, filename: "a.jpg", mimeType: "image/jpeg")
+        }
         #expect(requestCount == 0, "rejections must never reach the network")
 
         let url = try await model.uploadImage(
-            data: Data([0xFF, 0xD8]), filename: "a.jpg", mimeType: "image/jpeg")
+            data: MediaFixture.png, filename: "a.jpg", mimeType: "image/jpeg")
         #expect(url == URL(string: "https://owner.example/media/a.jpg")!)
         #expect(requestCount == 1)
     }

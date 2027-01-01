@@ -6,16 +6,13 @@ public enum ImportedFile {
     /// The largest file that Cloudflare publishes.
     public static let maximumBytes = WYSIWYGMediaAssetImporter.maximumFileSize
 
-    /// The first bytes of each kind of file that can come over, by its extension. A file with other bytes
-    /// is often a page that says that the file is gone.
-    private static let signatures: [String: [[UInt8]]] = {
-        let zip: [[UInt8]] = [[0x50, 0x4B, 0x03, 0x04]]
-        let office: [[UInt8]] = [[0xD0, 0xCF, 0x11, 0xE0]]
-        let audio: [[UInt8]] = [Array("ID3".utf8), [0xFF, 0xFB], [0xFF, 0xF3], [0xFF, 0xF2], [0xFF, 0xFA]]
-        return Dictionary(uniqueKeysWithValues: [(["pdf"], [Array("%PDF-".utf8)]), (["doc", "xls", "ppt"], office), (["mp3"], audio)]
-            .flatMap { names, bytes in names.map { ($0, bytes) } }
-            + ["docx", "xlsx", "pptx", "odt", "ods", "odp", "epub", "zip"].map { ($0, zip) })
-    }()
+    /// Each kind of file that can come over, by its extension, and what its first bytes must show. A file
+    /// with other bytes is often a page that says that the file is gone.
+    private static let kinds: [String: SniffedFileType] = [
+        "pdf": .pdf, "mp3": .mp3,
+        "doc": .oldOffice, "xls": .oldOffice, "ppt": .oldOffice,
+        "docx": .zip, "xlsx": .zip, "pptx": .zip, "odt": .zip, "ods": .zip, "odp": .zip, "epub": .zip, "zip": .zip,
+    ]
 
     /// Files that a page can also have a link to, which don't come over. The report names them.
     private static let others: Set<String> = [
@@ -28,7 +25,7 @@ public enum ImportedFile {
 
     /// Whether the kind of a file, by its extension, can be in the new site. Nothing else needs a download.
     public static func canComeOver(_ address: String) -> Bool {
-        URL(string: address).map { signatures[$0.pathExtension.lowercased()] != nil } ?? false
+        URL(string: address).map { kinds[$0.pathExtension.lowercased()] != nil } ?? false
     }
 
     /// The text of an entry with one way to write each address of a picture or a file, and those of the
@@ -55,7 +52,7 @@ public enum ImportedFile {
             let kind = url.pathExtension.lowercased()
             if pictures.contains(kind) {
                 if isOnOldSite(url, siteURL: siteURL) { found.append(url.absoluteString) }
-            } else if signatures[kind] != nil || others.contains(kind), isOnOldSite(url, siteURL: siteURL) {
+            } else if kinds[kind] != nil || others.contains(kind), isOnOldSite(url, siteURL: siteURL) {
                 // A picture that the import can't show, such as an SVG, is in the list of pictures already.
                 if !found.contains(url.absoluteString) { files.append(url.absoluteString) }
             } else {
@@ -86,9 +83,9 @@ public enum ImportedFile {
     ) throws -> (path: String, address: String) {
         guard let url = URL(string: address) else { throw Refusal(reason: "the address can't be read") }
         let kind = url.pathExtension.lowercased()
-        guard let starts = signatures[kind] else { throw Refusal.kind }
+        guard let type = kinds[kind] else { throw Refusal.kind }
         guard bytes.count <= maximumBytes else { throw Refusal(reason: "the file is larger than 25 MB") }
-        guard starts.contains(where: { bytes.starts(with: $0) }) else { throw Refusal(reason: "the file isn't of the kind that its name says") }
+        guard SniffedFileType(sniffing: bytes) == type else { throw Refusal(reason: "the file isn't of the kind that its name says") }
 
         let manager = FileManager.default
         let publicFolder = siteDirectory.appendingPathComponent("public", isDirectory: true)

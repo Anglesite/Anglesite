@@ -49,7 +49,11 @@ func insertDroppedMedia(
         await logCenter.append(
             source: WYSIWYGMediaAssetImporter.logSource, stream: .stderr,
             text: "failed to add dropped \(url.lastPathComponent) to the site: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
-        canvas.reportDropFailure(WYSIWYGDropFailure.notSaved(error, subject: .init(kind)))
+        if case .unsupportedFile? = error as? WYSIWYGMediaAssetImporter.ImportError {
+            canvas.reportDropFailure(WYSIWYGDropFailure.unsupportedFile)
+        } else {
+            canvas.reportDropFailure(WYSIWYGDropFailure.notSaved(error, subject: .init(kind)))
+        }
         return
     }
     canvas.trackMedia([path])
