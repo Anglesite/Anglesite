@@ -90,6 +90,10 @@ public actor HTTPTransport: MCPTransport {
         if let bearerToken { request.setValue("Bearer \(bearerToken.value)", forHTTPHeaderField: "Authorization") }
         request.httpBody = try JSONSerialization.data(withJSONObject: message.rawValue, options: [])
 
+        #if os(Windows)
+        if LocalHTTP.canReach(request.url) { return try await sendWithinThisPC(request) }
+        #endif
+
         // Must not fully buffer a `text/event-stream` response: URLSession treats it as an
         // indefinite stream on a keep-alive connection, so reading the whole body (`data(for:)`)
         // never completes (it waits for the socket to close, which doesn't happen) — it hangs.
@@ -176,6 +180,42 @@ public actor HTTPTransport: MCPTransport {
         }
     }
 
+    #if !canImport(Darwin)
+    /// Sends the message to a container on this computer, where `URLSession` can wait for ever
+    /// (``LocalHTTP``). The time limits of the calls are those of ``MCPClient``.
+    func sendWithinThisPC(_ request: URLRequest) async throws {
+        var request = request
+        request.timeoutInterval = 24 * 60 * 60
+        let answer: LocalHTTP.Response
+        do {
+            answer = try await LocalHTTP.answer(to: request) { $0.isEventStream && $0.body.hasEvent }
+        } catch let error as CancellationError {
+            throw error
+        } catch {
+            throw HTTPError.sessionLost
+        }
+        switch answer.status {
+        case 202: return
+        case 404: throw HTTPError.sessionLost
+        case 200: break
+        case 400: throw Self.staleSidecarDetail(in: answer.body).map { .staleSidecarProtocol(detail: $0) } ?? HTTPError.http(status: 400)
+        default: throw HTTPError.http(status: answer.status)
+        }
+        guard answer.isEventStream else {
+            if !answer.body.isEmpty, let value = decodeData(answer.body) { continuation.yield(value) }
+            return
+        }
+        var dataLines: [String] = []
+        let lines = String(decoding: answer.body, as: UTF8.self).split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        for line in lines + [""] {
+            if case .complete(let value) = accumulateSSELine(String(line), into: &dataLines) {
+                if let value { continuation.yield(value) }
+                return
+            }
+        }
+    }
+    #endif
+
     /// One line of SSE parsing shared by both platform read loops: accumulates `data:` payload
     /// lines, and on a blank line (event terminator) reports the decoded event so the caller can
     /// yield it and stop reading (one POSTed request yields exactly one response message).
@@ -234,3 +274,19 @@ public actor HTTPTransport: MCPTransport {
         return message
     }
 }
+
+#if !canImport(Darwin)
+extension LocalHTTP.Response {
+    fileprivate var isEventStream: Bool { headers["content-type"]?.lowercased().contains("text/event-stream") == true }
+}
+
+extension Data {
+    /// Whether a whole event with data came, which an empty line ends.
+    fileprivate var hasEvent: Bool {
+        [Data("\n\n".utf8), Data("\r\n\r\n".utf8)].contains { mark in
+            guard let data = firstRange(of: Data("data:".utf8)) else { return false }
+            return self[data.upperBound...].firstRange(of: mark) != nil
+        }
+    }
+}
+#endif
