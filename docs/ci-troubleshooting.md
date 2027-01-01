@@ -113,7 +113,7 @@ code uses something newer than Swift 6.3 or the macOS 26 SDK outside a
 ## `build-test` — main macOS build/test
 
 **What it runs:** checks out the sibling `anglesite-skills` plugin (pinned to
-a specific tag — see `ref: v1.17.0` in the job), installs its deps, verifies
+a specific tag — see `ref: v1.18.0` in the job), installs its deps, verifies
 the `container-image.json`, `website-template.json` and `emdash-site.json`
 attributions manifests, builds the package in debug, runs the full `swift test --parallel`
 (skipping the timing-sensitive filter), then runs the timing-sensitive
