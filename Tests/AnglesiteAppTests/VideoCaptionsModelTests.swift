@@ -153,7 +153,7 @@ struct VideoCaptionsModelTests {
         #expect(model.rows.count == 2)
     }
 
-    private static let silent: [(Result<[CaptionDraft.Word], SpeechReadingError>, String)] = [
+    nonisolated private static let silent: [(Result<[CaptionDraft.Word], SpeechReadingError>, String)] = [
         (.success([]), "no words"), (.failure(.noSound), "no sound"), (.failure(.unreadable), "can't read"),
     ]
 
