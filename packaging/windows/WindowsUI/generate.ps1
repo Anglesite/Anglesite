@@ -49,6 +49,13 @@ $arguments = "$packages\arguments.rsp"
 if ($LASTEXITCODE) { throw 'swiftwinrt failed.' }
 Move-Item "$output\Sources" $generated
 
+# For a property that is an array of objects the tool writes [Type!], which Swift does not allow.
+foreach ($file in Get-ChildItem "$generated\WinUI" -Filter *.swift) {
+  $code = [IO.File]::ReadAllText($file.FullName)
+  $fixed = $code -replace '(?m)^(    public var \w+ : \[[\w.]+)!\] \{', '$1?] {'
+  if ($fixed -ne $code) { [IO.File]::WriteAllText($file.FullName, $fixed) }
+}
+
 $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'win-arm64' } else { 'win-x64' }
 $resources = "$PSScriptRoot\Sources\WindowsUISupport\Generated"
 New-Item -ItemType Directory -Force $resources | Out-Null

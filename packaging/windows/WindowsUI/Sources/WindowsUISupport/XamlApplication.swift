@@ -11,14 +11,13 @@ open class XamlApplication: Application, IXamlMetadataProvider {
     /// Called one time, when the app starts. Make and show the first window here.
     open func launched() {}
 
-    @_spi(WinRTImplements)
-    override public func onLaunched(_ args: LaunchActivatedEventArgs?) {
+    override public func onLaunched(_ args: LaunchActivatedEventArgs!) throws {
         resources.mergedDictionaries.append(XamlControlsResources())
         launched()
     }
 
-    public func getXamlType(_ type: TypeName) throws -> IXamlType! { try controls.getXamlType(type) }
-    public func getXamlType(_ fullName: String) throws -> IXamlType! { try controls.getXamlType(fullName) }
+    public func getXamlType(_ type: TypeName) throws -> AnyIXamlType! { try controls.getXamlType(type) }
+    public func getXamlType(_ fullName: String) throws -> AnyIXamlType! { try controls.getXamlType(fullName) }
 
     override open func queryInterface(_ iid: WindowsFoundation.IID) -> IUnknownRef? {
         guard iid == __ABI_Microsoft_UI_Xaml_Markup.IXamlMetadataProviderWrapper.IID else { return super.queryInterface(iid) }
