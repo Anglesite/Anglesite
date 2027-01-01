@@ -65,6 +65,27 @@ struct DesignSettingsModelTests {
         #expect(css.contains("--color-primary: #2563eb;"))
     }
 
+    @Test("an import of tokens fills the form, and a save writes also what the form can't show") @MainActor
+    func importsTokens() throws {
+        let package = try Self.package(designMD: nil, css: Self.css.replacing("--radius-sm", with: "--font-size-h1: 2em;\n  --radius-sm"))
+        let model = DesignSettingsModel(package: package)
+        let file = try DesignTokensImport(data: Data(#"""
+            {"color": {"$type": "color", "primary": {"$value": "#14532d"}},
+             "radius": {"$type": "dimension", "sm": {"$value": "3px"}},
+             "font-size": {"$type": "dimension", "h1": {"$value": "48px"}}, "motion": {"$type": "duration", "a": {"$value": "1s"}}}
+            """#.utf8))
+        let found = model.changes(from: file)
+        #expect(found.changes.map(\.token) == ["color-primary", "font-size-h1", "radius-sm"])
+        #expect(!model.hasChanges)
+        model.use(found.changes)
+        #expect(model.colors[0].value == "#14532d")
+        #expect(model.corners == .custom && model.offersCustomCorners)
+        #expect(model.changes(from: file).changes.isEmpty)
+        model.save()
+        let css = try String(contentsOf: package.sourceURL.appendingPathComponent("src/styles/global.css"), encoding: .utf8)
+        #expect(css.contains("--color-primary: #14532d;") && css.contains("--font-size-h1: 48px;") && css.contains("--radius-sm: 3px;"))
+    }
+
     @Test("a first save writes the colour to global.css and a whole DESIGN.md that is the owner's") @MainActor
     func firstSave() throws {
         let package = try Self.package(designMD: nil)

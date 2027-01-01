@@ -169,7 +169,7 @@ enum CSSTokenValue {
         "lab": ("lab", [100, 125, 125]), "lch": ("lch", [100, 150, 360]),
         "oklab": ("oklab", [1, 0.4, 0.4]), "oklch": ("oklch", [1, 0.4, 360]),
     ]
-    private static let spaces: Set<String> = [
+    static let spaces: Set<String> = [
         "srgb", "srgb-linear", "display-p3", "a98-rgb", "prophoto-rgb", "rec2020", "xyz-d65", "xyz-d50",
     ]
     private static let named = ["black": "#000000", "white": "#ffffff", "transparent": "#00000000"]

@@ -497,7 +497,7 @@
     "A BCP 47 language tag, e.g. \"en\", \"fr-CA\", \"es\". Screen readers and search engines use this to pronounce and index your content correctly." : {
 
     },
-    "A file with these colors, fonts and sizes, for tools such as Figma and Penpot." : {
+    "A file with colors, fonts and sizes, from and for tools such as Figma and Penpot." : {
 
     },
     "A place where a long word can go on in the next line, only when the line is full." : {
@@ -1066,6 +1066,9 @@
 
     },
     "Anglesite can't publish to it, because its features keep their data in more than one database. With a new name, that site stays as it is." : {
+
+    },
+    "Anglesite can't read this file. Choose a file with design tokens from a design tool or from another website." : {
 
     },
     "Anglesite can't read this sign-in" : {
@@ -2718,6 +2721,9 @@
     },
     "Change Style" : {
       "comment" : "Edit ▸ Undo after a change in the Style tab"
+    },
+    "changes to" : {
+
     },
     "Changes go live when you publish the site." : {
 
@@ -5429,6 +5435,9 @@
 
     },
     "Import from Phone" : {
+
+    },
+    "Import Tokens…" : {
 
     },
     "Importing…" : {
@@ -9638,6 +9647,15 @@
     "This code runs the service's own program on your page, so Anglesite didn't add it. Look for an embed code that starts with “iframe”, or paste the address." : {
 
     },
+    "This file changes ^[%lld value](inflect: true)" : {
+
+    },
+    "This file has no value that your website can use and doesn't have yet." : {
+
+    },
+    "This file only points to other files. Choose one that has the colors and sizes in it." : {
+
+    },
     "This form can't show all of this value. Change it in the file yourself." : {
 
     },
@@ -10755,6 +10773,9 @@
     "Use the Theme's Colors" : {
 
     },
+    "Use These Values" : {
+
+    },
     "Use this domain as your Bluesky handle" : {
 
     },
@@ -11666,6 +11687,12 @@
 
     },
     "Your website belongs to you. It’s stored on your Mac, and you can take it anywhere." : {
+
+    },
+    "Your website changes when you click Save in Design Settings." : {
+
+    },
+    "Your website has no place for ^[%lld other value](inflect: true) in this file." : {
 
     },
     "Your website is online. You can connect a domain that you have, or buy one. Before you buy one, Anglesite shows the price and asks you." : {
