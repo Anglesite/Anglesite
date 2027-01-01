@@ -4,7 +4,7 @@ import Testing
 
 @Suite("Change a drawing")
 struct SVGDrawingTests {
-    private static let start = #"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 80">"#
+    private static let start = #"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450">"#
     private let theme = DrawingTheme.standard
 
     private func drawing(_ content: String) throws -> SVGDrawing { SVGDrawing(try SVGDocument(source: Self.start + content + "</svg>")) }
@@ -37,7 +37,7 @@ struct SVGDrawingTests {
         var drawing = SVGDrawing(size: CGSize(width: 800, height: 450))
         #expect(drawing.viewBox == CGRect(x: 0, y: 0, width: 800, height: 450))
         let none = DrawingShape.Style(fill: .none, stroke: .fixed("#ff0000"), lineWidth: 2)
-        let id = drawing.add(DrawingShape.rectangle(CGRect(x: 1, y: 2.04, width: 3.333, height: 4), style: none, theme: theme))
+        let id = drawing.add(.rectangle(CGRect(x: 1, y: 2.04, width: 3.333, height: 4)), style: none, theme: theme)
         #expect(drawing.parts.map(\.id) == [id])
         #expect(drawing.svg == """
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450">
@@ -55,6 +55,9 @@ struct SVGDrawingTests {
         #expect(drawing.description == "Rows & <stands>")
         drawing.description = ""
         #expect(content(drawing) == "\n  <rect/>\n")
+        var titled = try self.drawing("<title>T</title>\n<desc lang='en'>old</desc>")
+        titled.description = "new"
+        #expect(content(titled) == "<title>T</title>\n<desc lang='en'>new</desc>")
     }
 
     // MARK: - Geometry
@@ -80,6 +83,10 @@ struct SVGDrawingTests {
         Change(#"<rect x="5%"/>"#, #"<rect x="5%" transform="translate(10 -5)"/>"#),
         Change(#"<text><tspan x="1">a</tspan></text>"#, #"<text transform="translate(10 -5)"><tspan x="1">a</tspan></text>"#),
         Change(##"<use href="#a"/>"##, ##"<use href="#a" transform="translate(10 -5)"/>"##),
+        Change(#"<rect x="1" clip-path="url(#c)"/>"#, #"<rect x="1" clip-path="url(#c)" transform="translate(10 -5)"/>"#),
+        Change(#"<rect x="1" style="fill:URL(#g)"/>"#, #"<rect x="1" style="fill:URL(#g)" transform="translate(10 -5)"/>"#),
+        Change(#"<text x="1"><tspan fill="url(#g)">a</tspan></text>"#, #"<text x="1" transform="translate(10 -5)"><tspan fill="url(#g)">a</tspan></text>"#),
+        Change(#"<path d="M0 0L50 0M45 -3L50 0L45 3"/>"#, #"<path d="M10 -5L60 -5M55 -8L60 -5L55 -2"/>"#),
         Change(#"<g transform="translate(1)"/>"#, #"<g transform="translate(11 -5)"/>"#),
         Change(#"<g transform="translate(1,2) rotate(45)"/>"#, #"<g transform="translate(11 -3) rotate(45)"/>"#),
         Change(#"<rect x="1" transform="rotate(45)"/>"#, #"<rect x="1" transform="translate(10 -5) rotate(45)"/>"#),
@@ -91,6 +98,23 @@ struct SVGDrawingTests {
         var drawing = try drawing(around.0 + change.before + around.1)
         drawing.move([drawing.parts[1].id], x: 10, y: -5)
         #expect(content(drawing) == around.0 + change.after + around.1)
+    }
+
+    @Test("A small drawing keeps its form: the numbers are as exact as its view box needs")
+    func smallViewBox() throws {
+        func moved(_ size: String, _ path: String, by distance: Double) throws -> String? {
+            var drawing = SVGDrawing(try SVGDocument(source: "<svg viewBox='0 0 \(size) \(size)'><path d='\(path)'/></svg>"))
+            drawing.move([drawing.parts[0].id], x: distance, y: 0)
+            return drawing.document.root.elements[0]["d"]
+        }
+        #expect(try moved("24", "M12.02 2.54C6.47 2.540 2.06 6.99 2.06 12.53Z", by: 1) == "M13.02 2.54C7.47 2.540 3.06 6.99 3.06 12.53Z")
+        #expect(try moved("1", "M0.12 0.25L0.37 0.44Z", by: 0.02) == "M0.14 0.25L0.39 0.44Z")
+
+        var icon = SVGDrawing(size: CGSize(width: 1, height: 1))
+        let id = icon.add(.words("a", at: CGPoint(x: 0, y: 0.5), size: 0.2), theme: theme)
+        icon.resize(id, from: CGRect(x: 0, y: 0.4, width: 0.1, height: 0.1), to: CGRect(x: 0, y: 0.4, width: 0.05, height: 0.05))
+        #expect(icon.svg.contains(#"font-size="0.1""#))
+        #expect(!icon.svg.contains("e-"))
     }
 
     private static let sizes: [Change] = [
@@ -122,9 +146,8 @@ struct SVGDrawingTests {
 
     @Test("An arrow is one path, and its head follows its end and its width")
     func arrow() {
-        var drawing = SVGDrawing(size: CGSize(width: 100, height: 100))
-        let style = DrawingShape.Style(lineWidth: 4)
-        let id = drawing.add(DrawingShape.arrow(from: CGPoint(x: 0, y: 50), to: CGPoint(x: 50, y: 50), style: style, theme: theme))
+        var drawing = SVGDrawing(size: CGSize(width: 800, height: 450))
+        let id = drawing.add(.arrow(from: CGPoint(x: 0, y: 50), to: CGPoint(x: 50, y: 50)), theme: theme)
         #expect(drawing.parts[0].kind == .arrow)
         #expect(drawing.parts[0].fill == DrawingColor.none)
         #expect(drawing.parts[0].stroke == .theme(.text))
@@ -132,16 +155,27 @@ struct SVGDrawingTests {
         drawing.setEnds(of: id, start: CGPoint(x: 0, y: 0), end: CGPoint(x: 0, y: 60))
         #expect(drawing.parts[0].ends == [CGPoint(x: 0, y: 0), CGPoint(x: 0, y: 60)])
         drawing.setLineWidth(8, of: id)
-        #expect(drawing.svg.contains(#"d="M0 0L0 60M14.6 36.1L0 60L-14.6 36.1""#))
+        #expect(drawing.svg.contains(#"d="M0 0L0 60M18.8 29.3L0 60L-18.8 29.3""#))
         drawing.move([id], x: 20, y: 0)
         #expect(drawing.parts[0].ends == [CGPoint(x: 20, y: 0), CGPoint(x: 20, y: 60)])
+    }
+
+    @Test("Another program's arrow is a shape, and a line with a transform has no ends to drag")
+    func otherLines() throws {
+        var drawing = try drawing(#"<path d="M0 0L50 0M45 -3L50 0L45 3"/><line x2="10" transform="translate(100 0) scale(2)"/>"#)
+        #expect(drawing.parts.map(\.kind) == [.shape, .line])
+        #expect(drawing.parts.map(\.ends) == [nil, nil])
+        let before = drawing
+        for part in drawing.parts { drawing.setEnds(of: part.id, start: .zero, end: CGPoint(x: 9, y: 9)) }
+        #expect(drawing == before)
     }
 
     @Test("A line that was drawn by hand is smooth, and a press is a dot")
     func freehand() {
         let points = [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 1), CGPoint(x: 10, y: 0), CGPoint(x: 20, y: 10), CGPoint(x: 21, y: 11)]
-        #expect(DrawingShape.smoothPath(points) == "M0 0Q10 0 15 5L21 11")
-        #expect(DrawingShape.smoothPath([CGPoint(x: 3, y: 4)]) == "M3 4L3 4")
+        let numbers = DrawingNumbers(for: CGRect(x: 0, y: 0, width: 800, height: 450))
+        #expect(DrawingShape.smoothPath(points, distance: 5, numbers) == "M0 0Q10 0 15 5L21 11")
+        #expect(DrawingShape.smoothPath([CGPoint(x: 3, y: 4)], distance: 5, numbers) == "M3 4L3 4")
     }
 
     // MARK: - Words, order and groups
@@ -206,6 +240,15 @@ struct SVGDrawingTests {
         var turned = try drawing(#"<g transform="rotate(9)"><rect transform="scale(2)"/></g>"#)
         _ = turned.ungroup(turned.parts[0].id)
         #expect(content(turned).trimmingCharacters(in: .whitespacesAndNewlines) == #"<rect transform="rotate(9) scale(2)"/>"#)
+        var described = try drawing("<g><desc>inner</desc><rect/></g>")
+        #expect(described.description == "")
+        let parts = described.ungroup(described.parts[0].id)
+        #expect(parts == nil)
+        // A clip moves with the part that uses it, and a comment is never lost.
+        var clipped = try drawing(#"<g transform="rotate(9)"><!-- keep --><clipPath id="c"><rect/></clipPath><rect clip-path="url(#c)"/></g>"#)
+        let ids = clipped.ungroup(clipped.parts[0].id)
+        #expect(ids == clipped.parts.map(\.id))
+        #expect(content(clipped) == "\n  <!-- keep -->\n  <clipPath id=\"c\"><rect/></clipPath>\n  <rect clip-path=\"url(#c)\" transform=\"rotate(9)\"/>")
     }
 
     // MARK: - Colors
@@ -258,19 +301,31 @@ struct SVGDrawingTests {
         }
     }
 
+    @Test("A part without a color has the one of the file")
+    func inheritedColors() throws {
+        func part(_ root: String) throws -> SVGDrawing.Part { SVGDrawing(try SVGDocument(source: "<svg \(root)><path/></svg>")).parts[0] }
+        let icon = try part("fill='none' stroke='#f00' stroke-width='2'")
+        #expect(icon.fill == DrawingColor.none)
+        #expect(icon.stroke == .fixed("#ff0000"))
+        #expect(icon.lineWidth == 2)
+        #expect(try part("stroke='currentColor'").stroke == nil)
+        let styled = try part("style='fill:none;stroke-width:2'")
+        #expect(styled.fill == nil)
+        #expect(styled.lineWidth == nil)
+    }
+
     @Test("A style or a name of the file's own is found", arguments: ["<style>a{}</style>", "<g><style/></g>", "<g><path id='a'/></g>"] as [String])
     func ownStyles(content: String) throws { #expect(try drawing(content).hasItsOwnStyles) }
 
     @Test("All that the tools make passes the safety check with no change")
     func toolsMakeSafeFiles() throws {
         var drawing = SVGDrawing(size: CGSize(width: 800, height: 450))
-        let box = CGRect(x: 10, y: 10, width: 100, height: 50), points = [CGPoint(x: 0, y: 0), CGPoint(x: 90, y: 40)], style = DrawingShape.Style()
-        drawing.add(DrawingShape.rectangle(box, style: style, theme: theme))
-        drawing.add(DrawingShape.ellipse(box, style: style, theme: theme))
-        drawing.add(DrawingShape.line(from: points[0], to: points[1], style: style, theme: theme))
-        drawing.add(DrawingShape.arrow(from: points[0], to: points[1], style: style, theme: theme))
-        drawing.add(DrawingShape.freehand(points, style: style, theme: theme))
-        drawing.add(DrawingShape.words("Gate </text><script>", at: points[1], theme: theme))
+        let box = CGRect(x: 10, y: 10, width: 100, height: 50), points = [CGPoint(x: 0, y: 0), CGPoint(x: 90, y: 40)]
+        let shapes: [DrawingShape] = [
+            .rectangle(box), .ellipse(box), .line(from: points[0], to: points[1]), .arrow(from: points[0], to: points[1]), .freehand(points),
+            .words("Gate </text><script>", at: points[1], size: 28),
+        ]
+        for shape in shapes { drawing.add(shape, theme: theme) }
         drawing.description = "]]> & \"both\""
         drawing.useTheme(theme)
         let result = try SVGCleaner.clean(Data(drawing.svg.utf8))

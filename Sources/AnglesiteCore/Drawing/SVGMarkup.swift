@@ -128,7 +128,7 @@ extension SVGNode {
 
     /// Whether this is only space between elements.
     var isSpace: Bool {
-        if case .text(let source) = self { source.allSatisfy(\.isWhitespace) } else { false }
+        if case .text(let source) = self { source.utf8.allSatisfy { [0x20, 0x09, 0x0A, 0x0D].contains($0) } } else { false }
     }
 }
 
@@ -209,15 +209,17 @@ enum SVGText {
     static func plain(_ source: String) -> String? {
         if source.hasPrefix("<![CDATA[") { return String(source.dropFirst("<![CDATA[".count).dropLast("]]>".count)) }
         guard source.utf8.contains(UInt8(ascii: "&")) else { return source }
-        var plain = ""
-        var rest = Substring(source)
+        // By code points, as a browser reads it: for a `Character`, an accent after the `&` is a part of it.
+        var plain = String.UnicodeScalarView()
+        var rest = source.unicodeScalars[...]
         while let start = rest.firstIndex(of: "&") {
             plain += rest[..<start]
-            guard let end = rest[start...].firstIndex(of: ";"), let character = character(rest[rest.index(after: start)..<end]) else { return nil }
-            plain.unicodeScalars.append(character)
+            guard let end = rest[start...].firstIndex(of: ";"),
+                  let character = character(Substring(rest[rest.index(after: start)..<end])) else { return nil }
+            plain.append(character)
             rest = rest[rest.index(after: end)...]
         }
-        return plain + rest
+        return String(plain + rest)
     }
 
     private static func character(_ name: Substring) -> Unicode.Scalar? {
@@ -240,7 +242,7 @@ enum SVGText {
     /// text is replaced: a name that stands for markup, a file or another name makes the file unreadable,
     /// so a small file can't grow into a large one.
     static func replacingDeclaredNames(in source: String) throws(SVGReadError) -> String {
-        guard let type = source.firstMatch(of: #/<!DOCTYPE[^>\[]*\[(?<names>[^\]]*)\]\s*>/#) else { return source }
+        guard let type = source.firstMatch(of: #/<!DOCTYPE[^>\[]*\[(?<names>[^\]]*)\]\s*>/#.matchingSemantics(.unicodeScalar)) else { return source }
         var text = source[type.range.upperBound...]
         for name in type.output.names.matches(of: #/<!ENTITY\s+(?<name>[\w.\-]+)\s+(?:"(?<double>[^"<&%]{0,300})"|'(?<single>[^'<&%]{0,300})')\s*>/#).prefix(50) {
             let value = name.output.double ?? name.output.single ?? "", reference = "&\(name.output.name);"
@@ -280,7 +282,8 @@ private struct SVGReader {
         while position < bytes.count {
             if starts(with: "<!--") {
                 let comment = try through("-->", from: 4)
-                guard !comment.dropFirst(4).dropLast(3).contains("--"), !comment.hasSuffix("--->") else { throw .damaged }
+                // XML has no `--` in a comment, and no `-` at its end.
+                guard !Self.contains("--", in: comment.utf8.dropFirst(4).dropLast(2)) else { throw .damaged }
                 try add(.comment(comment))
             } else if starts(with: "<![CDATA[") {
                 guard !open.isEmpty else { throw .damaged }
@@ -310,7 +313,7 @@ private struct SVGReader {
                 let start = position
                 while position < bytes.count, bytes[position] != UInt8(ascii: "<") { position += 1 }
                 let text = try string(start..<position)
-                guard SVGText.plain(text) != nil, !text.contains("]]>") else { throw .damaged }
+                guard SVGText.plain(text) != nil, !Self.contains("]]>", in: text.utf8[...]) else { throw .damaged }
                 try add(.text(text))
             }
         }
@@ -340,7 +343,7 @@ private struct SVGReader {
             guard let last = bytes[first...].firstIndex(of: quote) else { throw .damaged }
             position = last + 1
             let source = try string(first..<last)
-            guard !source.contains("<"), let value = SVGText.plain(source), !attributes.contains(where: { $0.name == attribute }) else { throw .damaged }
+            guard !source.utf8.contains(UInt8(ascii: "<")), let value = SVGText.plain(source), !attributes.contains(where: { $0.name == attribute }) else { throw .damaged }
             attributes.append(.init(name: attribute, value: value, source: try string(start..<position)))
         }
     }
@@ -372,6 +375,11 @@ private struct SVGReader {
     private func string(_ range: Range<Int>) throws(SVGReadError) -> String {
         guard bytes[range].allSatisfy({ $0 >= 0x20 || Self.isSpace($0) }) else { throw .damaged }
         return String(decoding: bytes[range], as: UTF8.self)
+    }
+
+    /// Whether bytes of a text have the ASCII text `mark` in them.
+    private static func contains(_ mark: String, in text: Substring.UTF8View) -> Bool {
+        text.indices.contains { text[$0...].starts(with: mark.utf8) }
     }
 
     private static func isSpace(_ byte: UInt8) -> Bool { [0x20, 0x09, 0x0A, 0x0D].contains(byte) }

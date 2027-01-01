@@ -19,13 +19,15 @@ public enum DrawingColor: Hashable, Sendable {
     /// A color that is always the same, as `#rrggbb`.
     case fixed(String)
 
-    /// The color that an element says, or `nil` when it says it in a way that the editor doesn't know.
-    init?(_ element: SVGElement, for use: Use) {
+    /// The color that an element has, or `nil` when the file says it in a way that the editor doesn't know.
+    /// An element without one has the color of `root`, the `<svg>` that it is in.
+    init?(_ element: SVGElement, for use: Use, in root: SVGElement) {
         if let role = Self.role(of: element, for: use) {
             self = .theme(role)
             return
         }
-        switch element[use.rawValue]?.trimmingCharacters(in: .whitespaces).lowercased() {
+        if element[use.rawValue] == nil, root["class"] != nil || root["style"]?.contains(use.rawValue) == true { return nil }
+        switch (element[use.rawValue] ?? root[use.rawValue])?.trimmingCharacters(in: .whitespaces).lowercased() {
         case nil: self = use == .fill ? .fixed("#000000") : .none // SVG's own
         case "none"?: self = .none
         case let color?:

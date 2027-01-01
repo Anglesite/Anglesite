@@ -12,7 +12,7 @@ struct SVGCleanerTests {
 
     @Test("A file that nobody changed is written letter for letter", arguments: [
         #"<?xml version="1.0"?>"# + "\n<!-- by hand -->\n<svg  xmlns='http://www.w3.org/2000/svg'\n  viewBox = \"0 0 1 1\" >\r\n\t<path d='M0 0' /><text>a &amp; b &#xE9; <![CDATA[<c>]]></text >\n</svg >\n",
-        "<svg/>", "<svg><g></g><g/></svg>", "<svg><text>日本語 \"quotes\" 'too'</text></svg>",
+        "<svg/>", "<svg><g></g><g/></svg>", "<svg><text>日本語 \"quotes\" 'too' \u{600}&amp;\u{301}</text></svg>",
     ] as [String])
     func roundTrip(source: String) throws { #expect(try SVGDocument(source: source).source == source) }
 
@@ -29,7 +29,7 @@ struct SVGCleanerTests {
     @Test("A file with a mistake in its XML is refused", arguments: [
         "<svg>", "<svg></g></svg>", "<svg><g></svg></g>", "<svg a=1/>", "<svg a='1' a='2'/>", "<svg a='1'b='2'/>", "<svg a='<'/>", "<svg>&nbsp;</svg>",
         "<svg/><svg/>", "<svg/>text", "<svg><!-- a -- b --></svg>", "<svg><!-- a", "<svg>]]></svg>", "<svg>\u{0}</svg>", "<svg>&#0;</svg>", "<svg><-g/></svg>",
-        "<svg><![CDATA[a</svg>", "<svg a='1/>", "<svg><!DOCTYPE svg></svg>", "<!DOCTYPE svg [<!ENTITY a '<g/>'>]><svg>&a;</svg>",
+        "<svg><![CDATA[a</svg>", "<svg a='1/>", "<svg><!DOCTYPE svg></svg>", "<svg>&\u{301}</svg>", "<svg><!-- --\u{301} --></svg>", "<svg><!-- a ---></svg>", "<!DOCTYPE svg [<!ENTITY a '<g/>'>]><svg>&a;</svg>",
         "<!DOCTYPE svg [<!ENTITY a SYSTEM 'file:///etc/passwd'>]><svg>&a;</svg>",
     ] as [String])
     func damaged(source: String) { #expect(throws: SVGReadError.damaged) { try SVGDocument(source: source) } }
@@ -116,6 +116,22 @@ struct SVGCleanerTests {
         Attack("<animate attributeName='href' to='javascript:a()'/>", "", .animation),
         Attack("<set attributeName=' XLINK:HREF ' to='javascript:a()'/>", "", .animation),
         Attack("<set attributeName='onclick' to='a()'/>", "", .animation),
+        // What looks like a comment in CSS, and isn't one.
+        Attack("<style>a{content:&quot;/*&quot;}rect{fill:url(//example.com)}</style>", "", .address),
+        Attack("<rect style='font-family:&quot;/*&quot;;fill:url(//example.com)'/>", "<rect/>", .address),
+        Attack("<rect style='a:\\/*;fill:url(//example.com)'/>", "<rect/>", .address),
+        Attack("<rect style='/* url(//example.com) */'/>", "<rect/>", .address),
+        // An accent after a mark, or another character that Swift joins with it.
+        Attack("<rect style='a:/**/\u{301};fill:url(//example.com)'/>", "<rect/>", .address),
+        Attack("<rect style='/*\u{600}&#42;/fill:url(//example.com)'/>", "<rect/>", .address),
+        Attack("<rect style='fill:url(\u{301}//example.com)'/>", "<rect/>", .address),
+        Attack("<rect style='fill:\u{600}url(//example.com)'/>", "<rect/>", .address),
+        Attack("<rect style='fill:\\75\r\nrl(//example.com)'/>", "<rect/>", .address),
+        Attack("<use href='https://example.com/#a'/>", "", .address),
+        Attack("<!-->\u{301}\u{600}<img src=x onerror=a() \u{600}>-->", "", nil),
+        Attack("<set attributename='href' to='//example.com/a.png'/>", "", .animation),
+        Attack("<set attributeName='fill' AttributeName='href' to='//example.com/a.png'/>", "", .animation),
+        Attack("<set attributeName='\u{600}href' to='//example.com/a.png'/>", "", .animation),
         // A web page ends these comments at once, and would run what comes after.
         Attack("<!--><script>a()</script>-->", "", nil),
         Attack("<!---><script>a()</script>-->", "", nil),
