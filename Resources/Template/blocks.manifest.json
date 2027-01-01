@@ -112,7 +112,24 @@
       "name": "Tilt Card",
       "description": "A card that tilts in 3D as the pointer moves over it.",
       "icon": null,
-      "propEditors": [],
+      "propEditors": [
+        {
+          "prop": "title",
+          "editor": "text"
+        },
+        {
+          "prop": "body",
+          "editor": "text"
+        },
+        {
+          "prop": "imageSrc",
+          "editor": "image"
+        },
+        {
+          "prop": "imageAlt",
+          "editor": "text"
+        }
+      ],
       "slots": [],
       "placement": {
         "allowedParents": null

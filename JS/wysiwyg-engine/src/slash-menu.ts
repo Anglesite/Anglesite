@@ -88,7 +88,9 @@ export class SlashMenu {
     const selection = this.#doc.getSelection();
     selection?.removeAllRanges();
     selection?.addRange(command.range);
-    this.#typing.put(item.block);
+    // The host asks for the formula first, and then puts it at the caret.
+    if (item.block.componentName === "math") this.#richText.askForFormula();
+    else this.#typing.put(item.block);
   }
 
   close(): void {

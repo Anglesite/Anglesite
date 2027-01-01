@@ -131,3 +131,11 @@ test("searchEntries: newest first, capped at limit", () => {
   assert.equal(results.length, 1);
   assert.equal(results[0].url, "/blog/new");
 });
+
+test("searchEntries finds a word that has a reading over each character", () => {
+  const index = buildSearchIndex([
+    { collection: "notes", id: "tokyo", data: { publishDate: new Date("2027-01-01") }, body: "<ruby>東<rt>とう</rt>京<rt>きょう</rt></ruby>は大きい。" },
+  ]);
+  assert.equal(searchEntries(index, "東京").length, 1);
+  assert.equal(searchEntries(index, "とうきょう").length, 1);
+});

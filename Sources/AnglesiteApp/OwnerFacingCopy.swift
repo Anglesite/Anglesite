@@ -283,6 +283,9 @@ enum OwnerFacingCopy {
             // that a normal backup or publish would send still hold it.
             title = String(localized: "Passwords or keys in earlier versions")
             consequence = String(localized: "Earlier saved versions of your site hold a settings file that can contain passwords or keys. Sending your site the usual way would send those versions too.")
+        case .sharedFile:
+            title = String(localized: "A file that your team can't get")
+            consequence = String(localized: "Its name or its size doesn't work on every computer of your team, so their copies would stop getting changes.")
         case .appOwnedScriptRestored:
             // #1958: the scan's own message is already owner-phrased ("your safety check had been
             // changed; it's been restored"), so it leads; only the file paths stay in detail.

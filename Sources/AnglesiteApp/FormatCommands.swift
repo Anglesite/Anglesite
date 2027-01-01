@@ -83,12 +83,51 @@ struct FormatCommands: Commands {
             .disabled(wysiwygController == nil ? markdownController == nil || markdown == nil : command == nil)
     }
 
-    /// A format with a value, such as a date, that a small window over the text asks for. Only on a page.
-    private func valueFormat(_ title: LocalizedStringKey, _ kind: WYSIWYGValueEdit.Kind, _ format: WYSIWYGTextBar.Format) -> some View {
+    /// A format with a value, such as a date, that a small window over the text asks for. `markdown` opens
+    /// it in a post, and is `nil` where that has no place for the value.
+    private func valueFormat(
+        _ title: LocalizedStringKey, _ kind: WYSIWYGValueEdit.Kind, _ format: WYSIWYGTextBar.Format, markdown: (() -> Void)? = nil
+    ) -> some View {
         Toggle(title, isOn: Binding(
             get: { wysiwygController?.selectionFormats.contains(format) ?? false },
-            set: { _ in wysiwygController?.presentValueEditor(kind) }))
-            .disabled(wysiwygController == nil)
+            set: { _ in
+                if let wysiwygController { wysiwygController.presentValueEditor(kind) } else { markdown?() }
+            }))
+            .disabled(wysiwygController == nil && markdown == nil)
+    }
+
+    // MARK: - Style
+
+    private var canStyle: Bool {
+        if let wysiwygController { return wysiwygController.canStyleSelection }
+        return markdownController?.textType.map { $0 != "pre" } ?? false
+    }
+
+    private func copyStyle() {
+        if let wysiwygController { wysiwygController.copyStyle() } else { markdownController?.copyStyle?() }
+    }
+
+    private func pasteStyle() {
+        guard let style = TextStyleClipboard.shared.style else { return }
+        if let wysiwygController { wysiwygController.pasteStyle(style) } else { markdownController?.pasteStyle?(style) }
+    }
+
+    // MARK: - Alignment and direction
+
+    /// Gray in a post: Markdown has no mark for the alignment or the direction of a text.
+    private func alignment(
+        _ title: LocalizedStringKey, _ alignment: WYSIWYGTextLayout.Alignment, _ shortcut: KeyEquivalent? = nil
+    ) -> some View {
+        Toggle(title, isOn: Binding(
+            get: { wysiwygController?.textLayout?.alignment == alignment }, set: { _ in wysiwygController?.align(alignment) }))
+            .keyboardShortcut(shortcut.map { KeyboardShortcut($0) })
+            .disabled(wysiwygController?.textLayout == nil)
+    }
+
+    private func direction(_ title: LocalizedStringKey, _ direction: WYSIWYGTextLayout.Direction) -> some View {
+        Toggle(title, isOn: Binding(
+            get: { wysiwygController?.textLayout?.direction == direction }, set: { _ in wysiwygController?.setDirection(direction) }))
+            .disabled(wysiwygController?.textLayout == nil)
     }
 
     // MARK: - List levels
@@ -121,8 +160,12 @@ struct FormatCommands: Commands {
 
                 Divider()
 
-                PlannedItem("Copy Style", shortcut: "c", modifiers: [.command, .option])
-                PlannedItem("Paste Style", shortcut: "v", modifiers: [.command, .option])
+                Button("Copy Style", action: copyStyle)
+                    .keyboardShortcut("c", modifiers: [.command, .option])
+                    .disabled(!canStyle)
+                Button("Paste Style", action: pasteStyle)
+                    .keyboardShortcut("v", modifiers: [.command, .option])
+                    .disabled(!canStyle || TextStyleClipboard.shared.style == nil)
             }
 
             Menu("Phrase") {
@@ -154,20 +197,20 @@ struct FormatCommands: Commands {
                 Divider()
 
                 valueFormat("Date or Time…", .time, .time)
-                valueFormat("Ruby Annotation…", .ruby, .ruby)
+                valueFormat("Ruby Annotation…", .ruby, .ruby, markdown: markdownController?.presentRuby)
             }
 
             Menu("Text") {
-                PlannedItem("Align Left", shortcut: "{")
-                PlannedItem("Align Center", shortcut: "|")
-                PlannedItem("Justify")
-                PlannedItem("Align Right", shortcut: "}")
+                alignment("Align Left", .left, "{")
+                alignment("Align Center", .center, "|")
+                alignment("Justify", .justify)
+                alignment("Align Right", .right, "}")
 
                 Divider()
 
                 Menu("Writing Direction") {
-                    PlannedItem("Left to Right")
-                    PlannedItem("Right to Left")
+                    direction("Left to Right", .leftToRight)
+                    direction("Right to Left", .rightToLeft)
 
                     Divider()
 

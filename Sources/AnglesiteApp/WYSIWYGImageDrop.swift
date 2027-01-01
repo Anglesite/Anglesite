@@ -82,11 +82,12 @@ func insertDroppedImage(
         switch added {
         case .photo(let path):
             assetPath = path
-            // #2287: the image goes in first, with an empty description; the on-device model's
-            // description arrives later as a suggestion in the inspector.
+            // The image goes in with no `alt`, so that it has a note until the owner describes it or says
+            // that it is decoration. The on-device model's description arrives later as a suggestion in
+            // the inspector (#2287).
             content = BlockNodeContent(
                 kind: .astro, componentName: "img",
-                props: ["src": .string(path), "alt": .string("")],
+                props: ["src": .string(path)],
                 slots: [:], sourceSpan: [0, 0])
         case .drawing(let added):
             assetPath = added.assetPath

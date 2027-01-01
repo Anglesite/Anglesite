@@ -113,7 +113,7 @@ code uses something newer than Swift 6.3 or the macOS 26 SDK outside a
 ## `build-test` — main macOS build/test
 
 **What it runs:** checks out the sibling `anglesite-skills` plugin (pinned to
-a specific tag — see `ref: v1.21.0` in the job), installs its deps, verifies
+a specific tag — see `ref: v1.22.0` in the job), installs its deps, verifies
 the `container-image.json`, `website-template.json` and `emdash-site.json`
 attributions manifests, builds the package in debug, runs the full `swift test --parallel`
 (skipping the timing-sensitive filter), then runs the timing-sensitive
@@ -603,7 +603,7 @@ trailing `# … pull_request_target` comment on a code line also fails, so move
 that comment to its own line. A red in the test step means the check script
 itself changed behaviour.
 
-## The JS/Node lanes (`wysiwyg-engine`, `safari-extension`, `import-engine`, `template-worker`, `workers-tests`, `help-book-links`)
+## The JS/Node lanes (`wysiwyg-engine`, `safari-extension`, `import-engine`, `css-properties`, `template-worker`, `workers-tests`, `help-book-links`)
 
 These are the straightforward `ubuntu-latest` lanes: `npm ci` +
 lint/typecheck/test (plus Playwright e2e for `wysiwyg-engine`, and
@@ -624,7 +624,10 @@ re-run only the boot with
 the Help Book's industry pages from their data, tests them, and checks each link
 (`scripts/check-help-links.sh`, bash and `python3` only). It is kept as its own
 lane so a Help Book-only change doesn't pay for a full npm
-install/lint/typecheck/test cycle just to reach it.
+install/lint/typecheck/test cycle just to reach it. `css-properties` has only a
+test and a check that `Resources/CSSProperties/properties.json` is what
+`JS/css-properties` makes: when the check is red, run `npm run generate` there
+and commit the file.
 
 These lanes also report test coverage (#2523), the same way `linux-build-test`
 reports Swift coverage (#2282): each vitest run passes `--coverage`, and the

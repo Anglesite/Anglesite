@@ -165,10 +165,24 @@ public struct PublishSequence: Sendable {
     public func publish(
         _ site: Site, to target: any DeployTarget, with executor: any DeployExecutor, observers: Observers = Observers()
     ) async -> Outcome {
+        await logCenter.step(
+            "publish", source: "deploy:\(site.id)", including: DeployCoordinator.setupLogSources(siteID: site.id)
+        ) {
+            await publishSteps(site, to: target, with: executor, observers: observers)
+        }
+    }
+
+    private func publishSteps(
+        _ site: Site, to target: any DeployTarget, with executor: any DeployExecutor, observers: Observers
+    ) async -> Outcome {
         // The steps below make and publish a Cloudflare Worker. Without this, a site on another host stops
         // later for want of a Cloudflare token, which a sign-in can't put right.
         guard target is CloudflareDeployTarget else {
             return await refuse(Self.otherHostReason, siteID: site.id)
+        }
+        // Before the steps below make anything in the owner's Cloudflare account.
+        if let reason = SharedSiteUpdater.refusalOfOwnPublish(configDirectory: site.configDirectory) {
+            return await refuse(reason, siteID: site.id)
         }
         let configStore = SiteConfigStore(configDirectory: site.configDirectory)
         let settings = (try? await configStore.load()) ?? SiteSettings()

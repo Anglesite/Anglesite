@@ -265,7 +265,7 @@ struct AnglesiteApp: App {
                     }
                 }
                 Divider()
-                Button("Import Site…") {
+                Button("Import Existing Site…") {
                     Task { @MainActor in
                         do {
                             if let site = try await SiteActions.importPackage() {
@@ -280,20 +280,9 @@ struct AnglesiteApp: App {
                         }
                     }
                 }
-                Button("Import WordPress Export (WXR)…") {
-                    Task { @MainActor in
-                        do {
-                            if let site = try await SiteActions.importWXR() {
-                                openWindow(value: site.id)
-                            }
-                        } catch {
-                            FailureAlert.present(error, fallbackTitle: String(localized: "Couldn't Import the WordPress Export")) {
-                                OwnerFacingCopy.failure(
-                                    String(localized: "Anglesite couldn't import that WordPress export."),
-                                    next: String(localized: "Try again."), error: $0)
-                            }
-                        }
-                    }
+                Button("Import Website…") { openWindow(id: ImportWebsiteView.windowID) }
+                if SharedSiteModel.isEnabled {
+                    Button("Join a Site…") { openWindow(id: JoinSiteView.windowID) }
                 }
             }
             // Export is its own Commands type so @FocusedValue tracks scene focus (see ExportSiteCommands).
@@ -372,6 +361,20 @@ struct AnglesiteApp: App {
         .windowResizability(.contentSize)
         .defaultPosition(.bottomTrailing)
         .defaultSize(width: 900, height: 500)
+
+        Window("Import Website", id: ImportWebsiteView.windowID) {
+            ImportWebsiteView { openWindow(value: $0.id) }
+        }
+        .windowResizability(.contentSize)
+        .defaultPosition(.center)
+        .restorationBehavior(.disabled)
+
+        Window("Join a Site", id: JoinSiteView.windowID) {
+            JoinSiteView { openWindow(value: $0.id) }
+        }
+        .windowResizability(.contentSize)
+        .defaultPosition(.center)
+        .restorationBehavior(.disabled)
 
         Window("Acknowledgments", id: "acknowledgments") {
             AcknowledgmentsView()

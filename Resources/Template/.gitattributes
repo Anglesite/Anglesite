@@ -1,0 +1,31 @@
+# Each text file keeps the same line ends on every computer, so two people can work on this site
+# from a Mac and a PC without changes that only Git sees. Git finds out which files are text.
+* text=auto eol=lf
+
+# Pictures, sound, fonts and documents are never changed.
+*.avif binary
+*.gif binary
+*.heic binary
+*.ico binary
+*.jpeg binary
+*.jpg binary
+*.png binary
+*.webp binary
+*.m4a binary
+*.mov binary
+*.mp3 binary
+*.mp4 binary
+*.wav binary
+*.webm binary
+*.otf binary
+*.ttf binary
+*.woff binary
+*.woff2 binary
+*.glb binary
+*.pdf binary
+*.zip binary
+
+# The standards for calendars, contact cards and mail ask for other line ends.
+*.eml -text
+*.ics -text
+*.vcf -text

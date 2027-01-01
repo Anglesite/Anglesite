@@ -619,14 +619,27 @@ struct SiteWindow: View {
             .accessibilityIdentifier(AXID.toolbar(.insert))
 
         case .sync:
-            SyncStatusView(model: model.sync)
-                .accessibilityIdentifier(AXID.toolbar(.sync))
+            // A site has a team or iCloud sync, never both.
+            if let status = model.team.status {
+                SharedSiteStatusView(status: status) { model.team.checkNow() }
+                    .accessibilityIdentifier(AXID.toolbar(.sync))
+            } else {
+                SyncStatusView(model: model.sync)
+                    .accessibilityIdentifier(AXID.toolbar(.sync))
+            }
 
         case .saveStatus:
             SaveStatusView(status: model.saveStatus) {
                 Task { await model.saveAllEdits() }
             }
             .accessibilityIdentifier(AXID.toolbar(.saveStatus))
+
+        case .publishStatus where model.team.status != nil:
+            let publish = model.team.publish
+            SharedSitePublishStatusView(
+                hasChanges: !publish.review.isEmpty, live: publish.live,
+                onPublish: { model.publishing.deploySite() }, onShowFailure: { publish.liveFailurePresented = true })
+                .accessibilityIdentifier(AXID.toolbar(.publishStatus))
 
         case .publishStatus:
             PublishStatusView(
@@ -1552,11 +1565,13 @@ struct SiteWindow: View {
             EmDashWorkersPlanSheetView(model: model.deploy)
                 .interactiveDismissDisabled()
         }
-        .sheet(isPresented: $bindableModel.audit.sheetPresented) {
+        .sheet(isPresented: $bindableModel.audit.sheetPresented,
+               onDismiss: { model.showPendingBlockedFindingPage() }) {
             AuditSheetView(
                 model: model.audit,
                 siteName: site.name,
-                onRunAgain: { model.auditSite() }
+                onRunAgain: { model.auditSite() },
+                onShowElement: { model.pendingBlockedFinding = BlockedFindingTarget(element: $0) }
             )
         }
         .sheet(isPresented: $bindableModel.sync.resolutionSheetPresented) {
@@ -1573,6 +1588,9 @@ struct SiteWindow: View {
         }
         .sheet(item: Bindable(model.translations).adding) { page in
             AddTranslationSheet(model: model.translations, page: page)
+        }
+        .sheet(item: Bindable(model.translations.drafts).subject) { subject in
+            TranslationDraftSheet(model: model.translations.drafts, subject: subject)
         }
         .sheet(isPresented: Bindable(model.domainTools).aiSearch.sheetPresented) {
             AISearchSheetView(model: model.domainTools.aiSearch, sourceDirectory: site.sourceDirectory)
@@ -1670,6 +1688,7 @@ struct SiteWindow: View {
                 }
             }
         }
+        .modifier(SharedSitePublishSheets(model: model))
         .sheet(isPresented: $bindableModel.publish.tokenPromptPresented) {
             GitHubTokenPromptView(model: model.publish) {
                 model.publish.cancelTokenPrompt()

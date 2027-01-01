@@ -47,7 +47,10 @@ public struct SiteDrawing: Sendable, Equatable {
             if !description.isEmpty { block.props["description"] = .string(description) }
             return block
         }
-        return .init(kind: .astro, componentName: "img", props: ["src": .string(assetPath), "alt": .string(description)])
+        // With no `alt`, the picture has a note until the owner describes it or says that it is decoration.
+        var props: [String: PropValue] = ["src": .string(assetPath)]
+        if !description.isEmpty { props["alt"] = .string(description) }
+        return .init(kind: .astro, componentName: "img", props: props)
     }
 
     /// The description, or else the title: a program that asks for only one of them writes the title.

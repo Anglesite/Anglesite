@@ -319,8 +319,9 @@ struct DeployDrawerView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 1) {
+                    let groups = model.logLines.namedGroups
                     ForEach(model.logLines) { line in
-                        LogLineRow(line: line)
+                        LogLineRow(line: line, groups: groups)
                             .font(.system(.caption, design: .monospaced))
                             .id(line.id)
                     }

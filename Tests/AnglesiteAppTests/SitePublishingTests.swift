@@ -31,6 +31,12 @@ private final class FakeWindow: SitePublishingHost {
     func saveAllEdits() async { saves += 1 }
     func syncContentFromHost() async {}
     func showRestoredFiles(of siteID: String) async {}
+    var hasTeam = false
+    private(set) var teamPublishes = 0
+    func opensTeamPublish() -> Bool {
+        if hasTeam { teamPublishes += 1 }
+        return hasTeam
+    }
 }
 
 /// What `SitePublishing` decides before `DeployModel` starts, with no window behind it.
@@ -52,6 +58,16 @@ struct SitePublishingTests {
         let publishing = SitePublishing()
         publishing.host = window
         try await body(publishing, window, site)
+    }
+
+    @Test("on a site with a team, Publish Site opens the team's publish, and nothing else")
+    func team() async throws {
+        try await withOpenSite { publishing, window, _ in
+            window.hasTeam = true
+            publishing.deploySite()
+            #expect(window.teamPublishes == 1)
+            #expect(!publishing.isStartingPublish && !window.deploy.tokenPromptPresented)
+        }
     }
 
     @Test("pausing and earlier versions need a site that has been published")

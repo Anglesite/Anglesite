@@ -117,7 +117,8 @@ Document verbs follow the **git-backed document model** (§4.1). Site-operations
 | Duplicate ⌘D | shipped/editor | Shipped for navigator (#516); extends to editor selection ("Duplicate Selection" folds in) |
 | Select All ⌘A / Deselect All ⇧⌘A | shipped/editor | |
 | Move Up ⌥⌘↑ / Move Down ⌥⌘↓ | shipped | Moves the selected canvas block or Component Editor outline node one place among its siblings; the non-drag alternative to reordering by drag (WCAG 2.2 SC 2.5.7, #2293). Also in the block and outline context menus; VoiceOver announces the new position |
-| Select Parent | editor | Walks up the element/zone tree (code-editor expand-selection convention). Its planned ⌥⌘↑ went to Move Up (#2293); choose a free key when it ships |
+| Select Parent ⌃⌘↑ | editor | Walks up the element/zone tree (code-editor expand-selection convention). On the page, ← does the same. ⌥⌘↑ is Move Up (#2293) |
+| Rewrite ▸ | editor | The rewrites of the bar over selected text, and Accept Suggestion ⌘↩ and Discard Suggestion, for the keyboard. In the place of Apple's Writing Tools |
 | Remove Highlights and Comments | subsystem §4.4 | |
 | Find ▸ Find… ⌘F · Find Next ⌘G · Find Previous ⇧⌘G · Find & Replace… ⌥⌘F · Use Selection for Find ⌘E · Search Site… | app/editor | The #517 work; Search Site… shares the #520 backend |
 | Spelling and Grammar ▸ / Substitutions ▸ / Transformations ▸ / Speech ▸ | app/editor | Standard system menus. Substitutions defaults: Smart Quotes, Smart Dashes, Smart Web/Email Links, Smart @ Mention Links **on**; Smart Phone Number Links, Text Replacements off. See §4.5 for @ mentions and the zone-suppression rule |
@@ -149,7 +150,8 @@ write path lands.
   YouTube/Vimeo embed component) · Import from Phone ▸ (Continuity Camera: Take Photo / Scan
   Documents / Add Sketch) · Record Audio… (AVFoundation)
 - Equation… ⌥⌘E — editor sheet emitting **MathML** (native browser rendering); accepts LaTeX
-  input
+  input. The owner types in the formula itself, LaTeX is a second field, and no library is used
+  *(owner decision, 2026-12-31)*
 - **Advanced ▸** — lesser-used elements: Embed · Details & Summary · Dialog · Progress Bar ·
   Meter · Custom Element… *(attribute editing is NOT here — it lives in the
   Inspector's Attributes tab, §2.8)*
@@ -206,15 +208,15 @@ offers these elements (Insert, the block's context menu, `/`, the **+** button) 
 
 | Item | Tag | Notes |
 |---|---|---|
-| Font ▸ Strong ⌘B · Emphasis ⌘I · Underline ⌘U · Strikethrough · — · Superscript ⌃⌘+ · Subscript ⌃⌘− · Small · Marked Text ⇧⌘H · — · Copy Style ⌥⌘C · Paste Style ⌥⌘V | shipped/editor | All but the last two work on a page, and Strong, Emphasis and Strikethrough in a post. Superscript takes the place of Subscript, and the reverse. Apple puts Copy and Paste Style in Font. The keys for Superscript, Subscript and Marked Text (`mark`) are those of Pages |
-| Phrase ▸ Code · Keyboard Input · Sample Output · Variable · — · Citation · Inline Quotation · Definition · Abbreviation · — · Inserted Text · Deleted Text · — · Keywords (`b`) · Alternate Voice (`i`) · — · Date or Time… (`time`) · Ruby Annotation… (`ruby`) | shipped | All work on a page, and Code in a post. Elements with a meaning and no place in Apple's Font menu. Code has no shortcut (⌘E belongs to Use Selection for Find). Keywords and Alternate Voice look like Strong and Emphasis, so they aren't in Font, they have the names of the standard's [list of elements](https://html.spec.whatwg.org/multipage/indices.html#elements-3), and a help tag says what each is for. One takes the place of the other. A small window asks for the date or the reading |
-| Text ▸ Align Left ⌘{ · Align Center ⌘\| · Justify · Align Right ⌘} · — · Writing Direction ▸ | editor | Apple's items, in Apple's order. Writing Direction also has Isolate from the Text Around It (`bdi`) and Force Left to Right and Force Right to Left (`bdo`), which work on a page |
+| Font ▸ Strong ⌘B · Emphasis ⌘I · Underline ⌘U · Strikethrough · — · Superscript ⌃⌘+ · Subscript ⌃⌘− · Small · Marked Text ⇧⌘H · — · Copy Style ⌥⌘C · Paste Style ⌥⌘V | shipped | All work on a page. In a post, Strong, Emphasis and Strikethrough do, and Copy and Paste Style with these three. Superscript takes the place of Subscript, and the reverse. Apple puts Copy and Paste Style in Font. A style is the formats of this submenu and the alignment. What is in Phrase, and the link, stay on their text, because they say what it is. Paste Style on a part of a text changes only its formats. The keys for Superscript, Subscript and Marked Text (`mark`) are those of Pages |
+| Phrase ▸ Code · Keyboard Input · Sample Output · Variable · — · Citation · Inline Quotation · Definition · Abbreviation · — · Inserted Text · Deleted Text · — · Keywords (`b`) · Alternate Voice (`i`) · — · Date or Time… (`time`) · Ruby Annotation… (`ruby`) | shipped | All work on a page, and Code and Ruby Annotation… in a post. Elements with a meaning and no place in Apple's Font menu. Code has no shortcut (⌘E belongs to Use Selection for Find). Keywords and Alternate Voice look like Strong and Emphasis, so they aren't in Font, they have the names of the standard's [list of elements](https://html.spec.whatwg.org/multipage/indices.html#elements-3), and a help tag says what each is for. One takes the place of the other. A small window asks for the date or the reading |
+| Text ▸ Align Left ⌘{ · Align Center ⌘\| · Justify · Align Right ⌘} · — · Writing Direction ▸ | shipped | Apple's items, in Apple's order, with a check mark at what the text has. All work on a page, and are gray in a post, because Markdown has no mark for them. Alignment is one of four classes (`text-start`, `text-center`, `text-end`, `text-justify`) with its rules in the site's `global.css`, so a theme change keeps it. Left and Right are saved as start and end, so they are also correct in a text that goes from right to left. Justify hyphenates, and a small screen shows such a text without it ([WCAG 1.4.8](https://www.w3.org/WAI/WCAG22/Understanding/visual-presentation) advises against it for long texts). Left to Right and Right to Left are the text's `dir`. Writing Direction also has Isolate from the Text Around It (`bdi`) and Force Left to Right and Force Right to Left (`bdo`), which work on a page |
 | Paragraph ⇧⌘B · Heading ▸ Heading 1–6 ⌥⌘1–⌥⌘6 · Blockquote ⌘' · Preformatted Text ⇧⌘M · Address | shipped | Directly in the menu, with a check mark at what the selected text is, as in Apple's Notes, whose shortcuts these are. Only Heading is a submenu, because its name repeats |
 | Unordered List ⇧⌘7 · Ordered List ⇧⌘9 · Description List · Increase List Level ⌘] · Decrease List Level ⌘[ | shipped | The choice of the other kind changes the whole list. The choice of the checked one ends it. A term leaves a description list with its descriptions |
 | Add Link… ⌘K / Remove Link | shipped | ⌘K claimed for links (see §3) |
 
 Left out: `span` has no meaning, and `data` has a value that only a script reads. `b`, `i`, `bdi`, `bdo`,
-`time` and `ruby` were left out until 2026-12-31, when the owner asked for them. Ruby Annotation… has one reading for all of the text, or one for each character; `wbr` is in Insert.
+`time` and `ruby` were left out until 2026-12-31, when the owner asked for them. Ruby Annotation… has one reading for all of the text, or one for each character. A post has its HTML, because Markdown has no mark for it: `<ruby>**東京**<rt>とうきょう</rt></ruby>`, with the marks for bold text inside, since Markdown doesn't read `**` between a tag and a letter. `wbr` is in Insert.
 
 **Cut:** *Turn Into*. *Table*, *Image*, *Auto-Align Table Cell*, *Copy Animation* and *Paste Animation*
 (2026-12-30): not text commands, and none of them did anything. *Conditional Highlighting…* — Numbers

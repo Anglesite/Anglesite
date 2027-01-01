@@ -248,6 +248,8 @@ struct WYSIWYGDropFailureTests {
 
         #expect(controller.model.rootIds == [dropped.blockId])
         #expect(dropped.model.blocks[dropped.blockId]?.props["src"] == .string(dropped.assetPath))
+        // No `alt` yet, so the image has a note until the owner says what it shows.
+        #expect(dropped.model.blocks[dropped.blockId]?.props["alt"] == nil)
         #expect(Self.images(in: site) == [String(dropped.assetPath.dropFirst("/images/".count))])
         // The page is published with it, so the picture has to be too (#2679).
         #expect(await spy.commits == [["public" + dropped.assetPath]])

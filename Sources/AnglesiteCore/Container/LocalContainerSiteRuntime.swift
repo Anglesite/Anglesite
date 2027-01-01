@@ -431,6 +431,12 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
     /// `siteDirectory` is the package's `Source/` directory; it becomes the `file://` repo the
     /// container clones (git is the source of truth, #72). The configured `ref` selects the commit.
     public func start(siteID: String, siteDirectory: URL) async {
+        await logCenter.step("start the preview", source: "container:\(siteID)") {
+            await startSteps(siteID: siteID, siteDirectory: siteDirectory)
+        }
+    }
+
+    private func startSteps(siteID: String, siteDirectory: URL) async {
         await teardown()
         let gen = stateMachine.beginStarting(siteID: siteID)
         let suddenTerminationLease = suddenTerminationController.acquire()

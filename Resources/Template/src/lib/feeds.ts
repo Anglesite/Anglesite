@@ -1,7 +1,10 @@
 import rss from "@astrojs/rss";
+import { formulasAsText } from "./math.ts";
+import { bracketReadings, rubyAsText } from "./ruby.ts";
 import { feedRslContent, RSL_NAMESPACE } from "./rsl.ts";
 import type { AIUsage, LicenseRef } from "./licensing.ts";
 import { tagUrl, type UTMCampaign } from "./utm-codes.ts";
+import { pictureAlt } from "./picture-alt.ts";
 
 export interface FeedItem {
   /** Absent for collections whose items have no natural title (notes, replies, likes, photos,
@@ -53,7 +56,7 @@ export interface FeedCollectionConfig {
 /** Exported for reuse by `/tags/[tag]/` (`tags.ts`), which needs the same title-less-entry
  * fallback text as the feeds do. */
 export function excerpt(body: string | undefined, max = 80): string {
-  const text = (body ?? "").replace(/\s+/g, " ").trim();
+  const text = formulasAsText(rubyAsText(body ?? "")).replace(/\s+/g, " ").trim();
   if (text.length <= max) return text;
   return text.slice(0, max).trimEnd() + "…";
 }
@@ -186,8 +189,7 @@ export function absolutizeHtmlUrls(html: string, site: string): string {
 export function photoImageHtml(data: Record<string, any>, site: string): string {
   const image = typeof data.image === "string" && data.image.length > 0 ? data.image : undefined;
   if (!image) return "";
-  const alt = typeof data.caption === "string" ? data.caption : "";
-  return `<img src="${escapeXml(absolutizeUrl(image, site))}" alt="${escapeXml(alt)}">`;
+  return `<img src="${escapeXml(absolutizeUrl(image, site))}" alt="${escapeXml(pictureAlt(data) ?? "")}">`;
 }
 
 /**
@@ -196,7 +198,8 @@ export function photoImageHtml(data: Record<string, any>, site: string): string 
  * computed by the caller and passed in rather than made here, keeping this function synchronous
  * and easy to unit test. When the rendered body is empty, likes/replies/bookmarks fall back to
  * a link to their target URL (`interactionContentFallback`) rather than shipping empty content.
- * Relative URLs inside the rendered body are absolutized, and a photo entry gets its image
+ * Relative URLs inside the rendered body are absolutized, a reading in a `<ruby>` gets brackets for
+ * readers that don't know it, and a photo entry gets its image
  * prepended, regardless of whether it had a body (#1043).
  *
  * `licenseInfo` is this collection's RSL licensing outcome (#992) — `resolveLicense`'s result
@@ -227,7 +230,7 @@ export function toFeedItem(
   }
   const summary = (entry.data.summary ?? entry.data.caption ?? excerpt(entry.body, 280)) || "";
   const tags = Array.isArray(entry.data.tags) && entry.data.tags.length > 0 ? entry.data.tags : undefined;
-  const absolutized = contentHtml ? absolutizeHtmlUrls(contentHtml, site) : contentHtml;
+  const absolutized = contentHtml ? bracketReadings(absolutizeHtmlUrls(contentHtml, site)) : contentHtml;
   const body = absolutized || interactionContentFallback(collection, entry.data);
   const withImage = collection === "photos" ? photoImageHtml(entry.data, site) + body : body;
   const untaggedLink = new URL(`/${collection}/${entry.id}/`, site).href;

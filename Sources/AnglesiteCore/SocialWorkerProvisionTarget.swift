@@ -204,7 +204,10 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
         // A lookup that fails doesn't stop the publish: a token that reaches one account is the
         // common case, and `cf` picks that account by itself.
         let accountID = await cloudflareTarget.accountIDSource(context.credential)
-        if let failure = await provision(context: context, accountID: accountID) {
+        let failure = await LogCenter.shared.step("set up Cloudflare", source: "worker-provision:\(context.siteID)") {
+            await provision(context: context, accountID: accountID)
+        }
+        if let failure {
             // `prepare` counted on resources that may not exist now.
             try? writeEndpointFlags(siteDirectory: context.siteDirectory, afterProvisioning: false)
             return accountID == nil ? EmDashDeployTarget.addingAccountHint(to: failure) : failure
