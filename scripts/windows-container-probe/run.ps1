@@ -20,8 +20,7 @@ packaging/windows/get-wslc-sdk.ps1
 scripts/windows-swift.ps1 -Log "$Work\swift.log" -Minutes 14 -Tries 3 -Arguments `
   'build', '-c', 'debug', '--product', 'anglesite-windows-container-probe', '-Xcxx', '-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH'
 if ($LASTEXITCODE) { throw 'The build failed.' }
-packaging/windows/get-git.ps1 -Output .build\debug
-Copy-Item Sources\CWslc\sdk\lib\wslcsdk.dll .build\debug
+packaging/windows/add-parts.ps1 -Output .build\debug
 $probe = "$repo\.build\debug\anglesite-windows-container-probe.exe"
 
 $site = "$Work\Probe.anglesite\Source"

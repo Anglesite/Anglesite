@@ -57,6 +57,13 @@ enum WYSIWYGDropFailure {
             next: String(localized: "Try a different image."))
     }
 
+    /// The drawing is on the page, without the parts that aren't safe in a website (``SVGCleaner``).
+    static var drawingMadeSafe: OwnerFacingCopy.Failure {
+        OwnerFacingCopy.Failure(
+            summary: String(localized: "Anglesite added the drawing without some parts that aren't safe in a website, such as a script or a link. Check how it looks on the page."),
+            detail: nil)
+    }
+
     /// A Finder file that is neither a picture, a sound nor a video
     /// (`WYSIWYGImageDropHandler.DropContent.unsupported`), by its name or by its first bytes. Nothing was
     /// added to the site.

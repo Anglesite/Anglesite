@@ -135,7 +135,7 @@ public actor StubWYSIWYGHostTransport: WYSIWYGHostTransport {
 
         case .setProp(let blockId, let propName, let value, _):
             guard var node = blocks[blockId] else { return nil }
-            node.props[propName] = value
+            node.props[propName] = value == .null ? nil : value // as on a real page, where it removes the attribute
             blocks[blockId] = node
 
         case .editText(let blockId, let runs, _):

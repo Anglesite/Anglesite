@@ -833,6 +833,8 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
             return "\(PreviewFailureText.imageDownloadFailed): \(m)"
         case LocalContainerError.runtimeMissing(let m):
             return "\(PreviewFailureText.runtimeUnavailable): \(m)"
+        case LocalContainerError.blockedByOrganization(let m):
+            return "\(PreviewFailureText.blockedByOrganization): \(m)"
         case LocalContainerError.bootFailed(let m):
             return "\(PreviewFailureText.localStartFailed): \(m)"
         case LocalContainerError.cloneFailed(let m):

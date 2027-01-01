@@ -34,6 +34,8 @@ final class WYSIWYGInspectorModel {
 
     let controller: WYSIWYGCanvasController
     let blockId: BlockId
+    /// The Microdata section.
+    let microdata: MicrodataModel
     /// What the Style tab shows for the block.
     let style: ElementStyleModel
     private let sourceDirectory: URL?
@@ -63,6 +65,7 @@ final class WYSIWYGInspectorModel {
             controller: controller, blockId: blockId, sourceDirectory: sourceDirectory, register: registerStyleChange)
         self.controller = controller
         self.blockId = blockId
+        self.microdata = MicrodataModel(controller: controller, blockId: blockId)
         self.embedCheck = embedCheck
         self.sourceDirectory = sourceDirectory
         self.collection = LicensableCollection(routePath: routePath)
@@ -121,7 +124,9 @@ final class WYSIWYGInspectorModel {
     /// text, and an edit of the first one would write over code.
     var elementAttributes: [ElementAttribute] {
         guard let node else { return [] }
-        let isEditedAbove = Set(descriptors.map(\.name))
+        var isEditedAbove = Set(descriptors.map(\.name))
+        // They have a section of their own, but not for a block of the site.
+        if microdata.availability == .element { isEditedAbove.formUnion(MicrodataAttribute.allCases.map(\.rawValue)) }
         let always = elementTag == nil ? [] : ["id", "class"]
         let others = node.props.keys.filter { !always.contains($0) }.sorted()
         return (always + others).filter { !isEditedAbove.contains($0) }.compactMap { name -> ElementAttribute? in

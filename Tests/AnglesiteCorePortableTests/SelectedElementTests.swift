@@ -205,8 +205,8 @@ struct SelectedElementTests {
     // MARK: - The owner's code
 
     @Test("an attribute that is text can be set, and so can a new one", arguments: [
-        #"<h1 class="title">Hi</h1>"#, "<h1>Hi {name}</h1>", "<img alt='{x}' class=title />", "<h1 hidden class>Hi</h1>",
-        "<h1 title={name} class = \"a > b\">Hi</h1>", "<br/>",
+        #"<h1 class="title">Hi</h1>"#, "<h1>Hi {name}</h1>", "<img alt='{x}' class='title' />", "<h1 hidden class>Hi</h1>",
+        "<h1 title={name} class=\"a > b\">Hi</h1>", "<br/>", #"<a href="/?a=1&amp;b=2" class="link">Go</a>"#,
     ])
     func literalClass(markup: String) {
         #expect(AstroMarkup.canSetAttribute("class", onTagOf: markup))
@@ -217,6 +217,15 @@ struct SelectedElementTests {
         "<h1 {...props}>Hi</h1>", "<h1 class:list={[a, b]}>Hi</h1>", "<h1 title={`a ${b}`}>Hi</h1>", "<h1 class=", "Hi", "",
     ])
     func dynamicClass(markup: String) {
+        #expect(!AstroMarkup.canSetAttribute("class", onTagOf: markup))
+    }
+
+    /// The edit would be written into the middle of the attribute (Anglesite/anglesite-skills#509).
+    @Test("an attribute that the site's tools measure wrong can't be set, and nothing goes after it", arguments: [
+        #"<a class="a&amp;b">Go</a>"#, #"<a href="/?a=1&amp;b=2">Go</a>"#, "<h1 class=title>Hi</h1>",
+        "<h1 class = \"title\">Hi</h1>", "<h1 {title}>Hi</h1>",
+    ])
+    func mismeasured(markup: String) {
         #expect(!AstroMarkup.canSetAttribute("class", onTagOf: markup))
     }
 

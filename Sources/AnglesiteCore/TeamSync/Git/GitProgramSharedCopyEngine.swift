@@ -15,8 +15,12 @@ struct GitProgramSharedCopyEngine: SharedCopyEngine {
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
         // Both settings stay in the new copy, for every other Git program that works in it.
         try await run(
-            ["clone", "--quiet", "--config", "core.autocrlf=false", "--config", "core.longpaths=true", "--", address, directory.path],
+            ["clone", "--quiet", "--no-checkout", "--config", "core.autocrlf=false", "--config", "core.longpaths=true", "--", address, directory.path],
             in: parent, isCopy: false, access: try await access(to: address, scope: .read))
+    }
+
+    func writeFiles(in directory: URL) async throws {
+        try await run(["reset", "--quiet", "--hard", "HEAD"], in: directory)
     }
 
     func fetch(in directory: URL) async throws {
@@ -47,19 +51,63 @@ struct GitProgramSharedCopyEngine: SharedCopyEngine {
         // list unreadable, and an empty list would say that there are no files or no changes.
         let newTree = try await tree(of: new, in: directory)
         guard let old else {
-            let names = try await output(["ls-tree", "-r", "-z", "--name-only", "--full-tree", new.id], in: directory).split(separator: "\0")
-            guard names.isEmpty == Self.emptyTrees.contains(newTree) else { throw SharedCopyFailure(reason: SharedCopyEngines.unreadableNames) }
-            return names.map { SharedCopyChange(path: String($0), kind: .added) }
+            // Each is `<mode> <type> <id><tab><path>`.
+            let entries = try await output(["ls-tree", "-r", "-z", "--full-tree", new.id], in: directory).split(separator: "\0")
+            guard entries.isEmpty == Self.emptyTrees.contains(newTree) else { throw SharedCopyFailure(reason: SharedCopyEngines.unreadableNames) }
+            return entries.map { entry in
+                SharedCopyChange(path: String(entry[(entry.firstIndex(of: "\t").map(entry.index(after:)) ?? entry.startIndex)...]), kind: .added, mode: Self.mode(entry.prefix(6)))
+            }
         }
-        let parts = try await output(["diff-tree", "-r", "-z", "--no-renames", "--name-status", old.id, new.id], in: directory)
+        // Each change is `:<old mode> <mode> <old id> <id> <status>`, and then the path.
+        let parts = try await output(["diff-tree", "-r", "-z", "--no-renames", old.id, new.id], in: directory)
             .split(separator: "\0").map(String.init)
         let oldTree = try await tree(of: old, in: directory)
         guard parts.isEmpty == (oldTree == newTree), parts.count.isMultiple(of: 2) else {
             throw SharedCopyFailure(reason: SharedCopyEngines.unreadableNames)
         }
         return stride(from: 0, to: parts.count, by: 2).map { index in
-            SharedCopyChange(path: parts[index + 1], kind: parts[index] == "A" ? .added : parts[index] == "D" ? .deleted : .changed)
+            let words = parts[index].dropFirst().split(separator: " ")
+            let kind: SharedCopyChange.Kind = words.last == "A" ? .added : words.last == "D" ? .deleted : .changed
+            return SharedCopyChange(path: parts[index + 1], kind: kind, mode: Self.mode(words[kind == .deleted ? 0 : 1]))
         }
+    }
+
+    private static func mode(_ text: Substring) -> UInt32 { UInt32(text, radix: 8) ?? 0 }
+
+    func publishes(after old: SharedCopyVersion?, upTo new: SharedCopyVersion, limit: Int, in directory: URL) async throws -> [SharedCopyPublish] {
+        let range = old.map { ["^\($0)"] } ?? []
+        let text = try await output(
+            ["log", "-z", "--format=%H%x1f%an%x1f%at%x1f%s", "--max-count=\(limit)", new.id] + range + ["--"], in: directory)
+        return text.split(separator: "\0").compactMap { entry in
+            let fields = entry.split(separator: "\u{1F}", maxSplits: 3, omittingEmptySubsequences: false).map(String.init)
+            guard fields.count == 4, let version = SharedCopyVersion(fields[0]), let time = TimeInterval(fields[2]) else { return nil }
+            return SharedCopyPublish(version: version, author: fields[1], date: Date(timeIntervalSince1970: time), message: fields[3])
+        }
+    }
+
+    func save(written: [String], deleted: [String], message: String, author: SharedCopyAuthor, in directory: URL) async throws -> SharedCopyVersion {
+        guard let saved = try await version(of: "HEAD", in: directory) else { throw SharedCopyFailure(reason: "there is no version to save on") }
+        // A list of its own has only these files on top of `HEAD`, so nothing else that is staged goes in.
+        let index = FileManager.default.temporaryDirectory.appendingPathComponent("anglesite-index-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: index) }
+        let own = ["GIT_INDEX_FILE": index.path]
+        try await run(["read-tree", saved.id], in: directory, environment: own)
+        for environment in [own, [:]] {
+            // Some at a time, because the length of a command has a limit. With `ignoreCase`, Git would
+            // keep the old spelling of a file that only got other capital letters.
+            for paths in deleted.inGroups(of: 100) {
+                try await run(["update-index", "--force-remove", "--"] + paths, in: directory, environment: environment)
+            }
+            for paths in written.inGroups(of: 100) {
+                try await run(
+                    ["-c", "core.ignoreCase=false", "--literal-pathspecs", "add", "--force", "--"] + paths, in: directory, environment: environment)
+            }
+        }
+        guard let tree = try await run(["write-tree"], in: directory, environment: own) else { throw SharedCopyFailure(reason: "git write-tree gave no files") }
+        if try await tree == self.tree(of: saved, in: directory) { return saved }
+        let version = try await commit(tree: tree, after: saved, message: message, author: author, in: directory)
+        try await run(["update-ref", "-m", "anglesite", "HEAD", version.id, saved.id], in: directory)
+        return version
     }
 
     /// The ids of a version with no files, in both of Git's forms.
@@ -91,8 +139,14 @@ struct GitProgramSharedCopyEngine: SharedCopyEngine {
     func commit(
         filesOf saved: SharedCopyVersion, after parent: SharedCopyVersion?, message: String, author: SharedCopyAuthor, in directory: URL
     ) async throws -> SharedCopyVersion {
+        try await commit(tree: "\(saved)^{tree}", after: parent, message: message, author: author, in: directory)
+    }
+
+    private func commit(
+        tree: String, after parent: SharedCopyVersion?, message: String, author: SharedCopyAuthor, in directory: URL
+    ) async throws -> SharedCopyVersion {
         let result = try await run(
-            ["commit-tree", "\(saved)^{tree}", "-m", message] + (parent.map { ["-p", $0.id] } ?? []), in: directory,
+            ["commit-tree", tree, "-m", message] + (parent.map { ["-p", $0.id] } ?? []), in: directory,
             environment: [
                 "GIT_AUTHOR_NAME": author.name, "GIT_AUTHOR_EMAIL": author.email,
                 "GIT_COMMITTER_NAME": author.name, "GIT_COMMITTER_EMAIL": author.email,
@@ -231,5 +285,11 @@ struct GitProgramSharedCopyEngine: SharedCopyEngine {
         environment["ANGLESITE_GIT_USER"] = access?.user
         environment["ANGLESITE_GIT_PASSWORD"] = access?.password
         return environment
+    }
+}
+
+private extension [String] {
+    func inGroups(of size: Int) -> [[String]] {
+        stride(from: 0, to: count, by: size).map { Array(self[$0..<Swift.min($0 + size, count)]) }
     }
 }

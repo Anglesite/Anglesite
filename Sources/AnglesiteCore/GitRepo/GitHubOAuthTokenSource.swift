@@ -65,6 +65,24 @@ public actor GitHubOAuthTokenSource {
         return await task.value
     }
 
+    /// ``refreshIfNeeded(in:refresh:verifier:now:)`` with the app's own registration. Without one, every
+    /// sign-in is a pasted token, and there is nothing to refresh.
+    ///
+    /// - Parameters:
+    ///   - registration: The app's registration with GitHub.
+    ///   - store: Where the sign-in is.
+    ///   - client: Asks GitHub for the new token.
+    ///   - verifier: Also asks GitHub whether it still accepts the sign-in.
+    @discardableResult
+    public func refreshIfNeeded(
+        for registration: GitHubAppRegistration?, in store: any SecretStore, client: GitHubDeviceFlowClient = GitHubDeviceFlowClient(),
+        verifier: (any GitHubTokenVerifying)? = nil
+    ) async -> Outcome {
+        guard let registration else { return .unchanged }
+        return await refreshIfNeeded(
+            in: store, refresh: { try await client.refresh(clientID: registration.clientID, refreshToken: $0) }, verifier: verifier)
+    }
+
     private static func perform(
         store: any SecretStore,
         refresh: Refresh,

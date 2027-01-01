@@ -27,6 +27,8 @@ public enum LinkImageAsset {
     /// so an `og:image` that is one simply isn't captured.
     public enum Format: String, Sendable, Equatable {
         case jpeg, png, gif, webp, avif
+        /// Only for a file that ``SVGCleaner`` made safe. ``format(sniffing:)`` never gives it.
+        case svg
 
         /// The filename extension used on disk (`.jpg` for JPEG, matching web convention).
         public var fileExtension: String {
@@ -36,6 +38,7 @@ public enum LinkImageAsset {
             case .gif: return "gif"
             case .webp: return "webp"
             case .avif: return "avif"
+            case .svg: return "svg"
             }
         }
     }

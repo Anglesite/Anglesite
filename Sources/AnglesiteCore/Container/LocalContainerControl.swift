@@ -27,7 +27,7 @@ public struct LocalContainerSession: Sendable, Equatable {
 /// type crosses this seam; `LocalContainerSiteRuntime.friendlyMessage(for:)` maps each case to
 /// owner-readable prose.
 public enum LocalContainerError: Error, Equatable {
-    /// No entitlement / not Apple Silicon / macOS < 26.
+    /// The computer can't run a virtual machine: on a PC, virtualization is off in its firmware.
     case virtualizationUnavailable
     /// Bundled OCI layout missing or failed to import.
     case imageUnavailable(String)
@@ -37,6 +37,8 @@ public enum LocalContainerError: Error, Equatable {
     /// The container tool itself is missing or can't be run (Linux: `podman` not installed).
     /// Retrying can't help, unlike ``bootFailed(_:)``.
     case runtimeMissing(String)
+    /// The organization that manages the computer turned containers off, or allows other images only.
+    case blockedByOrganization(String)
     /// VM/container failed to boot.
     case bootFailed(String)
     /// git clone of `Source/` into the guest failed.

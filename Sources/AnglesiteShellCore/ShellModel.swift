@@ -42,6 +42,7 @@ public actor ShellModel {
         @Sendable (_ onImageDownload: @escaping @Sendable (Bool) -> Void) -> any SiteRuntime
 
     private let makeRuntime: RuntimeFactory
+    private let logCenter: LogCenter
     private var current: OpenedSite?
     /// The task booting `current`. ``retireCurrent()`` cancels it, which also stops an image
     /// download it is waiting for (#1291).
@@ -56,9 +57,11 @@ public actor ShellModel {
 
     /// Creates the model.
     ///
-    /// - Parameter makeRuntime: The per-site runtime factory.
-    public init(makeRuntime: @escaping RuntimeFactory) {
-        self.makeRuntime = makeRuntime
+    /// - Parameters:
+    ///   - logCenter: The log that the runtimes write to.
+    ///   - makeRuntime: The per-site runtime factory.
+    public init(logCenter: LogCenter = .shared, makeRuntime: @escaping RuntimeFactory) {
+        (self.logCenter, self.makeRuntime) = (logCenter, makeRuntime)
     }
 
     #if canImport(Glibc)
@@ -94,32 +97,42 @@ public actor ShellModel {
     public nonisolated func preview(of packageURL: URL) -> AsyncStream<PreviewStatus> {
         let (stream, continuation) = AsyncStream<PreviewStatus>.makeStream()
         let folderName = packageURL.deletingPathExtension().lastPathComponent
+        typealias Start = (name: String, step: PreviewStatus.StartStep, runs: Bool)
         // The download and the runtime report from different tasks, in no fixed order.
-        let start = Mutex<(name: String, downloading: Bool, runs: Bool)>((folderName, false, true))
-        @Sendable func starting(_ change: (inout (name: String, downloading: Bool, runs: Bool)) -> Void) {
+        let start = Mutex<Start>((folderName, .boot, true))
+        @Sendable func starting(_ change: (inout Start) -> Void) {
             start.withLock {
                 change(&$0)
-                if $0.runs { continuation.yield(.starting(name: $0.name, downloading: $0.downloading)) }
+                if $0.runs { continuation.yield(.starting(name: $0.name, step: $0.step)) }
             }
         }
         starting { _ in }
         let task = Task {
+            // Before the site starts, so that no line of its start is missed.
+            let lines = await logCenter.subscribe()
+            defer { lines.cancel() }
             let site: OpenedSite
             do {
-                site = try await open(packageURL: packageURL) { downloading in starting { $0.downloading = downloading } }
+                site = try await open(packageURL: packageURL) { downloading in
+                    starting { $0.step = downloading ? .download(percent: nil) : .boot }
+                }
             } catch is CancellationError {
                 // The shell ended the iteration before the site was open.
                 continuation.finish()
                 return
             } catch {
                 let failure = ShellFailureCopy.openFailed(error)
-                await Self.log(failure)
+                await log(failure)
                 continuation.yield(.failed(name: folderName, message: failure.summary))
                 continuation.finish()
                 return
             }
             let name = site.displayName
             starting { $0.name = name }
+            let reader = Self.readDownload(from: lines.stream, source: "container:\(site.siteID)") { step in
+                starting { $0.step = step }
+            }
+            defer { reader.cancel() }
             for await state in await site.runtime.observe() {
                 switch state {
                 case .idle:
@@ -132,7 +145,7 @@ public actor ShellModel {
                 case .failed(_, let message):
                     start.withLock { $0.runs = false }
                     let failure = ShellFailureCopy.preview(message: message)
-                    await Self.log(failure)
+                    await log(failure)
                     continuation.yield(.failed(name: name, message: failure.summary))
                 }
             }
@@ -142,9 +155,26 @@ public actor ShellModel {
         return stream
     }
 
-    private static func log(_ failure: ShellFailureCopy.Failure) async {
+    /// Reads the percentages of a download, which are in the log of the site's container, as on the Mac.
+    private static func readDownload(
+        from lines: AsyncStream<LogCenter.LogLine>, source: String,
+        report: @escaping @Sendable (PreviewStatus.StartStep) -> Void
+    ) -> Task<Void, Never> {
+        Task {
+            for await line in lines where line.source == source {
+                switch ImagePreparationLog.event(in: line.text) {
+                case .started: report(.download(percent: nil))
+                case .progress(let percent): report(.download(percent: percent))
+                case .finished: report(.boot)
+                case nil: break
+                }
+            }
+        }
+    }
+
+    private nonisolated func log(_ failure: ShellFailureCopy.Failure) async {
         guard let detail = failure.detail else { return }
-        await LogCenter.shared.append(source: "shell", level: .error, text: detail)
+        await logCenter.append(source: "shell", level: .error, text: detail)
     }
 
     /// Reads the package marker (site identity, #242), stops any previously-open site, and

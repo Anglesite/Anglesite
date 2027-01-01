@@ -28,12 +28,22 @@ struct LANTestHost: Sendable {
         )
     }
 
-    /// The paths in the site's sitemap. There are no local files to make the list from.
-    func pages() async throws -> [String] {
+    /// The pages in the site's sitemap, in one folder for each first part of their paths. There are no
+    /// local files to make the list from.
+    func pages() async throws -> [URLTreeNode] {
         guard let sitemap = configuration.previewURL?.appending(path: "sitemap.xml") else { return [] }
         let (data, _) = try await URLSession.shared.data(from: sitemap)
-        return String(decoding: data, as: UTF8.self)
+        let paths = String(decoding: data, as: UTF8.self)
             .matches(of: #/<loc>([^<]+)</loc>/#)
             .compactMap { URL(string: String($0.1))?.path(percentEncoded: false) }
+        let folders = Dictionary(grouping: paths) { $0.split(separator: "/").first.map { "/\($0)/" } ?? "/" }
+        return folders.sorted { $0.key < $1.key }.map { folder, paths in
+            let pages = paths.filter { $0 != folder }.sorted().map {
+                URLTreeNode(id: $0, title: $0, route: $0, kind: .page, children: nil)
+            }
+            return URLTreeNode(
+                id: "folder:\(folder)", title: folder, route: folder,
+                kind: pages.isEmpty ? .page : .directory(collection: nil, hasFeed: false), children: pages.isEmpty ? nil : pages)
+        }
     }
 }

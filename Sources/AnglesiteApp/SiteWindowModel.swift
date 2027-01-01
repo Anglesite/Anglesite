@@ -132,6 +132,8 @@ final class SiteWindowModel {
     /// observation, and the conflict banner/resolution sheet. No-ops entirely for a package that
     /// doesn't live in iCloud Drive — see `SyncModel.start(package:)`.
     var sync = SyncModel()
+    /// What teammates publish, on a site that several people edit.
+    var team = SharedSiteModel()
     // Chat is now on both targets and backed by the on-device `FoundationModelAssistant`;
     // the panel UI is target-agnostic.
     /// `nil` until the site resolves in `loadAndStart`. The `didSet` hands a pending input-focus
@@ -592,6 +594,10 @@ final class SiteWindowModel {
         }
         translations.save = { [weak self] changes, layout, connects in
             await self?.contentActions.saveTranslations(changes, layout: layout, connects: connects)
+        }
+        translations.drafts.configDirectory = { [weak self] in self?.site?.configDirectory }
+        translations.drafts.show = { [weak self] page in
+            Task { await self?.selectContent(atFile: page.file) }
         }
         domainTools.openSite = { [weak self] in self?.site }
         social.openSite = { [weak self] in self?.site }
@@ -1205,6 +1211,23 @@ final class SiteWindowModel {
     func addTranslation() {
         guard let page = translatablePage else { return }
         Task { await translations.openSheet(for: page) }
+    }
+
+    /// Whether the page in the inspector has text that the app can read.
+    var canDraftTranslation: Bool { translatablePage.map { PageText.canRead(file: $0.file) } ?? false }
+
+    /// Page ▸ Draft a Translation… (#2947).
+    func draftTranslation() {
+        guard let page = translatablePage else { return }
+        Task { await translations.drafts.open(page) }
+    }
+
+    /// Selects the page or post whose file is at `path` in the site, which shows it in the preview.
+    private func selectContent(atFile path: String) async {
+        guard let site else { return }
+        let page = await contentGraph.pages(for: site.id).first { $0.filePath == path }?.id
+        let post = await contentGraph.posts(for: site.id).first { $0.filePath == path }?.id
+        if let id = page ?? post { navigator?.selection = id }
     }
 
     /// Always enabled while a valid site is open and no pass is already running — mirrors
@@ -2973,6 +2996,12 @@ final class SiteWindowModel {
             PreviewModel.sourcePublishGateProvider(for: preview), for: resolved.id)
         startAnsweringRequests(for: resolved.id)
         publishing.start(for: currentSite)
+        team.start(for: currentSite, isEditing: { [weak self] in
+            guard let self else { return true }
+            return hasUnsavedEdits || editCommandInFlight || preview.wysiwygCanvas?.isEditingText == true
+        }, didChange: { [weak self] update in
+            await self?.showTeamChanges(update, siteID: currentSite.id)
+        })
         linkArchive.start(for: currentSite)
         designDocumentFollow.start(for: currentSite) { [weak self] outcome in
             self?.designDocumentFollowed(outcome, siteID: currentSite.id)
@@ -3070,9 +3099,24 @@ final class SiteWindowModel {
     /// Stops everything that follows the open site's `Source/`: automatic publishing, the
     /// `DESIGN.md` follow (#2555) and the saved copies of links (#2807), which commits to it.
     private func stopFollowingSource() {
+        team.stop()
         publishing.stop()
         designDocumentFollow.stop()
         linkArchive.stop()
+    }
+
+    /// Shows what a teammate published, after it came into the site's files.
+    private func showTeamChanges(_ update: SharedSiteUpdater.Update, siteID: String) async {
+        guard site?.id == siteID else { return }
+        switch activeEditor {
+        case .text(let model): await model.checkExternalChange()
+        case .plist(let model): await model.checkExternalChange()
+        case nil: break
+        }
+        await inspectorContext?.model.checkExternalChange()
+        translations.siteContentDidChange()
+        await showRestoredFiles(of: siteID)
+        if update.packagesChanged { preview.requestDevServerRestart() }
     }
 
     // MARK: - DESIGN.md follow (#2555)
@@ -3176,6 +3220,16 @@ extension SiteWindowModel: SetupWizardHost {
 // MARK: - What publishing needs from the window
 
 extension SiteWindowModel: SitePublishingHost {
+    func opensTeamPublish() -> Bool {
+        guard team.status != nil else { return false }
+        Task {
+            if let canvas = preview.wysiwygCanvas, canvas.isEditingText { await canvas.saveText() }
+            await saveAllEdits()
+            await team.publish.open()
+        }
+        return true
+    }
+
     // These hold the models themselves, not the window: a publish that has begun runs to its end
     // after the window closes (#526).
     var containerControlProvider: DeployModel.ContainerControlProvider {

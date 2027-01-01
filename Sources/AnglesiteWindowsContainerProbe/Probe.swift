@@ -57,7 +57,7 @@ final class Probe {
 
     func run() async throws {
         let missing = try await WslContainerControl.missingParts()
-        report("Missing parts of Windows", missing.isEmpty ? "none" : missing.joined(separator: ", "))
+        report("Missing parts of Windows", missing.isEmpty ? "none" : missing.map(\.rawValue).joined(separator: ", "))
         let freeBefore = freeMemoryMB()
 
         let log = Task { await Probe.printLog() }

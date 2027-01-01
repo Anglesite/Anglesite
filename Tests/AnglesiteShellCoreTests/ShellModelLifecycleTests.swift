@@ -378,14 +378,39 @@ struct ShellModelLifecycleTests {
         })
         var statuses = model.preview(of: package.url).makeAsyncIterator()
 
-        #expect(await statuses.next() == .starting(name: "Alpha", downloading: false))
-        #expect(await statuses.next() == .starting(name: "Alpha", downloading: true))
-        #expect(await statuses.next() == .starting(name: "Alpha", downloading: false))
-        #expect(await statuses.next() == .starting(name: "Alpha Site", downloading: false))
+        #expect(await statuses.next() == .starting(name: "Alpha", step: .boot))
+        #expect(await statuses.next() == .starting(name: "Alpha", step: .download(percent: nil)))
+        #expect(await statuses.next() == .starting(name: "Alpha", step: .boot))
+        #expect(await statuses.next() == .starting(name: "Alpha Site", step: .boot))
         var last = await statuses.next()
         // The stream of the runtime can begin before or after its start.
-        while case .starting(name: "Alpha Site", downloading: false) = last { last = await statuses.next() }
+        while case .starting(name: "Alpha Site", step: .boot) = last { last = await statuses.next() }
         #expect(last == .ready(name: "Alpha Site", url: URL(string: "http://127.0.0.1:4321")!))
+        await model.stopCurrent()
+    }
+
+    @Test("the percentages of a download come from the log of the site's container")
+    func downloadPercentages() async throws {
+        let root = try Self.makeTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (package, marker) = try Self.makePackage(in: root, named: "Alpha", displayName: "Alpha")
+        let logCenter = LogCenter()
+        let slow = SlowStartRuntime(log: RuntimeEventLog())
+        let model = ShellModel(logCenter: logCenter) { _ in slow }
+        let statuses = model.preview(of: package.url)
+        _ = await slow.started.first { _ in true }
+        let source = "container:\(marker.siteID.uuidString)"
+        await logCenter.append(source: "container:another", stream: .stdout, text: ImagePreparationLog.progress(9))
+        for line in [ImagePreparationLog.started, ImagePreparationLog.progress(40), ImagePreparationLog.finished] {
+            await logCenter.append(source: source, stream: .stdout, text: line)
+        }
+        var steps: [PreviewStatus.StartStep] = []
+        for await status in statuses {
+            guard case .starting(_, let step) = status else { continue }
+            if steps.last != step { steps.append(step) }
+            if steps.count == 4 { break }
+        }
+        #expect(steps == [.boot, .download(percent: nil), .download(percent: 40), .boot])
         await model.stopCurrent()
     }
 

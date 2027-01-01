@@ -8,13 +8,15 @@ import Foundation
 /// The runtimes build their messages from the ``PreviewFailureText`` openers below, so the
 /// classification keys off text this module owns, never off a third-party error string.
 public enum PreviewFailureKind: String, Equatable, Sendable, CaseIterable {
-    /// This Mac can't run a local preview at all. Reserved: nothing throws
-    /// `LocalContainerError.virtualizationUnavailable` today, but `friendlyMessage(for:)` still
-    /// maps it, so the kind stays to keep that mapping honest.
+    /// This computer can't run a virtual machine. Only the Windows app finds this out
+    /// (`LocalContainerError.virtualizationUnavailable`), when virtualization is off in the PC's firmware.
     case virtualizationUnavailable
     /// This computer can't run the local preview: the Mac's hardware or OS can't, or (on Linux)
     /// the container tool isn't installed. A broken install is ``imageMissing`` instead.
     case runtimeUnavailable
+    /// The organization that manages the computer doesn't allow containers. Only the Windows app can
+    /// tell this from ``runtimeUnavailable``.
+    case blockedByOrganization
     /// The bundled preview image is missing or unreadable.
     case imageMissing
     /// The published preview image couldn't be downloaded. Only the Linux app downloads one.
@@ -45,6 +47,7 @@ public enum PreviewFailureKind: String, Equatable, Sendable, CaseIterable {
 public enum PreviewFailureText {
     public static let virtualizationUnavailable = "This Mac can't run a local preview"
     public static let runtimeUnavailable = "Local container runtime is required"
+    public static let blockedByOrganization = "This organization doesn't allow a local preview"
     public static let imageUnavailable = "The preview image isn't available"
     public static let imageDownloadFailed = "Couldn't download the preview image"
     public static let cloneFailed = "Couldn't load this site into the preview"
@@ -83,6 +86,7 @@ extension OwnerPhrasing {
         let openers: [(String, PreviewFailureKind)] = [
             (PreviewFailureText.virtualizationUnavailable, .virtualizationUnavailable),
             (PreviewFailureText.runtimeUnavailable, .runtimeUnavailable),
+            (PreviewFailureText.blockedByOrganization, .blockedByOrganization),
             (PreviewFailureText.imageUnavailable, .imageMissing),
             (PreviewFailureText.imageDownloadFailed, .imageDownloadFailed),
             (PreviewFailureText.cloneFailed, .couldNotLoadSite),

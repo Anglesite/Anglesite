@@ -31,6 +31,7 @@ struct TranslationsSection: View {
                 Task { await model.openSheet(for: page) }
             }
             .disabled(page == nil)
+            TranslationDraftRows(model: model.drafts, page: page)
             Text(caption)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -144,7 +145,7 @@ struct AddTranslationSheet: View {
             if model.candidates.isEmpty {
                 ContentUnavailableView(
                     "No Other Pages", systemImage: "doc.on.doc",
-                    description: Text("Make the page in the other language first, with Page ▸ New Page."))
+                    description: Text("Make the page in the other language first, with Page ▸ New Page or Page ▸ Draft a Translation."))
             } else if model.foundCandidates.isEmpty {
                 ContentUnavailableView.search(text: model.searchText)
             }

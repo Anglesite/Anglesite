@@ -71,13 +71,21 @@ public actor WslContainerControl: LocalContainerControl {
     private var machineUsers = 0
     /// The end of the last one. The next one uses the same disk, so it must wait.
     private var machineStop: Task<Void, Never>?
+    /// Ends when the download of the image does.
+    private var imageDownload: Task<Void, Never>?
 
     public init(options: Options = Options()) { self.options = options }
 
-    /// The parts of Windows that the PC needs before a site can open, by name. Empty when all are there.
-    public static func missingParts() async throws -> [String] {
+    /// The parts of Windows that the PC needs before a site can open. Empty when all are there.
+    public static func missingParts() async throws -> [WslPart] {
         try await blocking { try WslMachine.missingParts() }
     }
+
+    /// Runs Microsoft's installer for the missing parts, and waits for its end, which can take minutes.
+    /// Call it in a program that runs as an administrator.
+    ///
+    /// - Returns: `true` when Windows must restart first.
+    public static func installMissingParts() throws -> Bool { try WslMachine.installMissingParts() }
 
     // MARK: Start and stop
 
@@ -108,13 +116,7 @@ public actor WslContainerControl: LocalContainerControl {
                 try machine.deleteContainer(named: name)
                 try machine.createDisk(name, gigabytes: 64)
             }
-            let container: WslContainer
-            do {
-                container = try await Self.blocking { try machine.startContainer(settings) }
-            } catch let failure as WslcFailure where failure.code == WslcFailure.imageNotFound {
-                try await Self.download(image, to: machine, onOutput: onOutput)
-                container = try await Self.blocking { try machine.startContainer(settings) }
-            }
+            let container = try await startContainer(settings, in: machine, onOutput: onOutput)
             started = container
             try Task.checkCancellation()
 
@@ -148,6 +150,36 @@ public actor WslContainerControl: LocalContainerControl {
         }
     }
 
+    /// Starts a container, and downloads its image first when it isn't there. Two windows can open a site
+    /// at the same time: the second one then waits for the download of the first.
+    private func startContainer(
+        _ settings: WslMachine.ContainerSettings, in machine: WslMachine, canDownload: Bool = true,
+        onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void
+    ) async throws -> WslContainer {
+        if let imageDownload {
+            onOutput(ImagePreparationLog.waiting, .stdout)
+            await imageDownload.value
+            onOutput(ImagePreparationLog.finished, .stdout)
+        }
+        do {
+            return try await Self.blocking { try machine.startContainer(settings) }
+        } catch let failure as WslcFailure where failure.code == WslcFailure.imageNotFound && canDownload {
+            try Task.checkCancellation()
+            // Another window can have begun it in the meantime, and the first one can have stopped.
+            let isFirst = imageDownload == nil
+            if isFirst {
+                let (ended, end) = AsyncStream<Void>.makeStream()
+                imageDownload = Task { for await _ in ended {} }
+                defer {
+                    imageDownload = nil
+                    end.finish()
+                }
+                try await Self.download(settings.image, to: machine, onOutput: onOutput)
+            }
+            return try await startContainer(settings, in: machine, canDownload: !isFirst, onOutput: onOutput)
+        }
+    }
+
     /// Stops the site's container. The virtual machine stops with the last one and gives its memory
     /// back. The copy of the site stays on its disk.
     public func stop(siteID: String) async throws {
@@ -169,7 +201,7 @@ public actor WslContainerControl: LocalContainerControl {
             try await Self.blocking {
                 let missing = try WslMachine.missingParts()
                 guard missing.isEmpty else {
-                    throw LocalContainerError.runtimeMissing("this PC needs \(missing.joined(separator: " and "))")
+                    throw LocalContainerError.runtimeMissing("this PC needs \(missing.map(\.rawValue).joined(separator: " and "))")
                 }
                 return try WslMachine(
                     name: "Anglesite", storage: options.storage,
@@ -217,7 +249,7 @@ public actor WslContainerControl: LocalContainerControl {
                 } catch let failure as WslcFailure {
                     if state.isCancelled { throw CancellationError() }
                     switch failure.code {
-                    case WslcFailure.registryBlocked: throw LocalContainerError.runtimeMissing("\(failure)")
+                    case WslcFailure.registryBlocked: throw LocalContainerError.blockedByOrganization("\(failure)")
                     case WslcFailure.imageNotFound: throw LocalContainerError.imageUnavailable("\(failure)")
                     default: throw LocalContainerError.imageDownloadFailed("\(failure)")
                     }
@@ -323,8 +355,11 @@ public actor WslContainerControl: LocalContainerControl {
 
     static func localError(_ error: any Error) -> any Error {
         guard let failure = error as? WslcFailure else { return error }
-        return failure.code == WslcFailure.containersTurnedOff
-            ? LocalContainerError.runtimeMissing("\(failure)") : LocalContainerError.bootFailed("\(failure)")
+        return switch failure.code {
+        case WslcFailure.containersTurnedOff: LocalContainerError.blockedByOrganization("\(failure)")
+        case WslcFailure.noVirtualization: LocalContainerError.virtualizationUnavailable
+        default: LocalContainerError.bootFailed("\(failure)")
+        }
     }
 
     /// Ports on 127.0.0.1 that nobody uses. The API takes only fixed numbers.

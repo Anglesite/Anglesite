@@ -5,6 +5,22 @@ import Foundation
 import Synchronization
 import WinSDK
 
+/// A part of Windows that the containers need.
+public enum WslPart: String, CaseIterable, Sendable {
+    case virtualMachinePlatform = "Virtual Machine Platform"
+    case package = "Windows Subsystem for Linux"
+    /// Not a part of Windows: the PC's own parts are newer than this version of the app can use.
+    case newerApp = "a newer version of Anglesite"
+
+    var flag: WslcComponentFlags {
+        switch self {
+        case .virtualMachinePlatform: WSLC_COMPONENT_FLAG_VIRTUAL_MACHINE_PLATFORM
+        case .package: WSLC_COMPONENT_FLAG_WSL_PACKAGE
+        case .newerApp: WSLC_COMPONENT_FLAG_SDK_NEEDS_UPDATE
+        }
+    }
+}
+
 /// The one Linux virtual machine of the app, in which each open site has a container. Its disk, with
 /// the image and the copies of the sites, is in a folder and stays when the machine stops.
 ///
@@ -21,15 +37,25 @@ final class WslMachine: @unchecked Sendable {
     }()
 
     /// The parts of Windows that the PC needs first, or an empty list.
-    static func missingParts() throws -> [String] {
+    static func missingParts() throws -> [WslPart] {
         _ = apartment
         var missing = WSLC_COMPONENT_FLAG_NONE
         try wslc("look for missing parts") { WslcGetMissingComponents(&missing) }
-        return [
-            (WSLC_COMPONENT_FLAG_VIRTUAL_MACHINE_PLATFORM, "Virtual Machine Platform"),
-            (WSLC_COMPONENT_FLAG_WSL_PACKAGE, "Windows Subsystem for Linux"),
-            (WSLC_COMPONENT_FLAG_SDK_NEEDS_UPDATE, "a newer version of Anglesite"),
-        ].filter { missing.rawValue & $0.0.rawValue != 0 }.map(\.1)
+        return WslPart.allCases.filter { missing.rawValue & $0.flag.rawValue != 0 }
+    }
+
+    /// Runs Microsoft's installer for what is missing. It needs the rights of an administrator.
+    ///
+    /// - Returns: `true` when the parts work only after a restart of Windows.
+    static func installMissingParts() throws -> Bool {
+        let parts = try missingParts().filter { $0 != .newerApp }
+        let flags = WslcComponentFlags(rawValue: parts.reduce(0) { $0 | $1.flag.rawValue })
+        do {
+            try wslc("turn on Linux containers") { WslcInstallWithDependencies(flags, WSLC_INSTALL_OPTION_NONE, nil, nil) }
+        } catch let failure as WslcFailure where failure.code == WslcFailure.needsRestart {
+            return true
+        }
+        return try !missingParts().isEmpty
     }
 
     init(name: String, storage: URL, processors: Int, memoryMB: Int) throws {

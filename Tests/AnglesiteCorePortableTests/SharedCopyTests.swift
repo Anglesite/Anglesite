@@ -6,9 +6,10 @@ import FoundationNetworking
 #endif
 @testable import AnglesiteCore
 
+extension TeamGitTests {
 /// What ``SharedCopy`` must do with every engine. On a Mac each test runs with libgit2 and with the
 /// `git` program, so the two can't drift apart.
-@Suite("SharedCopy", .serialized, .timeLimit(.minutes(10)))
+@Suite("SharedCopy", .timeLimit(.minutes(10)))
 struct SharedCopyTests {
     enum Engine: String, CaseIterable, CustomTestStringConvertible {
         #if canImport(Darwin)
@@ -130,6 +131,20 @@ struct SharedCopyTests {
         try PublishCheckoutTests.Fixture.write("mine", target, "a.txt")
         await #expect(throws: SharedCopyFailure.self) { try await team.copy(for: "copy") }
         #expect(try String(contentsOf: target.appendingPathComponent("a.txt"), encoding: .utf8) == "mine")
+    }
+
+    @Test("a first copy that is cancelled ends with the cancel, and leaves nothing", arguments: Engine.allCases)
+    func firstCopyCancelled(engine: Engine) async throws {
+        let team = try Team(engine)
+        defer { team.remove() }
+        let join = Task {
+            // The cancel is there before the download starts.
+            while !Task.isCancelled { await Task.yield() }
+            return try await team.copy(for: "ana")
+        }
+        join.cancel()
+        await #expect(throws: CancellationError.self) { try await join.value }
+        #expect(!FileManager.default.fileExists(atPath: team.folder.appendingPathComponent("ana").path))
     }
 
     @Test("a send makes one version with the person's name, and another person gets it", arguments: Engine.allCases)
@@ -314,7 +329,58 @@ struct SharedCopyTests {
         _ = try Self.git(["update-index", "--cacheinfo", "120000,\(blob),index.md"], copy.directory)
         _ = try Self.git(["commit", "-q", "-m", "link"], copy.directory)
         let second = try #require(try await copy.saved())
-        #expect(try await copy.changes(from: first, to: second) == [.init(path: "index.md", kind: .changed)])
+        #expect(try await copy.changes(from: first, to: second) == [.init(path: "index.md", kind: .changed, form: .other)])
+        _ = try Self.git(["update-index", "--cacheinfo", "100755,\(blob),index.md"], copy.directory)
+        _ = try Self.git(["commit", "-q", "-m", "program"], copy.directory)
+        let third = try #require(try await copy.saved())
+        #expect(try await copy.changes(from: nil, to: third).first == .init(path: "index.md", kind: .added, form: .executable))
+    }
+
+    @Test("a save takes only its own files, and the person's other changes stay as they were", arguments: Engine.allCases)
+    func save(engine: Engine) async throws {
+        let team = try Team(engine, files: ["a.md": "a\n", "b.md": "b\n", "c.md": "c\n", "d [1].md": "d\n"])
+        defer { team.remove() }
+        let copy = try await team.copy(for: "ana")
+        let before = try #require(try await copy.saved())
+        func write(_ text: String, _ path: String) throws { try PublishCheckoutTests.Fixture.write(text, copy.directory, path) }
+        try write("a2\n", "a.md")
+        try write("new\n", "new/é.md")
+        try write("d2\n", "d [1].md")
+        try FileManager.default.removeItem(at: copy.directory.appendingPathComponent("b.md"))
+        try write("staged\n", "c.md")
+        _ = try Self.git(["add", "c.md"], copy.directory)
+        try write("other\n", "other.md")
+
+        let written = ["a.md", "new/é.md", "d [1].md"], deleted = ["b.md", "never there.md"]
+        let saved = try await copy.save(written: written, deleted: deleted, message: "From the team", author: Self.ana)
+        #expect(try await copy.saved() == saved)
+        #expect(try await Set(copy.changes(from: before, to: saved)) == [
+            SharedCopyChange(path: "a.md", kind: .changed), SharedCopyChange(path: "b.md", kind: .deleted),
+            SharedCopyChange(path: "new/é.md", kind: .added), SharedCopyChange(path: "d [1].md", kind: .changed),
+        ])
+        #expect(try Self.git(["-c", "core.quotePath=false", "status", "--porcelain"], copy.directory) == "M  c.md\n?? other.md")
+        // A branch is still there, and no change makes no version.
+        #expect(try Self.git(["symbolic-ref", "HEAD"], copy.directory) == "refs/heads/main")
+        #expect(try await copy.save(written: written, deleted: deleted, message: "Again", author: Self.ana) == saved)
+    }
+
+    @Test("the history says who published, when and what, newest first", arguments: Engine.allCases)
+    func publishes(engine: Engine) async throws {
+        let team = try Team(engine)
+        defer { team.remove() }
+        let ana = try await team.copy(for: "ana"), ben = try await team.copy(for: "ben")
+        let first = try #require(try await ana.get())
+        for text in ["one", "two"] {
+            _ = try await ana.send(Self.edit(ana, "index.md", text), onto: ana.get(), message: "Changed the page \(text)", author: Self.ana)
+        }
+        let newest = try #require(try await ben.get())
+        let publishes = try await ben.publishes(after: first, upTo: newest)
+        #expect(publishes.map(\.message) == ["Changed the page two", "Changed the page one"])
+        #expect(publishes.allSatisfy { $0.author == "Ana Díaz" && abs($0.date.timeIntervalSinceNow) < 600 })
+        #expect(publishes.first?.version == newest)
+        #expect(try await ben.publishes(after: nil, upTo: newest).count == 3)
+        #expect(try await ben.publishes(after: first, upTo: newest, limit: 1).count == 1)
+        #expect(try await ben.publishes(after: newest, upTo: newest).isEmpty)
     }
 
     #if !os(Windows)
@@ -372,13 +438,35 @@ struct SharedCopyTests {
     }
 
     /// An engine with an accident in one step.
-    private struct Accident: SharedCopyEngine {
+    struct Accident: SharedCopyEngine {
         let engine: any SharedCopyEngine
+        /// In place of the first copy; gets the folder for it.
+        var clone: (@Sendable (URL) async throws -> Void)?
         var afterPush: @Sendable () async throws -> Void = {}
         var canRecord = true
+        var canWriteFiles = true
+        /// Whether the system would ask the person for the sign-in, and whether it can't ask now.
+        var asksForSignIn = false
+        var isSilent = false
 
-        func clone(from address: String, to directory: URL) async throws { try await engine.clone(from: address, to: directory) }
-        func fetch(in directory: URL) async throws { try await engine.fetch(in: directory) }
+        var withoutUserInteraction: any SharedCopyEngine {
+            var silent = self
+            silent.isSilent = true
+            return silent
+        }
+
+        func clone(from address: String, to directory: URL) async throws {
+            if let clone { return try await clone(directory) }
+            try await engine.clone(from: address, to: directory)
+        }
+        func writeFiles(in directory: URL) async throws {
+            guard canWriteFiles else { throw SharedCopyFailure(reason: "no files now") }
+            try await engine.writeFiles(in: directory)
+        }
+        func fetch(in directory: URL) async throws {
+            if asksForSignIn && isSilent { throw SharedCopyFailure(reason: "no question now") }
+            try await engine.fetch(in: directory)
+        }
         func version(of reference: String, in directory: URL) async throws -> SharedCopyVersion? {
             try await engine.version(of: reference, in: directory)
         }
@@ -391,6 +479,12 @@ struct SharedCopyTests {
         }
         func contents(of path: String, at version: SharedCopyVersion, in directory: URL) async throws -> Data? {
             try await engine.contents(of: path, at: version, in: directory)
+        }
+        func publishes(after old: SharedCopyVersion?, upTo new: SharedCopyVersion, limit: Int, in directory: URL) async throws -> [SharedCopyPublish] {
+            try await engine.publishes(after: old, upTo: new, limit: limit, in: directory)
+        }
+        func save(written: [String], deleted: [String], message: String, author: SharedCopyAuthor, in directory: URL) async throws -> SharedCopyVersion {
+            try await engine.save(written: written, deleted: deleted, message: message, author: author, in: directory)
         }
         func commit(
             filesOf saved: SharedCopyVersion, after parent: SharedCopyVersion?, message: String, author: SharedCopyAuthor, in directory: URL
@@ -499,4 +593,5 @@ struct SharedCopyTests {
             environment: environment, currentDirectoryURL: folder).stdout
         return output.split(whereSeparator: \.isNewline).first { $0.hasPrefix("password=") }.map { String($0.dropFirst("password=".count)) }
     }
+}
 }

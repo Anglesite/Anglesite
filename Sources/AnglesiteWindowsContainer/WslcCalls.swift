@@ -21,6 +21,10 @@ public struct WslcFailure: Error, CustomStringConvertible {
     static let containerNotFound: UInt32 = 0x8004_0603
     static let containersTurnedOff: UInt32 = 0x8004_060C
     static let registryBlocked: UInt32 = 0x8004_060D
+    /// `HCS_E_HYPERV_NOT_INSTALLED`. With all parts of Windows there, virtualization is off in the firmware.
+    static let noVirtualization: UInt32 = 0x8037_0102
+    /// `ERROR_SUCCESS_REBOOT_REQUIRED`.
+    static let needsRestart: UInt32 = 0x8007_0BC2
     /// `ERROR_ALREADY_EXISTS`.
     static let alreadyExists: UInt32 = 0x8007_00B7
     /// `E_ABORT`, an answer to the API that stops a download.

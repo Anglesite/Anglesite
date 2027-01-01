@@ -99,7 +99,9 @@ public enum AssetLocalizer {
             }
             let bytes: Data
             let isSmaller: Bool
-            switch prepare(original) {
+            // An SVG is text, and nothing makes it smaller. It can hold a script, so only its drawing comes over.
+            let drawing = SniffedFileType(sniffing: original) == nil ? try? SVGCleaner.clean(original).document : nil
+            switch drawing.map({ .ready(Data($0.source.utf8), madeSmaller: false) }) ?? prepare(original) {
             case .ready(let data, let smaller): (bytes, isSmaller) = (data, smaller)
             case .refused(let reason):
                 refuse(reason)
@@ -109,7 +111,7 @@ public enum AssetLocalizer {
                 refuse("image exceeds the \(ImportedFile.maximumBytes)-byte limit")
                 continue
             }
-            guard let format = LinkImageAsset.format(sniffing: bytes) else {
+            guard let format = drawing == nil ? LinkImageAsset.format(sniffing: bytes) : .svg else {
                 refuse("unrecognized or unsupported image format")
                 continue
             }
