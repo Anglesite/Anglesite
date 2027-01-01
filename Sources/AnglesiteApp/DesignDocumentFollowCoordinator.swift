@@ -44,7 +44,7 @@ final class DesignDocumentFollowCoordinator {
         } catch {
             Task {
                 await LogCenter.shared.append(
-                    source: "design:\(site.id)", stream: .stderr,
+                    source: "design:\(site.id)", level: .warn,
                     text: "design: couldn't watch DESIGN.md for edits: \(OwnerPhrasing.technicalDetail(for: error))"
                 )
             }

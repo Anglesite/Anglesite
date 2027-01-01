@@ -39,7 +39,7 @@ struct RemotePublishResponderTests {
             mailbox: mailbox, watcher: UnavailableFileWatcher(), logCenter: LogCenter(),
             stopPollInterval: .milliseconds(5)
         ) { request, onUpdate in
-            onUpdate(.log(text: request.siteID, isError: false))
+            onUpdate(.log(text: request.siteID, level: .log))
             guard waitsForStop else { return Self.published }
             try? await Task.sleep(for: .seconds(60)) // sleep-is-subject: a publish that only its cancellation ends
             return .stopped
@@ -63,7 +63,7 @@ struct RemotePublishResponderTests {
 
         await responder.handle(.deployRequest(id: "a", replacesEarlierVersion: false))
         try await waitUntil("the outcome arrived") { await device.outcomes == [Self.published] }
-        #expect(await device.messages.first == .deployEvent(id: "a", update: .log(text: "site-1", isError: false)))
+        #expect(await device.messages.first == .deployEvent(id: "a", update: .log(text: "site-1", level: .log)))
         try await waitUntil("the request was removed") {
             (try? FileManager.default.contentsOfDirectory(atPath: mailbox.directory.path)) == []
         }

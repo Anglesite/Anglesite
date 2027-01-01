@@ -141,7 +141,7 @@ public actor UnavailableHeadlessRuntime: HeadlessRuntime {
     /// Logs `reason` to the site's headless log stream and returns `false`, so the pool tears this
     /// runtime down and caches nothing.
     public func startHeadlessMCP(siteID: String, siteDirectory: URL) async -> Bool {
-        await LogCenter.shared.append(source: "headless:\(siteID)", stream: .stderr, text: reason)
+        await LogCenter.shared.append(source: "headless:\(siteID)", level: .error, text: reason)
         return false
     }
 

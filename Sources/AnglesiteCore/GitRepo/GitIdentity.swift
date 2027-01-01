@@ -57,7 +57,7 @@ public enum GitIdentity {
     /// the logging lives here rather than inside the resolver.
     static func logSubstitution() async {
         await LogCenter.shared.append(
-            source: "git:identity", stream: .stderr,
+            source: "git:identity", level: .warn,
             text: "No git identity resolved for this site — a sandboxed app can't read ~/.gitconfig. "
                 + "Using the app fallback identity for this commit. To attribute commits to you, "
                 + "set one in the site's Source/: `git config user.name \"You\"` and `git config user.email you@example.com`.")

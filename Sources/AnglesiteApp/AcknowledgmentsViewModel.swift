@@ -40,7 +40,7 @@ public final class AcknowledgmentsViewModel {
             try TemplateRuntime.resolve().url.map { try StarterPhotoCredit.load(templateDirectory: $0) } ?? []
         },
         log: @escaping @Sendable (String) -> Void = { message in
-            Task { await LogCenter.shared.append(source: "acknowledgments", stream: .stderr, text: message) }
+            Task { await LogCenter.shared.append(source: "acknowledgments", level: .error, text: message) }
         }
     ) {
         self.load = load

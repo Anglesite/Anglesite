@@ -100,7 +100,11 @@ public actor AuditCommand {
         // Build dist/ first. Streamed so the UI can show progress.
         switch await runBuild(siteID: siteID, siteDirectory: siteDirectory) {
         case .success: break
-        case .failure(let result): return result
+        case .failure(let result):
+            if case .failed(let reason, _, _) = result, !Task.isCancelled {
+                await logCenter.append(source: "audit:\(siteID)", level: .error, text: reason)
+            }
+            return result
         }
 
         // Run each runner in declared order. Failures are non-fatal at this layer.
@@ -126,7 +130,7 @@ public actor AuditCommand {
                 // itself (e.g. a spawn failure) would otherwise be invisible in the drawer.
                 await logCenter.append(
                     source: source,
-                    stream: .stderr,
+                    level: .warn,
                     text: "\(runner.category.rawValue) audit skipped — \(error)"
                 )
                 skipped.append(.init(category: runner.category, reason: "\(error)"))

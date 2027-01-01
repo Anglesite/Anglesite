@@ -91,7 +91,7 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
             case .focusInspector(let direction, let blockId):
                 onFocusInspectorRequested?(direction, blockId)
             case .log(let message, let isWarning):
-                await logCenter.append(source: "wysiwyg-engine", stream: isWarning ? .stderr : .stdout, text: message)
+                await logCenter.append(source: "wysiwyg-engine", level: isWarning ? .warn : .info, text: message)
             case .opResult(let requestId, let result):
                 await Self.reply(
                     webView: webView, callback: "_handleOpResult", requestId: requestId, payload: result,
@@ -112,20 +112,20 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
                 // one; reaching here implies a regression. Log so the wiring failure is
                 // observable rather than silently swallowing every Siri report.
                 await logCenter.append(
-                    source: "wysiwyg-bridge", stream: .stderr,
+                    source: "wysiwyg-bridge", level: .error,
                     text: "visible-elements message dropped: no handler installed (provider not threaded through PreviewView?)")
             case .canvasSelectionDropped:
-                await logCenter.append(source: "wysiwyg-bridge", stream: .stderr, text: "canvas-selection message dropped: no handler installed")
+                await logCenter.append(source: "wysiwyg-bridge", level: .error, text: "canvas-selection message dropped: no handler installed")
             case .computedStylesDropped:
-                await logCenter.append(source: "wysiwyg-bridge", stream: .stderr, text: "computed-styles message dropped: no handler installed")
+                await logCenter.append(source: "wysiwyg-bridge", level: .error, text: "computed-styles message dropped: no handler installed")
             case .matchedStylesDropped:
-                await logCenter.append(source: "wysiwyg-bridge", stream: .stderr, text: "matched-styles message dropped: no handler installed")
+                await logCenter.append(source: "wysiwyg-bridge", level: .error, text: "matched-styles message dropped: no handler installed")
             case .placementPickDropped:
-                await logCenter.append(source: "wysiwyg-bridge", stream: .stderr, text: "pick-placement message dropped: no handler installed")
+                await logCenter.append(source: "wysiwyg-bridge", level: .error, text: "pick-placement message dropped: no handler installed")
             case .goalElementPickDropped:
-                await logCenter.append(source: "wysiwyg-bridge", stream: .stderr, text: "pick-goal-element message dropped: no handler installed")
+                await logCenter.append(source: "wysiwyg-bridge", level: .error, text: "pick-goal-element message dropped: no handler installed")
             case .rejected(let reason):
-                await logCenter.append(source: "wysiwyg-bridge", stream: .stderr, text: "rejected message: \(reason)")
+                await logCenter.append(source: "wysiwyg-bridge", level: .warn, text: "rejected message: \(reason)")
             }
         }
     }
@@ -137,7 +137,7 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
         describing messageName: String, logCenter: LogCenter
     ) async {
         guard let webView else {
-            await logCenter.append(source: "wysiwyg-bridge", stream: .stderr, text: "webView deallocated before \(messageName) reply for id=\(requestId)")
+            await logCenter.append(source: "wysiwyg-bridge", level: .warn, text: "webView deallocated before \(messageName) reply for id=\(requestId)")
             return
         }
         guard let data = try? JSONEncoder().encode(payload),
@@ -145,7 +145,7 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
               let requestIdData = try? JSONEncoder().encode(requestId),
               let requestIdJSON = String(data: requestIdData, encoding: .utf8)
         else {
-            await logCenter.append(source: "wysiwyg-bridge", stream: .stderr, text: "failed to encode \(messageName) reply for id=\(requestId)")
+            await logCenter.append(source: "wysiwyg-bridge", level: .error, text: "failed to encode \(messageName) reply for id=\(requestId)")
             return
         }
         let script = "window.__anglesiteWysiwygHost?.\(callback)?.(\(requestIdJSON), \(json))"

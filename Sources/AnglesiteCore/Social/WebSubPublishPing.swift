@@ -67,7 +67,7 @@ public struct WebSubPublishPing: Sendable {
     public func notify(siteURL: String, source: String = "websub-ping") async -> [Outcome] {
         guard let origin = Self.origin(from: siteURL) else {
             await LogCenter.shared.append(
-                source: source, stream: .stderr,
+                source: source, level: .warn,
                 text: "skipping WebSub publish pings — no canonical site URL"
             )
             return []
@@ -99,7 +99,7 @@ public struct WebSubPublishPing: Sendable {
             outcomes.append(outcome)
             await LogCenter.shared.append(
                 source: source,
-                stream: outcome.accepted ? .stdout : .stderr,
+                level: outcome.accepted ? .info : .warn,
                 text: outcome.accepted
                     ? "notified hub: \(topic)"
                     : "hub ping failed for \(topic): \(outcome.detail ?? "unknown error")"

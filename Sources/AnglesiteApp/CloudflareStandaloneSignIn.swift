@@ -40,7 +40,7 @@ enum CloudflareStandaloneSignIn {
                 return .signedIn
             } catch {
                 await logCenter.append(
-                    source: "cloudflare-oauth-sign-in", stream: .stderr,
+                    source: "cloudflare-oauth-sign-in", level: .error,
                     text: "Cloudflare sign-in from \(context) couldn't be saved: \(error)")
                 return .failed(
                     message: CloudflareSignInAttempt.signInFailedMessage,

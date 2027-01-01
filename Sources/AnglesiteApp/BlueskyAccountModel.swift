@@ -198,7 +198,7 @@ final class BlueskyAccountModel {
         endRun()
         guard !Self.isCancel(error) else { return }
         failure = Self.failure(for: error, account: identifier)
-        await logCenter.append(source: Self.logSource, stream: .stderr, text: Self.logLine(for: error))
+        await logCenter.append(source: Self.logSource, level: .error, text: Self.logLine(for: error))
     }
 
     /// The owner closed the window or declined on the server's page. Nothing to report.

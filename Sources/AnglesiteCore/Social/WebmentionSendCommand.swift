@@ -72,7 +72,7 @@ public actor WebmentionSendCommand {
                 projectRoot: siteDirectory, siteBase: siteBase, otherAddresses: otherAddresses)
         } catch {
             await logCenter.append(
-                source: logSource, stream: .stderr,
+                source: logSource, level: .warn,
                 text: "webmention: couldn't build publish plan: \(error)"
             )
             return
@@ -80,7 +80,7 @@ public actor WebmentionSendCommand {
         let log = WebmentionSentLog.load(from: configDirectory) ?? WebmentionSentLog()
         for entry in plan.heldEntries where !log.pending(in: .init(entries: [entry])).isEmpty {
             await logCenter.append(
-                source: logSource, stream: .stderr,
+                source: logSource, level: .warn,
                 text: "webmention: \(entry.sourceFile) waits, because its date can't be read. "
                     + "Write the date like 2026-07-08"
             )
@@ -89,7 +89,7 @@ public actor WebmentionSendCommand {
         guard !pending.isEmpty else { return }
 
         await logCenter.append(
-            source: logSource, stream: .stdout,
+            source: logSource, level: .info,
             text: "webmention: sending \(pending.count) webmention(s)"
         )
 
@@ -99,18 +99,18 @@ public actor WebmentionSendCommand {
             switch outcome {
             case .sent(let endpoint, let statusCode):
                 await logCenter.append(
-                    source: logSource, stream: .stdout,
+                    source: logSource, level: .info,
                     text: "webmention: sent \(pair.source.absoluteString) -> \(pair.target.absoluteString) via \(endpoint.absoluteString) (HTTP \(statusCode))"
                 )
                 sentPairs.append(pair)
             case .noEndpointDiscovered:
                 await logCenter.append(
-                    source: logSource, stream: .stdout,
+                    source: logSource, level: .info,
                     text: "webmention: no endpoint declared by \(pair.target.absoluteString), skipping"
                 )
             case .requestFailed(let reason):
                 await logCenter.append(
-                    source: logSource, stream: .stderr,
+                    source: logSource, level: .warn,
                     text: "webmention: \(pair.source.absoluteString) -> \(pair.target.absoluteString) failed: \(reason)"
                 )
             }
@@ -122,7 +122,7 @@ public actor WebmentionSendCommand {
             try updated.save(to: configDirectory)
         } catch {
             await logCenter.append(
-                source: logSource, stream: .stderr,
+                source: logSource, level: .warn,
                 text: "webmention: couldn't persist sent log: \(error)"
             )
         }

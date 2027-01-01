@@ -33,7 +33,7 @@ public final class PublishSessionModel {
     public struct LogLine: Identifiable, Equatable, Sendable {
         public let id: Int
         public let text: String
-        public let isError: Bool
+        public let level: ConsoleLevel
     }
 
     /// How many lines are kept, as the Mac's own log does.
@@ -109,8 +109,8 @@ public final class PublishSessionModel {
                 // A Stop that came too late: the Mac goes on, and the outcome says so.
                 if case .stopping = phase, !Self.isPastStopping(name) { continue }
                 phase = .running(step: DeployPanelProgress.step(currentMilestonePhase: name))
-            case .log(let text, let isError):
-                append(text, isError: isError)
+            case .log(let text, let level):
+                append(text, level: level)
             case .finished(let outcome):
                 phase = Self.phase(for: outcome)
                 return
@@ -136,8 +136,8 @@ public final class PublishSessionModel {
         }
     }
 
-    private func append(_ text: String, isError: Bool) {
-        log.append(LogLine(id: nextLineID, text: text, isError: isError))
+    private func append(_ text: String, level: ConsoleLevel) {
+        log.append(LogLine(id: nextLineID, text: text, level: level))
         nextLineID += 1
         if log.count > Self.logCapacity { log.removeFirst(log.count - Self.logCapacity) }
     }
