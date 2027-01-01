@@ -102,11 +102,9 @@ public actor WslContainerControl: LocalContainerControl {
             let settings = WslMachine.ContainerSettings(
                 name: name, image: image, share: (source, Guest.share), disk: (name, Guest.workspace),
                 ports: [(ports[0], Guest.previewPort), (ports[1], Guest.mcpPort)])
-            // This fails when the disk is there from an earlier open. If it fails for another reason, there
-            // is no disk, and the container can't start.
-            let disk = try await Self.blocking {
+            try await Self.blocking {
                 try machine.deleteContainer(named: name)
-                return Result { try machine.createDisk(name, gigabytes: 64) }
+                try machine.createDisk(name, gigabytes: 64)
             }
             let container: WslContainer
             do {
@@ -114,9 +112,6 @@ public actor WslContainerControl: LocalContainerControl {
             } catch let failure as WslcFailure where failure.code == WslcFailure.imageNotFound {
                 try await Self.download(image, to: machine, onOutput: onOutput)
                 container = try await Self.blocking { try machine.startContainer(settings) }
-            } catch let failure as WslcFailure where failure.code == WslcFailure.volumeNotFound {
-                try disk.get()
-                throw failure
             }
             started = container
             try Task.checkCancellation()
@@ -274,7 +269,7 @@ public actor WslContainerControl: LocalContainerControl {
         return InteractiveExecHandle(
             write: { data in try await Self.blocking { try process.write(data) } },
             terminate: {
-                try? await Self.blocking { process.kill() }
+                process.kill()
                 _ = await process.result()
             })
     }
