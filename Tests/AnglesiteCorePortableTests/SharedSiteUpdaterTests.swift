@@ -233,6 +233,22 @@ struct SharedSiteUpdaterTests {
         #expect(try await site.update()?.paths == ["a.md"])
     }
 
+    @Test("a check that nobody asked for never waits for a question about the sign-in")
+    func signInQuestion() async throws {
+        let site = try await Site(["a.md": "one\n"])
+        defer { site.remove() }
+        try site.publish(["a.md": "two\n"])
+        let asking = SharedCopyTests.Accident(engine: site.copy.engine, asksForSignIn: true)
+        let updater = SharedSiteUpdater(
+            copy: SharedCopy(directory: site.source, engine: asking), configDirectory: site.config, templateDirectory: site.template)
+        await #expect(throws: SharedCopyFailure(reason: "no question now")) {
+            try await updater.update(unless: { false }, ownerIsPresent: false)
+        }
+        #expect(site.text("a.md") == "one\n")
+        #expect(try await updater.update(unless: { false })?.paths == ["a.md"])
+        #expect(site.text("a.md") == "two\n")
+    }
+
     @Test("a site whose history is in Config, as in iCloud Drive, is updated too")
     func historyInConfig() async throws {
         let site = try await Site(["a.md": "a\n"])
