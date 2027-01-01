@@ -83,12 +83,17 @@ struct FormatCommands: Commands {
             .disabled(wysiwygController == nil ? markdownController == nil || markdown == nil : command == nil)
     }
 
-    /// A format with a value, such as a date, that a small window over the text asks for. Only on a page.
-    private func valueFormat(_ title: LocalizedStringKey, _ kind: WYSIWYGValueEdit.Kind, _ format: WYSIWYGTextBar.Format) -> some View {
+    /// A format with a value, such as a date, that a small window over the text asks for. `markdown` opens
+    /// it in a post, and is `nil` where that has no place for the value.
+    private func valueFormat(
+        _ title: LocalizedStringKey, _ kind: WYSIWYGValueEdit.Kind, _ format: WYSIWYGTextBar.Format, markdown: (() -> Void)? = nil
+    ) -> some View {
         Toggle(title, isOn: Binding(
             get: { wysiwygController?.selectionFormats.contains(format) ?? false },
-            set: { _ in wysiwygController?.presentValueEditor(kind) }))
-            .disabled(wysiwygController == nil)
+            set: { _ in
+                if let wysiwygController { wysiwygController.presentValueEditor(kind) } else { markdown?() }
+            }))
+            .disabled(wysiwygController == nil && markdown == nil)
     }
 
     // MARK: - Style
@@ -192,7 +197,7 @@ struct FormatCommands: Commands {
                 Divider()
 
                 valueFormat("Date or Time…", .time, .time)
-                valueFormat("Ruby Annotation…", .ruby, .ruby)
+                valueFormat("Ruby Annotation…", .ruby, .ruby, markdown: markdownController?.presentRuby)
             }
 
             Menu("Text") {

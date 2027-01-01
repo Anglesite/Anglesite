@@ -182,7 +182,7 @@ final class MarkdownSlashMenu: NSObject {
         guard let textView, let command = state?.command, let text = textView.textStorage?.mutableString,
               let edit = command.edit(choosing: id, in: text) else { return }
         close()
-        apply(edit, in: textView)
+        Self.apply(edit, in: textView)
     }
 
     /// The text types of the Format menu: the lines of the selection become the block `id`, or
@@ -197,7 +197,7 @@ final class MarkdownSlashMenu: NSObject {
         close()
         // A paragraph that stays one is no change, and no Undo step.
         guard text.substring(with: edit.range) != edit.replacement else { return }
-        apply(edit, in: textView)
+        Self.apply(edit, in: textView)
         if selection.length > 0 {
             textView.setSelectedRange(NSRange(location: edit.range.location, length: edit.replacement.utf16.count))
         }
@@ -213,14 +213,14 @@ final class MarkdownSlashMenu: NSObject {
             return
         }
         close()
-        apply(edit, in: textView)
+        Self.apply(edit, in: textView)
     }
 
-    private func apply(_ edit: MarkdownSlashCommand.Edit, in textView: NSTextView) {
+    static func apply(_ edit: MarkdownSlashCommand.Edit, in textView: NSTextView) {
         replace(edit.range, with: edit.replacement, thenSelect: NSRange(location: edit.caret, length: 0), in: textView)
     }
 
-    private func replace(_ range: NSRange, with replacement: String, thenSelect selection: NSRange, in textView: NSTextView) {
+    static func replace(_ range: NSRange, with replacement: String, thenSelect selection: NSRange, in textView: NSTextView) {
         // One Undo step of its own, that gives back what was typed.
         textView.breakUndoCoalescing()
         guard textView.shouldChangeText(in: range, replacementString: replacement) else { return }
@@ -249,6 +249,6 @@ final class MarkdownSlashMenu: NSObject {
                 Set(style.formats), to: textView.selectedRange(), in: text, isWholeFile: isWholeFile)
         else { return NSSound.beep() }
         close()
-        replace(edit.range, with: edit.replacement, thenSelect: edit.selection, in: textView)
+        Self.replace(edit.range, with: edit.replacement, thenSelect: edit.selection, in: textView)
     }
 }

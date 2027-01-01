@@ -25,7 +25,7 @@ struct OutboxBackfillPlanTests {
             title: Hello World
             pubDate: 2026-01-01
             ---
-            This is the body of my first post.
+            This is the body of my <ruby>first<rt>1st</rt></ruby> post.
             """,
         ])
         defer { try? FileManager.default.removeItem(at: root) }
@@ -39,7 +39,7 @@ struct OutboxBackfillPlanTests {
         #expect(entry.kind == .article)
         #expect(entry.name == "Hello World")
         #expect(entry.canonicalURL.absoluteString == "https://owner.example/blog/hello/")
-        #expect(entry.content == "This is the body of my first post.")
+        #expect(entry.content == "This is the body of my first(1st) post.")
     }
 
     /// The page of pulletsforever.com, which serves `posts` at the root.
