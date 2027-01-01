@@ -47,9 +47,9 @@
 # (exact catalog key; `#` comments and blank lines ignored). An allowlist entry that no longer
 # matches any catalog key is reported as a warning so the list can be pruned, not as a failure.
 #
-# Fourth, it flags a key that is in the catalog two times, which is what a merge of two changes that
-# add the same key can leave. JSON readers keep only the last one, so a translation or a comment on the
-# other is lost with no error.
+# Fourth, it flags a key that is two times in one object of any committed *.xcstrings, which is what a
+# merge of two changes that add the same key can leave. JSON readers keep only the last one, so a
+# translation or a comment on the other is lost with no error.
 set -euo pipefail
 
 repo_root="$(git rev-parse --show-toplevel)"
@@ -68,25 +68,44 @@ fi
 python3 - "$sources_root" "$catalog" "$allowlist" <<'PY'
 import json
 import re
+import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 sources_root, catalog_path, allowlist_path = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
 
-repeated_keys = set()
-
-
-def unique_object(pairs):
-    seen = set()
-    for key, _value in pairs:
-        if key in seen:
-            repeated_keys.add(key)
-        seen.add(key)
-    return dict(pairs)
-
-
 with open(catalog_path, encoding="utf-8") as f:
-    catalog_keys = set(json.load(f, object_pairs_hook=unique_object)["strings"].keys())
+    catalog_keys = set(json.load(f)["strings"].keys())
+
+
+class CatalogObject(dict):
+    """A JSON object that remembers which keys it had two or more times."""
+
+    def __init__(self, pairs):
+        super().__init__(pairs)
+        counts = Counter(key for key, _value in pairs)
+        self.repeats = [key for key, count in counts.items() if count > 1]
+
+
+def repeated_paths(obj, path=()):
+    for key in obj.repeats:
+        yield path + (key,)
+    for key, value in obj.items():
+        if isinstance(value, CatalogObject):
+            yield from repeated_paths(value, path + (key,))
+
+
+# Each catalog of the repo: the one above, and those of the other targets.
+tracked = subprocess.run(
+    ["git", "ls-files", "-z", "--", "*.xcstrings"], check=True, capture_output=True, text=True
+).stdout.split("\0")
+repeated_keys = []
+for path in sorted({str(catalog_path), *filter(None, tracked)}):
+    if Path(path).exists():
+        with open(path, encoding="utf-8") as f:
+            catalog = json.load(f, object_pairs_hook=CatalogObject)
+        repeated_keys += [(path, where) for where in repeated_paths(catalog)]
 
 # First-positional-argument call sites whose parameter is LocalizedStringKey in stock SwiftUI.
 CALL_NAMES = [
@@ -329,9 +348,9 @@ had_error = False
 
 if repeated_keys:
     had_error = True
-    print(f"error: {len(repeated_keys)} key(s) are in {catalog_path} two or more times:", file=sys.stderr)
-    for key in sorted(repeated_keys):
-        print(f"  {json.dumps(key, ensure_ascii=False)}", file=sys.stderr)
+    print(f"error: {len(repeated_keys)} key(s) are two or more times in the same place:", file=sys.stderr)
+    for path, where in repeated_keys:
+        print(f"  {path}: {' > '.join(json.dumps(key, ensure_ascii=False) for key in where)}", file=sys.stderr)
     print("\nKeep one of them, with its comment and its translations.", file=sys.stderr)
 
 if missing:
@@ -397,6 +416,6 @@ if had_error:
 
 print(
     f"✓ every scanned localizable literal in {sources_root} has a matching {catalog_path} key, "
-    f"no key is in it two times, and no key uses owner-surface vocabulary outside {allowlist_path} or the Debug pane."
+    f"no catalog has a key two times, and no key uses owner-surface vocabulary outside {allowlist_path} or the Debug pane."
 )
 PY
