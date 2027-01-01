@@ -195,7 +195,7 @@ jobs:
           matches 'Sources/AnglesiteCore/AI/FoundationModelAssistant*' 'Sources/AnglesiteCore/Container/TextStreamRelay.swift' 'Tests/AnglesiteCoreTests/FoundationModelAssistantTests.swift' && modelStream=true
           matches 'JS/wysiwyg-engine/**' 'Resources/PageCheck/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && wysiwyg=true
           matches 'JS/safari-extension/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && safariExt=true
-          matches 'JS/import-engine/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && importEngine=true
+          matches 'JS/import-engine/**' 'JS/wysiwyg-engine/src/foreign-formula.ts' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && importEngine=true
           matches 'JS/css-properties/**' 'Resources/CSSProperties/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/workflows/ci.yml' && cssProperties=true
           matches 'JS/anglesite-gate/**' 'Resources/Template/scripts/gate-checks.ts' 'Resources/Template/scripts/emdash-gate/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/workflows/ci.yml' && emdashGate=true
           # Resources/Template/** covers the EmDash overlay's own package.json/package-lock.json
@@ -340,7 +340,7 @@ jobs:
           lcov: JS/wysiwyg-engine/coverage/lcov.info
           title: JS coverage (wysiwyg-engine)
           artifact-name: js-coverage-wysiwyg-engine
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:e2e
 
   template-worker:
@@ -968,9 +968,10 @@ jobs:
           # an insert that would put a component inside itself (`nests-itself`, #2625). v1.17.0
           # adds the `replaceBlocks` op and the text runs that the block editor needs (#2831).
           # v1.18.0 and v1.19.0 add the inline elements of the Format menu (#2831). v1.21.0
-          # keeps a reading for each character in one `ruby`, and is MIN_SIDECAR_VERSION. Bump
-          # this pin again the next time a newer sidecar feature becomes load-bearing for CI.
-          ref: v1.21.0
+          # keeps a reading for each character in one `ruby`. v1.22.0 keeps a formula in a text
+          # (`math` runs, sidecar #514), and is MIN_SIDECAR_VERSION. Bump this
+          # pin again the next time a newer sidecar feature becomes load-bearing for CI.
+          ref: v1.22.0
           path: anglesite-plugin
 
       - name: Set up Node (for plugin MCP server tests)

@@ -185,6 +185,26 @@ describe("SlashMenu (#2831)", () => {
     expect(document.querySelectorAll("p")[0]?.getAttribute(BLOCK_ID_ATTR)).toBe("n4");
   });
 
+  it("takes /equation out of the text, and has the host ask for the formula there", async () => {
+    setUp("<p>So </p>");
+    let asked = 0;
+    richText.dispose();
+    richText = new RichTextEditor(engine, { debounceMs: DEBOUNCE_MS, onEditFormula: () => asked++ });
+    typing = new BlockTyping(engine, richText);
+    menu.dispose();
+    menu = new SlashMenu(richText, typing, [{ id: "math", title: "Equation", keywords: [], block: spec("math", { kind: "element" }) }], (state) => (shown = state));
+    edit();
+    type("/eq");
+    menu.choose("math");
+    expect(asked).toBe(1);
+    expect(shown).toBeNull();
+    expect(richText.beginFormulaEdit()).toEqual({ source: null, isAlone: false });
+    richText.commitFormulaEdit("<math><mi>x</mi></math>");
+    richText.exit();
+    await vi.runAllTimersAsync();
+    expect(host.model.blocks.n1!.richText).toEqual([{ kind: "text", text: "So " }, { kind: "math", text: "\ufffc", value: "<math><mi>x</mi></math>" }]);
+  });
+
   it("a text block takes over the text that is there, and the caret stays in its place", async () => {
     setUp(`<p class="lead">One two</p>`);
     edit();

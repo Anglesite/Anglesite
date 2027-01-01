@@ -46,7 +46,11 @@ public enum ComposerFieldLayout {
     /// - Parameter descriptor: The content type being composed.
     /// - Returns: The scalar fields, in descriptor order.
     public static func scalarFields(of descriptor: ContentTypeDescriptor) -> [ContentTypeField] {
-        descriptor.fields.filter { $0.kind != .markdown && $0.name != "draft" && $0.kind != .optionalBool }
+        descriptor.fields.filter { field in
+            // The list of images has the descriptions, each one beside its image.
+            if case .imageDescriptionArray = field.kind { return false }
+            return field.kind != .markdown && field.name != "draft" && field.kind != .optionalBool
+        }
     }
 
     /// The Markdown body field, if the type has one.

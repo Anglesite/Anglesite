@@ -257,7 +257,7 @@ public struct MarkdownSlashCommand: Equatable, Sendable {
             caret: line.location + opening.utf16.count + kept.utf16.count)
     }
 
-    private static func isFence(_ line: String) -> Bool {
+    static func isFence(_ line: String) -> Bool {
         line.range(of: "^\\s*(`{3,}|~{3,})", options: .regularExpression) != nil
     }
 

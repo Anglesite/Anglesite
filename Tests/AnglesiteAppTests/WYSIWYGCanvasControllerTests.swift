@@ -2,6 +2,7 @@ import Foundation
 import Testing
 @testable import AnglesiteAppCore
 @testable import AnglesiteCore
+import AnglesiteBridgeCore
 
 @Suite("WYSIWYGCanvasController")
 @MainActor
@@ -35,6 +36,34 @@ struct WYSIWYGCanvasControllerTests {
         #expect(controller.isEditingText)
         controller.updateTextEditing(false, revision: 4)
         #expect(!controller.isEditingText)
+    }
+
+    @Test("Find Next opens the find bar when there are no words to look for yet")
+    func findWithoutWords() {
+        let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
+        let controller = WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
+        controller.find()
+        #expect(controller.isFindBarPresented)
+    }
+
+    @Test("Find says when the page doesn't have the words, until they change")
+    func findFoundNothing() {
+        let initial = BlockModel(path: "src/pages/index.astro", version: "v0", rootIds: [], blocks: [:])
+        let controller = WYSIWYGCanvasController(initialModel: initial, transport: StubWYSIWYGHostTransport(model: initial))
+        controller.findQuery = "barn"
+        controller.didFind("barn", found: false)
+        #expect(controller.findFoundNothing)
+        controller.findQuery = "barns"
+        #expect(!controller.findFoundNothing)
+        // The answer for the old words comes late.
+        controller.didFind("barn", found: false)
+        #expect(!controller.findFoundNothing)
+    }
+
+    @Test("Edit ▸ Rewrite can ask for another text after one that failed, but not while one is on its way")
+    func rewriteStage() {
+        let stages: [WYSIWYGTextBar.Phase] = [.buttons, .failed(message: nil), .rewriting, .preview(text: "a", notice: nil)]
+        #expect(stages.map(WYSIWYGCanvasController.RewriteStage.init) == [.ready, .ready, .writing, .suggested])
     }
 
     @Test("submit adopts the fresh model on a version-mismatch rejection without calling onOpApplied")
@@ -336,11 +365,11 @@ struct WYSIWYGCanvasControllerTests {
     @Test("the text blocks and Image have a title, a symbol and other words that find them (#2831)")
     func slashMenuItems() {
         let items = WYSIWYGSlashMenuItems.textItems + [WYSIWYGSlashMenuItems.image]
-        #expect(items.map(\.id) == ["p", "h2", "h3", "ul", "ol", "blockquote", "pre", "hr", "table", "img"])
+        #expect(items.map(\.id) == ["p", "h2", "h3", "ul", "ol", "blockquote", "pre", "hr", "table", "math", "img"])
         for item in items {
             #expect(!item.title.isEmpty && !item.symbolName.isEmpty && !item.keywords.isEmpty, "\(item.id)")
         }
-        #expect(WYSIWYGSlashMenuItems.pageItems.map(\.id) == ["p", "h2", "h3", "ul", "ol", "dl", "blockquote", "pre", "address", "hr", "table"])
+        #expect(WYSIWYGSlashMenuItems.pageItems.map(\.id) == ["p", "h2", "h3", "ul", "ol", "dl", "blockquote", "pre", "address", "hr", "table", "math"])
         #expect((WYSIWYGSlashMenuItems.textTypes + WYSIWYGSlashMenuItems.listTypes).allSatisfy { WYSIWYGSlashMenuItems.title(of: $0) != $0 })
         // The words that these blocks had before still find them.
         let old = ["bul": "ul", "num": "ol", "quote": "blockquote", "code": "pre", "div": "hr", "sub": "h3", "dict": "dl"]

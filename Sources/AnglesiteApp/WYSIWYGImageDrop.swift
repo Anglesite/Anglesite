@@ -86,12 +86,13 @@ func insertDroppedImage(
         return nil
     }
 
-    // #2287: the image goes in first, with an empty description; the on-device model's
-    // description arrives later as a suggestion in the inspector.
+    // The image goes in with no `alt`, so that it has a note until the owner describes it or says that
+    // it is decoration. The on-device model's description arrives later as a suggestion in the
+    // inspector (#2287).
     let newId = UUID().uuidString
     let content = BlockNodeContent(
         kind: .astro, componentName: "img",
-        props: ["src": .string(assetPath), "alt": .string("")],
+        props: ["src": .string(assetPath)],
         slots: [:], sourceSpan: [0, 0])
     switch await canvas.insertBlockAndSelect(
         parentId: target.parentId, slot: target.slot, index: target.index, newId: newId, block: content
