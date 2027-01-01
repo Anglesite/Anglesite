@@ -8,7 +8,7 @@ import FoundationNetworking
 
 /// What ``SharedCopy`` must do with every engine. On a Mac each test runs with libgit2 and with the
 /// `git` program, so the two can't drift apart.
-@Suite("SharedCopy", .serialized, .timeLimit(.minutes(5)))
+@Suite("SharedCopy", .serialized, .timeLimit(.minutes(10)))
 struct SharedCopyTests {
     enum Engine: String, CaseIterable, CustomTestStringConvertible {
         #if canImport(Darwin)

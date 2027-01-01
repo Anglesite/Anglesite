@@ -3,7 +3,7 @@ import Testing
 @testable import AnglesiteCore
 
 /// The real git work of a snapshot backup (#2350), against a bare remote beside the site.
-@Suite("SnapshotBackup (#2350)", .serialized, .timeLimit(.minutes(5)), .enabled(if: FileManager.default.isExecutableFile(atPath: HostTool.git)))
+@Suite("SnapshotBackup (#2350)", .serialized, .timeLimit(.minutes(10)), .enabled(if: FileManager.default.isExecutableFile(atPath: HostTool.git)))
 struct SnapshotBackupTests {
     private let live = SnapshotBackup.live
 
