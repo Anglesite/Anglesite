@@ -250,9 +250,18 @@ describe("formulas in a text", () => {
     expect(runsFromElement(blocks[0]!)).toEqual([text("So "), { kind: "strong", text: "\ufffc", children: [formula(SQUARE)] }, formula(ROOT)]);
   });
 
+  it("pastes a formula that Safari copied, without the look that Safari gave each part of it", () => {
+    const math = p().querySelector("math")!.cloneNode(true) as Element;
+    for (const el of [math, ...Array.from(math.querySelectorAll("*"))]) el.setAttribute("style", "color: red");
+    const { blocks } = cleanHtml(`<p>${math.outerHTML}</p>`, document);
+    expect(runsFromElement(blocks[0]!)).toEqual([formula(SQUARE)]);
+    expect(blocks[0]!.querySelector("[style]")).toBeNull();
+  });
+
   it.each([
     "<math><mtext><img src=x onerror=alert(1)></mtext></math>", "<math><mi onclick='a()'>x</mi></math>", "<math href='javascript:a()'><mi>x</mi></math>",
-    "<math><mi>x</mi></math><p>x</p>", "x",
+    "<math><mi>x</mi></math><p>x</p>", "x", "<math><mi>x</mi></math><math><mi>x</mi></math>", "<math><mi>x</mi>", "<math><mi>x</mi><!-- </math> --></math>",
+    '<math><mi title="a"onclick="a()">x</mi></math>', "<math><mi x=a/onclick=a()>x</mi></math>", "<math><mi\nONCLICK = 'a()'>x</mi></math>",
   ])("doesn't paste %s as a formula from this editor", (source) => {
     const math = document.createElement("math");
     math.setAttribute("data-anglesite-mathml", source);
