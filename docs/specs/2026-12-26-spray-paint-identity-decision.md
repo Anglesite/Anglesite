@@ -43,6 +43,13 @@ The owner chose this on 2026-12-26, in three rounds of drawings:
 ## Where it goes
 
 - **App icon**, the Safari extension's icon and the Help Book's icon.
+- **iPhone and iPad app icon** (`Resources/Assets-iOS.xcassets`). It is the same drawing, cut at the
+  edge of the Mac icon to a full square, because iOS cuts the corners and adds the rim. iOS makes the
+  smaller sizes from it. There are two more versions:
+  - **Dark** has no wall. Its background is transparent, so the dark background of iOS shows behind
+    the glow.
+  - **Tinted** is gray, and iOS adds the color. The strokes stay the brightest part and the gem steps
+    back, because plain gray makes the yellow as bright as the paint.
 - **About window** (`AboutView`). It replaces the standard About panel and keeps its facts: version,
   build, phase, macOS version and copyright. It adds a button for the acknowledgments and a link to
   the app's website. The name is a hidden link to the Wikipedia article about the mineral: it looks
@@ -124,5 +131,4 @@ Pillow. The build and CI do not run it, because the pictures are committed. It r
   recommends one layered file, which also gives dark, clear and tinted versions. The app still uses
   PNG files in an asset catalog. Xcode uses an Icon Composer file in place of the catalog when both
   are there.
-- **The iPhone and iPad app** has no icon.
 - **The Linux package** has a placeholder icon (`packaging/flatpak/icons`).

@@ -48,6 +48,21 @@ struct SprayPaintIdentityTests {
         #expect(image.width == NeonSheet.frameCount * image.height)
     }
 
+    @Test("The iPhone and iPad icon is a full square in three looks, and only the dark one is transparent",
+          arguments: [("icon-light", false), ("icon-dark", true), ("icon-tinted", false)])
+    func mobileIcon(name: String, isTransparent: Bool) throws {
+        let folder = Self.assets.deletingLastPathComponent()
+            .appendingPathComponent("Assets-iOS.xcassets/AppIcon.appiconset", isDirectory: true)
+        let set = try JSONDecoder().decode(
+            ImageSet.self, from: Data(contentsOf: folder.appendingPathComponent("Contents.json")))
+        #expect(set.images.compactMap(\.filename).contains("\(name).png"))
+        let source = try #require(
+            CGImageSourceCreateWithURL(folder.appendingPathComponent("\(name).png") as CFURL, nil))
+        let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        #expect(image.width == 1024 && image.height == 1024)
+        #expect([.none, .noneSkipLast, .noneSkipFirst].contains(image.alphaInfo) != isTransparent)
+    }
+
     @Test("The newest lit panel plays its scene, and the panels before it keep only their gas")
     func activeScene() {
         let sheets = (0...3).map { count in PhasePanel.allCases.map { $0.sheetName(filledCount: count) } }
