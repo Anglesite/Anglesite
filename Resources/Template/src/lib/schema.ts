@@ -80,6 +80,9 @@ export interface BlogData {
   description?: string;
   pubDate?: Date;
   updated?: Date;
+  /** The post's own writer, when the post names one. */
+  author?: string;
+  tags?: string[];
 }
 
 export interface ResumeExperienceData {
@@ -295,7 +298,9 @@ export function blogPostingSchema(d: BlogData, ctx: SchemaContext): WithContext<
     "@type": "BlogPosting",
     headline: d.title,
     description: d.description,
-    author: authorOf(ctx),
+    // The site's address is the owner's, so it doesn't go with another writer's name.
+    author: d.author && d.author !== ctx.authorName ? { "@type": "Person", name: d.author } : authorOf(ctx),
+    keywords: keywordsOf(d.tags),
     datePublished: iso(d.pubDate),
     dateModified: iso(d.updated),
     license: ctx.license,

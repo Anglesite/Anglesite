@@ -38,6 +38,18 @@ public struct WXREntry: Sendable, Equatable {
     /// Whether WordPress asks visitors for a password (`<wp:post_password>`). Such an item has the
     /// status `"publish"` like an open one. The password itself is never kept.
     public var hasPassword: Bool
+    /// The writer's name as the old site showed it. `nil` when the file doesn't say, or has only the
+    /// name that the writer signs in with, which can be an email address.
+    public var author: String?
+    /// The names of the post's tags and categories, each once. WordPress's own category for a post
+    /// without one isn't here.
+    public var tags: [String]
+    /// The ``id`` of the post's main picture, which is an item of its own in the file.
+    public var mainPictureID: String?
+    /// The address of the file, for an item that is a picture or another file (`<wp:attachment_url>`).
+    public var attachmentURL: String?
+    /// The words that describe the picture, for an item that is one.
+    public var pictureDescription: String?
 
     /// What a `nav_menu_item` says about its link (#2945), from its `nav_menu` category, its
     /// `<wp:menu_order>` and its `_menu_item_` values.
@@ -73,7 +85,9 @@ public struct WXREntry: Sendable, Equatable {
 
     public init(title: String?, link: String, postType: String, status: String,
                 published: Date?, contentEncoded: String, excerptEncoded: String?,
-                id: String? = nil, menuItem: MenuItem? = nil, hasPassword: Bool = false) {
+                id: String? = nil, menuItem: MenuItem? = nil, hasPassword: Bool = false,
+                author: String? = nil, tags: [String] = [], mainPictureID: String? = nil,
+                attachmentURL: String? = nil, pictureDescription: String? = nil) {
         self.title = title
         self.link = link
         self.postType = postType
@@ -84,6 +98,11 @@ public struct WXREntry: Sendable, Equatable {
         self.id = id
         self.menuItem = menuItem
         self.hasPassword = hasPassword
+        self.author = author
+        self.tags = tags
+        self.mainPictureID = mainPictureID
+        self.attachmentURL = attachmentURL
+        self.pictureDescription = pictureDescription
     }
 }
 
@@ -131,6 +150,15 @@ public enum WXRParser {
             throw WXRParseError(message: "No <channel> element — this doesn't look like a WXR export")
         }
         return (delegate.channel, delegate.entries)
+    }
+
+    /// The name that the old site showed for a writer, or `nil` when it isn't a name for visitors:
+    /// WordPress shows the sign-in name until the writer chooses another one, and Squarespace has
+    /// "Guest User" for an account that is gone.
+    static func shownName(_ name: String, login: String, email: String) -> String? {
+        let name = decodeHTMLEntities(name).trimmingCharacters(in: .whitespacesAndNewlines)
+        let hidden = ["", "guest user", login.lowercased(), email.lowercased()]
+        return name.contains("@") || hidden.contains(name.lowercased()) ? nil : name
     }
 
     /// SQL-datetime format WordPress writes `<wp:post_date_gmt>` in, e.g. `"2024-05-01 10:00:00"`
@@ -188,6 +216,15 @@ public enum WXRParser {
         private var metaKey = ""
         private var categoryDomain: String?
         private var termID: String?
+        private var categoryNicename: String?
+        /// The writers' names, by the names that they sign in with.
+        private var authors: [String: String] = [:]
+        private var author = (login: "", email: "", name: "")
+        private var creator = ""
+        private var tags: [String] = []
+        private var attachmentURL: String?
+        private var mainPictureID: String?
+        private var pictureDescription: String?
 
         func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
                    qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
@@ -201,8 +238,17 @@ public enum WXRParser {
                 menu = nil
                 menuOrder = nil
                 menuValues = [:]
+                creator = ""
+                tags = []
+                attachmentURL = nil
+                mainPictureID = nil
+                pictureDescription = nil
             }
-            if elementName == "category" { categoryDomain = attributeDict["domain"] }
+            if elementName == "wp:author" { author = ("", "", "") }
+            if elementName == "category" {
+                categoryDomain = attributeDict["domain"]
+                categoryNicename = attributeDict["nicename"]
+            }
         }
 
         func parser(_ parser: XMLParser, foundCharacters string: String) {
@@ -231,11 +277,24 @@ public enum WXRParser {
             case ("wp:post_id", "item"): id = buffer
             case ("wp:post_password", "item"): hasPassword = !buffer.isEmpty
             case ("wp:menu_order", "item"): menuOrder = buffer
-            case ("category", "item"): if categoryDomain == "nav_menu" { menu = decodeHTMLEntities(buffer) }
+            case ("category", "item"):
+                let name = decodeHTMLEntities(buffer).trimmingCharacters(in: .whitespacesAndNewlines)
+                if categoryDomain == "nav_menu" { menu = name }
+                if ["category", "post_tag"].contains(categoryDomain), categoryNicename != "uncategorized",
+                   !name.isEmpty, !tags.contains(where: { $0.lowercased() == name.lowercased() }) { tags.append(name) }
+            case ("dc:creator", "item"): creator = buffer
+            case ("wp:attachment_url", "item"): attachmentURL = buffer
+            case ("wp:author_login", "wp:author"): author.login = buffer
+            case ("wp:author_email", "wp:author"): author.email = buffer
+            case ("wp:author_display_name", "wp:author"): author.name = buffer
+            case ("wp:author", _):
+                authors[author.login] = WXRParser.shownName(author.name, login: author.login, email: author.email)
             case ("wp:meta_key", "wp:postmeta"): metaKey = buffer
             case ("wp:meta_value", "wp:postmeta"):
                 let start = "_menu_item_"
                 if metaKey.hasPrefix(start) { menuValues[String(metaKey.dropFirst(start.count))] = buffer }
+                if metaKey == "_thumbnail_id" { mainPictureID = buffer }
+                if metaKey == "_wp_attachment_image_alt" { pictureDescription = buffer }
             case ("wp:term_id", "wp:category"), ("wp:term_id", "wp:tag"), ("wp:term_id", "wp:term"): termID = buffer
             case ("wp:cat_name", "wp:category"), ("wp:tag_name", "wp:tag"), ("wp:term_name", "wp:term"):
                 if let termID { channel.termNames[termID] = decodeHTMLEntities(buffer) }
@@ -255,7 +314,9 @@ public enum WXRParser {
                         published: WXRParser.published(gmtText: c.gmt, pubDateText: c.pubDate),
                         contentEncoded: c.content,
                         excerptEncoded: (c.excerpt.isEmpty ? nil : c.excerpt),
-                        id: id, menuItem: menuItem, hasPassword: hasPassword))
+                        id: id, menuItem: menuItem, hasPassword: hasPassword,
+                        author: authors[creator], tags: tags, mainPictureID: mainPictureID,
+                        attachmentURL: attachmentURL, pictureDescription: pictureDescription))
                 }
                 current = nil
             default: break

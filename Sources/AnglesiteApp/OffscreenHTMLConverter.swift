@@ -85,8 +85,11 @@ final class OffscreenHTMLConverter: NSObject, ImportHTMLConverter, WKNavigationD
     /// Wraps a bare content fragment in a minimal document shell so `loadHTMLString` has
     /// something well-formed to parse. Factored out so it's testable without a real `WKWebView` —
     /// same reasoning as `WYSIWYGCanvasController.mountScript(for:)`'s split.
+    ///
+    /// The attribute tells the engine (`fragment.ts`) that all of it is the owner's text, and that it
+    /// isn't a page with a menu and a footer to leave out.
     static func wrap(_ html: String) -> String {
-        "<!doctype html><html><body>\(html)</body></html>"
+        "<!doctype html><html><body data-anglesite-fragment>\(html)</body></html>"
     }
 
     /// The `evaluateJavaScript` call string. `?? ""` guards the case the injected `WKUserScript`

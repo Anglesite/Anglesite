@@ -39,6 +39,15 @@ test("blogPostingSchema: dateModified comes from `updated`, and is absent withou
   assert.ok(!("dateModified" in blogPostingSchema({ title: "Hi", pubDate }, ctx())));
 });
 
+test("blogPostingSchema: a post's own writer and tags", () => {
+  const out = blogPostingSchema({ title: "Hi", author: "Ada", tags: ["clay", "kilns"] }, ctx({ authorName: "Owner" }));
+  assert.deepEqual(out.author, { "@type": "Person", name: "Ada" });
+  assert.equal((out as unknown as Record<string, unknown>).keywords, "clay, kilns");
+  const own = blogPostingSchema({ title: "Hi", author: "Owner", tags: [] }, ctx({ authorName: "Owner" }));
+  assert.deepEqual(own.author, { "@type": "Person", name: "Owner", url: "https://example.com/" });
+  assert.ok(!("keywords" in own));
+});
+
 test("blogPostingSchema: carries the license URL", () => {
   const out = blogPostingSchema({ title: "Hi" }, ctx({ license: LICENSE }));
   assert.equal((out as unknown as Record<string, unknown>).license, LICENSE);

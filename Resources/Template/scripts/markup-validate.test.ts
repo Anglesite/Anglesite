@@ -33,6 +33,12 @@ test("validateMarkupHtml: flags duplicate ids", () => {
   assert.match(problems[0], /no-dup-id/);
 });
 
+test("validateMarkupHtml: an id can start with a digit, like the one of a heading about a year", () => {
+  const page = (id: string) => `<!DOCTYPE html><html lang="en"><head><title>T</title></head><body><h2 id="${id}">2024</h2></body></html>`;
+  assert.deepEqual(validateMarkupHtml(page("2024-in-review"), "t"), []);
+  assert.equal(validateMarkupHtml(page("2024 in review"), "t").length, 1);
+});
+
 test("validateMarkupHtml: does not flag missing alt text — that's a11y-validate's job", () => {
   const html = `<!DOCTYPE html><html><head><title>T</title></head><body><img src="x.png"></body></html>`;
   assert.deepEqual(validateMarkupHtml(html, "index.html"), []);

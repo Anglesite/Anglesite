@@ -40,7 +40,8 @@ const htmlValidate = new HtmlValidate({
     "map-id-name": "error",
     "unrecognized-char-ref": "error",
     "no-raw-characters": "error",
-    "valid-id": ["error", { relaxed: false }],
+    // Relaxed: HTML lets an id start with a digit, and the id of a heading such as "2024 in review" does.
+    "valid-id": ["error", { relaxed: true }],
     "script-element": "error",
     "script-type": "error",
     "no-utf8-bom": "error",

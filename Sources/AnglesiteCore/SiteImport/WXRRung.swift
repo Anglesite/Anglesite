@@ -21,7 +21,7 @@ public protocol ImportHTMLConverter: Sendable {
 /// injected ``ImportHTMLConverter``, the same "one converter for every ladder rung" approach the
 /// transform-stage design doc specifies for WP REST/feed bodies that arrive as HTML strings.
 public enum WXRRung {
-    /// Extracts import items from parsed WXR entries.
+    /// Extracts import items from the entries of one file.
     ///
     /// Filters to `wp:status == "publish"` and `wp:post_type` of `"post"`/`"page"` — every other
     /// status (draft, trash, private, …) or type (attachment, nav_menu_item, …) is silently
@@ -43,46 +43,115 @@ public enum WXRRung {
     ///   conversion).
     public static func items(from entries: [WXREntry], convert: any ImportHTMLConverter) async
         -> (items: [ImportItem], problems: [ImportProblem]) {
+        await items(from: [(WXRChannel(title: nil, link: nil), entries)], convert: convert)
+    }
+
+    /// Extracts import items from the files of one site. Squarespace puts one blog in a file, so the
+    /// owner of two blogs has two files, and both have the pages. An address that is in more than one
+    /// file is read once.
+    ///
+    /// One page becomes the home page (``ImportItem/isHomePage``): the one at the address of the site
+    /// or, in a file without one, the one at `/home`, where Squarespace has it.
+    ///
+    /// - Parameters:
+    ///   - files: What ``WXRParser/parse(_:)`` read from each file.
+    ///   - convert: Converts a body's rendered HTML to Markdown + referenced image URLs.
+    /// - Returns: The items and the problems of all files.
+    public static func items(
+        from files: [(channel: WXRChannel, entries: [WXREntry])], convert: any ImportHTMLConverter
+    ) async -> (items: [ImportItem], problems: [ImportProblem]) {
         var items: [ImportItem] = []
         var problems: [ImportProblem] = []
+        var seen: Set<String> = []
 
-        for entry in entries {
-            guard entry.status == "publish" else { continue }
-            let hint: ImportItem.Hint
-            switch entry.postType {
-            case "post": hint = .wpPost
-            case "page": hint = .wpPage
-            default: continue
-            }
+        for file in files {
+            let attachments = Dictionary(
+                file.entries.compactMap { entry in entry.attachmentURL.flatMap { url in entry.id.map { ($0, (url: url, entry: entry)) } } },
+                uniquingKeysWith: { first, _ in first })
+            for entry in file.entries {
+                guard entry.status == "publish", entry.postType == "post" || entry.postType == "page" else { continue }
+                let sourceURL = ImportSnapshot.normalizeURL(absolute(entry.link, siteURL: file.channel.link))
+                guard seen.insert(sourceURL).inserted else { continue }
 
-            if entry.hasPassword, hint == .wpPage {
+                if entry.hasPassword, entry.postType == "page" {
+                    items.append(ImportItem(
+                        sourceURL: sourceURL, title: entry.title, published: entry.published, markdown: "",
+                        rung: .wxr, hint: .wpPage, hadPassword: true))
+                    continue
+                }
+
+                let content = withGalleries(entry.contentEncoded) { attachments[$0].map { ($0.url, $0.entry.pictureDescription) } }
+                var (markdown, images) = await convert.convert(html: content)
+                if entry.postType == "post", !entry.hasPassword, let id = entry.mainPictureID, let picture = attachments[id],
+                   !images.contains(where: { pictureName($0) == pictureName(picture.url) }) {
+                    images.insert(picture.url, at: 0)
+                    let words = (picture.entry.pictureDescription ?? "")
+                        .components(separatedBy: .newlines).joined(separator: " ")
+                        .replacing(#/[\\\[\]]/#) { "\\\($0.output)" }
+                    markdown = "![\(words)](\(picture.url))" + (markdown.isEmpty ? "" : "\n\n\(markdown)")
+                }
+                guard !markdown.isEmpty || entry.hasPassword else {
+                    problems.append(ImportProblem(sourceURL: entry.link,
+                                                  message: "Could not convert this entry's content to Markdown"))
+                    continue
+                }
+
+                var excerpt: String?
+                if let excerptHTML = entry.excerptEncoded, !excerptHTML.isEmpty {
+                    let convertedExcerpt = await convert.convert(html: excerptHTML)
+                    excerpt = convertedExcerpt.markdown.isEmpty ? nil : convertedExcerpt.markdown
+                }
+
                 items.append(ImportItem(
-                    sourceURL: ImportSnapshot.normalizeURL(entry.link),
-                    title: entry.title, published: entry.published, markdown: "",
-                    rung: .wxr, hint: hint, hadPassword: true))
-                continue
+                    sourceURL: sourceURL, title: entry.title, published: entry.published, markdown: markdown,
+                    excerpt: excerpt, images: entry.hasPassword ? [] : images, tags: entry.tags, rung: .wxr,
+                    hint: entry.postType == "post" ? .wpPost : .wpPage, hadPassword: entry.hasPassword, author: entry.author))
             }
-
-            let converted = await convert.convert(html: entry.contentEncoded)
-            guard !converted.markdown.isEmpty || entry.hasPassword else {
-                problems.append(ImportProblem(sourceURL: entry.link,
-                                              message: "Could not convert this entry's content to Markdown"))
-                continue
-            }
-
-            var excerpt: String?
-            if let excerptHTML = entry.excerptEncoded, !excerptHTML.isEmpty {
-                let convertedExcerpt = await convert.convert(html: excerptHTML)
-                excerpt = convertedExcerpt.markdown.isEmpty ? nil : convertedExcerpt.markdown
-            }
-
-            items.append(ImportItem(
-                sourceURL: ImportSnapshot.normalizeURL(entry.link),
-                title: entry.title, published: entry.published, markdown: converted.markdown,
-                excerpt: excerpt, images: entry.hasPassword ? [] : converted.images, rung: .wxr, hint: hint,
-                hadPassword: entry.hasPassword))
         }
 
+        markHomePage(in: &items, siteName: files.lazy.compactMap(\.channel.title).first)
         return (items, problems)
+    }
+
+    /// Marks the page that is the home page. Its title becomes the name of the site if it says only
+    /// that this is the home page, because search engines show it.
+    private static func markHomePage(in items: inout [ImportItem], siteName: String?) {
+        func page(at path: String) -> Int? {
+            items.firstIndex { item in
+                guard item.hint == .wpPage, let address = URLComponents(string: item.sourceURL), address.query == nil
+                else { return false }
+                return address.path.lowercased() == path
+            }
+        }
+        guard let index = page(at: "/") ?? page(at: "") ?? page(at: "/home"), !items[index].hadPassword else { return }
+        items[index].isHomePage = true
+        let title = items[index].title?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        if ["", "home", "home page", "homepage"].contains(title), let siteName, !siteName.isEmpty { items[index].title = siteName }
+    }
+
+    /// The complete address of `link`, which Squarespace writes without the site.
+    private static func absolute(_ link: String, siteURL: String?) -> String {
+        let link = link.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard link.hasPrefix("/"), !link.hasPrefix("//"), let siteURL,
+              let base = URL(string: siteURL.trimmingCharacters(in: .whitespacesAndNewlines)) else { return link }
+        return URL(string: link, relativeTo: base)?.absoluteString ?? link
+    }
+
+    /// The name of a picture's file, without the size that WordPress adds to the name of a smaller copy.
+    private static func pictureName(_ url: String) -> String {
+        let name = (URLComponents(string: url)?.path as NSString?)?.lastPathComponent ?? url
+        return name.replacing(#/-(\d+x\d+|scaled)(?=\.[A-Za-z]+$)/#, with: "").lowercased()
+    }
+
+    /// `html` with the pictures of each WordPress `[gallery ids="1,2"]`, which names them by their numbers.
+    private static func withGalleries(_ html: String, picture: (String) -> (url: String, words: String?)?) -> String {
+        guard html.contains("[gallery") else { return html }
+        func attribute(_ text: String) -> String {
+            text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;")
+        }
+        return html.replacing(#/\[gallery\b[^\]]*\bids="([\d,\s]+)"[^\]]*\]/#) { gallery in
+            "\n\n" + gallery.output.1.split(separator: ",").compactMap { picture($0.trimmingCharacters(in: .whitespaces)) }
+                .map { "<p><img src=\"\(attribute($0.url))\" alt=\"\(attribute($0.words ?? ""))\"></p>" }.joined() + "\n\n"
+        }
     }
 }

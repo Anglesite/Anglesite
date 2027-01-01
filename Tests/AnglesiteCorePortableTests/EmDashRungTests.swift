@@ -341,7 +341,7 @@ struct EmDashRungTests {
         #expect(!report.redirects.contains { $0.source == "/about/" })
 
         let hello = try String(contentsOf: source.appendingPathComponent("src/content/blog/hello-world.md"), encoding: .utf8)
-        #expect(hello.hasPrefix("---\ntitle: \"Hello, world\"\npubDate: 2026-09-20\ndescription: \"Where it starts.\"\nlang: \"en\"\ndraft: false\n---\n\n![Sunrise](https://blog.example/_emdash/api/media/file/2026/09/sunrise.jpg)\n\n## Welcome"))
+        #expect(hello.hasPrefix("---\ntitle: \"Hello, world\"\npubDate: 2026-09-20\ndescription: \"Where it starts.\"\nlang: \"en\"\ntags: [\"Swift\", \"Travel\"]\ndraft: false\n---\n\n![Sunrise](https://blog.example/_emdash/api/media/file/2026/09/sunrise.jpg)\n\n## Welcome"))
         let siteConfig = try String(contentsOf: source.appendingPathComponent(".site-config"), encoding: .utf8)
         #expect(siteConfig.contains("Ada's Notebook"))
 

@@ -18,6 +18,8 @@ import Interactions from "../components/Interactions.astro";
 // own copy — astro check rejects the resulting duplicate identifier.
 import { readConfig } from "../../scripts/config";
 import { typeset } from "../../scripts/typography.ts";
+import { hasPage } from "../lib/site-pages.ts";
+import { tagSlug } from "../lib/tags.ts";
 
 interface Props {
   title: string;
@@ -27,6 +29,9 @@ interface Props {
   updated?: Date;
   /** The post's share image, as `BaseLayout`'s `image` (#1995). */
   image?: string;
+  /** The post's writer, when the post names one. */
+  author?: string;
+  tags?: string[];
   draft?: boolean;
   syndication?: string[];
   lang?: string;
@@ -34,7 +39,7 @@ interface Props {
   typography?: boolean;
 }
 
-const { pubDate, updated, image, draft, syndication, lang, typography } = Astro.props;
+const { pubDate, updated, image, author, tags = [], draft, syndication, lang, typography } = Astro.props;
 // #2557: typeset by the post's language; the post's source keeps what the owner typed.
 const title = typeset(Astro.props.title, { lang, typography });
 const description = typeset(Astro.props.description, { lang, typography });
@@ -46,7 +51,7 @@ const human = pubDate
 const canonical = new URL(Astro.url.pathname, Astro.site ?? Astro.url).href;
 const license = licenseFor("blog");
 const jsonLd = blogPostingSchema(
-  { title, description, pubDate, updated },
+  { title, description, pubDate, updated, author, tags },
   { url: canonical, site: Astro.site, authorName: ownerName(), license: license?.url },
 );
 // anglesite:imports — integration component imports are injected here on setup
@@ -59,11 +64,20 @@ const jsonLd = blogPostingSchema(
     <DraftBadge draft={draft} />
     <h1 class="p-name">{title}</h1>
     {description && <p class="p-summary">{description}</p>}
+    {author && <p>By <span class="p-author h-card">{author}</span></p>}
     {/* The permalink (u-url) is unconditional; the dt-published time renders inside it when present. */}
     <a class="u-url" href={Astro.url.pathname}>
       {iso && <time class="dt-published" datetime={iso}>{human}</time>}
     </a>
     <div class="e-content"><slot /></div>
+    {/* The same links as in Hentry.astro: the address has `tagSlug`, the text is the tag as written. */}
+    {tags.length > 0 && (
+      <ul class="tags">
+        {tags.map((tag) => (
+          <li>{hasPage("/tags/") ? <a class="p-category" href={`/tags/${tagSlug(tag)}/`}>{tag}</a> : <span class="p-category">{tag}</span>}</li>
+        ))}
+      </ul>
+    )}
     <LicenseLink license={license} />
     <SyndicationLinks urls={syndication} />
     <!-- anglesite:share -->

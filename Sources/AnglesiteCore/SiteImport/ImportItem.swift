@@ -90,6 +90,10 @@ public struct ImportItem: Sendable, Equatable {
     public var images: [String]
     /// Tags associated with the item.
     public var tags: [String]
+    /// The writer's name as the old site showed it, if available. Never the name that a writer signs in with.
+    public var author: String?
+    /// Whether this was the home page of the old site, so that it becomes the one of the new site.
+    public var isHomePage: Bool
     /// The extraction rung that produced this item.
     public var rung: Rung
     /// A semantic hint about the item's content type.
@@ -112,10 +116,12 @@ public struct ImportItem: Sendable, Equatable {
     ///   - rung: The extraction rung that produced this item.
     ///   - hint: A semantic hint about the item's content type.
     ///   - hadPassword: Whether the old site asked visitors for a password.
+    ///   - author: The writer's name as the old site showed it.
+    ///   - isHomePage: Whether this was the home page of the old site.
     public init(sourceURL: String, title: String? = nil, published: Date? = nil,
                 lang: String? = nil, markdown: String, excerpt: String? = nil,
                 images: [String] = [], tags: [String] = [], rung: Rung, hint: Hint,
-                hadPassword: Bool = false) {
+                hadPassword: Bool = false, author: String? = nil, isHomePage: Bool = false) {
         self.sourceURL = sourceURL
         self.title = title
         self.published = published
@@ -127,5 +133,7 @@ public struct ImportItem: Sendable, Equatable {
         self.rung = rung
         self.hint = hint
         self.hadPassword = hadPassword
+        self.author = author
+        self.isHomePage = isHomePage
     }
 }

@@ -31,6 +31,9 @@ const blog = defineCollection({
     // #1995: when the owner last changed the post for readers. Same name as in `articles`.
     updated: z.coerce.date().optional(),
     description: z.string().optional(),
+    // The writer, when it isn't the site's owner: an imported blog can have more than one (#1615).
+    author: z.string().optional(),
+    tags: z.array(z.string()).optional(),
     draft: z.boolean().default(false),
   }).strict(),
 });

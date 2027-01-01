@@ -32,9 +32,12 @@ export type EntryCollectionName = (typeof entryNames)[number];
 
 /**
  * The collections whose schema declares a `tags` field (see `content.config.ts` /
- * `content-schemas.ts`) — the set `/tags/[tag]/` and `/tags/` aggregate over. `blog`, `replies`,
+ * `content-schemas.ts`) — the set `/tags/[tag]/` and `/tags/` aggregate over. `replies`,
  * `likes`, `rsvps`, `checkins`, and `reposts` are h-entry collections but have no `tags` field,
  * so they're deliberately excluded here even though they're in `HENTRY_COLLECTIONS` above.
+ *
+ * `blog` has the field since #1615. This file is kept current in every site and the config isn't, so
+ * in an older site no post of the blog has tags, and the blog adds nothing here.
  */
-export const TAGGED_COLLECTIONS = ["notes", "articles", "photos", "albums", "bookmarks"] as const;
+export const TAGGED_COLLECTIONS = ["blog", "notes", "articles", "photos", "albums", "bookmarks"] as const;
 export type TaggedCollection = (typeof TAGGED_COLLECTIONS)[number];
