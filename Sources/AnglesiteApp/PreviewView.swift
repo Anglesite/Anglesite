@@ -207,7 +207,7 @@ struct PreviewView: NSViewRepresentable {
                 let failure = EditFailureCopy.failure(reply, subject: .page)
                 if let detail = failure.detail {
                     await LogCenter.shared.append(
-                        source: "image-drop", stream: .stderr, text: "replacing the image failed: \(detail)")
+                        source: "image-drop", level: .error, text: "replacing the image failed: \(detail)")
                 }
                 return reply.replacingMessage(failure.summary)
             },
@@ -490,7 +490,7 @@ func resolveWYSIWYGDropTarget(
         failure = .pageUnreachable(OwnerPhrasing.technicalDetail(for: error))
     }
     await logCenter.append(
-        source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
+        source: WYSIWYGImageAssetIngestor.logSource, level: .error,
         text: "\(failure.technicalDetail) (at \(location.x), \(location.y))") // owner-error-text: not shown (Debug pane)
     return .failure(failure)
 }
@@ -524,7 +524,7 @@ func performWYSIWYGPaletteDrop(
         // `resolveWYSIWYGDropTarget` already logged *why*; this records what was lost with it, so
         // the debug pane names the block the owner was trying to add rather than only the failure.
         await logCenter.append(
-            source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
+            source: WYSIWYGImageAssetIngestor.logSource, level: .warn,
             text: "palette drop of \(payload.id) discarded — no insertion target")
         controller.reportDropFailure(WYSIWYGDropFailure.noPlace(reason, subject: .block))
         return
@@ -532,7 +532,7 @@ func performWYSIWYGPaletteDrop(
     // Only a palette of another site's window has a block that isn't in this list.
     guard let entry = controller.blockPalette.first(where: { $0.id == payload.id }) else {
         await logCenter.append(
-            source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
+            source: WYSIWYGImageAssetIngestor.logSource, level: .error,
             text: "palette drop of \(payload.id) was refused: this site has no such block")
         controller.reportDropFailure(WYSIWYGDropFailure.refused(reason: .invalidTarget, message: nil, subject: .block))
         return
@@ -547,7 +547,7 @@ func performWYSIWYGPaletteDrop(
         controller.dismissDropFailure()
     case .rejected(let reason, let message, _):
         await logCenter.append(
-            source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
+            source: WYSIWYGImageAssetIngestor.logSource, level: .error,
             text: "palette drop of \(payload.id) was refused: \(reason.rawValue) — \(message ?? "no detail")")
         controller.reportDropFailure(WYSIWYGDropFailure.refused(reason: reason, message: message, subject: .block))
     }

@@ -90,7 +90,7 @@ struct LiveSiteRuntimeFactory: SiteRuntimeFactory {
 
     private func logRuntimeSelection(_ text: String) {
         Task {
-            await logCenter.append(source: "runtime", stream: .stdout, text: text)
+            await logCenter.append(source: "runtime", level: .info, text: text)
         }
     }
 }

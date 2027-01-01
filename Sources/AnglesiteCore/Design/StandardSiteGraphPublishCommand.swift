@@ -78,7 +78,7 @@ public actor StandardSiteGraphPublishCommand {
         let settings = (try? SiteConfigStore.read(from: configDirectory)) ?? SiteSettings()
         guard settings.publishToAtmosphere ?? true else {
             await logCenter.append(
-                source: source, stream: .stdout,
+                source: source, level: .info,
                 text: "standardsitegraph: skipped — \"Publish posts to the Atmosphere\" is off in Site Settings"
             )
             return
@@ -123,7 +123,7 @@ public actor StandardSiteGraphPublishCommand {
             guard let publicationURI = await StandardSitePublicationResolver.resolve(homepage: entry.url, transport: thirdPartyTransport) else {
                 skippedCount += 1
                 await logCenter.append(
-                    source: source, stream: .stdout,
+                    source: source, level: .info,
                     text: "standardsitegraph: skipped \(entry.url.absoluteString) — no site.standard.publication found"
                 )
                 continue
@@ -158,7 +158,7 @@ public actor StandardSiteGraphPublishCommand {
                 continue
             }
             publishedCount += 1
-            await logCenter.append(source: source, stream: .stdout, text: "standardsitegraph: published \(entry.sourceFile) as \(result.uri)")
+            await logCenter.append(source: source, level: .info, text: "standardsitegraph: published \(entry.sourceFile) as \(result.uri)")
         }
 
         // Unpublish: a ledgered entry whose sourceFile no longer appears in the current plan
@@ -200,16 +200,16 @@ public actor StandardSiteGraphPublishCommand {
             }
             if let writtenURI = writtenURIs[staleEntry.sourceFile] {
                 await logCenter.append(
-                    source: source, stream: .stdout,
+                    source: source, level: .info,
                     text: "standardsitegraph: replaced \(staleEntry.uri) with \(writtenURI)")
                 continue
             }
             unpublishedCount += 1
-            await logCenter.append(source: source, stream: .stdout, text: "standardsitegraph: unpublished \(staleEntry.sourceFile)")
+            await logCenter.append(source: source, level: .info, text: "standardsitegraph: unpublished \(staleEntry.sourceFile)")
         }
 
         await logCenter.append(
-            source: source, stream: .stdout,
+            source: source, level: .info,
             text: "standardsitegraph: done — published \(publishedCount), skipped \(skippedCount), "
                 + "unpublished \(unpublishedCount), failed \(failedCount)"
         )
@@ -237,7 +237,7 @@ public actor StandardSiteGraphPublishCommand {
     }
 
     private func logError(_ message: String, source: String) async {
-        await logCenter.append(source: source, stream: .stderr, text: "standardsitegraph: \(message)")
+        await logCenter.append(source: source, level: .warn, text: "standardsitegraph: \(message)")
     }
 
     private static let thirdPartyRequestTimeout: TimeInterval = 10

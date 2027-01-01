@@ -88,7 +88,7 @@ public struct BrokenLinkAuditRunner: AuditRunner {
             : ""
         await logCenter.append(
             source: source,
-            stream: .stdout,
+            level: .info,
             text: "broken-link check: \(report.pagesScanned) page\(report.pagesScanned == 1 ? "" : "s"), "
                 + "\(report.referencesChecked) internal reference\(report.referencesChecked == 1 ? "" : "s"), "
                 + "\(report.problems.count) problem\(report.problems.count == 1 ? "" : "s")\(externalNote)")
@@ -115,7 +115,7 @@ public struct BrokenLinkAuditRunner: AuditRunner {
                 ? " (the list's \(Self.externalReferenceCap)-link limit was reached, so there may be more)" : ""
             await logCenter.append(
                 source: source,
-                stream: .stdout,
+                level: .info,
                 text: "off-site link check: \(results.count) checked\(capped), \(gone) no longer work, "
                     + "\(unsettled) couldn't be verified")
             findings += Self.externalLinkFindings(from: results)

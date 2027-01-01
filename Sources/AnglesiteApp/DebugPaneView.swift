@@ -4,8 +4,8 @@ import AnglesiteCore
 
 /// Live tail of every subprocess line that lands in `LogCenter.shared`.
 ///
-/// Subscribes once per appearance, accumulates into local state, and offers source/stream filter
-/// chips plus a free-text search so a developer hunting a bug can isolate the lines that matter.
+/// Subscribes once per appearance, accumulates into local state, and offers a source filter, a
+/// filter for each severity of the console standard, and a free-text search so a developer hunting a bug can isolate the lines that matter.
 /// `Pause` freezes the displayed rows (the underlying buffer keeps filling, so nothing is lost);
 /// `Save…` and `Copy` export whatever's currently visible.
 struct DebugPaneView: View {
@@ -13,7 +13,7 @@ struct DebugPaneView: View {
     @State private var frozenLines: [LogCenter.LogLine]?  // non-nil while paused: the snapshot to show
     @State private var knownSources: Set<String> = []
     @State private var sourceFilter: String = allSourcesTag
-    @State private var streamFilter: StreamFilter = .all
+    @State private var severities = Set(ConsoleLevel.Severity.allCases)
     @State private var searchQuery: String = ""
     @State private var autoScroll: Bool = true
     @State private var subscriberTask: Task<Void, Never>?
@@ -37,9 +37,12 @@ struct DebugPaneView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            toolbar
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+            VStack(alignment: .leading, spacing: 8) {
+                toolbar
+                severityFilters
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
             Divider()
             serverSection
                 .padding(.horizontal, 12)
@@ -84,15 +87,6 @@ struct DebugPaneView: View {
             .frame(maxWidth: 200)
             .accessibilityIdentifier(AXID.debugSourceFilter)
 
-            Picker("Stream", selection: $streamFilter) {
-                ForEach(StreamFilter.allCases, id: \.self) { f in
-                    Text(f.label).tag(f)
-                }
-            }
-            .pickerStyle(.segmented)
-            .frame(maxWidth: 200)
-            .accessibilityIdentifier(AXID.debugStreamFilter)
-
             TextField("Search", text: $searchQuery)
                 .textFieldStyle(.roundedBorder)
                 .frame(minWidth: 140, maxWidth: 240)
@@ -121,6 +115,32 @@ struct DebugPaneView: View {
                 .accessibilityIdentifier(AXID.debugCopyButton)
             Button("Save…") { saveVisibleToFile() }
                 .accessibilityIdentifier(AXID.debugSaveButton)
+        }
+    }
+
+    /// One switch for each severity, most severe first, with the number of lines that it shows or hides.
+    private var severityFilters: some View {
+        let counts = Dictionary(grouping: matchingLines, by: \.level.severity).mapValues(\.count)
+        return HStack(spacing: 8) {
+            ForEach(ConsoleLevel.Severity.allCases.reversed(), id: \.self) { severity in
+                Toggle(isOn: Binding(
+                    get: { severities.contains(severity) },
+                    set: { if $0 { severities.insert(severity) } else { severities.remove(severity) } }
+                )) {
+                    Label {
+                        HStack(spacing: 4) {
+                            Text(severity.filterTitle)
+                            Text(counts[severity, default: 0], format: .number)
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: severity.systemImage)
+                    }
+                }
+                .toggleStyle(.button)
+                .accessibilityIdentifier(AXID.debugSeverityFilter(severity.rawValue))
+            }
         }
     }
 
@@ -235,10 +255,10 @@ struct DebugPaneView: View {
                 .foregroundStyle(.secondary)
                 .frame(width: sourceColumnWidth, alignment: .leading)
                 .lineLimit(1)
-            Image(systemName: line.stream == .stderr ? "exclamationmark.bubble" : "text.bubble")
-                .foregroundStyle(line.stream == .stderr ? .orange : .secondary)
+            Image(systemName: line.level.severity.systemImage)
+                .foregroundStyle(line.level.severity.color)
                 .imageScale(.small)
-                .accessibilityLabel(line.stream == .stderr ? "Standard error" : "Standard output")
+                .accessibilityLabel(line.level.severity.name)
             Text(line.text)
                 .font(.system(.callout, design: .monospaced))
                 .textSelection(.enabled)
@@ -246,12 +266,16 @@ struct DebugPaneView: View {
         }
     }
 
-    private var visibleLines: [LogCenter.LogLine] {
+    /// The lines that the source and the search keep, of every severity.
+    private var matchingLines: [LogCenter.LogLine] {
         (frozenLines ?? lines).filtered(
             source: sourceFilter == Self.allSourcesTag ? nil : sourceFilter,
-            stream: streamFilter.logStream,
             query: searchQuery
         )
+    }
+
+    private var visibleLines: [LogCenter.LogLine] {
+        matchingLines.filter { severities.contains($0.level.severity) }
     }
 
     private func startStreaming() async {
@@ -302,24 +326,6 @@ struct DebugPaneView: View {
         }
         guard panel.runModal() == .OK, let url = panel.url else { return }
         try? visibleLines.exportText().write(to: url, atomically: true, encoding: .utf8)
-    }
-
-    enum StreamFilter: String, CaseIterable, Hashable {
-        case all, stdout, stderr
-        var label: String {
-            switch self {
-            case .all: return "Both"
-            case .stdout: return "Out"
-            case .stderr: return "Err"
-            }
-        }
-        var logStream: LogCenter.Stream? {
-            switch self {
-            case .all: return nil
-            case .stdout: return .stdout
-            case .stderr: return .stderr
-            }
-        }
     }
 
     private static let timeFormatter: DateFormatter = {

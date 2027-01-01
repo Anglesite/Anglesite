@@ -90,7 +90,7 @@ public actor HelperEditPersister {
             // `RemoteContainerSession`'s wiring): `Self.report` only reaches the system log and
             // this process's own stderr, neither of which a caller observing this actor's
             // injected `onLog` (e.g. a debug pane) would see.
-            onLog(logLine, .stderr)
+            onLog(ConsoleLevel.error.marking(logLine), .stderr)
             // A set-aside (#2251) already explains itself to the owner: not saved, a copy kept.
             var isSetAside = false
             if case .setAside(let paths, _)? = error as? SiteRuntimePersistenceError {
@@ -123,16 +123,16 @@ public actor HelperEditPersister {
                     })
             }
             if outcome.skippedUnsavedGuestWork {
-                onLog("didn't copy the site's version of \(paths.sorted().joined(separator: ", ")) into the preview, which has other unsaved work", .stderr)
+                onLog(ConsoleLevel.warn.marking("didn't copy the site's version of \(paths.sorted().joined(separator: ", ")) into the preview, which has other unsaved work"), .stderr)
             }
             if let failure = outcome.catchUpFailure {
-                onLog("couldn't bring the preview up to date with the site: \(failure)", .stderr)
+                onLog(ConsoleLevel.warn.marking("couldn't bring the preview up to date with the site: \(failure)"), .stderr)
             }
             for path in outcome.conflicts + outcome.failed + outcome.tooLarge + outcome.unsafe + outcome.ignored {
-                onLog("couldn't copy the site's version of \(path) into the preview", .stderr)
+                onLog(ConsoleLevel.warn.marking("couldn't copy the site's version of \(path) into the preview"), .stderr)
             }
         } catch {
-            onLog("couldn't copy the site's files into the preview: \(error)", .stderr)
+            onLog(ConsoleLevel.warn.marking("couldn't copy the site's files into the preview: \(error)"), .stderr)
         }
     }
 

@@ -59,19 +59,19 @@ public struct OldAddressPublisher: Sendable {
             } catch is TakenBack {
                 try? store.remove(address.host)
                 await LogCenter.shared.append(
-                    source: source, stream: .stdout,
+                    source: source, level: .info,
                     text: "\(address.host) doesn't show the old posts anymore, because it was changed in Cloudflare. Anglesite leaves it as it is.")
                 continue
             } catch {
                 address.problem = error as? OldAddress.Problem ?? .notPublished
                 await LogCenter.shared.append(
-                    source: source, stream: .stderr, text: "couldn't publish the old posts at \(address.host): \(error)")
+                    source: source, level: .warn, text: "couldn't publish the old posts at \(address.host): \(error)")
             }
             do {
                 try store.update(address)
             } catch {
                 await LogCenter.shared.append(
-                    source: source, stream: .stderr, text: "couldn't record the publish of the old posts at \(address.host): \(error)")
+                    source: source, level: .warn, text: "couldn't record the publish of the old posts at \(address.host): \(error)")
             }
         }
     }
@@ -116,7 +116,7 @@ public struct OldAddressPublisher: Sendable {
         guard try store.update(address) else { throw Cancelled() }
         if host.worker == nil, !host.records.isEmpty {
             await LogCenter.shared.append(
-                source: source, stream: .stdout,
+                source: source, level: .info,
                 text: "\(address.host) shows the old posts from now on. This replaces its DNS records: \(host.records.joined(separator: ", "))")
         }
 

@@ -165,7 +165,7 @@ public struct LinkPostImageCapture: Sendable {
     }
 
     private func log(_ text: String) async {
-        await LogCenter.shared.append(source: "quick-capture:image", stream: .stderr, text: text)
+        await LogCenter.shared.append(source: "quick-capture:image", level: .warn, text: text)
     }
 
     static let session = CappedHTTPTransport.session(

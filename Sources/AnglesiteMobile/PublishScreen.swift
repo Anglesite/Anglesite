@@ -123,6 +123,29 @@ private struct FindingRow: View {
     }
 }
 
+/// One line of the output. Warnings and errors have a symbol, so that color isn't their only sign.
+private struct OutputRow: View {
+    let line: PublishSessionModel.LogLine
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            switch line.level.severity {
+            case .error:
+                Image(systemName: "xmark.octagon").foregroundStyle(.red).accessibilityLabel("Error")
+            case .warn:
+                Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange).accessibilityLabel("Warning")
+            case .log, .info:
+                EmptyView()
+            }
+            Text(verbatim: line.text)
+                .foregroundStyle(line.level.severity == .error ? .primary : .secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .font(.footnote.monospaced())
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// The publish's own output, exactly as the Mac wrote it.
 private struct PublishOutputScreen: View {
     let model: PublishSessionModel
@@ -131,10 +154,7 @@ private struct PublishOutputScreen: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 2) {
                 ForEach(model.log) { line in
-                    Text(verbatim: line.text)
-                        .font(.footnote.monospaced())
-                        .foregroundStyle(line.isError ? .primary : .secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    OutputRow(line: line)
                 }
             }
             .padding()

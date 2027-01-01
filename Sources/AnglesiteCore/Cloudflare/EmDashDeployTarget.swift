@@ -358,7 +358,7 @@ public actor EmDashDeployTarget: DeployTarget {
                 // The site is published either way; Open EmDash picks the URL up on the next
                 // publish. Logged, because the owner would otherwise see Open EmDash stay off.
                 await LogCenter.shared.append(
-                    source: "emdash-provision:\(context.siteID)", stream: .stderr,
+                    source: "emdash-provision:\(context.siteID)", level: .warn,
                     text: "couldn't record the EmDash admin address: \(error)")
             }
         }
@@ -461,7 +461,7 @@ public actor EmDashDeployTarget: DeployTarget {
             // Not fatal: the Worker config written below still carries every id, and a lost record
             // only means a later publish can't resume. Logged, never swallowed silently.
             await LogCenter.shared.append(
-                source: "emdash-provision", stream: .stderr,
+                source: "emdash-provision", level: .warn,
                 text: "couldn't record the EmDash site's Cloudflare resources: \(error)")
         }
     }

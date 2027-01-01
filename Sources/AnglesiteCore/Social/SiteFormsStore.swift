@@ -75,6 +75,7 @@ public struct SiteFormsStore: Sendable {
     static let shippedContactForms: Set<String> = [
         "d8d18b457119a113c29c3badb62e0c9ac0dc3e5cf8aeb4d5d10673d139bfedbb",
         "452a0556ad96db0d1b3d19bc2b2cdb1bb5d965a6dc4f15f4d53bcdd171221871",
+        "759be524e9171fa0e903c78683c22c2b0b44a4d3a9be015a1204e303a88a13de",
     ]
 
     /// The contact form component of a site whose owner changed the fields. The pages that use it stay
