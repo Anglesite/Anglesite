@@ -59,8 +59,7 @@ struct TranslationDraftSheet: View {
         }
         .frame(minWidth: 680, idealWidth: 820, minHeight: 440, idealHeight: 640)
         .task {
-            let languages = await LanguageAvailability(preferredStrategy: .highFidelity).supportedLanguages
-            supported = languages.map(\.minimalIdentifier)
+            supported = await Self.supportedLanguages()
         }
         .translationTask(configuration) { session in
             // The session belongs to this view and is used only here, on the main actor.
@@ -78,6 +77,12 @@ struct TranslationDraftSheet: View {
         } message: {
             Text("The translation and your corrections go away. Your site doesn't change.")
         }
+    }
+
+    /// The tags of the languages that this Mac can translate. `LanguageAvailability` isn't sendable, so it
+    /// is made and asked away from the main actor.
+    @concurrent private nonisolated static func supportedLanguages() async -> [String] {
+        await LanguageAvailability(preferredStrategy: .highFidelity).supportedLanguages.map(\.minimalIdentifier)
     }
 
     /// `text` with the words that stay as they are, such as code, marked for the translator.
