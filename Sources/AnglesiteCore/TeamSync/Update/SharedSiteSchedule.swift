@@ -61,7 +61,7 @@ public actor SharedSiteSchedule {
     private(set) var loop: Task<Void, Never>?
 
     /// - Parameters:
-    ///   - check: Gets the changes, as ``SharedSiteUpdater/update(unless:)``.
+    ///   - check: Gets the changes, as ``SharedSiteUpdater/update(unless:ownerIsPresent:)``.
     ///   - now: The time. Injectable for tests.
     ///   - sleep: Waits. Injectable for tests.
     ///   - onChange: Gets the status after each try, and what changed in the site's files if something did.

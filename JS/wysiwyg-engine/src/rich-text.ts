@@ -1415,7 +1415,10 @@ export class RichTextEditor {
     const range = el.ownerDocument.getSelection()?.rangeCount ? el.ownerDocument.getSelection()!.getRangeAt(0) : null;
     let { start } = this.#styledText(el);
     if (range?.collapsed && el.contains(range.startContainer)) {
-      start = Math.max(0, textOffset(el, range.startContainer, range.startOffset) - 1);
+      start = textOffset(el, range.startContainer, range.startOffset) - 1;
+      // Beside a formula there is a character for the caret, which nobody sees.
+      while (start > 0 && withoutFiller(el.textContent![start]!) === "") start--;
+      start = Math.max(0, start);
     }
     const first = rangeFromTextOffsets(el, start, start + 1);
     return first ? STYLE_KINDS.filter((kind) => hasFormat(first, kind, el)) : [];
