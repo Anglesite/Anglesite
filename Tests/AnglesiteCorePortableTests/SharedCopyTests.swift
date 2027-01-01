@@ -1,6 +1,9 @@
 import AnglesiteTestSupport
 import Foundation
 import Testing
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 @testable import AnglesiteCore
 
 /// What ``SharedCopy`` must do with every engine. On a Mac each test runs with libgit2 and with the
@@ -260,25 +263,238 @@ struct SharedCopyTests {
         #expect(SharedCopyVersion(String(repeating: "a", count: 40))?.id.count == 40)
     }
 
-    /// The `git` program asks its helpers for a password. Only GitHub may get the app's.
-    @Test("the app's GitHub access goes to github.com and to no other server")
+    @Test("a file with the name of the new copy is never deleted", arguments: Engine.allCases)
+    func firstCopyOverFile(engine: Engine) async throws {
+        let team = try Team(engine)
+        defer { team.remove() }
+        try PublishCheckoutTests.Fixture.write("mine", team.folder, "copy")
+        await #expect(throws: SharedCopyFailure.self) { try await team.copy(for: "copy") }
+        #expect(try String(contentsOf: team.folder.appendingPathComponent("copy"), encoding: .utf8) == "mine")
+    }
+
+    @Test("a repository in a folder above the copy is never used", arguments: Engine.allCases)
+    func parentRepository(engine: Engine) async throws {
+        let team = try Team(engine)
+        defer { team.remove() }
+        let inside = team.folder.appendingPathComponent("first/site")
+        try FileManager.default.createDirectory(at: inside, withIntermediateDirectories: true)
+        await #expect(throws: SharedCopyFailure.self) { try await SharedCopy(directory: inside, engine: engine.live).saved() }
+    }
+
+    @Test("when `main` is deleted on the server, nobody believes that it is still there", arguments: Engine.allCases)
+    func deletedBranch(engine: Engine) async throws {
+        let team = try Team(engine)
+        defer { team.remove() }
+        let ana = try await team.copy(for: "ana"), ben = try await team.copy(for: "ben")
+        let first = try await ana.get()
+        let saved = try await Self.edit(ben, "index.md", "Ben\n")
+        _ = try Self.git(["update-ref", "-d", "refs/heads/main"], team.shared)
+        #expect(try await ana.get() == nil)
+        // It goes away during a send: there is no version to merge with.
+        let deletes = Accident(engine: engine.live, afterPush: {
+            _ = try Self.git(["update-ref", "-d", "refs/heads/main"], team.shared)
+            throw SharedCopyFailure(reason: "the connection ended")
+        })
+        let interrupted = SharedCopy(directory: ben.directory, engine: deletes)
+        #expect(try await interrupted.send(saved, onto: first, message: "Ben", author: Self.ana) == .overtaken(newest: nil))
+        // A send after that puts the branch back with everything that was in it.
+        guard case .sent = try await ben.send(saved, onto: first, message: "Ben", author: Self.ana) else {
+            Issue.record("the branch is back")
+            return
+        }
+        #expect(try Self.git(["log", "--format=%s", "main"], team.shared) == "Ben\nfirst")
+    }
+
+    @Test("a file that became a link is a change", arguments: Engine.allCases)
+    func fileToLink(engine: Engine) async throws {
+        let team = try Team(engine)
+        defer { team.remove() }
+        let copy = try await team.copy(for: "ana")
+        let first = try #require(try await copy.saved())
+        // Straight into Git's list of files, because not every computer lets a test make a link.
+        let blob = try Self.git(["rev-parse", "HEAD:index.md"], copy.directory)
+        _ = try Self.git(["update-index", "--cacheinfo", "120000,\(blob),index.md"], copy.directory)
+        _ = try Self.git(["commit", "-q", "-m", "link"], copy.directory)
+        let second = try #require(try await copy.saved())
+        #expect(try await copy.changes(from: first, to: second) == [.init(path: "index.md", kind: .changed)])
+    }
+
+    #if !os(Windows)
+    @Test("a name that isn't UTF-8 is a failure, and not an empty list", arguments: Engine.allCases)
+    func unreadableName(engine: Engine) async throws {
+        let team = try Team(engine)
+        defer { team.remove() }
+        let copy = try await team.copy(for: "ana")
+        let first = try #require(try await copy.saved())
+        let blob = try Self.git(["rev-parse", "HEAD:index.md"], copy.directory)
+        let script = #"git commit-tree -m bad "$(printf '100644 blob \#(blob)\tcaf\351.md\n' | git mktree)""#
+        let result = try await ProcessSupervisor.shared.run(
+            source: "test", executable: URL(fileURLWithPath: "/bin/sh"), arguments: ["-c", script],
+            environment: ProcessInfo.processInfo.environment.merging([
+                "GIT_AUTHOR_NAME": "T", "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT_COMMITTER_NAME": "T", "GIT_COMMITTER_EMAIL": "t@example.invalid",
+            ]) { $1 }, currentDirectoryURL: copy.directory)
+        let bad = try #require(SharedCopyVersion(result.stdout.trimmingCharacters(in: .whitespacesAndNewlines)))
+        await #expect(throws: SharedCopyFailure.self) { try await copy.changes(from: nil, to: bad) }
+        await #expect(throws: SharedCopyFailure.self) { try await copy.changes(from: first, to: bad) }
+    }
+    #endif
+
+    @Test("damaged history is a failure, and not \"no version\" or \"no file\"", arguments: Engine.allCases)
+    func damaged(engine: Engine) async throws {
+        let team = try Team(engine)
+        defer { team.remove() }
+        let copy = try await team.copy(for: "ana")
+        let saved = try await Self.edit(copy, "menü/c.md", "C\n")
+        func remove(_ id: String) throws {
+            try FileManager.default.removeItem(at: copy.directory.appendingPathComponent(".git/objects/\(id.prefix(2))/\(id.dropFirst(2))"))
+        }
+        try remove(Self.git(["rev-parse", "HEAD:menü"], copy.directory))
+        await #expect(throws: SharedCopyFailure.self) { try await copy.contents(of: "menü/c.md", at: saved) }
+        try remove(saved.id)
+        await #expect(throws: SharedCopyFailure.self) { try await copy.saved() }
+    }
+
+    @Test("a cancel ends the `git` program, and is no failure of the shared copy")
+    func cancel() async throws {
+        let team = try Team(.gitProgram)
+        defer { team.remove() }
+        let ana = try await team.copy(for: "ana")
+        // A connection that doesn't answer. Git starts this command for an SSH address.
+        _ = try Self.git(["config", "core.sshCommand", "exec sleep 2; :"], ana.directory)
+        _ = try Self.git(["config", "ssh.variant", "ssh"], ana.directory)
+        _ = try Self.git(["remote", "set-url", "origin", "ssh://example.invalid/shared.git"], ana.directory)
+        let get = Task { try await ana.get() }
+        try await Task.sleep(for: .milliseconds(300))
+        get.cancel()
+        await #expect(throws: CancellationError.self) { try await get.value }
+    }
+
+    /// An engine with an accident in one step.
+    private struct Accident: SharedCopyEngine {
+        let engine: any SharedCopyEngine
+        var afterPush: @Sendable () async throws -> Void = {}
+        var canRecord = true
+
+        func clone(from address: String, to directory: URL) async throws { try await engine.clone(from: address, to: directory) }
+        func fetch(in directory: URL) async throws { try await engine.fetch(in: directory) }
+        func version(of reference: String, in directory: URL) async throws -> SharedCopyVersion? {
+            try await engine.version(of: reference, in: directory)
+        }
+        func isVersion(_ version: SharedCopyVersion, in newer: SharedCopyVersion, in directory: URL) async throws -> Bool {
+            try await engine.isVersion(version, in: newer, in: directory)
+        }
+        func tree(of version: SharedCopyVersion, in directory: URL) async throws -> String { try await engine.tree(of: version, in: directory) }
+        func changes(from old: SharedCopyVersion?, to new: SharedCopyVersion, in directory: URL) async throws -> [SharedCopyChange] {
+            try await engine.changes(from: old, to: new, in: directory)
+        }
+        func contents(of path: String, at version: SharedCopyVersion, in directory: URL) async throws -> Data? {
+            try await engine.contents(of: path, at: version, in: directory)
+        }
+        func commit(
+            filesOf saved: SharedCopyVersion, after parent: SharedCopyVersion?, message: String, author: SharedCopyAuthor, in directory: URL
+        ) async throws -> SharedCopyVersion {
+            try await engine.commit(filesOf: saved, after: parent, message: message, author: author, in: directory)
+        }
+        func push(_ version: SharedCopyVersion, in directory: URL) async throws {
+            try await engine.push(version, in: directory)
+            try await afterPush()
+        }
+        func record(_ version: SharedCopyVersion, in directory: URL) async throws {
+            guard canRecord else { throw SharedCopyFailure(reason: "the disk is full") }
+            try await engine.record(version, in: directory)
+        }
+    }
+
+    @Test("a version that arrived is sent, also when the connection ended or the note of it failed", arguments: Engine.allCases)
+    func arrived(engine: Engine) async throws {
+        let team = try Team(engine)
+        defer { team.remove() }
+        let ana = try await team.copy(for: "ana"), ben = try await team.copy(for: "ben")
+        let first = try await ana.get()
+        let fromAna = try await Self.edit(ana, "index.md", "Ana\n"), fromBen = try await Self.edit(ben, "b.md", "Ben\n")
+
+        // The connection ends after the version arrived, and then another person's version goes on top of it.
+        let ends = Accident(engine: engine.live, afterPush: {
+            _ = try await ben.send(fromBen, onto: ben.get(), message: "Ben", author: Self.ana)
+            throw SharedCopyFailure(reason: "the connection ended")
+        })
+        let result = try await SharedCopy(directory: ana.directory, engine: ends).send(fromAna, onto: first, message: "Ana", author: Self.ana)
+        guard case .sent(let version) = result else {
+            Issue.record("\(result)")
+            return
+        }
+        #expect(try Self.git(["log", "--format=%s", "main"], team.shared) == "Ben\nAna\nfirst")
+        #expect(try Self.git(["rev-parse", "main~1"], team.shared) == version.id)
+
+        let full = SharedCopy(directory: ana.directory, engine: Accident(engine: engine.live, canRecord: false))
+        guard case .sent(let second) = try await full.send(fromAna, onto: ana.get(), message: "Ana again", author: Self.ana) else {
+            Issue.record("the version is there, so it is sent")
+            return
+        }
+        #expect(try await ana.get() == second)
+    }
+
+    /// The address of a shared copy can come from another person.
+    private static let foreignAddresses = [
+        "http://github.com/a/b.git", "https://github.com.example.invalid/a/b.git", "https://github.com:8443/a/b.git",
+        "https://example.invalid/github.com/b.git", "https://x@github.com/a/b.git", "https://git.example.invalid/a/b.git",
+    ]
+
+    @Test("only an address of GitHub gets the app's GitHub access")
+    func accessByAddress() async throws {
+        let engine = GitProgramSharedCopyEngine(gitHubToken: { "token-for-github" })
+        #expect(try await engine.access(to: "https://github.com/a/b.git", scope: .read)?.password == "token-for-github")
+        for address in Self.foreignAddresses { #expect(try await engine.access(to: address, scope: .read) == nil, "\(address)") }
+        #if canImport(Darwin)
+        func isDefault(_ address: String) throws -> Bool {
+            if case .default = try LibGit2SharedCopyEngine.credentials(for: address, tokenProvider: { "token-for-github" }, artifacts: nil) { true } else { false }
+        }
+        #expect(try !isDefault("https://github.com/a/b.git"))
+        for address in Self.foreignAddresses { #expect(try isDefault(address), "\(address)") }
+        #endif
+    }
+
+    @Test("a shared copy on Cloudflare gets a password for its own server, and never the GitHub access")
+    func accessToCloudflare() async throws {
+        let account = String(repeating: "a", count: 32)
+        let address = try #require(ArtifactsRemote(accountID: account, namespace: "anglesite", repo: "site")).remoteURL
+        let host = try #require(URL(string: address)?.host)
+        func engine(signedIn: Bool) -> GitProgramSharedCopyEngine {
+            let client = HTTPArtifactsClient(transport: { request in
+                let json = #"{"success":true,"errors":[],"result":{"id":"t","plaintext":"one"}}"#
+                return (Data(json.utf8), HTTPURLResponse(url: request.url!, statusCode: 201, httpVersion: nil, headerFields: nil)!)
+            })
+            return GitProgramSharedCopyEngine(
+                gitHubToken: { "token-for-github" },
+                artifacts: ArtifactsGitAccess(client: client, cloudflareToken: { signedIn ? "cf" : nil }, accountID: { _ in account }))
+        }
+        await #expect(throws: SharedCopyFailure.self) { try await engine(signedIn: false).access(to: address, scope: .write) }
+        let access = try #require(try await engine(signedIn: true).access(to: address, scope: .write))
+        #expect(try await password(for: host, with: access) == "one")
+        #expect(try await password(for: "b\(host)", with: access) == nil)
+    }
+
+    /// The `git` program asks its helpers for a password. Only the server that it is for may get it.
+    @Test("a password goes to its own server and to no other, and isn't in the arguments")
     func access() async throws {
+        let access = GitProgramSharedCopyEngine.Access(server: "https://github.com", user: "x-access-token", password: "token-for-github")
+        #expect(try await password(for: "github.com", with: access) == "token-for-github")
+        #expect(try await password(for: "github.com.example.invalid", with: access) == nil)
+        #expect(!GitProgramSharedCopyEngine.settings(for: access).joined().contains("token-for-github"))
+        #expect(GitProgramSharedCopyEngine.environment(for: nil)["GIT_ASKPASS"]?.isEmpty == true, "no window asks for a password")
+    }
+
+    private func password(for host: String, with access: GitProgramSharedCopyEngine.Access) async throws -> String? {
         let folder = try makeTempDir(prefix: "shared-copy-access")
         defer { try? FileManager.default.removeItem(at: folder) }
-        func password(for host: String) async throws -> String {
-            let settings = GitProgramSharedCopyEngine.settings(withToken: true).map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }
-            let command = "printf 'protocol=https\\nhost=\(host)\\n\\n' | git \(settings.joined(separator: " ")) credential fill"
-            var environment = GitProgramSharedCopyEngine.environment(token: "token-for-github")
-            environment["GIT_CONFIG_GLOBAL"] = "/dev/null"
-            environment["GIT_CONFIG_NOSYSTEM"] = "1"
-            environment["GIT_ASKPASS"] = nil
-            environment["SSH_ASKPASS"] = nil
-            return try await ProcessSupervisor.shared.run(
-                source: "test", executable: URL(fileURLWithPath: HostTool.path(of: "sh", posix: "/bin/sh")), arguments: ["-c", command],
-                environment: environment, currentDirectoryURL: folder).stdout
-        }
-        #expect(try await password(for: "github.com").contains("password=token-for-github"))
-        #expect(try await !password(for: "github.com.example.invalid").contains("token-for-github"))
-        #expect(!GitProgramSharedCopyEngine.settings(withToken: true).joined().contains("token-for-github"))
+        let settings = GitProgramSharedCopyEngine.settings(for: access).map { "'" + $0.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        let command = "printf 'protocol=https\\nhost=\(host)\\n\\n' | git \(settings.joined(separator: " ")) credential fill"
+        var environment = GitProgramSharedCopyEngine.environment(for: access)
+        environment["GIT_CONFIG_GLOBAL"] = "/dev/null"
+        environment["GIT_CONFIG_NOSYSTEM"] = "1"
+        let output = try await ProcessSupervisor.shared.run(
+            source: "test", executable: URL(fileURLWithPath: HostTool.path(of: "sh", posix: "/bin/sh")), arguments: ["-c", command],
+            environment: environment, currentDirectoryURL: folder).stdout
+        return output.split(whereSeparator: \.isNewline).first { $0.hasPrefix("password=") }.map { String($0.dropFirst("password=".count)) }
     }
 }

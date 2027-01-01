@@ -16,8 +16,9 @@ struct LibGit2SharedCopyEngine: SharedCopyEngine {
         await log("getting a first copy of \(address)…")
         let secret = await artifactsSecret(for: address, scope: .read)
         try await work { [tokenProvider] in
-            let credentials = try InProcessGit.credentials(forRemoteURL: address, tokenProvider: tokenProvider, artifacts: secret)
-                .mapError { SharedCopyFailure(reason: $0.text) }.get()
+            // First, because it sets the limits for a connection that stops answering (#2406).
+            SwiftGit2Bootstrap.ensureInitialized
+            let credentials = try Self.credentials(for: address, tokenProvider: tokenProvider, artifacts: secret)
             _ = try Repository.clone(from: url, to: directory, credentials: credentials)
                 .mapError { SharedCopyFailure(reason: InProcessGit.pushFailureDetail($0, remoteURL: address)) }.get()
         }
@@ -27,6 +28,7 @@ struct LibGit2SharedCopyEngine: SharedCopyEngine {
         await log("getting what is new in the shared copy…")
         let secret = await InProcessGit.artifactsSecret(in: directory, scope: .read)
         try await work { [tokenProvider] in
+            try Self.forgetsDeletedBranches(in: directory)
             let (repository, remote, credentials) = try Self.origin(of: directory, tokenProvider: tokenProvider, artifacts: secret)
             try repository.fetch(remote, credentials: credentials)
                 .mapError { SharedCopyFailure(reason: InProcessGit.pushFailureDetail($0, remoteURL: remote.URL)) }.get()
@@ -41,7 +43,20 @@ struct LibGit2SharedCopyEngine: SharedCopyEngine {
             // HEAD of a new repository names a branch that doesn't exist yet.
             if result == GIT_ENOTFOUND.rawValue { return nil }
             try Self.check(result, "git_reference_name_to_id")
-            return SharedCopyVersion(OID(oid).description)
+            guard let version = SharedCopyVersion(OID(oid).description) else { return nil }
+            git_commit_free(try Self.commit(version, in: repository))
+            return version
+        }
+    }
+
+    func isVersion(_ version: SharedCopyVersion, in newer: SharedCopyVersion, in directory: URL) async throws -> Bool {
+        if version == newer { return true }
+        return try await work {
+            let repository = try Self.open(directory)
+            var ancestor = try Self.oid(version), descendant = try Self.oid(newer)
+            let result = git_graph_descendant_of(repository.pointer, &descendant, &ancestor)
+            if result < 0 { try Self.check(result, "git_graph_descendant_of") }
+            return result == 1
         }
     }
 
@@ -160,9 +175,26 @@ struct LibGit2SharedCopyEngine: SharedCopyEngine {
     ) throws -> (Repository, Remote, Credentials) {
         let repository = try open(directory)
         let remote = try repository.remote(named: "origin").mapError { SharedCopyFailure(reason: InProcessGit.errorText($0)) }.get()
-        let credentials = try InProcessGit.credentials(forRemoteURL: remote.URL, tokenProvider: tokenProvider, artifacts: artifacts)
+        return (repository, remote, try credentials(for: remote.URL, tokenProvider: tokenProvider, artifacts: artifacts))
+    }
+
+    /// The access for one server. The address of a shared copy can come from another person, so the
+    /// app's GitHub token goes only to GitHub, and only over HTTPS.
+    static func credentials(
+        for address: String, tokenProvider: InProcessGit.TokenProvider, artifacts: ArtifactsGitSecret?
+    ) throws -> Credentials {
+        guard SharedCopyEngines.isGitHub(address) || ArtifactsRemote.isArtifactsHost(ofRemoteURL: address) else { return .default }
+        return try InProcessGit.credentials(forRemoteURL: address, tokenProvider: tokenProvider, artifacts: artifacts)
             .mapError { SharedCopyFailure(reason: $0.text) }.get()
-        return (repository, remote, credentials)
+    }
+
+    /// Sets what `git fetch --prune` does for `origin`. libgit2 reads it when it opens the remote.
+    private static func forgetsDeletedBranches(in directory: URL) throws {
+        let repository = try open(directory)
+        var config: OpaquePointer?
+        try check(git_repository_config(&config, repository.pointer), "git_repository_config")
+        defer { git_config_free(config) }
+        try check(git_config_set_bool(config, "remote.origin.prune", 1), "git_config_set_bool")
     }
 
     private static func check(_ result: Int32, _ call: String) throws {
@@ -201,18 +233,23 @@ struct LibGit2SharedCopyEngine: SharedCopyEngine {
     private static func changes(from old: OpaquePointer?, to new: OpaquePointer, in repository: Repository) throws -> [SharedCopyChange] {
         var options = git_diff_options()
         try check(git_diff_options_init(&options, UInt32(GIT_DIFF_OPTIONS_VERSION)), "git_diff_options_init")
+        // A file that became a link is one change, and not a file that went and one that came.
+        options.flags |= GIT_DIFF_INCLUDE_TYPECHANGE.rawValue
         var diff: OpaquePointer?
         try check(git_diff_tree_to_tree(&diff, repository.pointer, old, new, &options), "git_diff_tree_to_tree")
         defer { git_diff_free(diff) }
-        return (0..<git_diff_num_deltas(diff)).compactMap { index in
+        return try (0..<git_diff_num_deltas(diff)).compactMap { index in
             guard let delta = git_diff_get_delta(diff, index)?.pointee else { return nil }
             let kind: SharedCopyChange.Kind = switch delta.status {
             case GIT_DELTA_ADDED: .added
             case GIT_DELTA_DELETED: .deleted
             default: .changed
             }
-            let path = kind == .deleted ? delta.old_file.path : delta.new_file.path
-            return path.map { SharedCopyChange(path: String(cString: $0), kind: kind) }
+            // A name that isn't UTF-8 can't be asked for again, so it must not look like another name.
+            guard let bytes = kind == .deleted ? delta.old_file.path : delta.new_file.path, let path = String(validatingCString: bytes) else {
+                throw SharedCopyFailure(reason: SharedCopyEngines.unreadableNames)
+            }
+            return SharedCopyChange(path: path, kind: kind)
         }
     }
 }

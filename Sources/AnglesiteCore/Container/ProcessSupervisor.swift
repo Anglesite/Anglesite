@@ -224,6 +224,9 @@ public actor ProcessSupervisor {
     ///   - source: The `LogCenter` tag for this run's output.
     ///   - executable: Absolute path to the binary.
     ///   - arguments: Passed verbatim (no shell).
+    ///   - environment: The child's whole environment, or `nil` to use the supervisor's default
+    ///     environment.
+    ///   - currentDirectoryURL: The child's working directory, or `nil` to inherit.
     ///   - logCenter: Where the output (and the supervisor's marker lines) go.
     /// - Returns: The captured output and exit code.
     /// - Throws: ``SupervisorError/spawnFailed(underlying:)`` when the process can't be started.
@@ -231,12 +234,15 @@ public actor ProcessSupervisor {
         source: String,
         executable: URL,
         arguments: [String] = [],
+        environment: [String: String]? = nil,
+        currentDirectoryURL: URL? = nil,
         logCenter: LogCenter = .shared
     ) async throws -> RunResult {
         let spec = SpawnSpec(
             executable: executable,
             arguments: arguments,
-            environment: defaultEnvironment(),
+            environment: environment ?? defaultEnvironment(),
+            workingDirectory: currentDirectoryURL,
             logSource: source,
             terminatesOnCancel: true
         )

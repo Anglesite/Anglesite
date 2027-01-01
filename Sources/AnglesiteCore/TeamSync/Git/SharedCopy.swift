@@ -65,7 +65,7 @@ public struct SharedCopyFailure: Error, Sendable, Equatable {
 public struct SharedCopy: Sendable {
     /// The result of ``send(_:onto:message:author:)``.
     public enum SendResult: Sendable, Equatable {
-        /// The shared copy has the files now, as this version.
+        /// The shared copy has the files now, as this version. Someone can have sent another one after it.
         case sent(SharedCopyVersion)
         /// The shared copy has exactly these files already.
         case unchanged
@@ -106,9 +106,11 @@ public struct SharedCopy: Sendable {
     }
 
     static func make(from address: String, at directory: URL, engine: any SharedCopyEngine) async throws -> SharedCopy {
-        let existing = try? FileManager.default.contentsOfDirectory(atPath: directory.path)
-        guard existing?.isEmpty ?? true else {
-            throw SharedCopyFailure(reason: "\(directory.path) isn't empty")
+        // Checked before anything that can clean up after itself: what is there now is never deleted.
+        if (try? FileManager.default.attributesOfItem(atPath: directory.path)) != nil {
+            guard let files = try? FileManager.default.contentsOfDirectory(atPath: directory.path), files.isEmpty else {
+                throw SharedCopyFailure(reason: "\(directory.path) is there already and isn't an empty folder")
+            }
         }
         do {
             try await engine.clone(from: address, to: directory)
@@ -166,7 +168,8 @@ public struct SharedCopy: Sendable {
     /// name. The steps in between, such as each saved edit, stay on this computer.
     ///
     /// It never replaces another person's version: the new one comes directly after `newest`, and
-    /// the shared copy takes it only while `newest` is still the last one.
+    /// the shared copy takes it only while `newest` is still the last one. When the branch was deleted
+    /// there, the new version puts it back with its whole history.
     ///
     /// - Parameters:
     ///   - saved: The version whose files to send.
@@ -184,16 +187,22 @@ public struct SharedCopy: Sendable {
         let version = try await engine.commit(filesOf: saved, after: newest, message: message, author: author, in: directory)
         do {
             try await engine.push(version, in: directory)
-        } catch {
+        } catch let failure {
             // The connection can end after the version arrived, and someone else can be faster. What
             // the shared copy has now tells which it was, and no text of a server is needed for that.
-            let current = try? await get()
-            guard let current else { throw error }
-            if current == version { return .sent(version) }
+            let current: SharedCopyVersion?
+            do { current = try await get() } catch { throw failure }
+            if let current, try await engine.isVersion(version, in: current, in: directory) { return .sent(version) }
             if current != newest { return .overtaken(newest: current) }
-            throw error
+            throw failure
         }
-        try await engine.record(version, in: directory)
+        do {
+            try await engine.record(version, in: directory)
+        } catch {
+            // The version is there. The next `get()` notes it.
+            await LogCenter.shared.append(
+                source: SharedCopyEngines.logSource, stream: .stderr, text: "the sent version couldn't be noted on this computer: \(error)")
+        }
         return .sent(version)
     }
 }
@@ -203,10 +212,13 @@ public struct SharedCopy: Sendable {
 protocol SharedCopyEngine: Sendable {
     /// Makes a full copy of the repository at `address`, with its files.
     func clone(from address: String, to directory: URL) async throws
-    /// Gets the new versions from `origin`.
+    /// Gets the new versions from `origin`, and forgets a branch that isn't there any more.
     func fetch(in directory: URL) async throws
-    /// The version that a name such as `HEAD` stands for; `nil` when there is none.
+    /// The version that a name such as `HEAD` stands for; `nil` when there is none. It throws when the
+    /// name is there and its version can't be read.
     func version(of reference: String, in directory: URL) async throws -> SharedCopyVersion?
+    /// Whether `version` is `newer` or comes before it.
+    func isVersion(_ version: SharedCopyVersion, in newer: SharedCopyVersion, in directory: URL) async throws -> Bool
     /// The id of all the files of a version. It is the same for two versions with the same files.
     func tree(of version: SharedCopyVersion, in directory: URL) async throws -> String
     func changes(from old: SharedCopyVersion?, to new: SharedCopyVersion, in directory: URL) async throws -> [SharedCopyChange]
@@ -232,4 +244,11 @@ enum SharedCopyEngines {
 
     /// The source of this work's lines in the log.
     static let logSource = "git:shared"
+    static let unreadableNames = "a file's name isn't UTF-8, so the list of files can't be read"
+
+    /// Whether the app's GitHub access may go to `address`.
+    static func isGitHub(_ address: String) -> Bool {
+        guard let url = URLComponents(string: address) else { return false }
+        return url.scheme?.lowercased() == "https" && url.host?.lowercased() == "github.com" && (url.port ?? 443) == 443 && url.user == nil
+    }
 }
