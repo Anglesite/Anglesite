@@ -29,7 +29,7 @@ On GitHub's `windows-2025` machine (4 processors, 16 GB), January 1, 2027:
 | Memory in use in Linux | 1.1 to 1.2 GB |
 | Disk | 8.8 GB |
 
-The goal for an edit is less than 2 seconds, and this misses it by up to 0.6 seconds. Most of the time is Astro's own: the app needs about 0.5 seconds to see a change and to copy it into the container.
+The goal for an edit is less than 2 seconds, and this misses it by up to 0.7 seconds on the slower machines. Most of the time is Astro's own: the app needs about 0.5 seconds to see a change and to copy it into the container.
 
 ## Open fault
 
