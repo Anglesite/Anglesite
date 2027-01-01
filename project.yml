@@ -49,6 +49,10 @@ targets:
       - path: Resources/Fonts
         type: folder
         buildPhase: resources
+      # The Style tab's list of CSS properties, made by JS/css-properties.
+      - path: Resources/CSSProperties
+        type: folder
+        buildPhase: resources
       - path: Resources/wysiwyg-engine
         type: folder
         buildPhase: resources

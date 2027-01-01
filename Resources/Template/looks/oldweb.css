@@ -43,8 +43,8 @@
     background: var(--color-background);
   }
 
-  a {
-    text-decoration: underline;
+  a:where(:not(.nav-folder a:hover)) {
+    text-decoration-line: underline;
   }
 
   .site-header {
