@@ -1,4 +1,5 @@
 import Foundation
+import AnglesiteBridgeCore
 import AnglesiteCore
 
 /// A Finder drop of a sound or video file onto the edit preview (#2366): copies the file into the

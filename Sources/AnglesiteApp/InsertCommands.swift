@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
+import AnglesiteBridgeCore
 import AnglesiteCore
 
 /// The Insert menu (menu-bar spec §2.4). Every item emits semantic HTML/MDX into the page

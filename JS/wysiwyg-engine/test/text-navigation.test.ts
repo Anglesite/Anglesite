@@ -74,13 +74,23 @@ describe("TextNavigation (#2831)", () => {
       expect(richText.activeBlockId).toBeNull();
     });
 
-  it("doesn't follow a link in the text being edited, but does with Command", () => {
+  it.each([{ metaKey: true }, { ctrlKey: true }])("doesn't follow a link in the text being edited, but does with %o", (key) => {
+    const platform = vi.spyOn(Navigator.prototype, "platform", "get").mockReturnValue("Win32");
     expect(press("em", {}, "click").defaultPrevented).toBe(false);
     press("em");
     expect(press("em", {}, "click").defaultPrevented).toBe(true);
-    press("em", { metaKey: true });
+    press("em", key);
     expect(richText.activeBlockId).toBeNull(); // a browser doesn't follow a link in editable text
-    expect(press("em", { metaKey: true }, "click").defaultPrevented).toBe(false);
+    expect(press("em", key, "click").defaultPrevented).toBe(false);
+    platform.mockRestore();
+  });
+
+  it("leaves Control-click on a Mac to the context menu", () => {
+    const platform = vi.spyOn(Navigator.prototype, "platform", "get").mockReturnValue("MacIntel");
+    press("em");
+    press("em", { ctrlKey: true });
+    expect(richText.activeBlockId).not.toBeNull();
+    platform.mockRestore();
   });
 
   it("tells the owner about locked text on a double click", () => {

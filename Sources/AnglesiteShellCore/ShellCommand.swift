@@ -9,7 +9,7 @@ public enum ShellCommand: String, CaseIterable, Sendable {
     case showPages, nextArea, systemAppearance, lightAppearance, darkAppearance
     case zoomIn, zoomOut, actualSize
     // Site
-    case back, forward, reload, openInBrowser, restartPreview
+    case editPage, back, forward, reload, openInBrowser, restartPreview
     // Help
     case website, about
 
@@ -29,6 +29,7 @@ public enum ShellCommand: String, CaseIterable, Sendable {
         case .zoomIn: "Zoom In"
         case .zoomOut: "Zoom Out"
         case .actualSize: "Actual Size"
+        case .editPage: "Edit Page"
         case .back: "Back"
         case .forward: "Forward"
         case .reload: "Reload Page"
@@ -55,6 +56,7 @@ public enum ShellCommand: String, CaseIterable, Sendable {
         case .zoomIn: "I"
         case .zoomOut: "U"
         case .actualSize: "S"
+        case .editPage: "E"
         case .back: "B"
         case .forward: "F"
         case .reload: "R"
@@ -74,12 +76,12 @@ public enum ShellCommand: String, CaseIterable, Sendable {
         case .nextArea: [.init(.f6)]
         case .zoomIn: [.init(.plus, .control)]
         case .zoomOut: [.init(.minus, .control)]
-        case .actualSize: [.init(.zero, .control)]
+        case .actualSize: [.init(.digit(0), .control)]
         case .back: [.init(.left, .alt)]
         case .forward: [.init(.right, .alt)]
         case .reload: [.init(.f5), .init(.letter("R"), .control)]
         case .showInExplorer, .exit, .showPages, .systemAppearance, .lightAppearance, .darkAppearance,
-             .openInBrowser, .restartPreview, .website, .about: []
+             .editPage, .openInBrowser, .restartPreview, .website, .about: []
         }
     }
 
@@ -91,7 +93,7 @@ public enum ShellCommand: String, CaseIterable, Sendable {
         case .back: state.isReady && state.canGoBack
         case .forward: state.isReady && state.canGoForward
         case .reload, .openInBrowser, .zoomIn, .zoomOut, .actualSize, .systemAppearance, .lightAppearance,
-             .darkAppearance:
+             .darkAppearance, .editPage:
             state.isReady
         }
     }
@@ -118,7 +120,8 @@ public struct Shortcut: Hashable, Sendable {
     public enum Key: Hashable, Sendable {
         /// A letter, as a capital one.
         case letter(Character)
-        case zero, plus, minus, left, right, f5, f6
+        case digit(Int)
+        case plus, minus, equals, leftBracket, rightBracket, left, right, up, down, delete, f3, f5, f6
     }
 
     /// The keys that are held down.
@@ -145,11 +148,18 @@ public struct Shortcut: Hashable, Sendable {
     private var keyText: String {
         switch key {
         case .letter(let letter): String(letter)
-        case .zero: "0"
+        case .digit(let digit): "\(digit)"
         case .plus: "Plus"
         case .minus: "Minus"
         case .left: "Left"
         case .right: "Right"
+        case .up: "Up"
+        case .down: "Down"
+        case .delete: "Del"
+        case .equals: "="
+        case .leftBracket: "["
+        case .rightBracket: "]"
+        case .f3: "F3"
         case .f5: "F5"
         case .f6: "F6"
         }
@@ -164,8 +174,14 @@ public struct ShellMenu: Equatable, Sendable {
         /// Commands of which one is chosen, with a mark at it.
         case choice([ShellCommand])
         case submenu(ShellMenu)
+        /// A command that changes the page, with the letter that chooses it in the open menu.
+        case edit(EditCommand, Character)
         /// The sites that were open last.
         case recentSites
+        /// The site's own blocks, which are known when the site is open.
+        case siteBlocks
+        /// The forms that the owner made.
+        case forms
         case separator
     }
 
@@ -184,6 +200,7 @@ public struct ShellMenu: Equatable, Sendable {
             .separator,
             .command(.closeWindow), .command(.exit),
         ]),
+        edit,
         ShellMenu(title: "View", accessKey: "V", items: [
             .command(.showPages), .command(.nextArea),
             .separator,
@@ -191,13 +208,111 @@ public struct ShellMenu: Equatable, Sendable {
             .separator,
             .command(.zoomIn), .command(.zoomOut), .command(.actualSize),
         ]),
+        insert, format,
         ShellMenu(title: "Site", accessKey: "S", items: [
+            .command(.editPage),
+            .separator,
             .command(.back), .command(.forward), .command(.reload),
             .separator,
             .command(.openInBrowser), .command(.restartPreview),
         ]),
         ShellMenu(title: "Help", accessKey: "H", items: [.command(.website), .separator, .command(.about)]),
     ]
+
+    private static let edit = ShellMenu(title: "Edit", accessKey: "E", items: [
+        .edit(.undo, "U"), .edit(.redo, "R"),
+        .separator,
+        .edit(.cut, "T"), .edit(.copy, "C"), .edit(.paste, "P"), .edit(.pasteText, "X"), .edit(.delete, "D"), .edit(.selectAll, "A"),
+        .separator,
+        .edit(.duplicate, "I"), .edit(.moveUp, "M"), .edit(.moveDown, "W"), .edit(.selectParent, "S"),
+        .separator,
+        .edit(.find, "F"), .edit(.findNext, "N"), .edit(.findPrevious, "V"),
+    ])
+
+    private static let insert = ShellMenu(title: "Insert", accessKey: "I", items: [
+        .submenu(ShellMenu(title: "Component", accessKey: "C", items: [.siteBlocks])),
+        .separator,
+        .submenu(ShellMenu(title: "Sections", accessKey: "S", items: [
+            .edit(.element(.article), "A"), .edit(.element(.section), "S"), .edit(.element(.nav), "N"), .edit(.element(.aside), "B"),
+            .separator,
+            .edit(.element(.header), "H"), .edit(.element(.footer), "F"), .edit(.element(.hgroup), "G"),
+            .separator,
+            .edit(.element(.search), "R"),
+        ])),
+        .edit(.element(.figure), "F"),
+        .submenu(ShellMenu(title: "Heading", accessKey: "H", items: headings { .insert($0) })),
+        .edit(.insert("p"), "P"), .edit(.insert("hr"), "R"), .edit(.insert("pre"), "X"), .edit(.insert("blockquote"), "B"),
+        .edit(.insert("address"), "D"),
+        .submenu(ShellMenu(title: "List", accessKey: "L", items: [
+            .edit(.insert("ol"), "O"), .edit(.insert("ul"), "U"), .edit(.insert("dl"), "D"),
+        ])),
+        .separator,
+        .edit(.insert("table"), "T"), .edit(.siteBlock("VideoPlayer"), "V"), .edit(.siteBlock("AudioPlayer"), "U"),
+        .edit(.siteBlock("Gallery"), "G"),
+        .submenu(ShellMenu(title: "Form", accessKey: "O", items: [.forms])),
+        .separator,
+        .edit(.lineBreak, "K"), .edit(.wordBreak, "N"),
+        .separator,
+        .edit(.equation, "E"),
+        .submenu(ShellMenu(title: "Advanced", accessKey: "A", items: [
+            .edit(.siteBlock("Embed"), "E"), .edit(.element(.details), "D"), .edit(.element(.dialog), "G"),
+            .edit(.element(.progress), "P"), .edit(.element(.meter), "M"),
+        ])),
+    ])
+
+    private static let format = ShellMenu(title: "Format", accessKey: "O", items: [
+        .submenu(ShellMenu(title: "Font", accessKey: "F", items: [
+            .edit(.format(.strong), "S"), .edit(.format(.em), "E"), .edit(.format(.u), "U"), .edit(.format(.s), "K"),
+            .separator,
+            .edit(.format(.sup), "P"), .edit(.format(.sub), "B"), .edit(.format(.small), "L"), .edit(.format(.mark), "M"),
+            .separator,
+            .edit(.copyStyle, "C"), .edit(.pasteStyle, "Y"),
+        ])),
+        .submenu(ShellMenu(title: "Phrase", accessKey: "H", items: [
+            .edit(.format(.code), "C"), .edit(.format(.kbd), "K"), .edit(.format(.samp), "S"), .edit(.format(.var), "V"),
+            .separator,
+            .edit(.format(.cite), "T"), .edit(.format(.q), "Q"), .edit(.format(.dfn), "D"), .edit(.format(.abbr), "A"),
+            .separator,
+            .edit(.format(.ins), "I"), .edit(.format(.del), "E"),
+            .separator,
+            .edit(.format(.b), "W"), .edit(.format(.i), "N"),
+            .separator,
+            .edit(.dateOrTime, "M"), .edit(.ruby, "R"),
+        ])),
+        .submenu(ShellMenu(title: "Text", accessKey: "T", items: [
+            .edit(.align(.left), "L"), .edit(.align(.center), "C"), .edit(.align(.justify), "J"), .edit(.align(.right), "R"),
+            .separator,
+            .submenu(ShellMenu(title: "Writing Direction", accessKey: "W", items: [
+                .edit(.direction(.leftToRight), "L"), .edit(.direction(.rightToLeft), "R"),
+                .separator,
+                .edit(.format(.bdi), "I"), .edit(.format(.bdoLeftToRight), "F"), .edit(.format(.bdoRightToLeft), "O"),
+            ])),
+        ])),
+        .separator,
+        .edit(.textType("p"), "P"),
+        .submenu(ShellMenu(title: "Heading", accessKey: "G", items: headings { .textType($0) })),
+        .edit(.textType("blockquote"), "B"), .edit(.textType("pre"), "X"), .edit(.textType("address"), "A"),
+        .separator,
+        .edit(.textType("ul"), "U"), .edit(.textType("ol"), "O"), .edit(.textType("dl"), "D"),
+        .edit(.increaseLevel, "I"), .edit(.decreaseLevel, "S"),
+        .separator,
+        .edit(.addLink, "K"), .edit(.removeLink, "R"),
+    ])
+
+    private static func headings(_ command: (String) -> EditCommand) -> [Item] {
+        (1...6).map { .edit(command("h\($0)"), Character("\($0)")) }
+    }
+
+    /// The commands of this menu, and of the menus in it, that change the page.
+    public var editCommands: [EditCommand] {
+        items.flatMap { item -> [EditCommand] in
+            switch item {
+            case .edit(let command, _): [command]
+            case .submenu(let menu): menu.editCommands
+            case .command, .choice, .recentSites, .siteBlocks, .forms, .separator: []
+            }
+        }
+    }
 
     /// How the preview looks. It is in the command bar too, and never on the site.
     public static let appearance = ShellMenu(title: "Preview Appearance", accessKey: "A", items: [
@@ -211,7 +326,7 @@ public struct ShellMenu: Equatable, Sendable {
             case .command(let command): [command]
             case .choice(let commands): commands
             case .submenu(let menu): menu.commands
-            case .recentSites, .separator: []
+            case .edit, .recentSites, .siteBlocks, .forms, .separator: []
             }
         }
     }

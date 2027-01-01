@@ -60,6 +60,9 @@ enum WindowsShell {
         return dots == 0 ? 1 : Double(dots) / 96
     }
 
+    /// The folder with this program and its parts.
+    static let programFolder = URL(filePath: programPath).deletingLastPathComponent()
+
     private static var programPath: String {
         var buffer = [WCHAR](repeating: 0, count: 32768)
         GetModuleFileNameW(nil, &buffer, DWORD(buffer.count))

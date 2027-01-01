@@ -1,6 +1,7 @@
 import SwiftUI
 import WebKit
 import AnglesiteBridge
+import AnglesiteBridgeCore
 import AnglesiteCore
 
 /// SwiftUI-facing wrapper over a `SiteRuntime` actor: mirrors the runtime's `SiteRuntimeState` into
@@ -359,7 +360,7 @@ final class PreviewModel {
     /// - canvas off by preference (``isEditModeDesired`` false) → nothing;
     /// - a canvas already mounted for `path` → keep it (an HMR reload or ⌘R of the same page —
     ///   `PreviewView.Coordinator.webView(_:didFinish:)` remounts the JS engine on its own), and
-    ///   ``WYSIWYGCanvasController/refreshFromSource(stillCurrent:)`` it: the reload may be the dev
+    ///   `WYSIWYGCanvasController.refreshFromSource(stillCurrent:)` it: the reload may be the dev
     ///   server answering a change made outside the canvas, which leaves that remount's model stale
     ///   (#2215);
     /// - otherwise → ``enterEditMode(path:undoManager:)`` with ``windowUndoManager``, which
@@ -405,7 +406,7 @@ final class PreviewModel {
                 // `runtime` is the actor instance; reading `mcpClient` hops onto the actor.
                 await runtime?.mcpClient
             },
-            persistEdit: Self.editPersister(for: runtime)
+            persistEdit: MCPApplyEditRouter.persister(for: runtime)
         )
         // Mirror runtime state into `state`. `[weak self]` so the model can still be freed; the
         // stream itself outlives a freed model (one PreviewModel per window today, so it's moot).
@@ -447,32 +448,12 @@ final class PreviewModel {
                 return await self.runtime.mcpClient
             },
             onEdit: onEdit,
-            persistEdit: Self.editPersister(for: runtime),
+            persistEdit: MCPApplyEditRouter.persister(for: runtime),
             postProcess: postProcess
         )
         if let siteID = openSiteID {
             let current = self.editRouter
             Task { await EditRouterRegistry.shared.register(current, for: siteID) }
-        }
-    }
-
-    /// Local container edits happen in a hydrated clone. Their commit must be handed back to the
-    /// host repo before the bridge acknowledges success. Other runtime types retain their own
-    /// persistence semantics, so the hook is intentionally absent for them — reached via
-    /// `containerCapability` (#823) rather than an `as? LocalContainerSiteRuntime` downcast.
-    /// `internal` (not `private`) so `PreviewModelContainerCapabilityTests` can exercise the
-    /// persister closure directly without a live MCP round trip (#1422).
-    static func editPersister(for runtime: any SiteRuntime) -> MCPApplyEditRouter.EditPersister? {
-        guard let capability = runtime.containerCapability else { return nil }
-        return { [weak capability] reply in
-            guard let capability else { throw SiteRuntimePersistenceError.runtimeNotRunning }
-            // Always call through, even with a nil `reply.commit` — `persistEdit` itself throws
-            // `.missingOrInvalidCommit` for that case (#1422). A short-circuit here used to
-            // swallow that throw and report success while silently dropping the edit: the guest
-            // preview showed the change, but nothing landed in host `Source/` and no error
-            // reached the owner. Let `MCPApplyEditRouter.apply` catch the throw and downgrade the
-            // reply to `.failed` instead.
-            try await capability.persistEdit(commit: reply.commit)
         }
     }
 

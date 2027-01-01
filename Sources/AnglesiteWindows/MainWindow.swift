@@ -24,7 +24,11 @@ final class MainWindow {
     private let list = PageListView()
     private let listColumn = ColumnDefinition()
     private let status = StatusView()
-    private let preview = PreviewWebView(route: nil)
+    private let preview = PreviewWebView(engine: MainWindow.engine)
+    private lazy var editor = WindowEditor(page: preview, menu: menu, window: window.appWindow.id.value) { [weak self] in
+        self?.say("The page did not change", $0.summary, .warning)
+    }
+    private static let engine = ShellModel.engineSource(programFolder: WindowsShell.programFolder)
     private var buttons: [ShellCommand: AppBarButton] = [:]
 
     private let app: Windows
@@ -70,8 +74,14 @@ final class MainWindow {
         menu.openRecent = { [weak self] in self?.app.open($0.packageURL, from: self) }
         menu.update(state)
         menu.setChecked(.systemAppearance, true)
+        menu.setChecked(.editPage, true)
+        if Self.engine == nil { app.log("the block editor's script is missing, so pages only show", level: .error) }
         list.open = { [weak self] in self?.preview.open(route: $0) }
-        preview.perform = { [weak self] in self?.perform($0) }
+        menu.edit = { [weak self] in self?.editor.perform($0) }
+        preview.perform = { [weak self] name in
+            if let command = ShellCommand(rawValue: name) { self?.perform(command) }
+            if let command = EditCommand(id: name) { self?.editor.perform(command) }
+        }
         preview.pageChanged = { [weak self] in self?.pageChanged() }
         for area in [list.view, preview.view, status.view] as [UIElement] {
             area.gotFocus.addHandler { [weak self] _, _ in ui { self?.focusedArea = area } }
@@ -112,6 +122,7 @@ final class MainWindow {
 
         let place = Grid()
         place.children.append(preview.view)
+        for part in editor.views { place.children.append(part) }
         place.children.append(status.view)
         let columns = Grid()
         columns.columnDefinitions.append(listColumn)
@@ -134,6 +145,11 @@ final class MainWindow {
                 for key in shortcut.accelerators({ [weak self] in self?.perform(command) }) {
                     rows.keyboardAccelerators.append(key)
                 }
+            }
+        }
+        for command in EditCommand.all where command.keyUse == .window {
+            for shortcut in command.shortcuts {
+                for key in shortcut.accelerators({ [weak self] in self?.editor.perform(command) }) { rows.keyboardAccelerators.append(key) }
             }
         }
         // The menus show the keys. Without this, Windows shows all of them at the pointer.
@@ -312,6 +328,7 @@ final class MainWindow {
 
     /// Ends all that runs for the site.
     private func end() {
+        editor.close()
         starting?.cancel()
         watching.forEach { $0.cancel() }
         watching = []
@@ -323,6 +340,7 @@ final class MainWindow {
     private func startPreview(after installation: PreviewSetup.Installation? = nil) {
         guard let package = site?.package else { return }
         starting?.cancel()
+        editor.close()
         state.isReady = false
         starting = Task {
             do {
@@ -350,6 +368,7 @@ final class MainWindow {
             status.view.visibility = .collapsed
             preview.view.visibility = .visible
             state.isReady = true
+            if let site = await model.current { editor.open(site) }
             await preview.show(site: url)
             app.log("preview ready")
         }
@@ -431,6 +450,10 @@ final class MainWindow {
         case .zoomIn: Task { await preview.zoom(by: 1.1) }
         case .zoomOut: Task { await preview.zoom(by: 1 / 1.1) }
         case .actualSize: Task { await preview.zoom(by: nil) }
+        case .editPage:
+            let isOn = !editor.isOn
+            menu.setChecked(.editPage, isOn)
+            editor.setOn(isOn)
         case .back: preview.back()
         case .forward: preview.forward()
         case .reload: preview.reload()

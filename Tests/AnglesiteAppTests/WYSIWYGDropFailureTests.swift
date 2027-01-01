@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 @testable import AnglesiteAppCore
+@testable import AnglesiteBridgeCore
 @testable import AnglesiteCore
 
 /// #2334: a drop onto the edit preview that doesn't work tells the owner so, and a failed picture

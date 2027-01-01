@@ -541,7 +541,7 @@ func performWYSIWYGPaletteDrop(
         controller.reportDropFailure(WYSIWYGDropFailure.refused(reason: .invalidTarget, message: nil, subject: .block))
         return
     }
-    if entry.id == WYSIWYGSlashMenuItems.equationID {
+    if entry.id == WYSIWYGTextType.equation {
         return await controller.editEquation(at: .init(parentId: target.parentId, slot: target.slot, index: target.index), logCenter: logCenter)
     }
     let result = await controller.insertBlock(
