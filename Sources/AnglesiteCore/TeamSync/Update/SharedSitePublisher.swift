@@ -48,7 +48,8 @@ public struct SharedSitePublisher: Sendable {
         case sent(SharedCopyVersion)
         /// The shared copy has everything already.
         case nothingToSend
-        /// Two people changed the same text in these files, so the person must choose first.
+        /// Two people changed the same text in these files, so the person must choose first. See
+        /// ``SharedSitePublisher/questions()``.
         case questions([String])
         /// A teammate's newer app maintains the site, and this one can't check it.
         case needsNewerApp
@@ -97,6 +98,20 @@ public struct SharedSitePublisher: Sendable {
         await SettingsCommitter.settled(in: updater.copy.directory)
         guard let state = try SharedSiteState.load(from: updater.configDirectory), let saved = try await updater.copy.saved() else { return Review() }
         return try await Review(updater.copy.changes(from: state.version.flatMap(SharedCopyVersion.init), to: saved))
+    }
+
+    /// The questions that ``publish(message:fallbackAuthor:onUpdate:onStep:)`` stopped for.
+    ///
+    /// - Throws: ``SharedCopyFailure``.
+    public func questions() async throws -> [SharedSiteQuestion] { try await updater.questions() }
+
+    /// Answers them, so that the next publish can go out.
+    ///
+    /// - Parameter answers: A choice for each question.
+    /// - Returns: The files that changed, or `nil` when a text changed meanwhile: ask again.
+    /// - Throws: ``SharedCopyFailure``. The site's files are then as they were.
+    public func answer(_ answers: [(SharedSiteQuestion, SharedTextMerge.Choice)]) async throws -> SharedSiteUpdater.Update? {
+        try await updater.answer(answers)
     }
 
     /// Publishes the saved work of this person.

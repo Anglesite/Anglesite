@@ -253,6 +253,16 @@
         }
       }
     },
+    "%@, %@, published" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, %2$@, published"
+          }
+        }
+      }
+    },
     "%@, item %lld of %lld" : {
       "localizations" : {
         "en" : {
@@ -262,6 +272,9 @@
           }
         }
       }
+    },
+    "%@, published" : {
+
     },
     "%@, version %@, %@" : {
       "localizations" : {
@@ -2632,6 +2645,9 @@
     "Both pages are in %@. Set the language of the translation." : {
 
     },
+    "Both, one after the other" : {
+
+    },
     "Bottom" : {
 
     },
@@ -2920,6 +2936,9 @@
     },
     "Each Character" : {
       "comment" : "Ruby Annotation window: each of the selected characters has its own reading."
+    },
+    "Edit Text" : {
+
     },
     "Element" : {
 
@@ -6942,6 +6961,16 @@
     "numbered list, steps" : {
       "comment" : "Block editor / menu: other words that find Ordered List. Give the words an owner may type in your language, with commas."
     },
+    "On %@, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "On %1$@, %2$@"
+          }
+        }
+      }
+    },
     "On this Mac" : {
 
     },
@@ -7297,6 +7326,9 @@
 
     },
     "Phone number" : {
+
+    },
+    "Picture" : {
 
     },
     "picture, photo" : {
@@ -9471,6 +9503,9 @@
     "The messages are still here. Choose another place and try again." : {
 
     },
+    "The other text stays in the site's history on this Mac." : {
+
+    },
     "The page %@ is in your site now." : {
 
     },
@@ -10441,6 +10476,9 @@
     "URL" : {
 
     },
+    "Use %@'s" : {
+
+    },
     "Use a color such as #1a2b3c." : {
 
     },
@@ -10462,6 +10500,9 @@
     "Use Another Account…" : {
 
     },
+    "Use Both" : {
+
+    },
     "Use exactly this address, with the slash at the end, when you add your site to a profile on another service. Some services compare it letter by letter to check that the site is yours." : {
 
     },
@@ -10471,7 +10512,19 @@
     "Use only letters, numbers, dots and dashes before the @, for example hello." : {
 
     },
+    "Use These Texts" : {
+
+    },
     "Use this if you get spam. Cloudflare Turnstile then looks at the visitor's browser, and it needs JavaScript." : {
+
+    },
+    "Use Your Teammate's" : {
+
+    },
+    "Use Yours" : {
+
+    },
+    "Uses the chosen text and opens the page. Publish again when you are ready." : {
 
     },
     "UTM Codes" : {
@@ -11017,10 +11070,13 @@
     "You already have %lld open annotations, the most Anglesite keeps." : {
 
     },
-    "You and a teammate changed the same text in these files. Nothing was published, and both texts are saved. Agree with your teammate on one text." : {
+    "You and %@ changed the same text" : {
 
     },
     "You and a teammate changed the same text. Yours stays in your copy, and Anglesite asks which one to keep when you publish." : {
+
+    },
+    "You and your team changed the same text" : {
 
     },
     "You are no longer a member." : {
@@ -11516,6 +11572,9 @@
     "Your team sees this with your name." : {
 
     },
+    "Your teammate" : {
+
+    },
     "Your test didn't start, because Anglesite couldn't publish your site." : {
 
     },
@@ -11580,6 +11639,12 @@
 
     },
     "Your writers sign in to EmDash in their browser to write, edit, and publish articles. You keep the website's design here, and Anglesite sets up EmDash for you the first time you publish the website." : {
+
+    },
+    "Yours" : {
+
+    },
+    "Yours, %@" : {
 
     },
     "ZIP or postal code" : {

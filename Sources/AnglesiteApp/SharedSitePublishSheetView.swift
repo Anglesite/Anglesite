@@ -4,18 +4,17 @@ import SwiftUI
 /// Asks before this person's changes go public, on a site that several people edit.
 struct SharedSitePublishSheetView: View {
     @Bindable var model: SharedSitePublishModel
+    /// Opens the page with this file, in `Source/`, after the sheet closes.
+    let onEdit: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Publish your changes?").font(.title3.bold())
+            title.font(.title3.bold())
             switch model.phase {
             case .ready: question
             case .running(let step): progress(step)
             case .nothingToSend: Text("Everything you changed is published already.")
-            case .questions(let paths):
-                Text("You and a teammate changed the same text in these files. Nothing was published, and both texts are saved. Agree with your teammate on one text.")
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(verbatim: paths.joined(separator: "\n")).font(.callout).foregroundStyle(.secondary)
+            case .questions(let questions): SharedSiteQuestionsView(questions: questions, choices: $model.choices)
             case .needsNewerApp:
                 Text("A teammate has a newer version of Anglesite, and this one can't check the site. Update Anglesite, then publish. Your changes are saved.")
                     .fixedSize(horizontal: false, vertical: true)
@@ -25,10 +24,17 @@ struct SharedSitePublishSheetView: View {
             }
             HStack {
                 Spacer()
-                Button(isAnswered ? "Close" : "Not Now") { model.sheetPresented = false }
+                Button(closeTitle) { model.sheetPresented = false }
                     .keyboardShortcut(.cancelAction)
                     .disabled(model.isRunning)
-                if !isAnswered {
+                if case .questions(let questions) = model.phase {
+                    if let page = questions.first(where: { $0.page != nil }) {
+                        Button("Edit Text") { Task { if await model.useChoices(edits: true) { onEdit(page.path) } } }
+                            .help("Uses the chosen text and opens the page. Publish again when you are ready.")
+                    }
+                    Button(SharedSiteQuestionsView.useTitle(questions, model.choices)) { Task { await model.useChoices() } }
+                        .keyboardShortcut(.defaultAction)
+                } else if !isAnswered {
                     Button(isFailed ? "Try Again" : "Publish") { model.publish() }
                         .keyboardShortcut(.defaultAction)
                         .disabled(model.isRunning)
@@ -36,17 +42,25 @@ struct SharedSitePublishSheetView: View {
             }
         }
         .padding(20)
-        .frame(width: 420)
+        .frame(width: isQuestion ? 480 : 420)
         .interactiveDismissDisabled(model.isRunning)
     }
 
     /// Whether Publish can't help now.
     private var isAnswered: Bool {
         switch model.phase {
-        case .nothingToSend, .questions, .needsNewerApp: true
-        case .ready, .running, .failed: false
+        case .nothingToSend, .needsNewerApp: true
+        case .ready, .running, .failed, .questions: false
         }
     }
+
+    private var isQuestion: Bool { if case .questions = model.phase { true } else { false } }
+
+    private var title: Text {
+        if case .questions(let questions) = model.phase { SharedSiteQuestionsView.title(questions) } else { Text("Publish your changes?") }
+    }
+
+    private var closeTitle: LocalizedStringKey { isAnswered ? "Close" : isQuestion ? "Later" : "Not Now" }
 
     private var isFailed: Bool { if case .failed = model.phase { true } else { false } }
 
@@ -141,8 +155,13 @@ struct SharedSitePublishSheets: ViewModifier {
     func body(content: Content) -> some View {
         @Bindable var publish = model.team.publish
         content
-            .sheet(isPresented: $publish.sheetPresented, onDismiss: { publish.sheetDidClose() }) {
-                SharedSitePublishSheetView(model: publish)
+            .sheet(isPresented: $publish.sheetPresented, onDismiss: {
+                publish.sheetDidClose()
+                model.showPendingBlockedFindingPage()
+            }) {
+                SharedSitePublishSheetView(model: publish) { path in
+                    model.pendingBlockedFinding = BlockedFindingTarget(page: SiteContentChunker.route(forRelativePath: path), reveal: nil)
+                }
             }
             .sheet(isPresented: $publish.findingsPresented, onDismiss: { model.showPendingBlockedFindingPage() }) {
                 if let findings = publish.findings {

@@ -42,8 +42,15 @@ public enum CommittedFiles {
         try git(["show", "HEAD:\(path)"], in: directory)
     }
 
+    /// Runs `git`, without the settings of this computer.
+    ///
+    /// - Parameters:
+    ///   - arguments: What `git` gets.
+    ///   - directory: The folder to run it in.
+    /// - Returns: What it wrote.
+    /// - Throws: ``GitFailure`` when it fails.
     @discardableResult
-    private static func git(_ arguments: [String], in directory: URL) throws -> String {
+    public static func git(_ arguments: [String], in directory: URL) throws -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: HostTool.git)
         process.arguments = arguments

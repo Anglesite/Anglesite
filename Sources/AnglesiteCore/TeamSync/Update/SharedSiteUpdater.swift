@@ -28,6 +28,8 @@ public struct SharedSiteUpdater: Sendable {
     let templateDirectory: URL?
     let appVersion: String?
     private static let author = SharedCopyAuthor(name: "Anglesite", email: "noreply@anglesite.app")
+    /// What the site's history on this computer says about a teammate's changes.
+    static let teamMessage = "anglesite: changes from the team"
 
     /// - Parameters:
     ///   - copy: The site's `Source/`, with its shared copy.
@@ -120,7 +122,7 @@ public struct SharedSiteUpdater: Sendable {
     // MARK: What to do
 
     /// One file to change.
-    private struct Write {
+    struct Write {
         enum Contents {
             /// The shared copy's file, which is read again when it is written, because it can be a big photo.
             case theirs
@@ -135,9 +137,14 @@ public struct SharedSiteUpdater: Sendable {
         var isDelete: Bool { if case .none = contents { true } else { false } }
     }
 
-    private struct Plan {
+    struct Plan {
         var writes: [Write] = []
         var open: [String: SharedSiteState.Base] = [:]
+    }
+
+    /// The files that the app maintains.
+    var appOwnedPaths: Set<String> {
+        templateDirectory.map { Set(TemplateScriptsManifest.appOwnedFiles(templateRoot: $0, sourceDirectory: copy.directory).map(\.sitePath)) } ?? []
     }
 
     private func plan(from old: SharedCopyVersion?, to newest: SharedCopyVersion, state: SharedSiteState) async throws -> Plan {
@@ -147,9 +154,7 @@ public struct SharedSiteUpdater: Sendable {
             guard Self.isSafe(change.path) else { throw SharedCopyFailure(reason: "\(change.path) isn't a name for a site's file") }
             guard change.form != .other || change.kind == .deleted else { throw SharedCopyFailure(reason: "\(change.path) is a link, and a site has only files") }
         }
-        let appOwned = templateDirectory.map {
-            Set(TemplateScriptsManifest.appOwnedFiles(templateRoot: $0, sourceDirectory: copy.directory).map(\.sitePath))
-        } ?? []
+        let appOwned = appOwnedPaths
         // A file that only got other capital letters is one file on a Mac and on a PC.
         let deleted = Dictionary(changes.filter { $0.kind == .deleted }.map { ($0.path.lowercased(), $0.path) }, uniquingKeysWith: { first, _ in first })
         var oldNames: [String: String] = [:]
@@ -206,7 +211,7 @@ public struct SharedSiteUpdater: Sendable {
         return plan
     }
 
-    private func contents(of path: String, at version: SharedCopyVersion?) async throws -> Data? {
+    func contents(of path: String, at version: SharedCopyVersion?) async throws -> Data? {
         guard let version else { return nil }
         return try await copy.contents(of: path, at: version)
     }
@@ -225,7 +230,7 @@ public struct SharedSiteUpdater: Sendable {
 
     // MARK: The files
 
-    private func read(_ path: String) throws -> (contents: Data, isExecutable: Bool)? {
+    func read(_ path: String) throws -> (contents: Data, isExecutable: Bool)? {
         let url = copy.directory.appendingPathComponent(path)
         // A folder on the way that is a link could lead out of the site.
         var folder = copy.directory
@@ -252,7 +257,9 @@ public struct SharedSiteUpdater: Sendable {
     private static func isFile(_ url: URL) -> Bool { attributes(of: url)?[.type] as? FileAttributeType == .typeRegular }
 
     /// Changes the files and saves them in the site's history, or puts everything back.
-    private func carryOut(_ plan: Plan, from newest: SharedCopyVersion) async throws {
+    ///
+    /// - Parameter message: The first line for the site's history on this computer.
+    func carryOut(_ plan: Plan, from newest: SharedCopyVersion, message: String = Self.teamMessage) async throws {
         guard !plan.writes.isEmpty else { return }
         let files = FileManager.default
         let backup = files.temporaryDirectory.appendingPathComponent("anglesite-before-\(UUID().uuidString)")
@@ -281,7 +288,7 @@ public struct SharedSiteUpdater: Sendable {
             }
             _ = try await copy.save(
                 written: writes.filter { !$0.isDelete }.map(\.path), deleted: writes.filter(\.isDelete).map(\.path),
-                message: "anglesite: changes from the team", author: Self.author)
+                message: message, author: Self.author)
         } catch {
             for (url, before) in done.reversed() {
                 // Only a file that was written here. A folder with this name is the person's.

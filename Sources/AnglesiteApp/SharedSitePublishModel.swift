@@ -12,8 +12,8 @@ final class SharedSitePublishModel {
         case ready
         case running(SharedSitePublisher.Step)
         case nothingToSend
-        /// Two people changed the same text in these files.
-        case questions([String])
+        /// Two people changed the same texts. The person chooses, and the publish goes on.
+        case questions([SharedSiteQuestion])
         case needsNewerApp
         case failed(OwnerFacingCopy.Failure)
     }
@@ -28,6 +28,8 @@ final class SharedSitePublishModel {
     private(set) var review = SharedSitePublisher.Review([])
     private(set) var phase = Phase.ready
     private(set) var findings: Findings?
+    /// What stands chosen for each question.
+    var choices: [SharedSiteQuestion.ID: SharedTextMerge.Choice] = [:]
     /// What changed, in the person's words.
     var message = ""
     var sheetPresented = false
@@ -59,6 +61,7 @@ final class SharedSitePublishModel {
         review = SharedSitePublisher.Review([])
         phase = .ready
         findings = nil
+        choices = [:]
         message = ""
         sheetPresented = false
         findingsPresented = false
@@ -124,7 +127,9 @@ final class SharedSitePublishModel {
                     .priority: NSAccessibilityPriorityLevel.high.rawValue,
                 ])
         case .success(.nothingToSend): phase = .nothingToSend
-        case .success(.questions(let paths)): phase = .questions(paths)
+        case .success(.questions):
+            phase = .running(.gettingChanges)
+            Task { await ask() }
         case .success(.needsNewerApp): phase = .needsNewerApp
         case .success(.blocked(let failures, let warnings)):
             findings = Findings(failures: failures, warnings: warnings)
@@ -140,6 +145,49 @@ final class SharedSitePublishModel {
             phase = .failed(.init(
                 summary: String(localized: "Anglesite couldn't publish your changes. They are saved on this Mac. Check your internet connection, then try again."),
                 detail: reason))
+        }
+    }
+
+    // MARK: The same text
+
+    /// Shows both texts of each question.
+    private func ask() async {
+        guard let publisher else { return }
+        do {
+            let questions = try await publisher.questions()
+            guard self.publisher != nil else { return }
+            // What the person chose before stays chosen, when a question comes again.
+            choices = Dictionary(uniqueKeysWithValues: questions.map { ($0.id, choices[$0.id] ?? $0.suggestion) })
+            // An edit can have settled it meanwhile.
+            phase = questions.isEmpty ? .ready : .questions(questions)
+        } catch {
+            finish(.failure(error))
+        }
+    }
+
+    /// Puts the chosen texts into the site.
+    ///
+    /// - Parameter edits: Whether the person wants to change the text now. The publish then waits.
+    /// - Returns: Whether the texts are in the site. When a text changed meanwhile, the question comes again.
+    @discardableResult
+    func useChoices(edits: Bool = false) async -> Bool {
+        guard let publisher, case .questions(let questions) = phase else { return false }
+        phase = .running(.gettingChanges)
+        do {
+            guard let update = try await publisher.answer(questions.map { ($0, choices[$0.id] ?? $0.suggestion) }) else {
+                await ask()
+                return false
+            }
+            guard self.publisher != nil else { return false }
+            await didChange(update)
+            refresh(after: .zero)
+            phase = .ready
+            choices = [:]
+            if edits { sheetPresented = false } else { publish() }
+            return true
+        } catch {
+            finish(.failure(error))
+            return false
         }
     }
 
