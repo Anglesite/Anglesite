@@ -4,6 +4,9 @@
 // as a draft (`ImportPasswordTests.swift` has the same file), so a real `astro build` must put nothing
 // of it in the published site: no page, list, feed, sitemap or search entry. Pagefind reads the built
 // pages, so it can't find it either. Such a page isn't imported, because a page can't be a draft.
+//
+// The same build has what an open post and a home page bring with them (#1615): a writer, tags, a
+// heading that starts with a digit, and a home page in Markdown in place of the template's.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
@@ -11,12 +14,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
+import { validateDist } from "../../scripts/markup-validate.ts";
 
 // Resources/Template/ — two `..` up from src/pages/
 const TEMPLATE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const EXCLUDED = /(^|\/)(node_modules|dist|\.astro|\.cloudflare)(\/|$)/;
 
-test("an imported post that had a password is nowhere in the published site", async () => {
+test("an import: an open post is complete, and a post that had a password is nowhere", async () => {
   const site = await mkdtemp(join(tmpdir(), "anglesite-imported-draft-fixture-"));
   try {
     await cp(TEMPLATE_ROOT, site, { recursive: true, filter: (src) => !EXCLUDED.test(src.slice(TEMPLATE_ROOT.length)) });
@@ -29,7 +33,10 @@ test("an imported post that had a password is nowhere in the published site", as
     await writeFile(join(site, "anglesite.json"), JSON.stringify({ version: 1, experimental: { mcp: true } }));
     const post = (title: string, draft: boolean, text: string) => `---\ntitle: "${title}"\npubDate: 2024-05-01\ndraft: ${draft}\n---\n\n${text}`;
     await writeFile(join(site, "src/content/blog/party.md"), post("Private party", true, "Bring cake."));
-    await writeFile(join(site, "src/content/blog/hello.md"), post("Open house", false, "Everyone is welcome."));
+    await writeFile(join(site, "src/content/blog/hello.md"), post("Open house", false, "Everyone is welcome.\n\n## 2024 in review\n\nA good year.")
+      .replace("draft:", 'author: "Ada Example"\ntags: ["Clay & kilns"]\ndraft:'));
+    await rm(join(site, "src/pages/index.astro"));
+    await writeFile(join(site, "src/pages/index.md"), `---\nlayout: ../layouts/BaseLayout.astro\ntitle: "Harbor Lane"\n---\n\n# Pots for every day`);
     execFileSync(process.execPath, ["node_modules/astro/bin/astro.mjs", "build"], { cwd: site, stdio: "pipe" });
 
     const withOpenPost: string[] = [];
@@ -45,6 +52,15 @@ test("an imported post that had a password is nowhere in the published site", as
     for (const path of ["blog/hello/index.html", "blog/index.html", "blog/rss.xml", "sitemap.xml", "mcp-search-index.json"]) {
       assert.ok(withOpenPost.includes(path), `the open post isn't in ${path}, only in ${withOpenPost.join(", ")}`);
     }
+
+    const page = (path: string) => readFile(join(site, "dist", path), "utf8");
+    const open = await page("blog/hello/index.html");
+    assert.match(open, /<span class="p-author h-card">Ada Example<\/span>/);
+    assert.match(open, /<a class="p-category" href="\/tags\/clay-kilns\/">Clay &(amp|#38);? kilns<\/a>/);
+    assert.match(open, /<h2 id="2024-in-review">/);
+    assert.match(await page("tags/clay-kilns/index.html"), /href="\/blog\/hello\/"/);
+    assert.match(await page("index.html"), /<title>Harbor Lane<\/title>[\s\S]*Pots for every day/);
+    assert.deepEqual(validateDist(join(site, "dist")), []);
   } finally {
     await rm(site, { recursive: true, force: true });
   }

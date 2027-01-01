@@ -32,7 +32,9 @@ export async function collectTaggedEntries(): Promise<TaggedEntry[]> {
         title?: string;
         summary?: string;
         caption?: string;
-        publishDate: Date;
+        description?: string;
+        publishDate?: Date;
+        pubDate?: Date;
       };
       const tags = Array.isArray(data.tags) ? data.tags : [];
       if (tags.length === 0) continue;
@@ -43,10 +45,11 @@ export async function collectTaggedEntries(): Promise<TaggedEntry[]> {
             collection,
             tags,
             title: data.title,
-            summary: data.summary,
+            // A blog post says `description` and `pubDate` for what the others call `summary` and `publishDate`.
+            summary: data.summary ?? data.description,
             caption: data.caption,
             body: item.body,
-            publishDate: data.publishDate,
+            publishDate: (data.publishDate ?? data.pubDate) as Date,
           },
           item.data as { lang?: unknown; typography?: unknown },
           typeset,

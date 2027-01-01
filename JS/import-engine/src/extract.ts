@@ -1,6 +1,7 @@
 import { Readability } from "@mozilla/readability";
 import { mf2 } from "microformats-parser";
 import TurndownService from "turndown";
+import { extractFragment, FRAGMENT_ATTRIBUTE } from "./fragment.ts";
 
 export interface ExtractionRecord {
   title: string | null;
@@ -20,6 +21,12 @@ const FEED_TYPES = new Set([
 ]);
 
 export function extractPage(doc: Document, url: string): ExtractionRecord {
+  if (doc.body.hasAttribute(FRAGMENT_ATTRIBUTE)) {
+    return {
+      title: null, byline: null, publishedISO: null, lang: null, canonical: null, excerpt: null, mf2JSON: null,
+      feedLinks: [], ...extractFragment(doc),
+    };
+  }
   const html = doc.documentElement.outerHTML;
   const canonical =
     doc.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.href ?? null;

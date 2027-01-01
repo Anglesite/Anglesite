@@ -13,6 +13,8 @@ enum IntegrationProblemCopy {
             // See `SetupIntegrationArguments.failureReply(for:)`: nothing changed, and a plain
             // retry fails the same way.
             return String(localized: "Anglesite couldn't find the place for this integration in your site, so it didn't change anything. This can happen after a page was edited by hand. Undo that edit, then try again.")
+        case .pageNotFound:
+            return String(localized: "Anglesite couldn't add this to your home page, because your site doesn't have Anglesite's own home page. It didn't change anything. Choose another style, if there is one, then try again.")
         case .couldNotSaveSettings:
             return String(localized: "Anglesite added the integration but couldn't save your site's settings. Setting it up again is safe. Try again.")
         case .siteNotFound:

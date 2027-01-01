@@ -234,7 +234,7 @@ public enum SitePageSets {
             }
         }
         // Only these collections have a `tags` field (`TAGGED_COLLECTIONS` in `src/lib/collections.ts`).
-        if names.contains("tags"), ["notes", "articles", "photos", "albums", "bookmarks"].contains(where: { collection in
+        if names.contains("tags"), ["blog", "notes", "articles", "photos", "albums", "bookmarks"].contains(where: { collection in
             entries(in: content.appendingPathComponent(collection)).contains(where: hasTags)
         }) { needed.insert("tags") }
         if names.contains("search"), entryCount(in: content) >= entriesForSearch { needed.insert("search") }

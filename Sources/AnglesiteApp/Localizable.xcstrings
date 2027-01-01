@@ -3192,7 +3192,7 @@
     "Choose a License" : {
 
     },
-    "Choose a WordPress export (WXR) file to import." : {
+    "Choose a WordPress export (WXR) file to import. If one website has more than one file, choose all of them." : {
 
     },
     "Choose an Address" : {
@@ -11301,6 +11301,9 @@
     "^[Follow %lld account](inflect: true) again after the move" : {
 
     },
+    "Anglesite couldn't add this to your home page, because your site doesn't have Anglesite's own home page. It didn't change anything. Choose another style, if there is one, then try again." : {
+
+    },
     "claude-code-acp" : {
 
     },
@@ -11364,6 +11367,9 @@
     "iCloud sync status" : {
 
     },
+    "Import the files of one website at a time." : {
+
+    },
     "iPhone/iPad" : {
 
     },
@@ -11377,6 +11383,9 @@
 
     },
     "name" : {
+
+    },
+    "Nothing was imported." : {
 
     },
     "owner@example.com" : {
@@ -11395,6 +11404,9 @@
 
     },
     "stays at %@" : {
+
+    },
+    "These files are from different websites." : {
 
     },
     "trending down" : {

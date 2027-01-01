@@ -105,6 +105,8 @@ public enum SetupIntegrationArguments {
             // The scaffolder checks every place before it writes, so nothing changed. A plain
             // retry fails the same way, so the next step is to undo the hand edit first.
             return "Anglesite couldn't find the place for this integration in your site, so it didn't change anything. This can happen after a page was edited by hand. Undo that edit, then try again."
+        case .pageNotFound:
+            return "Anglesite couldn't add this to your home page, because your site doesn't have Anglesite's own home page. It didn't change anything. Choose another style, if there is one, then try again."
         case .couldNotSaveSettings:
             return "Anglesite added the integration but couldn't save your site's settings. Setting it up again is safe. Try again."
         case .siteNotFound:

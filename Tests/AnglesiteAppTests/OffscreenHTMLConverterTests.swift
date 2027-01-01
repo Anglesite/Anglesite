@@ -7,11 +7,11 @@ import Testing
 struct OffscreenHTMLConverterTests {
     @Test func wrapsAFragmentInAMinimalDocumentShell() {
         let wrapped = OffscreenHTMLConverter.wrap("<p>Hi</p>")
-        #expect(wrapped == "<!doctype html><html><body><p>Hi</p></body></html>")
+        #expect(wrapped == "<!doctype html><html><body data-anglesite-fragment><p>Hi</p></body></html>")
     }
 
     @Test func wrapsAnEmptyFragmentWithoutCrashing() {
-        #expect(OffscreenHTMLConverter.wrap("") == "<!doctype html><html><body></body></html>")
+        #expect(OffscreenHTMLConverter.wrap("") == "<!doctype html><html><body data-anglesite-fragment></body></html>")
     }
 
     @Test func extractScriptCallsTheInjectedGlobalWithAFallback() {

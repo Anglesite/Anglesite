@@ -73,7 +73,8 @@ public enum RedirectsEmitter {
             let sourcePath = trailingSlashNormalized(path(of: classifiedItem.item.sourceURL))
             let destinationPath = trailingSlashNormalized(servedPath(for: classifiedItem.destination))
 
-            guard sourcePath != destinationPath else { continue }
+            // An address such as `/?p=12` has the path of the home page, which must stay open.
+            guard sourcePath != destinationPath, sourcePath != "/" else { continue }
             guard !seenSources.contains(sourcePath) else { continue }
 
             seenSources.insert(sourcePath)
