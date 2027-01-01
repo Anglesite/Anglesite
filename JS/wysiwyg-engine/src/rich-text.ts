@@ -11,6 +11,10 @@ export const FORMAT_KINDS: readonly FormatKind[] = [
   "bdi", "bdo-ltr", "bdo-rtl", "ins", "del", "strong", "b", "em", "i", "u", "s", "mark", "small", "q", "cite", "dfn", "abbr", "code", "kbd", "samp", "var", "sup", "sub",
 ];
 
+/** The formats that Copy Style copies: those in Format ▸ Font. What is in Phrase says what a text is, such
+ *  as a citation, and that is no style. */
+export const STYLE_KINDS: readonly FormatKind[] = ["strong", "em", "u", "s", "mark", "small", "sup", "sub"];
+
 /** The format that `el` gives its text. `null` for any other element. */
 export function formatOf(el: Element): FormatKind | null {
   const kind = el.localName === "bdo" ? `bdo-${el.getAttribute("dir")?.toLowerCase()}` : el.localName;
@@ -501,13 +505,15 @@ export function toggleInlineFormat(root: HTMLElement, kind: FormatKind, doc: Doc
   const range = selection.getRangeAt(0);
   if (!root.contains(range.commonAncestorContainer)) return;
 
-  if (!hasFormat(range, kind, root)) {
-    const wrapper = wrapRange(range, createFormat(kind, doc), doc);
-    for (const nested of Array.from(wrapper.querySelectorAll<HTMLElement>("*"))) if (formatOf(nested) === kind) unwrapElement(nested);
-    joinWithNeighbors(wrapper);
-    return;
-  }
-  takeOff(range, kind, root);
+  if (hasFormat(range, kind, root)) takeOff(range, kind, root);
+  else putOn(range, kind, doc);
+}
+
+/** Gives all of the text in `range` `kind`, once. */
+function putOn(range: Range, kind: FormatKind, doc: Document): void {
+  const wrapper = wrapRange(range, createFormat(kind, doc), doc);
+  for (const nested of Array.from(wrapper.querySelectorAll<HTMLElement>("*"))) if (formatOf(nested) === kind) unwrapElement(nested);
+  joinWithNeighbors(wrapper);
 }
 
 /** Takes `kind` off the text in `range`, where it has it. */
@@ -1122,6 +1128,58 @@ export class RichTextEditor {
     if (kept) this.#restoreSelection(el, kept);
     this.#committer.notifyChange();
     this.endUndoStep();
+  }
+
+  /** The selected text, or all of the text with only a caret in it. */
+  #styledText(el: HTMLElement): { start: number; end: number; isAll: boolean } {
+    const selection = el.ownerDocument.getSelection();
+    const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
+    const length = (el.textContent ?? "").length;
+    if (!range || range.collapsed || !el.contains(range.commonAncestorContainer)) return { start: 0, end: length, isAll: true };
+    const start = textOffset(el, range.startContainer, range.startOffset);
+    const end = textOffset(el, range.endContainer, range.endOffset);
+    return { start, end, isAll: start === 0 && end === length };
+  }
+
+  /** Format ▸ Copy Style: the formats of the first character of the selected text, or of the one before
+   *  the caret. */
+  styleAtSelection(): FormatKind[] {
+    const el = this.#activeElement;
+    if (!el) return [];
+    const range = el.ownerDocument.getSelection()?.rangeCount ? el.ownerDocument.getSelection()!.getRangeAt(0) : null;
+    let { start } = this.#styledText(el);
+    if (range?.collapsed && el.contains(range.startContainer)) {
+      start = Math.max(0, textOffset(el, range.startContainer, range.startOffset) - 1);
+    }
+    const first = rangeFromTextOffsets(el, start, start + 1);
+    return first ? STYLE_KINDS.filter((kind) => hasFormat(first, kind, el)) : [];
+  }
+
+  /** Format ▸ Paste Style: gives the selected text, or all of the text, the formats in `kinds` and none of
+   *  the others in `STYLE_KINDS`, as one Undo step. Says how much of the text that was. */
+  applyStyle(kinds: readonly FormatKind[]): "all" | "part" {
+    const el = this.#activeElement;
+    if (!el) return "all";
+    const selection = el.ownerDocument.getSelection();
+    const live = selection?.rangeCount ? selection.getRangeAt(0) : null;
+    const caret = live?.collapsed && el.contains(live.startContainer) ? textOffset(el, live.startContainer, live.startOffset) : null;
+    const { start, end, isAll } = this.#styledText(el);
+    if (end === start) return "all";
+    const at = (): Range => rangeFromTextOffsets(el, start, end)!;
+    this.change(() => {
+      for (const kind of STYLE_KINDS) if (!kinds.includes(kind)) takeOff(at(), kind, el);
+      // The last one goes around the others, so the order of the page's file is the other way.
+      for (const kind of [...STYLE_KINDS].reverse()) {
+        if (kinds.includes(kind) && !hasFormat(at(), kind, el)) putOn(at(), kind, el.ownerDocument);
+      }
+      if (caret === null && live) this.#restoreSelection(el, at());
+      if (caret !== null) {
+        const place = rangeFromTextOffsets(el, Math.max(0, caret - 1), Math.max(1, caret));
+        place?.collapse(caret === 0);
+        if (place) this.#restoreSelection(el, place);
+      }
+    });
+    return isAll ? "all" : "part";
   }
 
   /** Insert ▸ Line Break: what Shift-Return does, as an Undo step of its own. */

@@ -217,13 +217,38 @@ final class MarkdownSlashMenu: NSObject {
     }
 
     private func apply(_ edit: MarkdownSlashCommand.Edit, in textView: NSTextView) {
+        replace(edit.range, with: edit.replacement, thenSelect: NSRange(location: edit.caret, length: 0), in: textView)
+    }
+
+    private func replace(_ range: NSRange, with replacement: String, thenSelect selection: NSRange, in textView: NSTextView) {
         // One Undo step of its own, that gives back what was typed.
         textView.breakUndoCoalescing()
-        guard textView.shouldChangeText(in: edit.range, replacementString: edit.replacement) else { return }
-        textView.textStorage?.replaceCharacters(in: edit.range, with: edit.replacement)
+        guard textView.shouldChangeText(in: range, replacementString: replacement) else { return }
+        textView.textStorage?.replaceCharacters(in: range, with: replacement)
         textView.didChangeText()
         textView.breakUndoCoalescing()
-        textView.setSelectedRange(NSRange(location: edit.caret, length: 0))
+        textView.setSelectedRange(selection)
         textView.scrollRangeToVisible(textView.selectedRange())
+    }
+
+    // MARK: - Style
+
+    /// Format ▸ Font ▸ Copy Style. Beeps in code, in a table and in the frontmatter.
+    func copyStyle(to clipboard: TextStyleClipboard = .shared) {
+        guard let textView, let text = textView.textStorage?.mutableString,
+              let formats = MarkdownTextStyle.formats(at: textView.selectedRange(), in: text, isWholeFile: isWholeFile)
+        else { return NSSound.beep() }
+        clipboard.style = CopiedTextStyle(formats: formats.sorted())
+    }
+
+    /// Format ▸ Font ▸ Paste Style: the formats of `style` that Markdown has. Beeps where they can't be
+    /// written, and where the text has them already.
+    func pasteStyle(_ style: CopiedTextStyle) {
+        guard let textView, textView.isEditable, let text = textView.textStorage?.mutableString,
+              let edit = MarkdownTextStyle.apply(
+                Set(style.formats), to: textView.selectedRange(), in: text, isWholeFile: isWholeFile)
+        else { return NSSound.beep() }
+        close()
+        replace(edit.range, with: edit.replacement, thenSelect: edit.selection, in: textView)
     }
 }

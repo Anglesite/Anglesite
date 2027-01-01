@@ -264,6 +264,11 @@ struct PreviewView: NSViewRepresentable {
                     controller?.updateTextBar(update)
                 }
             },
+            onTextLayout: { [weak controller] update in
+                Task { @MainActor in
+                    controller?.updateTextLayout(update)
+                }
+            },
             // `blockId` rides along with the request rather than trusting `controller
             // .selectedBlockId` to already have caught up: that's set by the separate
             // `selection-changed` message above, posted and dispatched independently (same

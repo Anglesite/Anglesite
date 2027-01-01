@@ -6,6 +6,8 @@ import { TextNavigation } from "../text-navigation.js";
 import { BlockTyping } from "../block-typing.js";
 import { SlashMenu } from "../slash-menu.js";
 import { CodeTyping } from "../code-typing.js";
+import { TextLayout } from "../text-layout.js";
+import type { TextLayoutState } from "../text-layout.js";
 import { MarkdownTyping } from "../markdown-typing.js";
 import { PasteHandler } from "../paste.js";
 import type { SlashMenuItem, SlashMenuState } from "../slash-menu.js";
@@ -51,6 +53,8 @@ declare global {
     /** The host calls its `turnInto` for the text types in the Format menu, and its `indent` for
      *  Format ▸ Increase and Decrease List Level. */
     __anglesiteWysiwygBlockTyping?: BlockTyping;
+    /** The host calls it for Format ▸ Text, Copy Style and Paste Style. */
+    __anglesiteWysiwygTextLayout?: TextLayout;
     /** The host calls its `pasteText` for Paste and Match Style. */
     __anglesiteWysiwygPaste?: PasteHandler;
     __anglesiteWysiwygAccessibility?: AccessibilityAnnotator;
@@ -386,6 +390,8 @@ function disposeMounted(): void {
   codeTyping = null;
   markdownTyping?.dispose();
   markdownTyping = null;
+  window.__anglesiteWysiwygTextLayout?.dispose();
+  window.__anglesiteWysiwygTextLayout = undefined;
   window.__anglesiteWysiwygPaste?.dispose();
   window.__anglesiteWysiwygPaste = undefined;
   disposeTypingFailure?.();
@@ -450,8 +456,8 @@ function nextRevision(): number {
   return (lastRevision = Math.max(lastRevision + 1, Date.now()));
 }
 
-/** Says what a native control over the page shows. */
-function postNative(type: "slash-menu" | "text-bar", state: SlashMenuState | TextBarState | null): void {
+/** Says what a native control over the page, or the Format menu, shows. */
+function postNative(type: "slash-menu" | "text-bar" | "text-layout", state: SlashMenuState | TextBarState | TextLayoutState | null): void {
   window.webkit?.messageHandlers?.wysiwyg?.postMessage({ type, revision: nextRevision(), state });
 }
 
@@ -659,6 +665,8 @@ window.__anglesiteWysiwygMount = {
     window.__anglesiteWysiwygBlockTyping = typing;
     // `##` and a space make a heading (#2831).
     markdownTyping = new MarkdownTyping(window.__anglesiteWysiwygRichTextEditor, typing);
+    window.__anglesiteWysiwygTextLayout = new TextLayout(
+      engine, window.__anglesiteWysiwygRichTextEditor, (state) => postNative("text-layout", state));
     window.__anglesiteWysiwygPaste = new PasteHandler(window.__anglesiteWysiwygRichTextEditor, typing, (lost) =>
       showToast(Array.from(lost, (kind) => t(`paste.${kind}`)).join(" "), PASTE_NOTICE_MS));
     disposeTypingFailure = wireTypingFailure(
@@ -702,6 +710,7 @@ window.__anglesiteWysiwygMount = {
     // (`WYSIWYGCanvasController.mountScript(for:displayNames:selectedBlockId:)`'s doc comment), so a
     // non-null `selectedBlockId` is guaranteed to name a block this model actually has.
     engine.selection.select(selectedBlockId);
+    window.__anglesiteWysiwygTextLayout.refresh(); // also with nothing selected: the page before this one had a text
     return engine;
   },
   // The counterpart to `mount` — called by `WYSIWYGCanvasController.unmountEngine()` (#1225

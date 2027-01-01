@@ -36,6 +36,29 @@ struct MarkdownSlashMenuTests {
         #expect(!menu.press(keyCode: Self.returnKey))
     }
 
+    @Test("the style of one text goes on another, which stays selected")
+    func copiesAndPastesStyle() {
+        let (textView, menu) = setUp("**Fresh** bread")
+        let clipboard = TextStyleClipboard()
+
+        textView.setSelectedRange(NSRange(location: 4, length: 0))
+        menu.copyStyle(to: clipboard)
+        #expect(clipboard.style == CopiedTextStyle(formats: ["strong"]))
+
+        textView.setSelectedRange(NSRange(location: 10, length: 5))
+        menu.pasteStyle(CopiedTextStyle(formats: ["em", "mark"], align: "center"))
+        #expect(textView.string == "**Fresh** *bread*")
+        #expect((textView.string as NSString).substring(with: textView.selectedRange()).contains("bread"))
+
+        // Code has no style.
+        textView.string = "```\ncode\n```"
+        textView.setSelectedRange(NSRange(location: 5, length: 0))
+        menu.copyStyle(to: clipboard)
+        menu.pasteStyle(CopiedTextStyle(formats: ["em"]))
+        #expect(clipboard.style == CopiedTextStyle(formats: ["strong"]))
+        #expect(textView.string == "```\ncode\n```")
+    }
+
     @Test("the arrow keys go round, and Tab chooses too")
     func arrows() {
         let (textView, menu) = setUp("Hello ")

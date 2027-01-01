@@ -1025,12 +1025,27 @@ final class WYSIWYGCanvasController {
         if formats != selectionFormats { selectionFormats = formats }
     }
 
+    /// How the selected text looks, for the check marks in Format ▸ Text. `nil` when the selected block
+    /// can't have an alignment, such as a picture.
+    private(set) var textLayout: WYSIWYGTextLayout.State?
+    @ObservationIgnored private var textLayoutRevision = -Double.infinity
+    /// The last change of the selected text's layout or style (`WYSIWYGTextStyle.swift`).
+    @ObservationIgnored var layoutChange: Task<Void, Never>?
+
+    /// Takes one `text-layout` message. An older one that comes last is ignored.
+    func updateTextLayout(_ update: WYSIWYGTextLayout.Update) {
+        guard update.revision > textLayoutRevision else { return }
+        textLayoutRevision = update.revision
+        if update.state != textLayout { textLayout = update.state }
+    }
+
     /// For when the page goes away with the list or the bar open, because then it can't say that it
     /// closed.
     func closeFloatingPanels() {
         slashMenu.close()
         textBar.close()
         selectionFormats = []
+        textLayout = nil
     }
 
     /// Presents Format ▸ Add Link…'s address popover (#2216). See `WYSIWYGLinkPopoverPresenter`.

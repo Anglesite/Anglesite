@@ -160,6 +160,28 @@ struct WYSIWYGOpsDispatcherTests {
         guard case .rejected = result else { Issue.record("expected .rejected, got \(result)"); return }
     }
 
+    @Test("dispatch decodes how the selected text looks, and that none is selected")
+    func decodesTextLayout() async {
+        let state = ["blockId": "n3", "align": "justify", "direction": "rtl"]
+        let some = await WYSIWYGOpsDispatcher.dispatch(body: ["type": "text-layout", "revision": 7, "state": state], via: nil)
+        guard case .textLayout(let update) = some else { Issue.record("expected .textLayout, got \(some)"); return }
+        #expect(update == .init(revision: 7, state: .init(blockId: "n3", alignment: .justify, direction: .rightToLeft)))
+
+        let none = await WYSIWYGOpsDispatcher.dispatch(body: ["type": "text-layout", "revision": 8, "state": NSNull()], via: nil)
+        guard case .textLayout(let update) = none else { Issue.record("expected .textLayout, got \(none)"); return }
+        #expect(update == .init(revision: 8, state: nil))
+    }
+
+    @Test("dispatch rejects a text-layout message it can't read", arguments: ["revision", "blockId", "align", "direction"])
+    func rejectsBadTextLayout(missing: String) async {
+        var state = ["blockId": "n3", "align": "left", "direction": "ltr"]
+        state[missing] = nil
+        var body: [String: Any] = ["type": "text-layout", "revision": 1, "state": state]
+        if missing == "revision" { body["revision"] = nil }
+        let result = await WYSIWYGOpsDispatcher.dispatch(body: body, via: nil)
+        guard case .rejected = result else { Issue.record("expected .rejected, got \(result)"); return }
+    }
+
     @Test("dispatch decodes a text-editing-changed message, and rejects one without a Bool or a revision (#2316)")
     func decodesTextEditingChanged() async {
         for editing in [true, false] {

@@ -3,6 +3,7 @@ import { FixtureHost } from "../src/testing/fixture-host.js";
 import { computeHandleRect } from "../src/selection.js";
 import { ROOT_PARENT_ID } from "../src/types.js";
 import { RichTextEditor } from "../src/rich-text.js";
+import { TextLayout } from "../src/text-layout.js";
 import { TextNavigation } from "../src/text-navigation.js";
 import { BlockTyping } from "../src/block-typing.js";
 import { SlashMenu } from "../src/slash-menu.js";
@@ -206,6 +207,7 @@ declare global {
     __engine: WysiwygEngine;
     __host: FixtureHost;
     __richText: RichTextEditor;
+    __textLayout: TextLayout;
     __enableTextNavigation: (extraText: string[]) => Promise<void>;
     __enableBlockTyping: (slashMenuItems?: SlashMenuItem[]) => void;
     __slashMenu: SlashMenuState | null;
@@ -261,6 +263,7 @@ window.__createDomExploder = (cap?: number) => {
 };
 window.__domExploder = window.__createDomExploder();
 window.__richText = richText;
+window.__textLayout = new TextLayout(engine, richText);
 // For e2e/text-navigation.spec.ts. Off by default: this fixture starts a drag from anywhere on a
 // block, where the real host has a handle for it.
 window.__enableTextNavigation = async (extraText) => {
