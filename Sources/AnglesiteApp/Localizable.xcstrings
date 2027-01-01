@@ -62,6 +62,36 @@
     "%@ already moved to another account." : {
 
     },
+    "%@ changed %lld pages, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ changed %2$lld pages, %3$@"
+          }
+        }
+      }
+    },
+    "%@ changed the site, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ changed the site, %2$@"
+          }
+        }
+      }
+    },
+    "%@ changed “%@”, %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ changed “%2$@”, %3$@"
+          }
+        }
+      }
+    },
     "%@ doesn't let other sites show this page, so visitors get a link. Look for Share or Embed on %@, and paste that code." : {
       "localizations" : {
         "en" : {
@@ -493,6 +523,12 @@
     },
     "A place where a long word can go on in the next line, only when the line is full." : {
       "comment" : "Insert menu: the help tag of Line Break Opportunity."
+    },
+    "A teammate" : {
+
+    },
+    "A teammate has a newer version of Anglesite. You can go on with your pages. Update Anglesite to get its new functions for this site." : {
+
     },
     "A website for a newsroom" : {
 
@@ -2677,6 +2713,9 @@
     "Changes go live when you publish the site." : {
 
     },
+    "Changes wait" : {
+
+    },
     "Check box" : {
 
     },
@@ -2687,6 +2726,9 @@
 
     },
     "Changes the look of the element you selected." : {
+
+    },
+    "Check Now" : {
 
     },
     "Check that the Cloudflare account allows Artifacts, or use GitHub under Other Options." : {
@@ -2738,6 +2780,9 @@
 
     },
     "Correct the line, then save again." : {
+
+    },
+    "Couldn't check for changes" : {
 
     },
     "Couldn't Save the File" : {
@@ -8234,6 +8279,9 @@
     "Shows the phone number, and lets you make it public." : {
 
     },
+    "Shows what your team changed" : {
+
+    },
     "Sign in again in Settings ▸ Hosting, then try again." : {
 
     },
@@ -9226,6 +9274,9 @@
     },
     "Teaching the baby to dance…" : {
       "comment" : "Joke: an animation of a dancing baby, 1996."
+    },
+    "Team status" : {
+
     },
     "Text on cards" : {
 
@@ -10239,6 +10290,12 @@
     "Untitled" : {
 
     },
+    "Up to date with your team" : {
+
+    },
+    "Update Anglesite" : {
+
+    },
     "URL" : {
 
     },
@@ -10812,6 +10869,9 @@
     "You already have %lld open annotations, the most Anglesite keeps." : {
 
     },
+    "You and a teammate changed the same text. Yours stays in your copy, and Anglesite asks which one to keep when you publish." : {
+
+    },
     "You are no longer a member." : {
 
     },
@@ -10879,6 +10939,9 @@
 
     },
     "Your Cloudflare sign-in doesn't allow the check for robots. Sign in again in Settings ▸ Hosting before you publish. Until then the form works without the check." : {
+
+    },
+    "Your copy has everything that your team published." : {
 
     },
     "Your email" : {
@@ -11284,6 +11347,9 @@
     "Your sites' files are unchanged." : {
 
     },
+    "Your team has changes for this site. They come in when you stop typing." : {
+
+    },
     "Your test didn't start, because Anglesite couldn't publish your site." : {
 
     },
@@ -11339,6 +11405,9 @@
 
     },
     "Your website's style sheet has no dark mode. Visitors see these colors at all times." : {
+
+    },
+    "Your work is saved on this Mac. Anglesite tries again each minute and gets your team's changes when it can." : {
 
     },
     "Your writers keep signing in to your EmDash site as they do now. Its articles stay in EmDash, and the website shows them with the design you choose here, starting the first time you publish it." : {

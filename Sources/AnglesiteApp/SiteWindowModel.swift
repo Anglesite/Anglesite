@@ -132,6 +132,8 @@ final class SiteWindowModel {
     /// observation, and the conflict banner/resolution sheet. No-ops entirely for a package that
     /// doesn't live in iCloud Drive — see `SyncModel.start(package:)`.
     var sync = SyncModel()
+    /// What teammates publish, on a site that several people edit.
+    let team = SharedSiteModel()
     // Chat is now on both targets and backed by the on-device `FoundationModelAssistant`;
     // the panel UI is target-agnostic.
     /// `nil` until the site resolves in `loadAndStart`. The `didSet` hands a pending input-focus
@@ -2944,6 +2946,12 @@ final class SiteWindowModel {
             PreviewModel.sourcePublishGateProvider(for: preview), for: resolved.id)
         startAnsweringRequests(for: resolved.id)
         publishing.start(for: currentSite)
+        team.start(for: currentSite, isEditing: { [weak self] in
+            guard let self else { return true }
+            return hasUnsavedEdits || editCommandInFlight || preview.wysiwygCanvas?.isEditingText == true
+        }, didChange: { [weak self] update in
+            await self?.showTeamChanges(update, siteID: currentSite.id)
+        })
         linkArchive.start(for: currentSite)
         designDocumentFollow.start(for: currentSite) { [weak self] outcome in
             self?.designDocumentFollowed(outcome, siteID: currentSite.id)
@@ -3041,9 +3049,24 @@ final class SiteWindowModel {
     /// Stops everything that follows the open site's `Source/`: automatic publishing, the
     /// `DESIGN.md` follow (#2555) and the saved copies of links (#2807), which commits to it.
     private func stopFollowingSource() {
+        team.stop()
         publishing.stop()
         designDocumentFollow.stop()
         linkArchive.stop()
+    }
+
+    /// Shows what a teammate published, after it came into the site's files.
+    private func showTeamChanges(_ update: SharedSiteUpdater.Update, siteID: String) async {
+        guard site?.id == siteID else { return }
+        switch activeEditor {
+        case .text(let model): await model.checkExternalChange()
+        case .plist(let model): await model.checkExternalChange()
+        case nil: break
+        }
+        await inspectorContext?.model.checkExternalChange()
+        translations.siteContentDidChange()
+        await showRestoredFiles(of: siteID)
+        if update.packagesChanged { preview.requestDevServerRestart() }
     }
 
     // MARK: - DESIGN.md follow (#2555)

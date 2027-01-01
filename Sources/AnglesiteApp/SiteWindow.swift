@@ -619,8 +619,14 @@ struct SiteWindow: View {
             .accessibilityIdentifier(AXID.toolbar(.insert))
 
         case .sync:
-            SyncStatusView(model: model.sync)
-                .accessibilityIdentifier(AXID.toolbar(.sync))
+            // A site has a team or iCloud sync, never both.
+            if let status = model.team.status {
+                SharedSiteStatusView(status: status) { model.team.checkNow() }
+                    .accessibilityIdentifier(AXID.toolbar(.sync))
+            } else {
+                SyncStatusView(model: model.sync)
+                    .accessibilityIdentifier(AXID.toolbar(.sync))
+            }
 
         case .saveStatus:
             SaveStatusView(status: model.saveStatus) {

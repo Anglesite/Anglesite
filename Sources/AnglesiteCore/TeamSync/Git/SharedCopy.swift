@@ -21,9 +21,42 @@ public struct SharedCopyChange: Sendable, Hashable {
         case added, changed, deleted
     }
 
+    /// What Git keeps under the path.
+    public enum Form: Sendable, Hashable {
+        case file
+        /// A file that is a program.
+        case executable
+        /// A link to another path, or another repository. The app never writes one.
+        case other
+    }
+
     /// The file's path in `Source/`, with `/` between folders.
     public let path: String
     public let kind: Kind
+    /// The form in the newer version, or in the older one for a file that was deleted.
+    public let form: Form
+
+    init(path: String, kind: Kind, form: Form = .file) {
+        self.path = path
+        self.kind = kind
+        self.form = form
+    }
+
+    init(path: String, kind: Kind, mode: UInt32) {
+        self.init(path: path, kind: kind, form: mode == 0o100755 ? .executable : mode & 0o170000 == 0o100000 ? .file : .other)
+    }
+}
+
+/// One entry of a shared site's history: who published, when, and what.
+public struct SharedCopyPublish: Sendable, Hashable, Identifiable {
+    public let version: SharedCopyVersion
+    /// The name of the person.
+    public let author: String
+    public let date: Date
+    /// The first line of what they wrote about it.
+    public let message: String
+
+    public var id: SharedCopyVersion { version }
 }
 
 /// The person whose name a published version has.
@@ -164,6 +197,33 @@ public struct SharedCopy: Sendable {
         try await engine.contents(of: path, at: version, in: directory)
     }
 
+    /// The versions that came after another one, newest first.
+    ///
+    /// - Parameters:
+    ///   - old: The version to start after; `nil` for the whole history.
+    ///   - new: The newest version to include.
+    ///   - limit: The most entries to give.
+    /// - Returns: The entries.
+    /// - Throws: ``SharedCopyFailure``.
+    public func publishes(after old: SharedCopyVersion?, upTo new: SharedCopyVersion, limit: Int = 50) async throws -> [SharedCopyPublish] {
+        if old == new { return [] }
+        return try await engine.publishes(after: old, upTo: new, limit: limit, in: directory)
+    }
+
+    /// Saves files of the site on this computer, and nothing else that changed there. The caller has
+    /// the site's turn in ``SiteHistoryQueue``.
+    ///
+    /// - Parameters:
+    ///   - written: The files to save as they are now.
+    ///   - deleted: The files that are gone.
+    ///   - message: What the change is, for the history on this computer.
+    ///   - author: Whose change it is.
+    /// - Returns: The saved version. It is the one before when these files have no change.
+    /// - Throws: ``SharedCopyFailure``.
+    func save(written: [String], deleted: [String], message: String, author: SharedCopyAuthor) async throws -> SharedCopyVersion {
+        try await engine.save(written: written, deleted: deleted, message: message, author: author, in: directory)
+    }
+
     /// Sends the files of a saved version as one new version of the shared copy, with the person's
     /// name. The steps in between, such as each saved edit, stay on this computer.
     ///
@@ -223,6 +283,10 @@ protocol SharedCopyEngine: Sendable {
     func tree(of version: SharedCopyVersion, in directory: URL) async throws -> String
     func changes(from old: SharedCopyVersion?, to new: SharedCopyVersion, in directory: URL) async throws -> [SharedCopyChange]
     func contents(of path: String, at version: SharedCopyVersion, in directory: URL) async throws -> Data?
+    /// The versions after `old` up to `new`, newest first.
+    func publishes(after old: SharedCopyVersion?, upTo new: SharedCopyVersion, limit: Int, in directory: URL) async throws -> [SharedCopyPublish]
+    /// Saves these files on top of `HEAD`. A deleted one that `HEAD` doesn't have is no error.
+    func save(written: [String], deleted: [String], message: String, author: SharedCopyAuthor, in directory: URL) async throws -> SharedCopyVersion
     /// Makes a version with the files of `saved` that comes after `parent`. No branch moves.
     func commit(
         filesOf saved: SharedCopyVersion, after parent: SharedCopyVersion?, message: String, author: SharedCopyAuthor, in directory: URL
