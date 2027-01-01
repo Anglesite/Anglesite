@@ -152,6 +152,7 @@ public enum AssetLocalizer {
         var problems: [ImportProblem] = []
         for url in files {
             do {
+                guard ImportedFile.canComeOver(url) else { throw ImportedFile.Refusal.kind }
                 guard let asset = snapshot.asset(forURL: url),
                       let bytes = try? Data(contentsOf: snapshotDirectory.appendingPathComponent(asset.relativePath))
                 else { throw ImportedFile.Refusal(reason: "it wasn't downloaded") }
