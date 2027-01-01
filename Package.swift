@@ -621,14 +621,14 @@ packageProducts.removeAll { !portableTargets.contains($0.name) }
 packageTargets.append(
     .target(
         name: "AnglesiteShellCore",
-        dependencies: ["AnglesiteBridgeCore", "AnglesiteCore"],
+        dependencies: ["AnglesiteCore"],
         path: "Sources/AnglesiteShellCore"
     )
 )
 packageTargets.append(
     .testTarget(
         name: "AnglesiteShellCoreTests",
-        dependencies: ["AnglesiteShellCore", "AnglesiteBridgeCore", "AnglesiteCore", "AnglesiteSiteModel"],
+        dependencies: ["AnglesiteShellCore", "AnglesiteCore", "AnglesiteSiteModel"],
         path: "Tests/AnglesiteShellCoreTests"
     )
 )

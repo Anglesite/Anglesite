@@ -8,12 +8,11 @@ struct ShellCommandTests {
         let inMenus = ShellMenu.bar.flatMap(\.commands)
         #expect(inMenus.count == Set(inMenus).count)
         #expect(Set(inMenus) == Set(ShellCommand.allCases))
-        #expect(Set(EditCommand.all).count == EditCommand.all.count)
     }
 
     @Test("no two commands have the same keys")
     func keysAreUnique() {
-        let all = ShellCommand.allCases.flatMap(\.shortcuts) + EditCommand.all.flatMap(\.shortcuts)
+        let all = ShellCommand.allCases.flatMap(\.shortcuts)
         #expect(all.count == Set(all).count)
     }
 
@@ -27,8 +26,7 @@ struct ShellCommandTests {
                     case .command(let command): [(command.title, command.accessKey)]
                     case .choice(let commands): commands.map { ($0.title, $0.accessKey) }
                     case .submenu(let sub): [(sub.title, sub.accessKey)]
-                    case .edit(let command, let key): [(command.title, key)]
-                    case .recentSites, .siteBlocks, .forms, .separator: []
+                    case .recentSites, .separator: []
                     }
                 }
                 #expect(Set(items.map(\.key)).count == items.count, "\(menu.title)")
@@ -59,20 +57,13 @@ struct ShellCommandTests {
         func on() -> Set<ShellCommand> { Set(ShellCommand.allCases.filter { $0.isEnabled(in: state) }) }
         #expect(on() == [.openSite, .newWindow, .closeWindow, .exit, .nextArea, .website, .about])
         state.hasSite = true
-        #expect(on().isSuperset(of: [.showInExplorer, .restartPreview, .showPages, .newPage, .showSettings]))
-        #expect(on().isDisjoint(with: [.newPost, .duplicatePage, .deletePage]))
+        #expect(on().isSuperset(of: [.showInExplorer, .restartPreview, .showPages]))
         #expect(!on().contains(.reload))
         state.canGoBack = true
         #expect(!on().contains(.back), "the preview is not there yet")
         state.isReady = true
-        #expect(on().isSuperset(of: [.reload, .back, .darkAppearance, .editPage]))
+        #expect(on().isSuperset(of: [.reload, .back, .darkAppearance]))
         #expect(!on().contains(.forward))
-        state.canAddPosts = true
-        state.page = SiteItem(id: "1", title: "Home", route: "/", file: "src/pages/index.astro")
-        #expect(on().isSuperset(of: [.newPost, .duplicatePage]))
-        #expect(!on().contains(.deletePage), "a site needs its home page")
-        state.page = SiteItem(id: "2", title: "About", route: "/about", file: "src/pages/about.astro")
-        #expect(on().contains(.deletePage))
     }
 }
 

@@ -1,12 +1,16 @@
-name: Windows settings (TEMPORARY)
+name: Windows app (TEMPORARY)
+on:
+  push:
+    branches: [claude/windows-proof-spike]
 permissions:
   contents: read
 concurrency:
-  group: temporary-settings
+  group: temporary-windows-app
   cancel-in-progress: true
 env:
-  SWIFT_VERSION: 6.4.4
+  SWIFT_VERSION: '6.4.4'
   ANGLESITE_WINDOWS_SHELL: '1'
+
 jobs:
   windows-window:
     name: Windows (app, ${{ matrix.arch }})
@@ -14,210 +18,164 @@ jobs:
       fail-fast: false
       matrix:
         include:
-        - arch: x64
-          os: windows-2025
-          platform: windows10
+          # Not windows-2022: only this image has the WSL app, which the preview needs.
+          - { arch: x64, os: windows-2025, platform: windows10 }
+          # For ARM PCs, and for a virtual machine on a Mac. It has no WSL, so it shows the first start.
+          - { arch: arm64, os: windows-11-arm, platform: windows10-arm64 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     defaults:
       run:
         shell: pwsh
     steps:
-    - name: Set git for long paths and unchanged line ends
-      run: |
-        git config --system core.longpaths true
-        git config --system core.autocrlf false
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-    - name: Install Swift
-      run: |
-        $release = "swift-$env:SWIFT_VERSION-RELEASE"
-        $url = "https://download.swift.org/$($release.ToLower())/${{ matrix.platform }}/$release/$release-${{ matrix.platform }}.exe"
-        $installer = "$env:RUNNER_TEMP\swift-installer.exe"
-        curl.exe -fsSL --retry 3 -o $installer $url
-        if ($LASTEXITCODE) { throw "Could not download $url" }
-        $signature = Get-AuthenticodeSignature $installer
-        "$($signature.Status): $($signature.SignerCertificate.Subject)"
-        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '^CN=Apple Inc\.,') {
-          throw 'The Swift installer is not signed by Apple.'
-        }
-        $process = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList '/quiet'
-        if ($process.ExitCode) { throw "The Swift installer failed with exit code $($process.ExitCode)." }
-        foreach ($scope in 'Machine', 'User') {
-          foreach ($entry in [Environment]::GetEnvironmentVariables($scope).GetEnumerator()) {
-            if ($entry.Key -eq 'Path') {
-              $entry.Value -split ';' | Where-Object { $_ -match 'Swift' } | Out-File -Append $env:GITHUB_PATH
-            } elseif ($entry.Key -match '^(SDKROOT|SWIFT)') {
-              "$($entry.Key)=$($entry.Value)" | Out-File -Append $env:GITHUB_ENV
+      - name: Set git for long paths and unchanged line ends
+        run: |
+          git config --system core.longpaths true
+          git config --system core.autocrlf false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The same as in windows.yml, which has the reasons.
+      - name: Install Swift
+        run: |
+          $release = "swift-$env:SWIFT_VERSION-RELEASE"
+          $url = "https://download.swift.org/$($release.ToLower())/${{ matrix.platform }}/$release/$release-${{ matrix.platform }}.exe"
+          $installer = "$env:RUNNER_TEMP\swift-installer.exe"
+          curl.exe -fsSL --retry 3 -o $installer $url
+          if ($LASTEXITCODE) { throw "Could not download $url" }
+          $signature = Get-AuthenticodeSignature $installer
+          "$($signature.Status): $($signature.SignerCertificate.Subject)"
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '^CN=Apple Inc\.,') {
+            throw 'The Swift installer is not signed by Apple.'
+          }
+          $process = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList '/quiet'
+          if ($process.ExitCode) { throw "The Swift installer failed with exit code $($process.ExitCode)." }
+          foreach ($scope in 'Machine', 'User') {
+            foreach ($entry in [Environment]::GetEnvironmentVariables($scope).GetEnumerator()) {
+              if ($entry.Key -eq 'Path') {
+                $entry.Value -split ';' | Where-Object { $_ -match 'Swift' } | Out-File -Append $env:GITHUB_PATH
+              } elseif ($entry.Key -match '^(SDKROOT|SWIFT)') {
+                "$($entry.Key)=$($entry.Value)" | Out-File -Append $env:GITHUB_ENV
+              }
             }
           }
-        }
-    - name: Make the Swift code for the window parts
-      run: packaging/windows/WindowsUI/generate.ps1
-    - name: Get Microsoft's API for WSL containers
-      run: packaging/windows/get-wslc-sdk.ps1
-    - name: Build the window (debug)
-      run: |
-        scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\swift.log" -Minutes 25 -Tries 2 `
-          -Arguments 'build', '-c', 'debug', '--product', 'anglesite-windows', `
-          '-Xcxx', '-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH'
-    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-      with:
-        node-version-file: scripts/node-version.txt
-        package-manager-cache: false
-    - name: Build the block editor's script
-      shell: bash
-      run: scripts/build-wysiwyg-engine.sh && test -s Resources/wysiwyg-engine/engine.js
-    - name: Install the window parts
-      run: |
-        packaging/windows/install-runtime.ps1
-        packaging/windows/add-parts.ps1 -Output .build\debug
-    - name: Make two sites
-      run: |
-        packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Garden.anglesite" -Name 'Garden Club'
-        packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Books.anglesite" -Name 'Book Shop'
-    - name: Pack the program
-      run: packaging/windows/pack-test-window.ps1 -Output program
-    - name: Keep the program
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-      with:
-        name: program
-        path: program
-        retention-days: 2
-        compression-level: 3
-    - name: Edit a page
-      if: matrix.arch == 'x64'
-      run: |
-        packaging/windows/window-test.ps1 -Arguments "$env:RUNNER_TEMP\Garden.anglesite" -Steps {
-          $page = "$env:RUNNER_TEMP\Garden.anglesite\Source\src\pages\about.astro"
-          Wait-Line 'the editor is on src/pages/index.astro' 300
-          Focus-Item 'About'
-          Press-Keys '{ENTER}'
-          Wait-Line 'the editor is on src/pages/about.astro' 60
 
-          # The arrow keys choose a block, and Enter starts to type in it.
-          Press-Keys '{F6}'
-          Press-Keys '{DOWN}{DOWN}'
-          Press-Keys '{ENTER}'
-          Press-Keys '^{END}'
-          Press-Keys ' Typed by a test.'
-          Wait-File $page 'Typed by a test\.'
-          Press-Keys '^+{LEFT}^+{LEFT}'
-          Save-Picture "$env:RUNNER_TEMP\5-text-bar.png"
-          Press-Keys '^b'
-          Wait-File $page '<strong>'
-          Press-Keys '^z'
-          Wait-File $page '<strong>' 0
+      - name: Make the Swift code for the window parts
+        run: packaging/windows/WindowsUI/generate.ps1
 
-          # Commands for the whole block: its keys, the clipboard, and Undo.
-          Press-Keys '{ESC}'
-          Press-Keys '^d'
-          Wait-File $page 'Typed by a' 2
-          Press-Keys '^x'
-          Wait-File $page 'Typed by a' 1
-          Press-Keys '^v'
-          Wait-File $page 'Typed by a' 2
-          Press-Keys '^z'
-          Wait-File $page 'Typed by a' 1
-          Press-Keys '^y'
-          Wait-File $page 'Typed by a' 2
+      - name: Get Microsoft's API for WSL containers
+        run: packaging/windows/get-wslc-sdk.ps1
 
-          # The Insert menu, and the list for "/".
-          Press-Keys '%i'
-          Save-Picture "$env:RUNNER_TEMP\6-insert-menu.png"
-          Press-Keys 't'
-          Wait-File $page '<table'
-          Press-Keys '{ESC}^z'
-          Wait-File $page '<table' 0
-          Press-Keys '{DOWN}{ENTER}'
-          Press-Keys '^{END}{ENTER}'
-          Press-Keys '/quo'
-          Save-Picture "$env:RUNNER_TEMP\7-slash-list.png"
-          Press-Keys '{ENTER}'
-          Press-Keys 'A quote.'
-          Wait-File $page '<blockquote'
-          Press-Keys '^f'
-          Press-Keys 'person{ENTER}'
-          Save-Picture "$env:RUNNER_TEMP\8-find.png"
-        }
-      continue-on-error: true
-      timeout-minutes: 12
-    - name: Add, change and delete a page
-      if: matrix.arch == 'x64'
-      run: |
-        Add-Type -AssemblyName System.Drawing
-        $picture = "$env:RUNNER_TEMP\square.png"
-        [Drawing.Bitmap]::new(200, 200).Save($picture, [Drawing.Imaging.ImageFormat]::Png)
-        packaging/windows/window-test.ps1 -Arguments "$env:RUNNER_TEMP\Garden.anglesite" -Steps {
-          $pages = "$env:RUNNER_TEMP\Garden.anglesite\Source\src\pages"
-          Wait-Line 'the editor is on src/pages/index.astro' 300
-          Focus-Item 'About'
-          Press-Keys '^n'
-          Save-Picture "$env:RUNNER_TEMP\10-new-page.png"
-          Press-Keys 'Our Team{ENTER}'
-          Wait-Line 'page action done: /our-team' 30
-          Wait-Line 'the editor is on src/pages/our-team.astro' 30
+      # This image has Visual Studio 2026, whose C++ library refuses the clang in Swift 6.4. The
+      # library names this definition for that case. windows-2022 does not need it.
+      - name: Build the window (debug)
+        run: |
+          scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\swift.log" -Minutes 25 -Tries 2 `
+            -Arguments 'build', '-c', 'debug', '--product', 'anglesite-windows', `
+            '-Xcxx', '-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH'
 
-          # The settings are at the right, with Alt+Enter.
-          Focus-Item 'About'
-          Press-Keys '%{ENTER}'
-          Focus-Item 'Title'
-          Press-Keys '^aThe Team{ENTER}'
-          Wait-File "$pages\our-team.astro" 'The Team'
-          Focus-Item 'Address'
-          Press-Keys '^ateam{ENTER}'
-          Wait-Line 'page action done: /team/' 30
-          Wait-Line 'the editor is on src/pages/team.astro' 30
-          if (Test-Path "$pages\our-team.astro") { throw 'The page is still at its old address.' }
-          Save-Picture "$env:RUNNER_TEMP\11-page-settings.png"
+      - name: Install the window parts
+        run: |
+          packaging/windows/install-runtime.ps1
+          packaging/windows/add-parts.ps1 -Output .build\debug
 
-          # A picture, from Windows' own list of files, and its description.
-          Press-Keys '%i'
-          Press-Keys 'i'
-          Start-Sleep 3
-          Press-Keys "$picture{ENTER}"
-          Wait-File "$pages\team.astro" '<img'
-          Focus-Item 'Description'
-          Press-Keys 'A black square{ENTER}'
-          Wait-File "$pages\team.astro" 'alt="A black square"'
-          Save-Picture "$env:RUNNER_TEMP\12-picture.png"
+      - name: Open the app without a site
+        run: |
+          packaging/windows/window-test.ps1 -Steps {
+            Wait-Line 'status: No Site Open'
+            Save-Picture "$env:RUNNER_TEMP\1-no-site.png"
+            Press-Keys '^+n'
+            Wait-Line 'status: No Site Open' -Count 2
+          }
 
-          # Undo brings a deleted page back.
-          Focus-Item 'About'
-          Press-Keys '%s'
-          Press-Keys 'l'
-          Focus-Item 'Delete'
-          Press-Keys '{ENTER}'
-          Wait-Line 'page action done$' 30
-          if (Test-Path "$pages\team.astro") { throw 'The page is still there.' }
-          Focus-Item 'About'
-          Press-Keys '^z'
-          Start-Sleep 3
-          if (-not (Test-Path "$pages\team.astro")) { throw 'Undo did not bring the page back.' }
-        }
-        git -C "$env:RUNNER_TEMP\Garden.anglesite\Source" log --oneline -20
-        if (git -C "$env:RUNNER_TEMP\Garden.anglesite\Source" status --porcelain) { throw 'A change is not in the history of the site.' }
-      continue-on-error: true
-      timeout-minutes: 12
-    - name: Print the pictures
-      if: always()
-      run: |
-        Add-Type -AssemblyName System.Drawing
-        foreach ($f in Get-ChildItem $env:RUNNER_TEMP\*.png) {
-          $p = [Drawing.Image]::FromFile($f.FullName); $j = "$($f.FullName).jpg"
-          $c = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
-          $e = [Drawing.Imaging.EncoderParameters]::new(1); $e.Param[0] = [Drawing.Imaging.EncoderParameter]::new([Drawing.Imaging.Encoder]::Quality, [long]60)
-          $p.Save($j, $c, $e)
-          $t = [Convert]::ToBase64String([IO.File]::ReadAllBytes($j))
-          for ($i = 0; $i -lt $t.Length; $i += 4000) { "P|$($f.BaseName)|" + $t.Substring($i, [Math]::Min(4000, $t.Length - $i)) }
-        }
-    - name: Keep the pictures
-      if: always()
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-      with:
-        name: windows-window-pictures-${{ matrix.arch }}
-        path: ${{ runner.temp }}/*.png
-        if-no-files-found: warn
-'on':
-  push:
-    branches:
-    - claude/windows-proof-spike
+      - name: Make two sites
+        run: |
+          packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Garden.anglesite" -Name 'Garden Club'
+          packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Books.anglesite" -Name 'Book Shop'
+
+      - name: Open a site on a PC that isn't ready
+        if: matrix.arch == 'arm64'
+        run: |
+          packaging/windows/window-test.ps1 -Arguments "$env:RUNNER_TEMP\Garden.anglesite" -Steps {
+            Wait-Line 'status: Get This PC Ready for Previews' 60
+            Wait-Line 'the list has'
+            Save-Picture "$env:RUNNER_TEMP\2-first-start.png"
+          }
+
+      - name: Use two sites in two windows
+        if: matrix.arch == 'x64'
+        run: |
+          packaging/windows/window-test.ps1 -Arguments "$env:RUNNER_TEMP\Garden.anglesite" -Steps {
+            Wait-Line 'status: Starting' 60
+            Save-Picture "$env:RUNNER_TEMP\2-start.png"
+            Wait-Line 'preview ready' 600
+            Wait-Line ':\d+/ opened' 120
+            Save-Picture "$env:RUNNER_TEMP\3-site.png"
+
+            # A page from the list, and then the keys while the page has the focus.
+            Focus-Item 'About'
+            Press-Keys '{ENTER}'
+            Wait-Line '/about/? opened' 60
+            Press-Keys '{F6}'
+            Wait-Line 'command: nextArea'
+            Press-Keys '{F5}'
+            Wait-Line 'command: reload'
+            Wait-Line '/about/? opened' 60 2
+            Press-Keys '%{LEFT}'
+            Wait-Line ':\d+/ opened' 60 2
+            if ((Measure-Line 'command: reload') -ne 1) { throw 'One key did its command two times.' }
+
+            # A second start of the app gives its site to the one that runs, which opens a second window.
+            $second = Start-App "$env:RUNNER_TEMP\Books.anglesite" "$env:TEMP\second.log"
+            if (-not $second.WaitForExit(30000)) { throw 'The second start did not end.' }
+            Wait-Line 'preview ready' 300 2
+            Save-Picture "$env:RUNNER_TEMP\4-second-site.png" 'Book Shop'
+          }
+
+      # The developers' option that shows a site from another computer. Our own container image takes
+      # the place of the Mac: it has the same two servers.
+      - name: Serve the template from the container image
+        if: matrix.arch == 'x64'
+        run: packaging/windows/serve-template.ps1
+
+      - name: Open that site
+        if: matrix.arch == 'x64'
+        run: |
+          packaging/windows/window-test.ps1 -LanHost 127.0.0.1 -Steps {
+            Wait-Line 'message bar: Preview from another computer' 60
+            Focus-Item '/blog/hello-post/'
+            Press-Keys '{ENTER}'
+            Wait-Line '/blog/hello-post/? opened' 60
+          }
+
+      - name: Print the pictures
+        if: always()
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          foreach ($f in Get-ChildItem $env:RUNNER_TEMP\*.png) {
+            $p = [Drawing.Image]::FromFile($f.FullName); $j = "$($f.FullName).jpg"
+            $c = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+            $e = [Drawing.Imaging.EncoderParameters]::new(1); $e.Param[0] = [Drawing.Imaging.EncoderParameter]::new([Drawing.Imaging.Encoder]::Quality, [long]60)
+            $p.Save($j, $c, $e)
+            $t = [Convert]::ToBase64String([IO.File]::ReadAllBytes($j))
+            for ($i = 0; $i -lt $t.Length; $i += 4000) { "P|$($f.BaseName)|" + $t.Substring($i, [Math]::Min(4000, $t.Length - $i)) }
+          }
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-window-pictures-${{ matrix.arch }}
+          path: ${{ runner.temp }}/*.png
+          if-no-files-found: warn
+
+      - name: Put the app in one folder
+        run: packaging/windows/pack-test-window.ps1 -Output "$env:RUNNER_TEMP\pack"
+
+      # For the README's steps with a virtual machine.
+      - name: Keep the app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-window-${{ matrix.arch }}
+          path: ${{ runner.temp }}/pack
+          retention-days: 30
