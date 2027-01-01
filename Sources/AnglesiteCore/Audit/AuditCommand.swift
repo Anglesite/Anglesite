@@ -215,11 +215,15 @@ public actor AuditCommand {
     /// runners — and `PageWeightAuditRunner` (#2020), the first `.performance` runner. Further
     /// perf runners are mechanical follow-ups that slot into this list without changing the actor
     /// or sheet UI (#86 follow-ups).
-    public static let defaultRunners: [any AuditRunner] = [
-        A11yAuditRunner(),
+    public static let defaultRunners = runners(accessibility: A11yAuditRunner())
+
+    /// The same set with another accessibility check: an app that can open pages has
+    /// ``RenderedAccessibilityRunner``.
+    public static func runners(accessibility: any AuditRunner) -> [any AuditRunner] { [
+        accessibility,
         SecurityTxtAuditRunner(),
         BrokenLinkAuditRunner(),
         SEOAuditRunner(),
         PageWeightAuditRunner()
-    ]
+    ] }
 }
