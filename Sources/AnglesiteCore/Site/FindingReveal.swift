@@ -76,11 +76,34 @@ public struct BlockedFindingTarget: Equatable, Sendable {
     public let page: String
     public let reveal: FindingReveal?
     public let makeLink: Bool
+    /// What to mark when an audit found it, instead of ``reveal``.
+    public let element: AuditReport.Finding.Element?
 
     public init(page: String, reveal: FindingReveal?, makeLink: Bool = false) {
         self.page = page
         self.reveal = reveal
         self.makeLink = makeLink && reveal?.kind == .email
+        element = nil
+    }
+
+    /// "Show on the Page" on an audit finding.
+    public init(element: AuditReport.Finding.Element) {
+        page = element.page
+        reveal = nil
+        makeLink = false
+        self.element = element
+    }
+
+    /// Whether there is something to mark once the page shows.
+    public var hasMark: Bool { reveal != nil || element != nil }
+}
+
+extension AuditReport.Finding.Element {
+    /// The JavaScript that marks the element (`window.anglesite._revealElement` in
+    /// `JS/wysiwyg-engine/src/host/reveal-element.ts`). It gives back JSON for ``FindingReveal/Result``,
+    /// or `"null"` without the page bridge.
+    public var script: String {
+        "JSON.stringify(window.anglesite?._revealElement?.(\(FindingReveal.jsonString(selector))) ?? null)"
     }
 }
 

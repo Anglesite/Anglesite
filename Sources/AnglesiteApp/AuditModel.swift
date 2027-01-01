@@ -42,6 +42,10 @@ final class AuditModel {
     /// `onPhaseTransition`'s. Nothing is measured while this is `nil`.
     @ObservationIgnored var onPageWeights: ((_ siteID: String, _ weights: PageWeights) -> Void)?
 
+    /// The accessibility check for a site whose preview is running, which also opens its pages
+    /// (``PageCheckWebView``). Without it, or when it gives `nil`, the audit only reads the built files.
+    @ObservationIgnored var accessibilityCheck: (@MainActor () async -> (any AuditRunner)?)?
+
     private let command: AuditCommand
     /// Shared with whatever `AuditCommand` this model builds for the container path (see
     /// `runAudit`), so the runner-skip log line and the build/a11y-step output land under the
@@ -114,6 +118,12 @@ final class AuditModel {
     nonisolated static let notReadyReason =
         "The site's preview isn't running yet. Wait for it to appear in Anglesite, then check the site again."
 
+    /// Whether there are results to open again. "Show on the Page" closes them.
+    var canShowResults: Bool {
+        if case .succeeded = phase { return true }
+        return false
+    }
+
     func dismissSheet() {
         sheetPresented = false
     }
@@ -147,7 +157,8 @@ final class AuditModel {
         if let cc = containerControl {
             activeCommand = AuditCommand(
                 logCenter: logCenter,
-                executor: ContainerAuditExecutor(control: cc.control, siteID: cc.siteID, logCenter: logCenter)
+                executor: ContainerAuditExecutor(control: cc.control, siteID: cc.siteID, logCenter: logCenter),
+                runners: AuditCommand.runners(accessibility: await accessibilityCheck?() ?? A11yAuditRunner())
             )
         } else {
             activeCommand = command

@@ -1552,11 +1552,13 @@ struct SiteWindow: View {
             EmDashWorkersPlanSheetView(model: model.deploy)
                 .interactiveDismissDisabled()
         }
-        .sheet(isPresented: $bindableModel.audit.sheetPresented) {
+        .sheet(isPresented: $bindableModel.audit.sheetPresented,
+               onDismiss: { model.showPendingBlockedFindingPage() }) {
             AuditSheetView(
                 model: model.audit,
                 siteName: site.name,
-                onRunAgain: { model.auditSite() }
+                onRunAgain: { model.auditSite() },
+                onShowElement: { model.pendingBlockedFinding = BlockedFindingTarget(element: $0) }
             )
         }
         .sheet(isPresented: $bindableModel.sync.resolutionSheetPresented) {

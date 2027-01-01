@@ -11,6 +11,8 @@ struct AuditSheetView: View {
     /// Called when the owner wants to re-run the audit. Wired in `SiteWindow` to
     /// the same `audit(siteID:, siteDirectory:)` call the toolbar button triggers.
     let onRunAgain: () -> Void
+    /// "Show on the Page": called before the sheet closes, and `SiteWindow` opens the page after it.
+    let onShowElement: (AuditReport.Finding.Element) -> Void
 
     @Environment(\.dismiss) private var dismiss
 
@@ -200,6 +202,15 @@ struct AuditSheetView: View {
                     Text(remediation).font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if let element = finding.element {
+                    Button("Show on the Page") {
+                        onShowElement(element)
+                        model.dismissSheet()
+                        dismiss()
+                    }
+                    .buttonStyle(.link)
+                    .accessibilityHint(finding.title)
+                }
             }
             Spacer(minLength: 0)
         }
@@ -294,8 +305,9 @@ struct AuditSheetView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 1) {
+                        let groups = tail.namedGroups
                         ForEach(tail) { line in
-                            LogLineRow(line: line)
+                            LogLineRow(line: line, groups: groups)
                                 .font(.system(.caption, design: .monospaced))
                                 .textSelection(.enabled)
                                 .id(line.id)
