@@ -31,6 +31,7 @@ struct SharedSiteAttributesTests {
     @Test("rules that a later template adds go after the general one", arguments: [
         ("* text=auto  eol=lf\n*.png\tbinary\n*.csv -diff\n", "* text=auto  eol=lf\n*.ics -text\n*.png\tbinary\n*.csv -diff\n"),
         ("# Mine\n*.png binary\n* text=auto eol=lf", "# Mine\n*.png binary\n* text=auto eol=lf\n*.ics -text\n"),
+        ("# Mine\n* text=auto\n*.ics text\n", "* text=auto eol=lf\n# Mine\n* text=auto\n*.png binary\n*.ics -text\n*.ics text\n"),
     ])
     func laterRules(contents: String, expected: String) {
         #expect(SharedSiteAttributes.addingRules(of: Self.template, to: contents) == expected)
@@ -46,8 +47,9 @@ struct SharedSiteAttributesTests {
     }
 
     /// Git for Windows is normally set to change line ends, so a PC is a clone with that setting.
-    @Test("a PC gets the same bytes as a Mac, and what it saves with other line ends isn't a change")
-    func sameBytesOnWindows() throws {
+    @Test("a PC gets the same bytes as a Mac, and what it saves with other line ends isn't a change",
+          arguments: [nil, "* text=auto\n", "*.md text\n* text=auto\n*.txt text\n"])
+    func sameBytesOnWindows(ownRules: String?) throws {
         let files = [
             "src/pages/about.md": "# About\n\nHello.\n",
             "public/menu.pdf": "%PDF-1.7\r\n1 0 obj\r\n",
@@ -57,6 +59,7 @@ struct SharedSiteAttributesTests {
         defer { try? FileManager.default.removeItem(at: base) }
         let mac = base.appendingPathComponent("mac"), pc = base.appendingPathComponent("pc")
         for (path, text) in files { try PublishCheckoutTests.Fixture.write(text, mac, path) }
+        if let ownRules { try PublishCheckoutTests.Fixture.write(ownRules, mac, ".gitattributes") }
         _ = try SharedSiteAttributes.apply(sourceDirectory: mac, templateDirectory: templateRoot())
         let git = PublishCheckoutTests.Fixture.git
         _ = try git(["init", "-q", "-b", "main"], mac)

@@ -50,7 +50,11 @@ struct SharedSiteFileNamesTests {
         ])
         // The same letter and accent, as one character and as two.
         #expect(SharedSiteFileNames.findings(in: ["caf\u{E9}.md", "cafe\u{301}.md"]).count == 1)
-        #expect(SharedSiteFileNames.findings(in: ["strasse.md", "stra\u{DF}e.md", "a/b.md", "b/b.md"]).isEmpty)
+        // One file on a Mac, and two on a PC.
+        #expect(SharedSiteFileNames.findings(in: ["strasse.md", "stra\u{DF}e.md"]) == [
+            .init(path: "stra\u{DF}e.md", problem: .sameAs(path: "strasse.md")),
+        ])
+        #expect(SharedSiteFileNames.findings(in: ["a/b.md", "b/b.md", "stra\u{DF}e.md", "stra\u{DF}en.md"]).isEmpty)
     }
 
     @Test("every file of the template can go to a PC")

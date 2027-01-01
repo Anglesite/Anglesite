@@ -11,13 +11,12 @@ public enum SharedSiteAttributes {
     /// The file's path in `Source/`.
     public static let path = ".gitattributes"
 
-    /// The rule for every file. Git goes by the last line that matches, so the rules for one kind
-    /// of file must come after this one.
-    static let generalRule = "* text=auto eol=lf"
-
     /// Adds the template's rules that a site's file doesn't have.
     ///
-    /// They go before the site's own lines, so that a rule which the owner wrote stays in effect.
+    /// Git goes by the last line that matches, for each setting on its own. So the rules go before
+    /// the site's own lines, and a rule that the owner wrote stays in effect. But an owner's line
+    /// for every file, such as `* text=auto`, would then take away the rules for one kind of file.
+    /// Those go directly after the last such line.
     ///
     /// - Parameters:
     ///   - template: The text of the template's file.
@@ -28,22 +27,25 @@ public enum SharedSiteAttributes {
         let present = Set(lines(of: contents).map(rule))
         let missing = lines(of: template).map(rule).filter { !$0.isEmpty && !$0.hasPrefix("#") && !present.contains($0) }
         if missing.isEmpty { return contents }
-        guard present.contains(generalRule) else {
-            return template + (template.hasSuffix("\n") ? "\n" : "\n\n") + contents
-        }
-        // A newer template has more kinds of files: they go directly after the general rule.
-        var result = ""
-        var rest = contents[...]
-        while let end = rest.firstIndex(where: \.isNewline) {
-            let next = rest.index(after: end)
-            let line = rest[..<next]
-            result += line
-            rest = rest[next...]
-            if rule(line) == generalRule {
-                return result + missing.map { $0 + "\n" }.joined() + rest
+
+        var start = "", rest = contents[...]
+        var next = rest.startIndex
+        while next < contents.endIndex {
+            let end = contents[next...].firstIndex(where: \.isNewline).map { contents.index(after: $0) } ?? contents.endIndex
+            if isForEveryFile(rule(contents[next..<end])) {
+                start = String(contents[..<end])
+                rest = contents[end...]
             }
+            next = end
         }
-        return contents + "\n" + missing.map { $0 + "\n" }.joined()
+        if start.isEmpty { return template + (template.hasSuffix("\n") ? "\n" : "\n\n") + contents }
+        if start.last?.isNewline == false { start += "\n" }
+        let general = missing.filter(isForEveryFile), kinds = missing.filter { !isForEveryFile($0) }
+        return general.map { $0 + "\n" }.joined() + start + kinds.map { $0 + "\n" }.joined() + rest
+    }
+
+    private static func isForEveryFile(_ rule: String) -> Bool {
+        ["* ", "** ", "**/* "].contains { rule.hasPrefix($0) }
     }
 
     /// Writes the rules into the site whose `Source/` is `sourceDirectory`.

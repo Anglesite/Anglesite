@@ -16,7 +16,7 @@ public enum SharedSiteFileNames {
         /// The name ends with a dot or a space, which Windows removes.
         case finalDotOrSpace(name: String)
         /// The same name is there with other capital letters (or another form of the same accent),
-        /// which is one file on a Mac and a PC.
+        /// which is one file on a Mac, on a PC, or on both.
         case sameAs(path: String)
     }
 
@@ -36,7 +36,7 @@ public enum SharedSiteFileNames {
     ///   can have the files.
     public static func findings(in paths: [String]) -> [Finding] {
         var findings: [Finding] = []
-        // Each folder and file, by the name that a Mac or a PC would look it up with.
+        // Each folder and file, by the names that a PC and a Mac would look it up with.
         var firstSpelling: [String: String] = [:]
         for path in paths.sorted(by: { $0.utf8.lexicographicallyPrecedes($1.utf8) }) {
             let names = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
@@ -47,13 +47,13 @@ public enum SharedSiteFileNames {
             var partial = ""
             for name in names {
                 partial += partial.isEmpty ? name : "/" + name
-                let other = firstSpelling[lookupKey(partial), default: partial]
+                let keys = lookupKeys(partial)
                 // By bytes: Swift takes two forms of the same accent for equal.
-                if !other.utf8.elementsEqual(partial.utf8) {
+                if let other = keys.lazy.compactMap({ firstSpelling[$0] }).first(where: { !$0.utf8.elementsEqual(partial.utf8) }) {
                     findings.append(Finding(path: path, problem: .sameAs(path: other)))
                     break
                 }
-                firstSpelling[lookupKey(partial)] = partial
+                for key in keys { firstSpelling[key] = partial }
             }
         }
         return findings
@@ -82,15 +82,16 @@ public enum SharedSiteFileNames {
     /// Git for Windows refuses these, because Windows can take them for the repository's folder.
     private static let gitNames: Set<String> = [".git", "git~1"]
 
-    /// `path` as a file system that ignores capital letters compares it. One character stays one
-    /// character, as in NTFS: `ß` isn't `ss`.
-    private static func lookupKey(_ path: String) -> String {
+    /// `path` as file systems that ignore capital letters compare it. NTFS changes one character into
+    /// one character, and a Mac's APFS also takes `ß` for `ss`.
+    private static func lookupKeys(_ path: String) -> [String] {
+        let path = path.precomposedStringWithCanonicalMapping
         var key = String.UnicodeScalarView()
-        for scalar in path.precomposedStringWithCanonicalMapping.unicodeScalars {
+        for scalar in path.unicodeScalars {
             let upper = scalar.properties.uppercaseMapping.unicodeScalars
             key.append(upper.count == 1 ? upper[upper.startIndex] : scalar)
         }
-        return String(key)
+        return ["ntfs " + String(key), "apfs " + path.lowercased().uppercased().precomposedStringWithCanonicalMapping]
     }
 }
 
