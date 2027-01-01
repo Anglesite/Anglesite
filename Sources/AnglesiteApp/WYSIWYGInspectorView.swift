@@ -25,9 +25,11 @@ struct WYSIWYGInspectorView: View {
         Form {
             suggestionSection()
             elementSection()
+            MicrodataSection(model: model.microdata)
             licenseSection()
         }
         .formStyle(.grouped)
+        .task(id: "\(model.blockId) \(model.microdata.pageVersion)") { await model.microdata.readSource() }
         .fileImporter(
             isPresented: $isChoosingFile,
             allowedContentTypes: pendingFileDescriptor?.fileKind?.contentTypes ?? []

@@ -94,6 +94,9 @@
     "%@ Replaces “%@”." : {
 
     },
+    "%@ must be an address. Use it on a link or an image." : {
+
+    },
     "%@ shows another project of your Cloudflare account. Remove it from that project, then publish again." : {
 
     },
@@ -501,6 +504,9 @@
     "A BCP 47 language tag, e.g. \"en\", \"fr-CA\", \"es\". Screen readers and search engines use this to pronounce and index your content correctly." : {
 
     },
+    "A block of your site makes its own HTML, so microdata can't be added to it here." : {
+
+    },
     "Add a Page with This Form" : {
 
     },
@@ -511,6 +517,9 @@
 
     },
     "A folder in the menu has no title." : {
+
+    },
+    "Address of the Item" : {
 
     },
     "After sending, say" : {
@@ -528,7 +537,19 @@
     "A new handle can take a few minutes. Wait, then publish again." : {
 
     },
+    "Also Includes" : {
+
+    },
+    "An address that is the same for this thing on each website, such as the number of a book." : {
+
+    },
+    "Anglesite can't change all of this element without a risk to the page's own code." : {
+
+    },
     "Anglesite can't read the forms of this site, so it doesn't change them." : {
+
+    },
+    "Anglesite can't read this part of the page now, so you can't change it here." : {
 
     },
     "Anglesite couldn't save the last change." : {
@@ -2195,6 +2216,9 @@
     "Another website in your Cloudflare account already uses %@. Anglesite didn't change it, so mail servers can't read this site's policy yet." : {
 
     },
+    "Answer" : {
+
+    },
     "Answer a couple of questions and we'll pick the right commerce integration." : {
 
     },
@@ -2415,6 +2439,9 @@
     "Audits" : {
 
     },
+    "Author" : {
+
+    },
     "Auto-scroll" : {
 
     },
@@ -2433,7 +2460,16 @@
     "Automatic renewal of %@ is still on." : {
 
     },
+    "Availability" : {
+
+    },
     "Available once both AI Answers and AI Training are set to Disallow. Refusing a crawler while still permitting what it does would contradict itself." : {
+
+    },
+    "Average Rating" : {
+
+    },
+    "Barcode Number" : {
 
     },
     "BCP 47 tag, e.g. \"pt-BR\"" : {
@@ -2521,6 +2557,9 @@
     "Blog" : {
 
     },
+    "Blog Post" : {
+
+    },
     "Bluesky" : {
 
     },
@@ -2548,6 +2587,9 @@
     "Body text will be hard to read" : {
 
     },
+    "Book" : {
+
+    },
     "Bookmarks" : {
 
     },
@@ -2558,6 +2600,9 @@
 
     },
     "Bottom" : {
+
+    },
+    "Brand" : {
 
     },
     "Brand Voice" : {
@@ -2678,6 +2723,9 @@
     "Caption" : {
       "comment" : "Metadata inspector: the kind of the selected element, words under a picture or table."
     },
+    "Change Microdata" : {
+
+    },
     "Changes go live when you publish the site." : {
 
     },
@@ -2744,6 +2792,15 @@
     "Couldn't Save the File" : {
 
     },
+    "Country" : {
+
+    },
+    "Course" : {
+
+    },
+    "Currency" : {
+
+    },
     "Delete answers" : {
 
     },
@@ -2774,6 +2831,18 @@
     "Element" : {
 
     },
+    "Elements in another part of the page whose properties belong to this item. They need an ID." : {
+
+    },
+    "Email Address" : {
+
+    },
+    "End Date" : {
+
+    },
+    "Event" : {
+
+    },
     "Export…" : {
 
     },
@@ -2786,10 +2855,16 @@
     "First choice" : {
 
     },
+    "First Name" : {
+
+    },
     "Folder" : {
 
     },
     "Folder title" : {
+
+    },
+    "Food Menu" : {
 
     },
     "For example, Volunteer sign-up. It's also the subject of the messages." : {
@@ -2799,6 +2874,9 @@
 
     },
     "Forms…" : {
+
+    },
+    "Headline" : {
 
     },
     "Hint" : {
@@ -5360,6 +5438,9 @@
     "Increase List Level" : {
 
     },
+    "Ingredient" : {
+
+    },
     "Inline Frame" : {
 
     },
@@ -5403,6 +5484,9 @@
 
     },
     "Instance, e.g. lemmy.world" : {
+
+    },
+    "Instructions" : {
 
     },
     "Is this email for you personally, or for a registered business?" : {
@@ -5489,6 +5573,12 @@
     "It would share what your visitors do on your site with that company." : {
 
     },
+    "Item" : {
+      "comment" : "Microdata: a thing that the page describes."
+    },
+    "Item Number" : {
+
+    },
     "It's still in the chat." : {
 
     },
@@ -5508,6 +5598,12 @@
 
     },
     "Its link stops working for everyone. Your live site doesn't change." : {
+
+    },
+    "Job Opening" : {
+
+    },
+    "Job Title" : {
 
     },
     "Join" : {
@@ -5630,6 +5726,9 @@
     "Kind" : {
 
     },
+    "Kind of Food" : {
+
+    },
     "Kind of Website…" : {
 
     },
@@ -5667,7 +5766,13 @@
         }
       }
     },
+    "Last Changed" : {
+
+    },
     "Last checked %@" : {
+
+    },
+    "Last Name" : {
 
     },
     "Last published %@" : {
@@ -5899,6 +6004,9 @@
     "Loading site…" : {
 
     },
+    "Local Business" : {
+
+    },
     "Local Workers" : {
 
     },
@@ -5991,6 +6099,9 @@
     "Make the page in the other language first, with Page ▸ New Page." : {
 
     },
+    "Map Position" : {
+
+    },
     "Match a Logo…" : {
       "comment" : "Theme chooser: button that lets the owner choose a picture of their logo, to find themes that fit it."
     },
@@ -6003,14 +6114,23 @@
     "Menu" : {
 
     },
+    "Microdata" : {
+
+    },
     "Moods" : {
       "comment" : "Theme chooser: the heading over themes that give a feeling more than a time, such as Goth."
+    },
+    "More" : {
+
     },
     "More Formal" : {
       "comment" : "Block editor: suggests the selected text in a more formal tone."
     },
     "More Confident" : {
       "comment" : "Block editor: suggests the selected text in a more confident tone."
+    },
+    "More Properties" : {
+
     },
     "More than one choice" : {
 
@@ -6390,6 +6510,9 @@
     "No drafts for this site" : {
 
     },
+    "No element on this page has the ID “%@”." : {
+
+    },
     "No EmDash sites were found in your Cloudflare account." : {
 
     },
@@ -6726,6 +6849,9 @@
     "numbered list, steps" : {
       "comment" : "Block editor / menu: other words that find Ordered List. Give the words an owner may type in your language, with commas."
     },
+    "Offer" : {
+      "comment" : "Microdata: a price and the terms of a sale."
+    },
     "One choice" : {
 
     },
@@ -6972,6 +7098,9 @@
     "Opening GitHub…" : {
 
     },
+    "Opening Hours" : {
+
+    },
     "Opens" : {
 
     },
@@ -7023,6 +7152,12 @@
     "Ordered List" : {
       "comment" : "Format menu and block menus: the HTML element for a list with a number before each item."
     },
+    "Organization" : {
+
+    },
+    "Organizer" : {
+
+    },
     "Other Analytics" : {
 
     },
@@ -7035,13 +7170,28 @@
     "Other Models" : {
 
     },
+    "Other Name" : {
+
+    },
     "Other Options" : {
+
+    },
+    "Other Property" : {
+
+    },
+    "Other Property…" : {
 
     },
     "Other servers can't find %@ yet." : {
 
     },
     "Other Services" : {
+
+    },
+    "Other Type" : {
+
+    },
+    "Other Type…" : {
 
     },
     "Others will be able to join and post to it from any fediverse account." : {
@@ -7065,16 +7215,31 @@
     "Page width" : {
 
     },
+    "Part of" : {
+
+    },
     "Password hidden" : {
 
     },
     "Passwords you made for opening its files in other apps stop working, so make new ones." : {
 
     },
+    "Path to This Page" : {
+
+    },
     "PDF (print)" : {
 
     },
+    "Performer" : {
+
+    },
+    "Person" : {
+
+    },
     "Phone number" : {
+
+    },
+    "Phone Number" : {
 
     },
     "picture, photo" : {
@@ -7082,6 +7247,9 @@
     },
     "Pictures can't be pasted with text. To add one, drag its file onto the page." : {
       "comment" : "Block editor notice, also read by VoiceOver: the owner pasted something with pictures in it. Its text is on the page now."
+    },
+    "Place or Venue" : {
+
     },
     "PNG (image)" : {
 
@@ -7240,6 +7408,9 @@
     "Post" : {
 
     },
+    "Postal Address" : {
+
+    },
     "Posting Apps" : {
 
     },
@@ -7321,6 +7492,9 @@
     "Price" : {
 
     },
+    "Price Range" : {
+
+    },
     "Primary color" : {
 
     },
@@ -7345,10 +7519,16 @@
     "Probability variant wins" : {
 
     },
+    "Product" : {
+
+    },
     "Production Logs" : {
 
     },
     "Profile Links" : {
+
+    },
+    "Profile on Another Site" : {
 
     },
     "Progress: %lld of 3 steps complete" : {
@@ -7361,6 +7541,12 @@
 
     },
     "Promote the Variant" : {
+
+    },
+    "Properties" : {
+
+    },
+    "Property" : {
 
     },
     "Props" : {
@@ -7519,6 +7705,9 @@
     "Publish your site to start using this password. After that, type it when an app asks to sign in to your site." : {
 
     },
+    "Published" : {
+
+    },
     "Published %@" : {
 
     },
@@ -7618,13 +7807,25 @@
     "Question" : {
 
     },
+    "Questions and Answers" : {
+
+    },
     "quote, quotation, citation" : {
       "comment" : "Block editor / menu: other words that find Blockquote. Give the words an owner may type in your language, with commas."
+    },
+    "Rating" : {
+
+    },
+    "Rating Value" : {
+
     },
     "Received" : {
 
     },
     "Receive Messages" : {
+
+    },
+    "Recipe" : {
 
     },
     "Remove from Menu" : {
@@ -7642,8 +7843,14 @@
     "Renews automatically each year. Cloudflare charges your account up to 30 days before the domain expires." : {
 
     },
+    "Restaurant" : {
+
+    },
     "Reticulating angle brackets…" : {
       "comment" : "Joke: nonsense progress messages in city-building games."
+    },
+    "Review" : {
+
     },
     "RSL" : {
 
@@ -8067,6 +8274,12 @@
     "Say it in your own words, such as “I tune pianos”" : {
       "comment" : "New Site: the field under “What is your website for?”. It finds a kind of website by name or by a description."
     },
+    "Search engines can't read %@ from these words. They need the exact date or time, such as 2027-01-31 or 19:30." : {
+
+    },
+    "Search engines read the address of this element as the value of %@, not its words. Use this property on the element around it." : {
+
+    },
     "Search or describe a theme, such as “an old library in green”" : {
       "comment" : "Theme chooser: the field over the pictures of the themes. It finds a theme by name or by a description."
     },
@@ -8082,10 +8295,19 @@
     "Select a field to change it." : {
 
     },
+    "Select this item on the page" : {
+
+    },
     "Send the selected element with your next message" : {
 
     },
     "Sent with your message: %@" : {
+
+    },
+    "Service" : {
+
+    },
+    "Servings" : {
 
     },
     "Set a Budget Alert in Billable Usage" : {
@@ -8175,7 +8397,13 @@
     "Standard" : {
 
     },
+    "Start Date" : {
+
+    },
     "State or region" : {
+
+    },
+    "State or Region" : {
 
     },
     "Stop Allowing" : {
@@ -8187,7 +8415,13 @@
     "Stop showing %@ on your site?" : {
 
     },
+    "Store" : {
+      "comment" : "Microdata: a shop."
+    },
     "Street" : {
+
+    },
+    "Street and Number" : {
 
     },
     "Suggested kind of website: %@" : {
@@ -9150,6 +9384,9 @@
     "Teaching the baby to dance…" : {
       "comment" : "Joke: an animation of a dancing baby, 1996."
     },
+    "Tells search engines what this part of the page is about. Visitors don't see it." : {
+
+    },
     "Text on cards" : {
 
     },
@@ -9234,6 +9471,9 @@
     "These rules aren't a simple list, so you can change them only in DESIGN.md." : {
 
     },
+    "These words have no element of their own. Select the element around them." : {
+
+    },
     "This address starts with http. Your site can only show one that starts with https." : {
 
     },
@@ -9243,10 +9483,31 @@
     "This code runs the service's own program on your page, so Anglesite didn't add it. Look for an embed code that starts with “iframe”, or paste the address." : {
 
     },
+    "This couldn't be changed. Try again." : {
+
+    },
+    "This element has “%@”, but it isn't an item. Choose what it is, or remove this." : {
+
+    },
+    "This element has no “%@”, so the property has no value." : {
+
+    },
     "This form can't show all of this value. Change it in the file yourself." : {
 
     },
     "This form has no fields, so the site doesn't show it." : {
+
+    },
+    "This isn't a complete address. It starts with https:// or, for a book, urn:isbn:" : {
+
+    },
+    "This item" : {
+
+    },
+    "This item has an address of its own, but no type. Choose what it is." : {
+
+    },
+    "This item has types from two different vocabularies, and search engines read one. Choose what it is again." : {
 
     },
     "This looks like the logo of a well-known brand, so Anglesite doesn't match a theme to it. Choose any theme below." : {
@@ -9262,6 +9523,9 @@
 
     },
     "This page sets its own language." : {
+
+    },
+    "This property belongs to no item, so search engines ignore it. Select the element around it, and choose what that is." : {
 
     },
     "This site already keeps its history somewhere Anglesite doesn't know." : {
@@ -10132,7 +10396,13 @@
     "Type a keyword and press Return to search." : {
 
     },
+    "Type a name from schema.org, such as Bike Store, or the complete address of a type." : {
+
+    },
     "Type a short link after /q/. Use only letters, numbers, dashes and slashes." : {
+
+    },
+    "Type the name as schema.org writes it, such as openingHours. It has no spaces." : {
 
     },
     "Type the name your provider shows for this record, for example zmail or sig1._domainkey." : {
@@ -10369,6 +10639,9 @@
     "Valid" : {
 
     },
+    "Value" : {
+
+    },
     "Variable" : {
 
     },
@@ -10577,6 +10850,9 @@
 
     },
     "What counts as a win?" : {
+
+    },
+    "What Is Reviewed" : {
 
     },
     "What kind of website are you creating?" : {
@@ -10811,6 +11087,9 @@
 
     },
     "You signed in, but %@ still doesn't show you this feed." : {
+
+    },
+    "Your page repeats this element for each thing in a list, so a change applies to all of them." : {
 
     },
     "Your pages are unchanged." : {
@@ -11261,6 +11540,9 @@
     "ZIP or postal code" : {
 
     },
+    "ZIP or Postal Code" : {
+
+    },
     "Zone" : {
 
     },
@@ -11464,6 +11746,12 @@
       "comment" : "VoiceOver label for a page-quality check. Keep {category} and {message} exactly as written; they are replaced at run time with the category name and the problem."
     },
     "—" : {
+
+    },
+    "“%@” isn't a complete type. Choose what this element is again." : {
+
+    },
+    "“%@” can't be the name of a property, because it contains a period or a colon." : {
 
     },
     "“%@” sets its own language, so Anglesite can't change it here." : {
