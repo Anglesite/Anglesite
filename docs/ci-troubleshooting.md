@@ -728,6 +728,10 @@ What a red usually means:
   has a time limit, and it tries a build again when there is no compiler error.
   A yellow warning on a green run says that a second try was necessary. If all
   tries fail, run the job again.
+- **"Get the app's own git" fails.** `packaging/windows/get-git.ps1` downloads
+  the small git that the app brings from the Git for Windows releases on GitHub,
+  and the tests use it too. A wrong checksum means that the file changed: look
+  at the release's own page before you change the checksum in the script.
 - **"Install Swift" fails.** The installer comes from swift.org, and the step
   stops if Apple did not sign it. If swift.org is down, run the job again.
 
