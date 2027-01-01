@@ -283,7 +283,11 @@ public actor LinkArchiveKeeper {
         }
         await persist()
         guard !hasRecentCopy else { return Self.lookupPause }
-        await log(isSaved ? "the Internet Archive saved \(link.url)" : "the Internet Archive couldn't save \(link.url)")
+        if isSaved {
+            await log("the Internet Archive saved \(link.url)")
+        } else {
+            await log("the Internet Archive couldn't save \(link.url)", .warn)
+        }
         return Self.savePause
     }
 

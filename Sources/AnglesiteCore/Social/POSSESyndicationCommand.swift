@@ -225,13 +225,13 @@ public actor POSSESyndicationCommand {
             return nil
         case .failure(.tooLarge(let bytes)):
             await logCenter.append(
-                source: source, level: .info,
+                source: source, level: .warn,
                 text: "posse: skipped bluesky thumb — \(bytes) bytes exceeds the 1 MB limit (no downscaling yet)"
             )
             return nil
         case .failure(.unsupportedExtension(let ext)):
             await logCenter.append(
-                source: source, level: .info,
+                source: source, level: .warn,
                 text: "posse: skipped bluesky thumb — unrecognized image extension \"\(ext)\""
             )
             return nil

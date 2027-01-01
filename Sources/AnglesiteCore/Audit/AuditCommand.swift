@@ -100,7 +100,11 @@ public actor AuditCommand {
         // Build dist/ first. Streamed so the UI can show progress.
         switch await runBuild(siteID: siteID, siteDirectory: siteDirectory) {
         case .success: break
-        case .failure(let result): return result
+        case .failure(let result):
+            if case .failed(let reason, _, _) = result, !Task.isCancelled {
+                await logCenter.append(source: "audit:\(siteID)", level: .error, text: reason)
+            }
+            return result
         }
 
         // Run each runner in declared order. Failures are non-fatal at this layer.

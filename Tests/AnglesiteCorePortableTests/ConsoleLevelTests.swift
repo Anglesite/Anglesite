@@ -43,6 +43,15 @@ struct ConsoleLevelTests {
         ("src/pages/a.astro:3:1 - error ts(2304): Cannot find name 'x'.", .error),
         ("src/pages/a.astro:3:1 - warning ts(6133): 'x' is declared but never used.", .warn),
         (#"{"error":{"kind":"api","message":"no"}}"#, .error),
+        ("remote: error: GH006: Protected branch update failed for refs/heads/main.", .error),
+        ("remote: fatal: pack exceeds maximum allowed size", .error),
+        ("remote: warning: File big.mov is 60.00 MB", .warn),
+        ("ERROR: no space left on device", .error),
+        ("WARNING: the cache is old", .warn),
+        ("error during build:", .error),
+        ("[astro] sh: 1: astro: not found", .error),
+        ("\u{2718} the upload was refused", .error),
+        ("3:04:05 PM [INFO] [build] output: static", .info),
         ("[DEBUG] resolved 3 routes", .debug),
     ])
     func stated(text: String, level: ConsoleLevel) async {
@@ -58,6 +67,9 @@ struct ConsoleLevelTests {
         "what an Error: looks like, in the middle of a sentence",
         "src/components/ErrorPage.astro",
         #"{"jsonrpc":"2.0","result":{"text":"error: in the page"}}"#,
+        #"{"jsonrpc":"2.0","result":{"text":"\u{2718} [ERROR] in the page"}}"#,
+        #"{"text":"[WARN] and [INFO] and [DEBUG] in the page"}"#,
+        "| Feature | \u{2718} |",
         "",
     ])
     func unstated(text: String) async {
@@ -84,5 +96,19 @@ struct ConsoleLevelTests {
         let line = await center.snapshot().first
         #expect(line?.level == .error)
         #expect(line?.text == "fatal: no space")
+    }
+
+    @Test("A backup that fails has an error in its log") func failedBackup() async {
+        let siteID = UUID().uuidString
+        let backup = BackupCommand(
+            runner: { _, _ in .init(stdout: "", stderr: "", exitCode: 128) },
+            streamer: { _, _, _ in (0, "") })
+        let result = await backup.backup(siteID: siteID, siteDirectory: FileManager.default.temporaryDirectory)
+        guard case .failed(let reason, _) = result else {
+            Issue.record("expected the backup to fail: \(result)")
+            return
+        }
+        let lines = await LogCenter.shared.snapshot().filter { $0.source == "backup:\(siteID)" }
+        #expect(lines.map(\.text) == [reason] && lines.first?.level == .error)
     }
 }

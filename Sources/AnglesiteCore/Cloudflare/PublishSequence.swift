@@ -265,8 +265,10 @@ public struct PublishSequence: Sendable {
             _ = try? await configStore.update { @Sendable in $0.provisionedWorkerResources = resources }
         }
 
+        let result = provisioned.asDeployCommandResult
+        await logFailure(of: result, siteID: site.id)
         return .finished(Published(
-            result: provisioned.asDeployCommandResult, domainAttach: domainAttach.value,
+            result: result, domainAttach: domainAttach.value,
             inboxStorageFailed: inboxStorageFailed.value,
             catalog: catalog, activeWorkerIDs: plan.effectiveActiveIDs, cloudflareTarget: cloudflareTarget,
             site: site, details: details, websubProvisioned: websubProvisioned, activitypubProvisioned: hasActivityPub))
@@ -294,6 +296,25 @@ public struct PublishSequence: Sendable {
 
     /// Owner text already, so it is shown as it stands.
     static let otherHostReason = "Anglesite can't publish to GitHub Pages yet. Nothing was published, and your edits are saved. To publish this site, choose Cloudflare in its Settings, under Website ▸ Other Hosts."
+
+    /// Says in the log why the site isn't online, so that this doesn't depend on how a tool words it.
+    private func logFailure(of result: DeployCommand.Result, siteID: String) async {
+        let (level, text): (ConsoleLevel, String)
+        switch result {
+        case .failed(PublishCancellation.canceledReason, _): (level, text) = (.info, PublishCancellation.canceledReason)
+        case .failed(let reason, _): (level, text) = (.error, reason)
+        case .blocked(let failures, _):
+            // Only the kind of each problem: a message can name what must not leave the Mac.
+            let kinds = Set(failures.map(\.category.rawValue)).sorted().joined(separator: ", ")
+            (level, text) = (.error, "the safety check stopped the publish: \(kinds)")
+        case .workerNameConflict(let name):
+            (level, text) = (.error, "the Cloudflare account already has a Worker named \(name)")
+        case .domainConfigDrift(let findings):
+            (level, text) = (.error, "the domain's settings on Cloudflare don't match the site's: \(findings.count) difference(s)")
+        case .succeeded: return
+        }
+        await logCenter.append(source: "deploy:\(siteID)", level: level, text: text)
+    }
 
     private func refuse(_ reason: String, siteID: String) async -> Outcome {
         await logCenter.append(source: "deploy:\(siteID)", level: .error, text: reason)

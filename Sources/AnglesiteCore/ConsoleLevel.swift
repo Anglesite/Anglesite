@@ -97,25 +97,33 @@ extension ConsoleLevel {
         return .log
     }
 
-    /// The names of guest processes that the app puts before a line, such as `[astro] `.
-    private static let tags = #"^(?:\[[\w:-]+\] )*\s*"#
+    /// What can come before the level: the names of guest processes that the app puts there, such as
+    /// `[astro] `, and the word that git puts before a line of the server. A level in the middle of a
+    /// line is part of its text, such as a page in a reply of the MCP server.
+    private static let lead = #"^(?:\[[\w:-]+\] )*\s*(?:remote: )?"#
+
+    /// ``lead``, with the time and the symbol that Astro and cf put before a level in brackets.
+    private static let bracketLead = lead + #"(?:\d{1,2}:\d\d:\d\d(?: [AP]M)? )?(?:[✘▲] ?)?"#
 
     /// What to look for, most severe first. The plain words are a quick test, because most lines
     /// have none of them and a log can have thousands of lines.
     private static let statements: [(words: [String], pattern: String, level: ConsoleLevel)] = [
         // Astro, esbuild and cf put the level in brackets; npm, git and Node put it first; tsc and
         // `astro check` put it after the place in the file.
-        (["ERROR]", "✘"], #"\[ERROR\]|✘"#, .error),
-        (["npm ERR!", "npm error"], tags + #"npm (?:ERR!|error\b)"#, .error),
-        (["rror: ", "rror ["], tags + #"(?:Uncaught )?(?:error|[A-Z]\w*Error|Error)(?: \[\w+\])?: "#, .error),
-        (["fatal: "], tags + "fatal: ", .error),
-        ([#"{"error":{"#], tags + #"\{"error":\{"#, .error),
+        (["ERROR]", "✘"], bracketLead + #"(?:\[ERROR\]|(?<=✘|✘ ))"#, .error),
+        (["npm ERR!", "npm error"], lead + #"npm (?:ERR!|error\b)"#, .error),
+        (["rror: ", "rror [", "ERROR: "],
+         lead + #"(?:Uncaught )?(?:error|ERROR|[A-Z]\w*Error|Error)(?: \[\w+\])?: "#, .error),
+        (["error during build:"], lead + "error during build:", .error),
+        (["fatal: "], lead + "fatal: ", .error),
+        ([": not found", "command not found"], lead + #"sh: (?:line )?\d+: .+: (?:command )?not found$"#, .error),
+        ([#"{"error":{"#], lead + #"\{"error":\{"#, .error),
         (["error TS", "error ts("], #"\berror (?:TS\d|ts\()"#, .error),
-        (["WARN]", "WARNING]"], #"\[WARN(?:ING)?\]"#, .warn),
-        (["npm WARN", "npm warn"], tags + #"npm (?:WARN|warn)\b"#, .warn),
-        (["arning: "], tags + #"(?:\(node:\d+\) )?(?:\[\w+\] )?\w*[Ww]arning: "#, .warn),
+        (["WARN]", "WARNING]"], bracketLead + #"\[WARN(?:ING)?\]"#, .warn),
+        (["npm WARN", "npm warn"], lead + #"npm (?:WARN|warn)\b"#, .warn),
+        (["arning: ", "WARNING: "], lead + #"(?:\(node:\d+\) )?(?:\[\w+\] )?(?:\w*[Ww]arning|WARNING): "#, .warn),
         (["warning ts("], #"\bwarning ts\("#, .warn),
-        (["DEBUG]"], #"\[DEBUG\]"#, .debug),
-        (["INFO]"], #"\[INFO\]"#, .info),
+        (["DEBUG]"], bracketLead + #"\[DEBUG\]"#, .debug),
+        (["INFO]"], bracketLead + #"\[INFO\]"#, .info),
     ]
 }
