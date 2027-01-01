@@ -196,6 +196,17 @@ public enum SchemaVocabulary {
         return base + (known ?? name)
     }
 
+    /// The type `name` and each more general type that it is a kind of, but not Thing, which each type is.
+    static func generalTypes(of name: String) -> Set<String> {
+        var types: Set<String> = []
+        func add(_ name: String) {
+            guard name != "Thing", types.insert(name).inserted else { return }
+            if let entry = entriesByName[name] { entry.parents.forEach(add) } else if let parent = parentOfKind[name] { add(parent) }
+        }
+        add(name)
+        return types
+    }
+
     /// The types of the menu, by name.
     public static var menuTypes: [String] { entries.map(\.name).filter { !["Thing", "CreativeWork"].contains($0) } }
 

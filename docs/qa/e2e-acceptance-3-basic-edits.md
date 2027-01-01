@@ -160,6 +160,7 @@ Expected:
 - **Item ▸ Other Type…** with "bike store" gives `https://schema.org/BikeStore`, and the properties are those of a business.
 - In the file, change the type to `itemtype={type}` and add `const type = "https://schema.org/Person";` to the code at the top. **Item** is then dimmed, and a note says why.
 - A block of the site, such as the contact form, says that microdata can't be added to it here.
+- Fill in the business details in Website Settings, and open the page that shows them. Select the section around a heading with the name of the business, and choose **Item ▸ Local Business**. Give the heading the property **Name**. With the same name, a note on the section says that it doesn't need microdata. With another name, a note on the section and on the heading gives the name in Website Settings.
 - VoiceOver reads each row with its name and its value.
 
 ## Exit state for Part 4

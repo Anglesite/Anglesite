@@ -407,6 +407,33 @@ final class WYSIWYGCanvasController {
         return AstroMarkup.lockedMicrodata(onTagOf: markup)
     }
 
+    /// Reads what the page says to search engines, as the browser shows it: the JSON-LD, and the values of the
+    /// elements that have a property.
+    func readPageFacts() async -> PageFacts {
+        var attributes: [BlockId: String] = [:]
+        for (id, block) in model.blocks where !Microdata(of: block).properties.isEmpty {
+            switch model.microdataValue(of: id) {
+            case .attribute(let name, _): attributes[id] = name
+            case .text: attributes[id] = ""
+            case .item, nil: break
+            }
+        }
+        let reply = try? await webView?.callAsyncJavaScript(
+            """
+            const values = {};
+            for (const [id, attribute] of Object.entries(attributes)) {
+              const found = document.querySelectorAll(`[data-anglesite-block-id="${CSS.escape(id)}"]`);
+              if (found.length === 1) values[id] = attribute ? found[0].getAttribute(attribute) : found[0].textContent;
+            }
+            const scripts = document.querySelectorAll('script[type="application/ld+json"]');
+            return { values, scripts: Array.from(scripts, (script) => script.textContent) };
+            """,
+            arguments: ["attributes": attributes], in: nil, contentWorld: .defaultClient) as? [String: Any]
+        return PageFacts(
+            scripts: reply?["scripts"] as? [String] ?? [],
+            values: (reply?["values"] as? [String: Any] ?? [:]).compactMapValues { $0 as? String })
+    }
+
     /// Sends `envelope` to the transport verbatim and applies the result to `model` — the shared
     /// core of both `apply(_:)`'s `.op` case (which builds a fresh envelope from `model.version`)
     /// and `sendOp(_:)` (the `WYSIWYGHostTransport` conformance below, whose caller — the JS engine

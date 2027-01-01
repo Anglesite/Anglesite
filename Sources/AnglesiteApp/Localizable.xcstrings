@@ -11095,6 +11095,12 @@
     "Your pages are unchanged." : {
 
     },
+    "Your site already tells search engines about this on this page, so you don't need microdata for it." : {
+
+    },
+    "Your site already tells search engines that %@ is “%@”. Make the two the same." : {
+
+    },
     "Your site has a layout of its own, so its pages don't show links to other languages. Search engines still find them in the site map." : {
 
     },

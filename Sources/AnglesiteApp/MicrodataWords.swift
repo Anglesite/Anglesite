@@ -126,4 +126,9 @@ enum MicrodataWords {
             String(localized: "This element has no “\(attribute)”, so the property has no value.")
         }
     }
+
+    /// That the page says two different things, and what to do.
+    static func text(for difference: PageFacts.Difference) -> String {
+        String(localized: "Your site already tells search engines that \(property(difference.property)) is “\(difference.value)”. Make the two the same.")
+    }
 }

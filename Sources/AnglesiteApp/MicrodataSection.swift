@@ -224,17 +224,16 @@ struct MicrodataSection: View {
 
     @ViewBuilder private var notes: some View {
         let problems = model.problems
-        ForEach(problems, id: \.self) { problem in
-            Label {
-                Text(verbatim: MicrodataWords.text(for: problem)).font(.callout)
-            } icon: {
-                Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
-            }
-            .accessibilityElement(children: .combine)
-        }
+        ForEach(problems, id: \.self) { warning(MicrodataWords.text(for: $0)) }
         if problems.contains(where: { if case .needsItem = $0 { true } else { false } }) {
             Button("Remove") { Task { await model.removeItemParts() } }
                 .disabled(!model.canChange(Self.itemAttributes))
+        }
+        if let differences = model.differences {
+            ForEach(differences, id: \.self) { warning(MicrodataWords.text(for: $0)) }
+            if differences.isEmpty {
+                note("Your site already tells search engines about this on this page, so you don't need microdata for it.")
+            }
         }
         if let failure = model.failure { Text(verbatim: failure).font(.callout).foregroundStyle(.secondary) }
         if model.isRepeated {
@@ -245,6 +244,15 @@ struct MicrodataSection: View {
         } else if model.locked?.isEmpty == false {
             note("Anglesite can't change all of this element without a risk to the page's own code.")
         }
+    }
+
+    private func warning(_ text: String) -> some View {
+        Label {
+            Text(verbatim: text).font(.callout)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func note(_ text: LocalizedStringKey) -> some View {

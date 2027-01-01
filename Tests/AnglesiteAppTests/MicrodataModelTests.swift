@@ -158,4 +158,24 @@ private actor RefusingTransport: WYSIWYGHostTransport {
     func onModelUpdate(_ listener: @escaping @Sendable (BlockModel) -> Void) async -> @Sendable () -> Void {
         await page.onModelUpdate(listener)
     }
+
+    @Test("a difference from the page's JSON-LD shows after the page is read")
+    func differences() async {
+        let controller = Self.controller(Self.page(
+            section: ["itemscope": "", "itemtype": Self.business], title: ["itemprop": "name"]))
+        let business = #"{"@type":"LocalBusiness","name":"Old Quad Bikes"}"#
+        func model(_ block: BlockId, name: String) -> MicrodataModel {
+            MicrodataModel(controller: controller, blockId: block) { PageFacts(scripts: [business], values: ["h": name]) }
+        }
+
+        let other = model("h", name: "Old Quad Cycles")
+        #expect(other.differences == nil)
+        await other.readSource()
+        #expect(other.value == .text("Old Quad Cycles"))
+        #expect(other.differences?.map(MicrodataWords.text(for:)).first?.contains("Old Quad Bikes") == true)
+
+        let same = model("s", name: "Old Quad Bikes")
+        await same.readSource()
+        #expect(same.differences == [])
+    }
 }

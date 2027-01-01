@@ -32,10 +32,15 @@ final class MicrodataModel {
     private(set) var isUnreadable = false
     /// Why the last change didn't land, in owner terms.
     private(set) var failure: String?
+    /// What the page says when the browser shows it.
+    private var facts = PageFacts()
+    @ObservationIgnored private let readFacts: () async -> PageFacts
 
-    init(controller: WYSIWYGCanvasController, blockId: BlockId) {
+    /// - Parameter readFacts: Reads the page. `nil` reads the one in the canvas.
+    init(controller: WYSIWYGCanvasController, blockId: BlockId, readFacts: (() async -> PageFacts)? = nil) {
         self.controller = controller
         self.blockId = blockId
+        self.readFacts = readFacts ?? { [weak controller] in await controller?.readPageFacts() ?? PageFacts() }
     }
 
     private var node: BlockNode? { controller.model.blocks[blockId] }
@@ -56,8 +61,11 @@ final class MicrodataModel {
     /// What the items that the element belongs to are.
     var itemTypes: [String] { items.flatMap { types(of: $0) } }
 
-    var value: MicrodataValue? { controller.model.microdataValue(of: blockId) }
-    var problems: [MicrodataProblem] { controller.model.microdataProblems(of: blockId) }
+    var value: MicrodataValue? { facts.value(of: blockId, on: controller.model) }
+    var problems: [MicrodataProblem] { controller.model.microdataProblems(of: blockId, value: value) }
+    /// Where the page's JSON-LD says something else. Empty when the page already says the same about this item,
+    /// and `nil` when it says nothing about it.
+    var differences: [PageFacts.Difference]? { facts.differences(for: blockId, on: controller.model) }
     var isRepeated: Bool { controller.model.isRepeated(blockId) }
 
     /// The names of the properties that the item has on the page, each one once.
@@ -86,13 +94,16 @@ final class MicrodataModel {
     /// Whether the owner can change all of `attributes` now.
     func canChange(_ attributes: Set<MicrodataAttribute>) -> Bool { locked.map { $0.isDisjoint(with: attributes) } ?? false }
 
-    /// Reads which attributes the page's own code sets. Until then no control is on.
+    /// Reads what the page says, and which attributes its own code sets. Until then no control is on.
     func readSource() async {
         guard availability == .element else { return }
         let read = await controller.lockedMicrodata(of: blockId)
         guard !Task.isCancelled else { return }
         locked = read
         isUnreadable = read == nil
+        let facts = await readFacts()
+        guard !Task.isCancelled else { return }
+        self.facts = facts
     }
 
     // MARK: - Changes

@@ -212,6 +212,12 @@ public enum MicrodataProblem: Equatable, Hashable, Sendable {
 extension BlockModel {
     /// What is wrong with the microdata of the element `id`, with the rules of the HTML standard.
     public func microdataProblems(of id: BlockId) -> [MicrodataProblem] {
+        microdataProblems(of: id, value: microdataValue(of: id))
+    }
+
+    /// What is wrong with the microdata of the element `id`, which gives `value` on the page. With `nil`,
+    /// nothing is said about the value.
+    public func microdataProblems(of id: BlockId, value: MicrodataValue?) -> [MicrodataProblem] {
         guard let block = blocks[id] else { return [] }
         let microdata = Microdata(of: block)
         var problems: [MicrodataProblem] = []
@@ -236,7 +242,7 @@ extension BlockModel {
             .map(MicrodataProblem.invalidProperty)
         let items = microdataItems(holding: id)
         if items.isEmpty { problems.append(.belongsToNoItem) }
-        guard let value = microdataValue(of: id) else { return problems }
+        guard let value else { return problems }
         if case .attribute(let name, let text) = value, (text ?? "").isEmpty { problems.append(.noValue(attribute: name)) }
 
         let types = items.compactMap { blocks[$0] }.flatMap { Microdata(of: $0).types }
