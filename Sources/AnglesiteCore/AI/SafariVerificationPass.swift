@@ -124,7 +124,7 @@ public actor SafariVerificationPass {
             // A cancelled pass just stops; it is not a bridge failure to report.
             throw CancellationError()
         } catch {
-            await log("tools/list failed — aborting pass: \(error)", stream: .stderr)
+            await log("tools/list failed — aborting pass: \(error)", level: .error)
             throw PassError.toolListUnavailable((error as? LocalizedError)?.errorDescription ?? String(describing: error))
         }
         let availableNames = Set(tools.map(\.name))
@@ -133,7 +133,7 @@ public actor SafariVerificationPass {
         }
 
         guard let navigateTool = resolvedName(for: .navigate) else {
-            await log("navigate tool not found in tools/list — aborting pass", stream: .stderr)
+            await log("navigate tool not found in tools/list — aborting pass", level: .error)
             throw PassError.navigateToolUnavailable
         }
         do {
@@ -142,7 +142,7 @@ public actor SafariVerificationPass {
                 arguments: .object(["url": .string(previewURL.absoluteString)])
             )
         } catch {
-            await log("navigate call failed: \(error)", stream: .stderr)
+            await log("navigate call failed: \(error)", level: .error)
             throw PassError.navigateFailed("\(error)")
         }
 
@@ -247,13 +247,13 @@ public actor SafariVerificationPass {
             guard decoded.count <= Self.screenshotByteCap else {
                 await log(
                     "screenshot exceeded \(Self.screenshotByteCap)-byte cap (\(decoded.count) bytes) — dropped",
-                    stream: .stderr
+                    level: .warn
                 )
                 return .unavailable(reason: "screenshot exceeded \(Self.screenshotByteCap)-byte cap")
             }
             // Never log the base64 payload itself (#1944's resolved default 5) — only a one-line
             // summary, so the Debug pane stays readable.
-            await log("screenshot captured (\(decoded.count) bytes)", stream: .stdout)
+            await log("screenshot captured (\(decoded.count) bytes)", level: .info)
             return .available(decoded)
         } catch {
             return .unavailable(reason: "\(error)")
@@ -299,7 +299,7 @@ public actor SafariVerificationPass {
         return array.compactMap { JSONValue.from($0) }
     }
 
-    private func log(_ text: String, stream: LogCenter.Stream) async {
-        await logCenter.append(source: "safari-mcp", stream: stream, text: text)
+    private func log(_ text: String, level: ConsoleLevel) async {
+        await logCenter.append(source: "safari-mcp", level: level, text: text)
     }
 }

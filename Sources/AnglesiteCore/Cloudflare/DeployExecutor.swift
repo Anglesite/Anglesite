@@ -267,7 +267,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
                     let detail = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
                     return .failure(PublishCheckout.PrepareError(detail.isEmpty ? "exit \(result.exitCode)" : detail))
                 }
-                await logCenter.append(source: source, stream: .stdout, text: "\(earlier == nil ? "publishing committed work" : "building an earlier version again") at \(commit)")
+                await logCenter.append(source: source, level: .info, text: "\(earlier == nil ? "publishing committed work" : "building an earlier version again") at \(commit)")
                 return .success(commit)
             } catch {
                 return .failure(PublishCheckout.PrepareError("\(error)"))
@@ -290,7 +290,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
                 environment: [:], workingDirectory: PublishCheckout.workingCopy,
                 logCenter: logCenter, source: source)
         } catch {
-            await logCenter.append(source: source, stream: .stderr, text: "couldn't remove the publish checkout: \(error)")
+            await logCenter.append(source: source, level: .warn, text: "couldn't remove the publish checkout: \(error)")
         }
     }
 
@@ -403,17 +403,17 @@ public struct ContainerDeployExecutor: DeployExecutor {
         } catch {
             continuation.finish()
             _ = await drain.value
-            await logCenter.append(source: source, stream: .stderr,
+            await logCenter.append(source: source, level: .warn,
                                    text: "\(Self.noManifestPrefix)couldn't run scripts/asset-manifest.ts: \(error)")
             return nil
         }
         guard result.exitCode == 0 else {
-            await logCenter.append(source: source, stream: .stderr,
+            await logCenter.append(source: source, level: .warn,
                                    text: "\(Self.noManifestPrefix)scripts/asset-manifest.ts exited with code \(result.exitCode)")
             return nil
         }
         guard let manifest = Self.parseAssetManifest(result.stdout) else {
-            await logCenter.append(source: source, stream: .stderr,
+            await logCenter.append(source: source, level: .warn,
                                    text: "\(Self.noManifestPrefix)scripts/asset-manifest.ts printed something other than a manifest")
             return nil
         }
@@ -475,7 +475,7 @@ public struct ContainerDeployExecutor: DeployExecutor {
             reason = "\(error)"
         }
         await logCenter.append(
-            source: source, stream: .stderr,
+            source: source, level: .warn,
             text: "couldn't read the published security headers, so the domain check can't compare them: \(reason)")
         return nil
     }
@@ -605,9 +605,9 @@ public struct ContainerDeployExecutor: DeployExecutor {
                 control: control, siteID: siteID, argv: argv, environment: [:],
                 workingDirectory: guestDirectory, logCenter: logCenter, source: source)
             guard result.exitCode != 0 else { return }
-            await logCenter.append(source: source, stream: .stderr, text: "\(failure) (exit \(result.exitCode))")
+            await logCenter.append(source: source, level: .warn, text: "\(failure) (exit \(result.exitCode))")
         } catch {
-            await logCenter.append(source: source, stream: .stderr, text: "\(failure): \(error)")
+            await logCenter.append(source: source, level: .warn, text: "\(failure): \(error)")
         }
     }
 

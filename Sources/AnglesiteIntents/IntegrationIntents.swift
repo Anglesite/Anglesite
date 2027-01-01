@@ -54,7 +54,7 @@ private func applyIntegration(
             return IntegrationDialogs.applied(integration: name ?? integrationID, siteName: site.displayName)
         case .failed(let step, let problem, let detail):
             await LogCenter.shared.append(
-                source: "shortcuts:\(site.id)", stream: .stderr,
+                source: "shortcuts:\(site.id)", level: .error,
                 text: "\(id.rawValue) setup stopped at \(step): \(detail)")
             return IntegrationDialogs.applyFailed(problem)
         default:

@@ -246,6 +246,6 @@ public struct PublishHistoryRecorder: Sendable {
     }
 
     private func log(_ publish: Publish, _ text: String) async {
-        await logCenter.append(source: publish.logSource, stream: .stderr, text: text)
+        await logCenter.append(source: publish.logSource, level: .warn, text: text)
     }
 }

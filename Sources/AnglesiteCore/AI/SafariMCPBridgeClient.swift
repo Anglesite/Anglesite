@@ -144,13 +144,13 @@ public actor SafariMCPBridgeClient {
                 protocolVersion: connection.protocolVersion
             )
             await logCenter.append(
-                source: "safari-mcp", stream: .stdout,
+                source: "safari-mcp", level: .info,
                 text: "Connected to \(info.name)\(info.version.map { " \($0)" } ?? "") at \(endpoint.absoluteString) (MCP \(info.protocolVersion))"
             )
             return info
         } catch {
             await logCenter.append(
-                source: "safari-mcp", stream: .stderr,
+                source: "safari-mcp", level: .error,
                 text: "Failed to connect to Safari MCP bridge at \(endpoint.absoluteString): \(error)"
             )
             self.client = nil

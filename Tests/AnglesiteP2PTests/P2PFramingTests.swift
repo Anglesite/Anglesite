@@ -45,7 +45,7 @@ import AnglesiteCore
             .deployRequest(id: "a", replacesEarlierVersion: true),
             .deployStop(id: "a"),
             .deployEvent(id: "a", update: .step(phase: "building")),
-            .deployEvent(id: "a", update: .log(text: "a \u{1B}[31mline\u{1B}[0m", isError: true)),
+            .deployEvent(id: "a", update: .log(text: "a \u{1B}[31mline\u{1B}[0m", level: .error)),
             .deployEvent(id: "a", update: .finished(.needsAnswer(question: "Replace it?"))),
             .deployEvent(id: "a", update: .finished(.notPublished(
                 reason: "Not yet.", findings: [.init(message: "An email address", file: "index.html")]))),

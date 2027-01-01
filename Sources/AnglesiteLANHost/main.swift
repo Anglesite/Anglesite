@@ -123,7 +123,7 @@ struct AnglesiteLANHost {
     private static func streamLogs() async {
         let subscription = await LogCenter.shared.subscribe()
         for await line in subscription.stream {
-            print("[\(line.source)/\(line.stream)] \(line.text)")
+            print("[\(line.source)/\(line.level.rawValue)] \(line.text)")
         }
     }
 

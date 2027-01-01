@@ -160,7 +160,7 @@ struct AuditCommandTests {
         #expect(tail.allSatisfy { $0.source == "audit:site:build" },
                 "logTail must only contain this build's output, not unrelated LogCenter sources")
         #expect(tail.contains { $0.stream == .stderr },
-                "stderr stream metadata must be preserved so the sheet can color it red")
+                "the pipe of each line must be preserved")
     }
 
     @Test("Fails when the build resolver reports unavailable")

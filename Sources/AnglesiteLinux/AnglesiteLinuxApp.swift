@@ -71,7 +71,7 @@ struct AnglesiteLinuxApp: App {
                     Task.detached {
                         let subscription = await LogCenter.shared.subscribe()
                         for await line in subscription.stream {
-                            FileHandle.standardError.write(Data("[\(line.source)] \(line.text)\n".utf8))
+                            FileHandle.standardError.write(Data("[\(line.source)/\(line.level.rawValue)] \(line.text)\n".utf8))
                         }
                     }
                     // Ctrl+C / kill must tear the container down exactly like the window
@@ -204,7 +204,7 @@ struct AnglesiteLinuxApp: App {
     /// until the shell grows a debug pane. The status page shows only the summary.
     static func logDetail(_ failure: ShellFailureCopy.Failure) async {
         guard let detail = failure.detail else { return }
-        await LogCenter.shared.append(source: "shell", stream: .stderr, text: detail)
+        await LogCenter.shared.append(source: "shell", level: .error, text: detail)
     }
 
     /// Shared teardown for the window close-box and SIGINT/SIGTERM: stop the site container

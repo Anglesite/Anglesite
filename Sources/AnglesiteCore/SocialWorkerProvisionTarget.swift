@@ -184,7 +184,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
             turnstileSecret = widget.secret
         } catch {
             await LogCenter.shared.append(
-                source: "worker-provision:\(context.siteID)", stream: .stderr,
+                source: "worker-provision:\(context.siteID)", level: .warn,
                 text: "couldn't prepare Turnstile for the forms, so this publish doesn't change it: \(error)")
         }
     }
@@ -304,7 +304,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
                     // without it. The caller tells the owner, and the next publish tries again.
                     inboxStorageFailed = true
                     await LogCenter.shared.append(
-                        source: source, stream: .stderr,
+                        source: source, level: .warn,
                         text: "couldn't make the storage for messages, so this publish goes on without Inbox Capture")
                 }
             }
@@ -509,7 +509,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
                     siteID: context.siteID, secretStore: signInSecretStore)
             } catch {
                 await LogCenter.shared.append(
-                    source: source, stream: .stderr,
+                    source: source, level: .warn,
                     text: "couldn't prepare the key for notifications to Mastodon apps, so they get none yet: \(error)")
             }
         }
@@ -528,7 +528,7 @@ public actor SocialWorkerProvisionTarget: DeployTarget {
             try OwnerSignIn.didSend(password: password, siteID: siteID, secretStore: signInSecretStore)
         } catch {
             await LogCenter.shared.append(
-                source: "worker-provision:\(siteID)", stream: .stderr,
+                source: "worker-provision:\(siteID)", level: .warn,
                 text: "the site has its owner password, but this Mac couldn't record that: \(error)")
         }
     }
