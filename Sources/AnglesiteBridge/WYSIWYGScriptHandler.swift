@@ -21,6 +21,8 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
     private let onTextEditingChanged: (@Sendable (Bool, Double) -> Void)?
     private let onSlashMenu: (@Sendable (WYSIWYGSlashMenu.Update) -> Void)?
     private let onTextBar: (@Sendable (WYSIWYGTextBar.Update) -> Void)?
+    private let onTextLayout: (@Sendable (WYSIWYGTextLayout.Update) -> Void)?
+    private let onEditFormula: (@Sendable (BlockId?) -> Void)?
     private let onFocusInspectorRequested: (@Sendable (WYSIWYGOpsDispatcher.FocusDirection, BlockId) -> Void)?
 
     /// - Parameters:
@@ -37,6 +39,8 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
     ///     canvas's block Cut/Paste.
     ///   - onSlashMenu: Shows, updates or closes the native `/` list (#2831).
     ///   - onTextBar: Shows, updates or closes the bar over selected text (#2831).
+    ///   - onTextLayout: Takes the alignment and the direction of the selected text, for the Format menu.
+    ///   - onEditFormula: Opens the Equation sheet.
     ///   - onFocusInspectorRequested: Moves AppKit focus into the native inspector (#1616).
     public init(
         transport: (any WYSIWYGHostTransport)?,
@@ -47,6 +51,8 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
         onTextEditingChanged: (@Sendable (Bool, Double) -> Void)? = nil,
         onSlashMenu: (@Sendable (WYSIWYGSlashMenu.Update) -> Void)? = nil,
         onTextBar: (@Sendable (WYSIWYGTextBar.Update) -> Void)? = nil,
+        onTextLayout: (@Sendable (WYSIWYGTextLayout.Update) -> Void)? = nil,
+        onEditFormula: (@Sendable (BlockId?) -> Void)? = nil,
         onFocusInspectorRequested: (@Sendable (WYSIWYGOpsDispatcher.FocusDirection, BlockId) -> Void)? = nil
     ) {
         self.transport = transport
@@ -57,6 +63,8 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
         self.onTextEditingChanged = onTextEditingChanged
         self.onSlashMenu = onSlashMenu
         self.onTextBar = onTextBar
+        self.onTextLayout = onTextLayout
+        self.onEditFormula = onEditFormula
         self.onFocusInspectorRequested = onFocusInspectorRequested
         super.init()
     }
@@ -75,6 +83,8 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
         let onTextEditingChanged = self.onTextEditingChanged
         let onSlashMenu = self.onSlashMenu
         let onTextBar = self.onTextBar
+        let onTextLayout = self.onTextLayout
+        let onEditFormula = self.onEditFormula
         let onFocusInspectorRequested = self.onFocusInspectorRequested
         Task {
             switch await WYSIWYGOpsDispatcher.dispatch(body: body, via: transport, handlers: handlers) {
@@ -88,6 +98,10 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
                 onSlashMenu?(update)
             case .textBar(let update):
                 onTextBar?(update)
+            case .textLayout(let update):
+                onTextLayout?(update)
+            case .editFormula(let blockId):
+                onEditFormula?(blockId)
             case .focusInspector(let direction, let blockId):
                 onFocusInspectorRequested?(direction, blockId)
             case .log(let message, let isWarning):

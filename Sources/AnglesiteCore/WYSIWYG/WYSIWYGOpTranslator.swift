@@ -152,6 +152,7 @@ public enum WYSIWYGOpTranslator {
     private static func replacement(for new: NewBlock) -> ComponentStructureEditBuilder.ReplacementNode {
         let node = new.node
         if new.existing { return .existing(nodeId: node.id) }
+        if let math = node.math { return .raw(markup: math) }
         let kind: ComponentStructureEditBuilder.ReplacementNode.Kind
         if let manifestName = node.manifestName {
             kind = .manifestBlock(manifestName)
