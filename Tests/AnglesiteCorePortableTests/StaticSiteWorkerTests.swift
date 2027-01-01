@@ -148,7 +148,7 @@ import AnglesiteSiteModel
         try #require(before[new] == nil && before[old] != nil)
         let site = try OlderSite([
             "package.json": package, "package-lock.json": "{}\n", "tsconfig.json": try Self.current("tsconfig.json"),
-            "utm-codes.json": "[]\n",
+            "utm-codes.json": "[]\n", "forms.json": "[]\n",
         ])
         #expect(!StaticSiteWorker.isAppOwned(sourceDirectory: site.source, templateRoot: Self.template))
 
@@ -177,6 +177,7 @@ import AnglesiteSiteModel
         #expect(site.read("package.json") == (try Self.current("package.json")))
         #expect(StaticSiteWorker.excludesWorker(try #require(site.read("tsconfig.json"))))
         #expect(site.read("utm-codes.json") == "[]\n")
+        #expect(site.read("forms.json") == "[]\n")
         #expect(site.read(".gitignore")?.contains("\nworker/experiments.json\n") == true)
         #expect(site.read("worker/subscribe-worker.js") == "// an integration's\n")
         // Only the file that the owner changed is reported as changed.
@@ -323,6 +324,22 @@ import AnglesiteSiteModel
         #expect(site.read("worker/worker.ts") == nil)
         #expect(site.read("worker/mcp-server.ts") == nil)
         #expect(site.read("utm-codes.json") == nil)
+        #expect(site.read("forms.json") == nil)
+    }
+
+    /// The Worker imports the owner's lists. A list that is there is the owner's, so it stays.
+    @Test func aSiteGetsOnlyTheListsThatItDoesNotHave() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("data-files-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let campaigns = folder.appendingPathComponent("utm-codes.json")
+        try "[{}]\n".write(to: campaigns, atomically: true, encoding: .utf8)
+        var changed: [String] = []
+        try StaticSiteWorker.addDataFiles(sourceDirectory: folder, changed: &changed)
+        try StaticSiteWorker.addDataFiles(sourceDirectory: folder, changed: &changed)
+        #expect(changed == ["forms.json"])
+        #expect(try String(contentsOf: campaigns, encoding: .utf8) == "[{}]\n")
+        #expect(try String(contentsOf: folder.appendingPathComponent("forms.json"), encoding: .utf8) == "[]\n")
     }
 
     @Test(arguments: [
@@ -537,6 +554,6 @@ import AnglesiteSiteModel
     @Test func theTemplateIsReadyForItsOwnWorker() throws {
         #expect(StaticSiteWorker.excludesWorker(try Self.current("tsconfig.json")))
         #expect(StaticSiteWorker.writesWorkerImports(try Self.current("package.json")))
-        #expect(try Self.current("utm-codes.json") == "[]\n")
+        for path in StaticSiteWorker.dataFiles { #expect(try Self.current(path) == "[]\n") }
     }
 }

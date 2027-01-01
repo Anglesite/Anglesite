@@ -53,6 +53,7 @@ is `\(.applicationName)` at runtime.
 | 20 | Start a design interview | `StartDesignInterviewIntent` | "Design my site …" | read-only | no | — (opens UI) |
 | 21 | Edit this site (iPhone, iPad) | `EditSiteIntent` | *(no phrase — Shortcuts)* | read-only | no | — (opens UI) |
 | 22 | Get help with a site (Mac) | `SiteHelpIntent` | *(no phrase — Shortcuts)* | read-only | no | text |
+| 23 | Start a new site from what it is for (Mac) | `NewSiteIntent` | *(no phrase — Shortcuts)* | read-only | no | — (opens UI) |
 
 † `EditContentIntent.perform()` calls `requestConfirmation` before any write (the dry-run →
 confirm → apply flow). See `EditContentIntentFlowTests` / `EditContentIntentCancelTests`.

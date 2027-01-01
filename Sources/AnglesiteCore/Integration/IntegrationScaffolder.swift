@@ -32,6 +32,9 @@ public actor IntegrationScaffolder {
         /// A page no longer has the marker where the integration goes — usually because the
         /// owner edited that part of the layout.
         case placeNotFound
+        /// The site doesn't have the page where the integration goes. An imported site has its own home
+        /// page in place of the one from the template.
+        case pageNotFound
         /// The site's settings file couldn't be saved.
         case couldNotSaveSettings
         /// The site is no longer in Anglesite's list (removed or moved since the wizard opened).
@@ -69,8 +72,8 @@ public actor IntegrationScaffolder {
         for w in plan.warnings { emit(.warning(step: "plan", message: w.message)) }
         // Check every injection before writing anything, so a missing place stops the setup
         // with the site unchanged rather than half-written (#2465 review).
-        if let (rel, failure) = preflightInjections(plan, in: source) {
-            return emit(.failed(step: "writingFiles", problem: .placeNotFound, detail: "\(rel): \(failure)"))
+        if let (problem, detail) = preflightInjections(plan, in: source) {
+            return emit(.failed(step: "writingFiles", problem: problem, detail: detail))
         }
         emit(.writingFiles)
         for step in plan.steps {
@@ -144,9 +147,9 @@ public actor IntegrationScaffolder {
 
     /// Runs every `.injectAnchor` step in memory, in plan order, against the files as they will
     /// be when that step runs: the file on disk, or the plan's own `.createFile` contents when it
-    /// doesn't exist yet. Returns the first file and failure, or `nil` when every place exists.
-    /// A file it can't read is left to the real step, which reports the I/O error.
-    private func preflightInjections(_ plan: OperationPlan, in source: URL) -> (String, MarkerInjector.Failure)? {
+    /// doesn't exist yet. Returns the first problem and its detail, or `nil` when every place exists.
+    /// A file that exists and that it can't read is left to the real step, which reports the I/O error.
+    private func preflightInjections(_ plan: OperationPlan, in source: URL) -> (SetupProblem, String)? {
         var files: [String: String] = [:]
         func current(_ rel: String) -> String? {
             files[rel] ?? (try? String(contentsOf: source.appendingPathComponent(rel), encoding: .utf8))
@@ -157,10 +160,13 @@ public actor IntegrationScaffolder {
                 // An existing file wins: the real step keeps the owner's copy.
                 files[rel] = current(rel) ?? contents
             case .injectAnchor(let rel, let anchor, let id, let snippet, let style):
-                guard let content = current(rel) else { continue }
+                guard let content = current(rel) else {
+                    if fileManager.fileExists(atPath: source.appendingPathComponent(rel).path) { continue }
+                    return (.pageNotFound, rel)
+                }
                 switch MarkerInjector.inject(snippet: snippet, withID: id, atAnchor: anchor, into: content, style: style) {
                 case .success(let updated): files[rel] = updated
-                case .failure(let failure): return (rel, failure)
+                case .failure(let failure): return (.placeNotFound, "\(rel): \(failure)")
                 }
             case .appendLine, .upsertConfig, .addCSP, .enableInboxCapture:
                 continue
@@ -171,9 +177,11 @@ public actor IntegrationScaffolder {
 
     /// SHA-256 of the versions of a staged file that earlier releases shipped, for the files whose
     /// new version a setup needs: with the old contact form, a site that moves from Formspree to its
-    /// own Worker would show a form that goes nowhere.
+    /// own Worker would show a form that goes nowhere, and with the old menu, a site's folders of links
+    /// would not show.
     private static let earlierVersions: [String: Set<String>] = [
         "src/components/ContactForm.astro": ["d6fb17cafaa5e0a92c6764840c3193171890b366859b9fa5a887ab7fd355ad83"],
+        "src/components/Nav.astro": ["a8c4fb2199808faa18f5fd3f87cf4ebbee8e83ead29a33f924930f437fb757c4"],
     ]
 
     /// Whether `contents` is byte for byte a file that Anglesite shipped before, so replacing it loses

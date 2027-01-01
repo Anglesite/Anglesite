@@ -119,4 +119,29 @@ struct WindowRouterTests {
         #expect(!router.consumeBlockedPublishDetailsRequest(for: "siteA"))   // consumed once → false
         #expect(router.consumeNavigation(for: "siteA") == nil)               // the preview route is untouched
     }
+
+    @Test("a new site request carries the owner's words once, and a plain one has none")
+    func newSiteRequestCarriesThePurpose() {
+        let router = freshRouter()
+        router.requestNewSite(purpose: "I tune pianos")
+        #expect(router.newSiteRequested)
+        #expect(router.consumeNewSiteRequest() == "I tune pianos")
+        #expect(!router.newSiteRequested && router.consumeNewSiteRequest().isEmpty)
+
+        router.requestNewSite(purpose: "I tune pianos")
+        router.requestNewSite()   // File ▸ New Site, before the launcher took the first request
+        #expect(router.consumeNewSiteRequest().isEmpty)
+    }
+
+    #if os(macOS)
+    @Test("Start a New Site asks for the window with the owner's words, and makes nothing")
+    func newSiteIntentRequestsTheWindow() async throws {
+        let router = freshRouter()
+        var intent = NewSiteIntent()
+        intent.purpose = "I tune pianos"
+        _ = try await intent.perform()
+        #expect(router.newSiteRequested)
+        #expect(router.consumeNewSiteRequest() == "I tune pianos")
+    }
+    #endif
 }

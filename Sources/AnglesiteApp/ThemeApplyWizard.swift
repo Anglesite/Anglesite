@@ -360,7 +360,7 @@ private struct DesignFileSwatches: View {
 }
 
 /// "Aa" drawn in a pairing's colours — the owner judges readability by eye, not by ratio.
-private struct ContrastSample: View {
+struct ContrastSample: View {
     let foreground: String
     let background: String
 

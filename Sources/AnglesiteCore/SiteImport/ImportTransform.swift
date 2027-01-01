@@ -148,7 +148,8 @@ public enum ImportTransform {
         now: Date, onStep: @Sendable (ImportStep) -> Void
     ) throws -> ImportReport {
         onStep(.classifying(itemCount: resolved.items.count))
-        let classified = ContentClassifier.classify(resolved, now: now)
+        let all = ContentClassifier.classify(resolved, now: now)
+        let classified = all.filter { !$0.isLeftOut }
 
         var writeProblems: [ImportProblem] = []
         let (writtenPaths, installedImagePaths) = writeContent(
@@ -156,7 +157,8 @@ public enum ImportTransform {
             sourceDirectory: sourceDirectory, now: now,
             writeProblems: &writeProblems, onStep: onStep)
 
-        let redirectEntries = RedirectsEmitter.entries(for: classified)
+        // A draft has no address yet that an old link could open.
+        let redirectEntries = RedirectsEmitter.entries(for: classified.filter { !$0.item.hadPassword })
         onStep(.writingRedirects(count: redirectEntries.count))
         writeRedirects(redirectEntries, sourceDirectory: sourceDirectory,
                        writeProblems: &writeProblems, onStep: onStep)
@@ -167,13 +169,25 @@ public enum ImportTransform {
                         writeProblems: &writeProblems, onStep: onStep)
 
         let plan = ImportPlanBuilder.plan(resolved: resolved, classified: classified, seeds: seeds)
-        let report = ImportReport(plan: plan, writtenPaths: writtenPaths,
+        var report = ImportReport(plan: plan, writtenPaths: writtenPaths,
                                   installedImagePaths: installedImagePaths,
                                   redirects: redirectEntries, writeProblems: writeProblems)
+        let drafts = classified.filter {
+            $0.item.hadPassword && writtenPaths.contains(ImportEmitter.emission(for: $0, now: now).relativePath)
+        }
+        if !drafts.isEmpty { report.passwordDrafts = drafts.map(name(of:)) }
+        let leftOut = all.filter(\.isLeftOut)
+        if !leftOut.isEmpty { report.passwordItemsLeftOut = leftOut.map(name(of:)) }
 
         onStep(.savingReport)
         try report.save(to: configDirectory)
         return report
+    }
+
+    /// What the import summary calls an item: its title, or its old address without one.
+    private static func name(of classified: ClassifiedItem) -> String {
+        let title = classified.item.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return title.isEmpty ? classified.item.sourceURL : title
     }
 
     /// Localizes and writes every classified item's content file, in order.

@@ -34,6 +34,23 @@ struct SiteActionsImportWXRTests {
         <wp:status>publish</wp:status>
         <wp:post_type>post</wp:post_type>
       </item>
+      <item>
+        <title><![CDATA[First post]]></title>
+        <link>https://old-blog.example/12/</link>
+        <wp:post_id>12</wp:post_id>
+        <wp:status>publish</wp:status>
+        <wp:menu_order>1</wp:menu_order>
+        <wp:post_type>nav_menu_item</wp:post_type>
+        <category domain="nav_menu" nicename="main"><![CDATA[Main]]></category>
+        <wp:postmeta>
+          <wp:meta_key><![CDATA[_menu_item_type]]></wp:meta_key>
+          <wp:meta_value><![CDATA[custom]]></wp:meta_value>
+        </wp:postmeta>
+        <wp:postmeta>
+          <wp:meta_key><![CDATA[_menu_item_url]]></wp:meta_key>
+          <wp:meta_value><![CDATA[https://old-blog.example/hello/]]></wp:meta_value>
+        </wp:postmeta>
+      </item>
     </channel>
     </rss>
     """
@@ -113,7 +130,7 @@ struct SiteActionsImportWXRTests {
 
         let committed = LockedValue<URL?>(nil)
         let (site, report) = try await SiteActions.importWXR(
-            data: Data(Self.sampleWXR.utf8), fileName: "export.xml", context: context, converter: converter,
+            files: [.init(name: "export.xml", data: Data(Self.sampleWXR.utf8))], context: context, converter: converter,
             commitGit: { sourceDirectory in committed.value = sourceDirectory },
             now: Date(timeIntervalSince1970: 1_700_000_000), siteStore: store)
 
@@ -123,6 +140,9 @@ struct SiteActionsImportWXRTests {
         let written = try String(
             contentsOf: site.sourceDirectory.appendingPathComponent("src/content/blog/hello.md"), encoding: .utf8)
         #expect(written.contains("Hi there."))
+        let menu = try SiteMenuStore(sourceDirectory: site.sourceDirectory, templateDirectory: nil).load()
+        #expect(menu.items.map(\.label) == ["First post"])
+        #expect(menu.items.map(\.path) == ["/blog/hello/"])
 
         // The returned ImportReport is what a caller (the panel-driving importWXR() wrapper)
         // builds the owner-facing import summary from — assert it's actually populated rather
@@ -147,9 +167,42 @@ struct SiteActionsImportWXRTests {
         converter.responses["<p>Hi there.</p>"] = ("Hi there.", [])
 
         let (site, _) = try await SiteActions.importWXR(
-            data: Data(Self.sampleWXR.utf8), fileName: "old-blog-export.xml", context: context, converter: converter,
+            files: [.init(name: "old-blog-export.xml", data: Data(Self.sampleWXR.utf8))], context: context, converter: converter,
             commitGit: { _ in }, now: Date(timeIntervalSince1970: 1_700_000_000), siteStore: store)
         #expect(site.name == "My Old Blog 2")
+    }
+
+    @Test("Two files of one website go into one site, and files of two websites into none")
+    func importsMoreThanOneFile() async throws {
+        let root = try tempSitesRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = SiteStore(persistenceURL: root.appendingPathComponent("recents.json"))
+        let context = SiteActions.ScaffoldingContext(
+            catalog: try ThemeCatalog.load(templateURL: Self.realTemplateURL()),
+            scaffolder: try makeScaffolder(sitesRoot: root, store: store) { _ in }, templateURL: Self.realTemplateURL(),
+            isNameTaken: { _ in false }, sitesRootAccess: nil)
+        let converter = StubConverter()
+        converter.responses["<p>Hi there.</p>"] = ("Hi there.", [])
+        func file(_ name: String, _ changes: [(String, String)]) -> SiteActions.WXRFile {
+            let text = changes.reduce(Self.sampleWXR) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+            return .init(name: name, data: Data(text.utf8))
+        }
+        let first = file("blog.xml", [])
+        let second = file("news.xml", [("https://old-blog.example</link>", "https://www.old-blog.example</link>"), ("/hello/", "/news/")])
+
+        let (site, report) = try await SiteActions.importWXR(
+            files: [first, second], context: context, converter: converter, commitGit: { _ in },
+            now: Date(timeIntervalSince1970: 1_700_000_000), siteStore: store)
+        #expect(report.writtenPaths.sorted() == ["src/content/blog/hello.md", "src/content/blog/news.md"])
+        #expect(site.name == "My Old Blog")
+
+        let other = file("other.xml", [("old-blog.example", "other.example")])
+        let error = await #expect(throws: SiteActions.WXRImportError.self) {
+            _ = try await SiteActions.importWXR(
+                files: [first, other], context: context, converter: converter, commitGit: { _ in }, siteStore: store)
+        }
+        #expect(error?.failure.summary.contains("different websites") == true)
+        #expect(await store.sites.count == 1)
     }
 
     /// Captures the package URL `commitGit` observed before throwing — a small actor, mirroring
@@ -178,7 +231,7 @@ struct SiteActionsImportWXRTests {
         let recorder = PackageURLRecorder()
         await #expect(throws: SiteActions.WXRImportError.self) {
             _ = try await SiteActions.importWXR(
-                data: Data(Self.sampleWXR.utf8), fileName: "export.xml", context: context, converter: converter,
+                files: [.init(name: "export.xml", data: Data(Self.sampleWXR.utf8))], context: context, converter: converter,
                 commitGit: { sourceDirectory in
                     // The package directory is two levels up from Source/ — record it before
                     // throwing, so the assertion below can confirm cleanup actually removed it.

@@ -8,14 +8,13 @@ import FoundationNetworking
 /// Cloudflare Workers KV client for the #587 runtime-inbox-capture staging store. The per-site
 /// Worker (`Resources/Template/worker/worker.ts`) stages visitor submissions under `inbox:<id>`
 /// keys in the `INBOX_KV` namespace; this is the app-side counterpart that lists, reads, and
-/// clears those staged entries once they've been committed into the site's git working copy
-/// (`InboxSubmissionSync`). Follows the same injectable-transport DI pattern as
+/// clears those staged entries once they are in the site's `Config/` (`InboxSubmissionSync`). Follows the same injectable-transport DI pattern as
 /// `HTTPCloudflareClient`/`CloudflareCapabilityProber` — no Keychain coupling, token passed in
 /// at init.
 public struct InboxKVClient: Sendable {
     /// A visitor submission as staged by the Worker (`worker.ts`'s `handleInbox`) — field names
     /// and shape must match exactly, since the Worker is the writer and this is the reader.
-    public struct Submission: Sendable, Equatable, Decodable {
+    public struct Submission: Sendable, Equatable, Identifiable, Codable {
         /// Worker-assigned unique id — also the KV key suffix (`inbox:<id>`), which is what
         /// ``InboxKVClient/deleteSubmission(id:)`` reconstructs to clear the entry.
         public let id: String
@@ -26,20 +25,40 @@ public struct InboxKVClient: Sendable {
         public let from: String
         /// Visitor-supplied message body, exactly as staged.
         public let message: String
-        /// Timestamp string as the Worker wrote it. Kept as a string deliberately: it
-        /// round-trips into content front matter rather than being computed on, and parsing it
-        /// here would only add a failure mode.
+        /// Timestamp string as the Worker wrote it. Kept as a string deliberately: it goes into
+        /// the message's file as it is, and parsing it here would only add a failure mode.
         public let receivedAt: String
+        /// The id of the owner's form that the visitor sent (`forms.json`, #2946). `nil` for the
+        /// contact form with the three fixed fields.
+        public let form: String?
+        /// The visitor's answer to each field of that form, in the form's order. ``message`` holds
+        /// the same as text.
+        public let answers: [FormAnswer]?
 
         /// Memberwise initializer, mainly for tests and previews — production values are
         /// decoded straight from KV entries the Worker wrote.
-        public init(id: String, subject: String, from: String, message: String, receivedAt: String) {
+        public init(
+            id: String, subject: String, from: String, message: String, receivedAt: String,
+            form: String? = nil, answers: [FormAnswer]? = nil
+        ) {
             self.id = id
             self.subject = subject
             self.from = from
             self.message = message
             self.receivedAt = receivedAt
+            self.form = form
+            self.answers = answers
         }
+    }
+
+    /// What ``InboxKVClient/listStagedSubmissions()`` found.
+    public struct StagedSubmissions: Sendable, Equatable {
+        /// The id of each entry that Cloudflare lists. It can list one for a minute after its delete.
+        public let listedIDs: Set<String>
+        /// The entries that could be read.
+        public let submissions: [Submission]
+        /// How many entries are there but couldn't be read.
+        public let unreadable: Int
     }
 
     private struct KeyListEnvelope: Decodable {
@@ -85,15 +104,15 @@ public struct InboxKVClient: Sendable {
     }
 
     /// Lists every staged submission (`inbox:*` keys), fetching and decoding each value.
-    /// Malformed entries (a key whose value fails to decode as `Submission`) are skipped rather
-    /// than failing the whole pull — one bad/partial write shouldn't block every other
-    /// submission.
+    /// An entry that can't be read (the request fails, or the value doesn't decode as `Submission`)
+    /// is counted rather than failing the whole pull — one bad/partial write shouldn't block every
+    /// other submission. A key without a value was deleted a moment ago, so it isn't counted.
     ///
     /// Cloudflare's "List a Namespace's Keys" endpoint paginates (max 1000 keys per call), so
     /// this follows `result_info.cursor` across pages until it comes back empty — or the page
     /// itself comes back empty, which also ends the loop so a misbehaving cursor can't spin
     /// forever.
-    public func listStagedSubmissions() async throws -> [Submission] {
+    public func listStagedSubmissions() async throws -> StagedSubmissions {
         var allKeys: [KeyListEnvelope.Key] = []
         var cursor: String?
         repeat {
@@ -104,11 +123,19 @@ public struct InboxKVClient: Sendable {
         } while !(cursor ?? "").isEmpty
 
         var submissions: [Submission] = []
+        var unreadable = 0
         for key in allKeys {
-            guard let submission = try? await fetchSubmission(key: key.name) else { continue }
-            submissions.append(submission)
+            do {
+                submissions.append(try await fetchSubmission(key: key.name))
+            } catch CloudflareError.http(status: 404) {
+                continue
+            } catch {
+                unreadable += 1
+            }
         }
-        return submissions
+        return StagedSubmissions(
+            listedIDs: Set(allKeys.map { String($0.name.dropFirst(Self.keyPrefix.count)) }),
+            submissions: submissions, unreadable: unreadable)
     }
 
     private func fetchKeysPage(cursor: String?) async throws -> (result: [KeyListEnvelope.Key], cursor: String?) {
@@ -130,8 +157,8 @@ public struct InboxKVClient: Sendable {
         return (envelope.result ?? [], envelope.resultInfo?.cursor)
     }
 
-    /// Deletes a staged submission by id — called only after it has been successfully committed
-    /// into the site's git working copy, so a mid-pull failure leaves the entry staged for retry
+    /// Deletes a staged submission by id — called only after it is in the site's `Config/`, or for
+    /// one that the owner deleted there, so a mid-pull failure leaves the entry staged for retry
     /// rather than losing it.
     public func deleteSubmission(id: String) async throws {
         let valueURLString = "\(baseURL)/accounts/\(accountID)/storage/kv/namespaces/\(namespaceID)/values/"

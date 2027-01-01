@@ -17,6 +17,8 @@ struct PageInspectorView: View {
     /// (`SiteWindowModel.saveAllEdits()`), which also catches the running site up after an
     /// inspector save (#1851); a direct `model.save()` would skip that.
     var onRetrySave: () -> Void = {}
+    /// The window's model of the page's other languages (#2947); `nil` leaves the section out.
+    var translations: TranslationsModel?
 
     private var pageURL: URL? {
         guard context.hasKnownAddress else { return nil }
@@ -34,11 +36,11 @@ struct PageInspectorView: View {
         Group {
             switch context {
             case .typed(let model):
-                InspectorChrome(model: model, onRetrySave: onRetrySave) { TypedEntryForm(model: model, pageURL: pageURL) }
+                InspectorChrome(model: model, onRetrySave: onRetrySave) { TypedEntryForm(model: model, pageURL: pageURL, translations: translations) }
             case .page(let model):
-                InspectorChrome(model: model, onRetrySave: onRetrySave) { PageMetadataForm(model: model, pageURL: pageURL) }
+                InspectorChrome(model: model, onRetrySave: onRetrySave) { PageMetadataForm(model: model, pageURL: pageURL, translations: translations) }
             case .generic(let model):
-                InspectorChrome(model: model, onRetrySave: onRetrySave) { GenericPageInfoForm(model: model, pageURL: pageURL) }
+                InspectorChrome(model: model, onRetrySave: onRetrySave) { GenericPageInfoForm(model: model, pageURL: pageURL, translations: translations) }
             }
         }
         .id(context.id)
@@ -50,10 +52,14 @@ struct PageInspectorView: View {
 private struct GenericPageInfoForm: View {
     @Bindable var model: GenericPageInspectorModel
     var pageURL: URL?
+    var translations: TranslationsModel?
 
     var body: some View {
         Form {
             LabeledContent("Route", value: model.route)
+            if let translations {
+                TranslationsSection(model: translations, file: model.file.url, route: model.route)
+            }
             RobotsSettingsSection(route: model.route, noindex: model.noindexBinding(), disallowCrawl: model.disallowCrawlBinding())
             SharePreviewSection(pageURL: pageURL)
             Section {
@@ -71,6 +77,7 @@ private struct GenericPageInfoForm: View {
 private struct PageMetadataForm: View {
     @Bindable var model: PageMetadataModel
     var pageURL: URL?
+    var translations: TranslationsModel?
 
     var body: some View {
         Form {
@@ -82,6 +89,9 @@ private struct PageMetadataForm: View {
             }
             LanguageSettingsSection(tag: model.langBinding(), siteDefaultTag: model.siteDefaultLangTag)
             if model.hasKnownAddress {
+                if let translations {
+                    TranslationsSection(model: translations, file: model.file.url, route: model.route)
+                }
                 RobotsSettingsSection(route: model.route, noindex: model.noindexBinding(), disallowCrawl: model.disallowCrawlBinding())
             }
             SharePreviewSection(pageURL: pageURL)

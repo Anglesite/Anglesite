@@ -50,8 +50,9 @@ public struct StarterPages: Sendable, Equatable {
         case events(heading: String?, limit: Int?, empty: String)
         /// The hours, the address and the phone number.
         case visit(heading: String)
-        /// The contact form. The site's own Worker receives the messages.
-        case form(heading: String, text: [String], button: String)
+        /// A form. The site's own Worker receives the messages. With no fields it is the contact form,
+        /// and with fields it is one that the owner can change in Website ▸ Forms… (#2946).
+        case form(heading: String, text: [String], button: String, fields: [SiteForm.Field])
     }
 
     /// A link in a row of links.
@@ -151,6 +152,8 @@ public struct StarterPages: Sendable, Equatable {
             var pages: [Page]?
             /// The ids of the starter's pages that this kind doesn't have.
             var without: [String]?
+            /// What this kind asks in the form, in place of the starter's fields.
+            var formFields: [SiteForm.Field]?
             var items: [SampleItem]?
             var events: [SampleEvent]?
         }
@@ -223,7 +226,7 @@ public struct StarterPages: Sendable, Equatable {
                 try emergency.keys.contains { word.contains("{\($0)}") } ? Page.filled(word, emergency, page: kind) : word
             }
             .merging(emergency) { $1 }
-        pages = try pages.map { try $0.filled(words) }
+        pages = try pages.map { try $0.filled(words).asking(own.formFields) }
         let ids = Set(pages.map(\.id))
         for page in pages {
             for action in page.sections.flatMap(\.actions) where !ids.contains(action.page) {
@@ -275,7 +278,22 @@ public struct StarterPages: Sendable, Equatable {
 
     /// The site's `.site-config` lines for this kind.
     var configValues: [(String, String)] {
-        [(Self.kindKey, kind)] + (hasForm ? [("CONTACT_PROVIDER", "cloudflare")] : [])
+        [(Self.kindKey, kind)] + (hasContactForm ? [("CONTACT_PROVIDER", "cloudflare")] : [])
+    }
+
+    private var hasContactForm: Bool {
+        pages.contains { $0.sections.contains { if case .form(_, _, _, []) = $0 { true } else { false } } }
+    }
+
+    /// The forms with the starter's own fields, as `forms.json` has them. The id of the page is also
+    /// the id of its form.
+    var forms: [SiteForm] {
+        pages.compactMap { page in
+            page.sections.lazy.compactMap { section -> SiteForm? in
+                guard case .form(_, _, let button, let fields) = section, !fields.isEmpty else { return nil }
+                return SiteForm(id: page.id, name: page.label ?? page.title, button: button, fields: fields)
+            }.first
+        }
     }
 
     /// Whether a page has the contact form. The site then needs Inbox Capture, so that its Worker
@@ -323,10 +341,15 @@ public struct StarterPages: Sendable, Equatable {
                 // Not "nothing new": on a page of outages or alerts that would be a claim.
                 .replacingOccurrences(of: "The first post is on its way.", with: label == "Blog" ? "The first post is on its way." : "Nothing is written here yet.")
         }
+        if !forms.isEmpty {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+            files[SiteFormsStore.path] = try String(decoding: encoder.encode(forms), as: UTF8.self) + "\n"
+        }
         if let picture { files["src/data/picture-credits.json"] = pictureCredits(picture) }
         files["src/data/first-links.json"] = Self.menu(for: pages)
         var copies: [String: String] = [:]
-        if hasForm { copies["src/components/ContactForm.astro"] = "integrations/components/ContactForm.astro" }
+        if hasContactForm { copies["src/components/ContactForm.astro"] = "integrations/components/ContactForm.astro" }
         if picture != nil {
             copies["public\(pictureAddress)"] = Self.picturePath(kind: kind)
             copies["src/components/PictureCredits.astro"] = "integrations/components/PictureCredits.astro"
@@ -403,7 +426,7 @@ public struct StarterPages: Sendable, Equatable {
         var components: Set<String> = ["BaseLayout"]
         var body: [String] = []
         for section in page.sections {
-            let (text, component) = render(section, picture: picture)
+            let (text, component) = render(section, on: page, picture: picture)
             body.append(text)
             if let component { components.insert(component) }
         }
@@ -434,7 +457,7 @@ public struct StarterPages: Sendable, Equatable {
             """
     }
 
-    private func render(_ section: Section, picture: Picture?) -> (text: String, component: String?) {
+    private func render(_ section: Section, on page: Page, picture: Picture?) -> (text: String, component: String?) {
         func paragraphs(_ text: [String]) -> [String] { text.map { "<p>\(Self.markup($0))</p>" } }
         func block(_ attributes: String, _ lines: [String]) -> String {
             "<section \(attributes)>\n" + lines.map { Self.indented($0, by: 2) }.joined(separator: "\n") + "\n</section>"
@@ -474,7 +497,10 @@ public struct StarterPages: Sendable, Equatable {
             return list("EventList", heading, ("next", limit), empty)
         case .visit(let heading):
             return (block(#"class="section" data-section="hours""#, ["<h2>\(Self.markup(heading))</h2>", "<VisitDetails />"]), "VisitDetails")
-        case .form(let heading, let text, let button):
+        case .form(let heading, let text, _, let fields) where !fields.isEmpty:
+            return (block(#"class="section" data-section="form""#, ["<h2>\(Self.markup(heading))</h2>"] + paragraphs(text)
+                + ["<SiteForm \(ContentScaffold.componentProp("form", page.id)) />"]), "SiteForm")
+        case .form(let heading, let text, let button, _):
             return (block(#"class="section" data-section="form""#, ["<h2>\(Self.markup(heading))</h2>"] + paragraphs(text)
                 + ["""
                     <ContactForm
@@ -581,6 +607,18 @@ extension StarterPages.Page {
         return out + rest
     }
 
+    /// The page with a kind's own questions in its form.
+    fileprivate func asking(_ fields: [SiteForm.Field]?) -> Self {
+        guard let fields else { return self }
+        return Self(
+            id: id, path: path, label: label, title: title, description: description,
+            sections: sections.map { section in
+                guard case .form(let heading, let text, let button, _) = section else { return section }
+                return .form(heading: heading, text: text, button: button, fields: fields)
+            },
+            note: note)
+    }
+
     fileprivate func filled(_ words: [String: String]) throws -> Self {
         func fill(_ text: String) throws -> String { try Self.filled(text, words, page: id) }
         func fill(_ actions: [StarterPages.Action]) throws -> [StarterPages.Action] {
@@ -608,8 +646,8 @@ extension StarterPages.Page {
                     .events(heading: try heading.map(fill), limit: limit, empty: try fill(empty))
                 case .visit(let heading):
                     .visit(heading: try fill(heading))
-                case .form(let heading, let text, let button):
-                    .form(heading: try fill(heading), text: try text.map(fill), button: try fill(button))
+                case .form(let heading, let text, let button, let fields):
+                    .form(heading: try fill(heading), text: try text.map(fill), button: try fill(button), fields: fields)
                 }
             },
             note: try note.map { note in
@@ -630,7 +668,7 @@ extension StarterPages.Section {
 
 /// In the file, a section is an object whose `type` is the case's name.
 extension StarterPages.Section: Decodable {
-    private enum Key: String, CodingKey { case type, heading, text, actions, cards, limit, empty, button }
+    private enum Key: String, CodingKey { case type, heading, text, actions, cards, limit, empty, button, fields }
     private enum Kind: String, Decodable { case hero, intro, text, cards, items, events, visit, form }
 
     init(from decoder: any Decoder) throws {
@@ -649,7 +687,8 @@ extension StarterPages.Section: Decodable {
         case .items: self = .items(heading: heading, limit: limit, empty: try required(.empty))
         case .events: self = .events(heading: heading, limit: limit, empty: try required(.empty))
         case .visit: self = .visit(heading: try required(.heading))
-        case .form: self = .form(heading: try required(.heading), text: text, button: try required(.button))
+        case .form: self = .form(heading: try required(.heading), text: text, button: try required(.button),
+            fields: try fields.decodeIfPresent([SiteForm.Field].self, forKey: .fields) ?? [])
         }
     }
 }

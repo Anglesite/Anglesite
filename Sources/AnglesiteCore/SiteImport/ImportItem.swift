@@ -16,6 +16,8 @@ public struct ImportProblem: Codable, Sendable, Equatable {
         case redirectsNotSaved
         /// The imported site name and settings weren't written to `.site-config`.
         case settingsNotSaved
+        /// The old site's menu wasn't written, so the new site shows the links to its first pages.
+        case menuNotSaved
     }
 
     /// The URL where the problem occurred.
@@ -88,10 +90,18 @@ public struct ImportItem: Sendable, Equatable {
     public var images: [String]
     /// Tags associated with the item.
     public var tags: [String]
+    /// The writer's name as the old site showed it, if available. Never the name that a writer signs in with.
+    public var author: String?
+    /// Whether this was the home page of the old site, so that it becomes the one of the new site.
+    public var isHomePage: Bool
     /// The extraction rung that produced this item.
     public var rung: Rung
     /// A semantic hint about the item's content type.
     public var hint: Hint
+    /// Whether the old site asked visitors for a password. Anglesite has no such lock, so this item
+    /// must never become something that a visitor can open: a post comes in as a draft, and
+    /// ``ClassifiedItem/isLeftOut`` says which items don't come in at all.
+    public var hadPassword: Bool
 
     /// Initializes an ImportItem with metadata and content.
     /// - Parameters:
@@ -105,9 +115,13 @@ public struct ImportItem: Sendable, Equatable {
     ///   - tags: Tags associated with the item.
     ///   - rung: The extraction rung that produced this item.
     ///   - hint: A semantic hint about the item's content type.
+    ///   - hadPassword: Whether the old site asked visitors for a password.
+    ///   - author: The writer's name as the old site showed it.
+    ///   - isHomePage: Whether this was the home page of the old site.
     public init(sourceURL: String, title: String? = nil, published: Date? = nil,
                 lang: String? = nil, markdown: String, excerpt: String? = nil,
-                images: [String] = [], tags: [String] = [], rung: Rung, hint: Hint) {
+                images: [String] = [], tags: [String] = [], rung: Rung, hint: Hint,
+                hadPassword: Bool = false, author: String? = nil, isHomePage: Bool = false) {
         self.sourceURL = sourceURL
         self.title = title
         self.published = published
@@ -118,5 +132,8 @@ public struct ImportItem: Sendable, Equatable {
         self.tags = tags
         self.rung = rung
         self.hint = hint
+        self.hadPassword = hadPassword
+        self.author = author
+        self.isHomePage = isHomePage
     }
 }

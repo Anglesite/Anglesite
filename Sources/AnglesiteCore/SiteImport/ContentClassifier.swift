@@ -30,6 +30,15 @@ public struct ClassifiedItem: Sendable, Equatable {
         self.item = item
         self.destination = destination
     }
+
+    /// Whether the import must leave this item out of the new site, because it had a password on the
+    /// old one and can't be a draft here. The template has drafts for collection entries only, so a page
+    /// would be open to everyone. An item whose text the source didn't give has nothing to keep.
+    public var isLeftOut: Bool {
+        guard item.hadPassword else { return false }
+        if case .page = destination { return true }
+        return item.markdown.isEmpty
+    }
 }
 
 /// Classifies resolved content items into their target site structure destinations.
@@ -127,7 +136,7 @@ public enum ContentClassifier {
     /// Classifies a single item to its destination.
     private static func classifyDestination(for item: ImportItem, now: Date) -> ImportDestination {
         let slug = extractSlug(from: item.sourceURL, now: now)
-        let route = normalizeRoute(from: item.sourceURL)
+        let route = pageRoute(of: item)
 
         // Rule 1: .wpPost → collection("blog", slug)
         if case .wpPost = item.hint {
@@ -190,6 +199,16 @@ public enum ContentClassifier {
         }
 
         return ContentScaffold.slugify(lastSegment)
+    }
+
+    /// The route of a page. WordPress can have addresses such as `/?page_id=2`, with no words for a
+    /// route in them, and then the title has the words.
+    private static func pageRoute(of item: ImportItem) -> String {
+        if item.isHomePage { return "/" }
+        let route = normalizeRoute(from: item.sourceURL)
+        guard route == "/", let query = URLComponents(string: item.sourceURL)?.query, !query.isEmpty else { return route }
+        let title = ContentScaffold.slugify(item.title ?? "")
+        return "/" + (title.isEmpty ? ContentScaffold.slugify(query) : title)
     }
 
     /// Normalizes a route from an item's source URL path.

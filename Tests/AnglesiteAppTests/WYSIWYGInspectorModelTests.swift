@@ -192,4 +192,46 @@ struct WYSIWYGInspectorModelTests {
 
         #expect(model.licenseSectionState == nil)
     }
+
+    @Test("a plain element shows its name, its tag, and its attributes, with the ID and class that it doesn't have")
+    func elementMetadata() {
+        let (controller, blockId) = Self.makeController(
+            componentName: "h1", props: ["class": .string("hero"), "lang": .string("fr"), "hidden": .string("")])
+        let model = WYSIWYGInspectorModel(controller: controller, blockId: blockId)
+
+        #expect(model.elementName == "Heading 1")
+        #expect(model.elementTag == "h1")
+        #expect(model.elementAttributes == [
+            .init(name: "id", value: nil), .init(name: "class", value: "hero"),
+            .init(name: "hidden", value: ""), .init(name: "lang", value: "fr"),
+        ])
+    }
+
+    @Test("an attribute that has its own field isn't shown a second time")
+    func elementAttributesLeaveOutFields() {
+        let (controller, blockId) = Self.makeController(
+            componentName: "img", props: ["src": .string("/images/a.png"), "alt": .string("A"), "width": .string("80")])
+        let model = WYSIWYGInspectorModel(controller: controller, blockId: blockId)
+
+        #expect(model.elementName == "Image")
+        #expect(model.elementAttributes.map(\.name) == ["id", "class", "width"])
+    }
+
+    @Test("a component keeps its name and has no tag, and an unknown tag is its own name")
+    func elementNames() {
+        func metadata(_ name: String) -> (String, String?) {
+            let (controller, blockId) = Self.makeController(componentName: name)
+            let model = WYSIWYGInspectorModel(controller: controller, blockId: blockId)
+            return (model.elementName, model.elementTag)
+        }
+        #expect(metadata("Hero") == ("Hero", nil))
+        #expect(metadata("open-sign") == ("open-sign", nil))
+        #expect(metadata("dialog") == ("dialog", "dialog"))
+        #expect(metadata("") == ("Text", nil))
+        #expect(metadata("ul") == ("Unordered List", "ul"))
+        // The Format menu and Metadata say the same.
+        for tag in WYSIWYGSlashMenuItems.textTypes + WYSIWYGSlashMenuItems.listTypes {
+            #expect(metadata(tag).0 == WYSIWYGSlashMenuItems.title(of: tag))
+        }
+    }
 }

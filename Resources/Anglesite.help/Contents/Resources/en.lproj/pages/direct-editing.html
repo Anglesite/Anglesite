@@ -27,6 +27,18 @@
 	</ul>
 	<p>To browse a page without changing it, turn off <strong>View ▸ Edit Page</strong>; turn it back on when you want to edit again. Pages that aren't built from a page file (a post rendered from a collection, for example) are changed through the Inspector instead.</p>
 
+	<h2 id="embed">Showing a calendar, a map, or another live service</h2>
+	<p>Add an <strong>Embed</strong> block to show a part of another company's site on your page, such as an event calendar or a map. Type <kbd>/</kbd> and choose <strong>Embed</strong>, or choose <strong>Insert ▸ Advanced ▸ Embed</strong>. For a post or a video, put its link on a line by itself instead: Anglesite can show a saved copy of it.</p>
+	<ol>
+		<li>On the service's site, look for <strong>Share</strong> or <strong>Embed</strong>, and copy the code or the address.</li>
+		<li>Select the block, and paste it in <strong>Address or Embed Code</strong> in the Inspector. Anglesite keeps only the address of the frame.</li>
+		<li>The first time that you use a service, Anglesite asks whether your site can show it. Choose <strong>Allow</strong>, or <strong>Use a Link Instead</strong> to send visitors to the service.</li>
+		<li>Type a <strong>Title</strong>, such as “Class calendar”. People who use a screen reader hear it.</li>
+	</ol>
+	<p>The service gets nothing about a visitor until they scroll to the block. Then it gets their IP address, and it can set cookies. To let visitors decide, set <strong>Load It</strong> to <strong>When the visitor presses a button</strong>. The block does that by itself when a visitor's browser asks sites for more privacy, or when your cookie banner asks about embeds.</p>
+	<p>The service can't read or change your page. To take the permission back, select the block and click <strong>Stop Allowing…</strong>. Each block that shows the service then becomes a link. To make only one block a link, set <strong>Load It</strong> to <strong>Never: show a link</strong>.</p>
+	<p>Some services don't let other sites show their ordinary pages. The Inspector then says so, and the block is a link until you paste the service's own embed code.</p>
+
 	<h2>The Navigator</h2>
 	<p>Every site window has a Navigator sidebar listing your site's pages, posts, and folders. Click an item to jump to it:</p>
 	<ul>
@@ -57,7 +69,7 @@
 	</figure>
 
 	<h2>The Inspector</h2>
-	<p>Toggle the Inspector with <strong>View ▸ Inspector ▸ Show Inspector</strong> (<kbd>⌥⌘I</kbd>). Its Metadata tab shows details for whatever's selected — a page's title and description, a component's metadata, or a collection's type and entries. Its Style tab needs an element selected on the canvas first.</p>
+	<p>Toggle the Inspector with <strong>View ▸ Inspector ▸ Show Inspector</strong> (<kbd>⌥⌘I</kbd>). Its Metadata tab shows details for whatever's selected — an element on the page, such as a heading or a picture, a page's title and description, a component's metadata, or a collection's type and entries. With nothing selected on the page, it shows the page. If the <strong>Website Inspector</strong> is open, it changes to the element that you select. Its Style tab needs an element selected on the canvas first.</p>
 
 	<h2 id="save-status">Is my work saved?</h2>
 	<p>The save status in the toolbar shows whether your changes are saved. It is separate from the publish status, which shows what visitors see.</p>

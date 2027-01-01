@@ -107,6 +107,17 @@ public struct ImportReport: Codable, Sendable, Equatable {
     /// which covers extraction problems found before any write happened.
     public var writeProblems: [ImportProblem]
 
+    /// The words of each link that the old site's menu had and the new one doesn't, because its page
+    /// isn't in the new site (#2945). `nil` when there are none, and in a report from before this field.
+    public var menuLinksLeftOut: [String]?
+
+    /// The title of each post that had a password on the old site and came in as a draft, or its old
+    /// address without a title. `nil` when there are none, and in a report from before this field.
+    public var passwordDrafts: [String]?
+
+    /// The same for each item that had a password and isn't in the new site (``ClassifiedItem/isLeftOut``).
+    public var passwordItemsLeftOut: [String]?
+
     /// Creates an import report.
     /// - Parameters:
     ///   - plan: The plan the report was generated from.

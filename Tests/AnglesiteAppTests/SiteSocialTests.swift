@@ -174,6 +174,18 @@ struct SiteSocialTests {
         }
     }
 
+    @Test("a site whose form stores its messages has Form Messages, and one without a form doesn't")
+    func formMessages() async throws {
+        try await withSite { social, site in
+            await social.start(for: CurrentSite(site), windowIsOpen: { true })
+            await social.refresh(settings: SiteSettings())
+            #expect(!social.formMessages.isAvailable)
+
+            await social.refresh(settings: SiteSettings(inboxCaptureEnabled: true))
+            #expect(social.formMessages.isAvailable)
+        }
+    }
+
     @Test("looking for contacts among the followers loads them once, though the owner never opened Followers")
     func contactsNeedFollowers() async throws {
         let server = FollowersServer()

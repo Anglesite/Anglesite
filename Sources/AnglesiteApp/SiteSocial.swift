@@ -34,6 +34,11 @@ final class SiteSocial {
     /// Drives the main-pane Contacts view (Website ▸ Contacts…, #966): the site's private list
     /// of known people, plus an opt-in Contacts.framework matching scan.
     var contacts = ContactsModel()
+    /// Drives the main-pane Form Messages view (Website ▸ Form Messages…): what visitors sent with
+    /// the site's form.
+    var formMessages = FormMessagesModel()
+    /// Drives the main-pane Forms view (Website ▸ Forms…, #2946): the forms that the owner makes.
+    var forms = SiteFormsModel()
     /// Drives the Move from Mastodon assistant (Website ▸ Move from Mastodon…, #2671), and goes on
     /// with a move that has begun while the site is open.
     var mastodonMove = MastodonMoveModel()
@@ -58,6 +63,10 @@ final class SiteSocial {
         // Before the network waits below.
         if windowIsOpen() { configureMastodonMove(for: site) }
         oldPosts.configure(sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory)
+        formMessages.configure(configDirectory: site.configDirectory)
+        forms.configure(sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory)
+        // Form Messages… is there as soon as the site can have some.
+        forms.onStartReceiving = { [weak self] in await self?.refresh(settings: $0) }
         reader.configure(site: site)
         followers.configure(site: site)
         await followers.loadPending()
@@ -77,6 +86,7 @@ final class SiteSocial {
     func stop() {
         stopAssistants()
         followers.stopPendingPolling()
+        Task { [forms] in await forms.flush() }
     }
 
     /// Reads which surfaces the site has now. A publish can add one: creating a community and
@@ -87,6 +97,8 @@ final class SiteSocial {
         // The second Moderation… gate (#2066) lives on the model that owns the queue, so the view
         // and this menu item read one flag; the same deploy that provisions the inbox flips it.
         await moderation.refreshCanReviewComments()
+        await formMessages.refresh(settings: settings)
+        await forms.refresh(settings: settings)
     }
 
     // MARK: - What the site has

@@ -18,7 +18,9 @@ public struct WaitUntilTimeout: Error, CustomStringConvertible {
 /// This is the event-driven replacement for a fixed `Task.sleep` before an assertion: a passing
 /// test returns as soon as the condition holds, while the deadline only bounds how long a
 /// genuine failure hangs — which is why the default is deliberately generous. A tight deadline
-/// just makes a suite flaky under parallel CI or concurrent-agent load (#762, #1721).
+/// just makes a suite flaky under parallel CI or concurrent-agent load (#762, #1721). The portable
+/// suite starts all its tests at once, so on a slow runner a task can wait more than 30 seconds for
+/// its first turn, with nothing wrong in the code under test.
 ///
 /// The poll runs on the caller's own isolation (`#isolation`), so a `@MainActor` suite can pass
 /// a closure that reads main-actor state (`router.messages.count == 1`) without it having to be
@@ -32,7 +34,7 @@ public struct WaitUntilTimeout: Error, CustomStringConvertible {
 /// - Throws: `WaitUntilTimeout` if `condition` never held before `timeout`.
 public func waitUntil(
     _ what: String = "condition",
-    timeout: Duration = .seconds(30),
+    timeout: Duration = .seconds(120),
     isolation: isolated (any Actor)? = #isolation,
     _ condition: () async -> Bool
 ) async throws {

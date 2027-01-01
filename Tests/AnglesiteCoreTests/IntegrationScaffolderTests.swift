@@ -139,6 +139,19 @@ import Foundation
         #expect(!FileManager.default.fileExists(atPath: src.appendingPathComponent(".site-config").path))
     }
 
+    /// An import writes `index.md` in place of the template's `index.astro`.
+    @Test func aMissingPageStopsBeforeWritingAnything() async {
+        let src = makeSource()
+        let plan = OperationPlan(integrationID: .booking, steps: [
+            .createFile(relativePath: "src/components/Booking.astro", contents: "<X/>"),
+            .injectAnchor(relativeFile: "src/pages/index.astro", anchor: "<!-- anglesite:hero-cta -->",
+                          id: "booking", snippet: "<X/>", style: .html),
+        ], warnings: [])
+        let steps = await collect(IntegrationScaffolder().apply(plan, in: src))
+        #expect(steps == [.failed(step: "writingFiles", problem: .pageNotFound, detail: "src/pages/index.astro")])
+        #expect(!FileManager.default.fileExists(atPath: src.appendingPathComponent("src/components/Booking.astro").path))
+    }
+
     @Test func preflightUsesAFileThePlanCreates() async {
         // An injection into a file an earlier step creates must not fail the check.
         let src = makeSource()

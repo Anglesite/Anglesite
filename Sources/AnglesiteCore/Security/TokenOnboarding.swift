@@ -40,7 +40,7 @@ public struct TokenOnboarding {
     public func run(
         token: String,
         siteDirectory: URL,
-        persist: (String) throws -> Void,
+        persist: (String) async throws -> Void,
         onConnected: (CloudflareAccount) -> Void,
         delay: () async -> Void,
         isCancelled: () -> Bool
@@ -53,7 +53,7 @@ public struct TokenOnboarding {
             return .stay(message: error.userMessage, detail: error.technicalDetail)
         case .success(let account):
             do {
-                try persist(trimmed)
+                try await persist(trimmed)
             } catch {
                 return .stay(message: Self.notSavedMessage, detail: OwnerPhrasing.technicalDetail(for: error))
             }

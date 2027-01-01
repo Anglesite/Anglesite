@@ -129,7 +129,9 @@ import Foundation
     @Test func thePickerPutsReplaceableIntegrationsApart() {
         let m = IntegrationWizardModel(service: FakeService(), siteID: "s")
         #expect(m.advancedDescriptorsForPicker.map(\.id) == [.giscus, .tracking])
-        #expect(m.descriptorsForPicker.count + m.advancedDescriptorsForPicker.count == IntegrationCatalog.all.count)
+        #expect(m.descriptorsForPicker.count + m.advancedDescriptorsForPicker.count == IntegrationCatalog.all.count - 1)
+        // Website Settings has the menu (#2945).
+        #expect(!m.descriptorsForPicker.contains { $0.id == .menu })
         #expect(!m.descriptorsForPicker.contains { $0.isAdvanced })
     }
 

@@ -538,15 +538,26 @@ enum SiteActions {
         }
     }
 
-    /// Parses a WXR (WordPress export) file, scaffolds a fresh site for its content, and writes
-    /// the imported posts/pages into it (#1636). Panel-free core — `importWXR()` below drives the
+    /// An export file that the owner chose.
+    struct WXRFile: Sendable {
+        /// The name that the owner sees, for a site's name and an error's text.
+        let name: String
+        let data: Data
+    }
+
+    /// The chosen files are from more than one website, whose pages would go into one new site.
+    struct WXRFilesFromDifferentSites: LocalizedError {
+        let hosts: [String]
+        var errorDescription: String? { "The files are exports of \(hosts.joined(separator: ", "))." }
+    }
+
+    /// Parses WXR (WordPress export) files of one website, scaffolds a fresh site for their content, and
+    /// writes the imported posts/pages into it (#1636). Panel-free core — `importWXR()` below drives the
     /// file picker and calls this, mirroring `importDirectory`/`importPackage`'s existing split so
     /// the actual import logic is unit-testable without driving AppKit.
     ///
     /// - Parameters:
-    ///   - data: The raw bytes of the `.xml` export file.
-    ///   - fileName: The picked file's display name — used as a site-name fallback and in error
-    ///     messages.
+    ///   - files: The `.xml` export files. Squarespace puts one blog in a file, so a site can need two.
     ///   - context: A scaffolding context (`resolveScaffoldingContext()`).
     ///   - converter: Converts each entry's HTML body to Markdown (production:
     ///     `OffscreenHTMLConverter`).
@@ -568,7 +579,7 @@ enum SiteActions {
     ///   package directory before rethrowing, matching `importDirectory` below — otherwise a
     ///   failed import would leave a mysterious, contentless site in the launcher.
     static func importWXR(
-        data: Data, fileName: String, context: ScaffoldingContext, converter: any ImportHTMLConverter,
+        files: [WXRFile], context: ScaffoldingContext, converter: any ImportHTMLConverter,
         assetDownloader: WXRAssetDownloader = WXRAssetDownloader(),
         commitGit: @escaping @Sendable (_ sourceDirectory: URL) async throws -> Void = { sourceDirectory in
             try await RepoBootstrap.live().commitAll(source: sourceDirectory)
@@ -576,12 +587,20 @@ enum SiteActions {
         now: Date = Date(),
         siteStore: SiteStore = .shared
     ) async throws -> (site: SiteStore.Site, report: ImportReport) {
+        var fileName = files.first?.name ?? ""
         do {
-            let (channel, entries) = try WXRParser.parse(data)
-            let (items, extractionProblems) = await WXRRung.items(from: entries, convert: converter)
+            var exports: [(channel: WXRChannel, entries: [WXREntry])] = []
+            for file in files {
+                fileName = file.name
+                exports.append(try WXRParser.parse(file.data))
+            }
+            fileName = files.first?.name ?? ""
+            try requireOneSite(exports.map(\.channel), fileName: fileName)
+            let (items, extractionProblems) = await WXRRung.items(from: exports, convert: converter)
+            let menu = exports.lazy.compactMap { ImportedMenu(channel: $0.channel, entries: $0.entries) }.first
 
             var draft = NewSiteDraft(siteType: .blog,
-                                     name: Self.candidateSiteName(channel: channel, fileName: fileName,
+                                     name: Self.candidateSiteName(channel: exports.first?.channel, fileName: fileName,
                                                                   isNameTaken: context.isNameTaken))
             draft.themeID = context.catalog.defaultThemeID(for: .blog)
 
@@ -619,12 +638,19 @@ enum SiteActions {
                 let configDirectory = site.configDirectory
                 let templateURL = context.templateURL
                 let report = try await Task.detached {
-                    let report = try ImportTransform.run(
+                    var report = try ImportTransform.run(
                         resolved: resolved, assets: assets, assetsDirectory: assetsDirectory,
                         sourceDirectory: sourceDirectory, configDirectory: configDirectory,
                         now: now, onStep: { _ in })
                     // The lists for the post types that came with the import.
                     try SitePageSets.addNeeded(sourceDirectory: sourceDirectory, templateDirectory: templateURL)
+                    // The old site's menu, which can have links to those lists.
+                    if let menu {
+                        menu.install(
+                            for: resolved, now: now, sourceDirectory: sourceDirectory, templateDirectory: templateURL,
+                            report: &report)
+                        try report.save(to: configDirectory)
+                    }
                     return report
                 }.value
 
@@ -635,17 +661,35 @@ enum SiteActions {
                 try? FileManager.default.removeItem(at: site.packageURL)
                 throw error
             }
+        } catch let error as WXRImportError {
+            throw error
         } catch {
             throw WXRImportError(fileName: fileName, underlying: error)
         }
     }
 
+    /// Stops an import of files from more than one website.
+    private static func requireOneSite(_ channels: [WXRChannel], fileName: String) throws {
+        var hosts: [String] = []
+        for channel in channels {
+            guard let host = channel.link.flatMap({ URL(string: $0)?.host?.lowercased() }) else { continue }
+            let name = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+            if !hosts.contains(name) { hosts.append(name) }
+        }
+        guard hosts.count > 1 else { return }
+        let error = WXRFilesFromDifferentSites(hosts: hosts)
+        throw WXRImportError(fileName: fileName, underlying: error, setupFailure: OwnerFacingCopy.failure(
+            String(localized: "These files are from different websites."),
+            safe: String(localized: "Nothing was imported."),
+            next: String(localized: "Import the files of one website at a time."), error: error))
+    }
+
     /// Site name for the freshly scaffolded package: the WXR channel's title when present,
     /// non-empty, and not already taken; the picked file's basename otherwise; a numbered suffix
     /// (`"Name 2"`, `"Name 3"`, …) if even that collides.
-    private static func candidateSiteName(channel: WXRChannel, fileName: String,
+    private static func candidateSiteName(channel: WXRChannel?, fileName: String,
                                           isNameTaken: (String) -> Bool) -> String {
-        let trimmedTitle = channel.title?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedTitle = channel?.title?.trimmingCharacters(in: .whitespacesAndNewlines)
         let base = (trimmedTitle?.isEmpty == false ? trimmedTitle! : nil)
             ?? (fileName as NSString).deletingPathExtension
         guard isNameTaken(base) else { return base }
@@ -654,7 +698,7 @@ enum SiteActions {
         return "\(base) \(suffix)"
     }
 
-    /// Picks a `.xml` file, resolves a scaffolding context, and imports it — the File ▸ Import
+    /// Picks `.xml` files, resolves a scaffolding context, and imports them — the File ▸ Import
     /// WordPress Export (WXR)… menu command's target.
     /// - Returns: the newly created site, or `nil` if the panel was cancelled or the user
     ///   cancelled a MAS sites-root access grant (both silent, non-error dismissals).
@@ -665,10 +709,11 @@ enum SiteActions {
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
         panel.allowedContentTypes = [.xml]
-        panel.allowsMultipleSelection = false
+        panel.allowsMultipleSelection = true
         panel.prompt = String(localized: "Choose")
-        panel.message = String(localized: "Choose a WordPress export (WXR) file to import.")
-        guard panel.runModal() == .OK, let url = panel.url else { return nil }
+        panel.message = String(localized: "Choose a WordPress export (WXR) file to import. If one website has more than one file, choose all of them.")
+        let urls = panel.runModal() == .OK ? panel.urls : []
+        guard let url = urls.first else { return nil }
 
         // `onFailure` distinguishes a real setup problem (template missing, catalog load failed —
         // worth an alert) from the MAS access-grant panel simply being cancelled (silent, like the
@@ -695,11 +740,10 @@ enum SiteActions {
         do {
             // A real WordPress export can be 50-200MB — read it off the main actor so choosing a
             // large file doesn't freeze the UI before the scaffold/convert work even starts.
-            let data = try await Task.detached {
-                try Data(contentsOf: url)
+            let files = try await Task.detached {
+                try urls.map { WXRFile(name: $0.lastPathComponent, data: try Data(contentsOf: $0)) }
             }.value
-            let (site, report) = try await importWXR(data: data, fileName: url.lastPathComponent, context: context,
-                                                      converter: OffscreenHTMLConverter())
+            let (site, report) = try await importWXR(files: files, context: context, converter: OffscreenHTMLConverter())
             presentImportSummaryAlert(for: report)
             return site
         } catch let error as WXRImportError {

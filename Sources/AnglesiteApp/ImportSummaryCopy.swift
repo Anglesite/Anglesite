@@ -11,11 +11,15 @@ import AnglesiteCore
 /// from English in Core (#2475 review). The next step never asks the owner to edit an app-owned
 /// file (`redirects.json`, `.site-config`): an import always makes a new site, so importing again
 /// is always safe and leaves this one as it is.
+///
+/// Items that had a password on the old site are named, so that the owner knows which ones visitors
+/// can't open. They aren't problems, and the import is still complete.
 enum ImportSummaryCopy {
     struct Alert: Equatable {
         let title: String
         let text: String
-        /// One problem per line, for Show Details; `nil` when nothing went wrong.
+        /// One problem per line, for Show Details, and each list of names that is too long for the
+        /// text; `nil` when there are none.
         let detail: String?
     }
 
@@ -27,18 +31,47 @@ enum ImportSummaryCopy {
         if !counts.isEmpty { lines.append(counts) }
         if let attentionLine = summary.attentionLine { lines.append(attentionLine) }
         if let skippedLine = summary.skippedLine { lines.append(skippedLine) }
+        if let leftOut = report.menuLinksLeftOut, !leftOut.isEmpty {
+            let links = leftOut.map(DisplayString.safe).formatted(.list(type: .and))
+            lines.append(String(localized: "Your menu doesn't have these links, because the new site doesn't have their pages: \(links)."))
+        }
+
+        var details = [summary.problemDetail].compactMap { $0 }
+        for (titles, sentence) in [(report.passwordDrafts, draftsSentence), (report.passwordItemsLeftOut, leftOutSentence)] {
+            guard let titles, !titles.isEmpty else { continue }
+            lines.append(sentence(names(titles, limit: nameLimit)))
+            if titles.count > nameLimit { details.append(sentence(names(titles, limit: titles.count))) }
+        }
+        let detail = details.isEmpty ? nil : details.joined(separator: "\n")
 
         let notSaved = summary.notSaved
         guard !notSaved.isEmpty else {
             return Alert(title: String(localized: "Import complete"),
-                         text: lines.joined(separator: "\n"), detail: summary.problemDetail)
+                         text: lines.joined(separator: "\n"), detail: detail)
         }
         lines.append(OwnerPhrasing.compose(
             happened: happened(notSaved),
             safe: String(localized: "Everything else is in your new site."),
             next: String(localized: "To try again, import the same export again. That makes another new site, so this one stays as it is. Show Details lists what went wrong.")))
         return Alert(title: String(localized: "Import finished with problems"),
-                     text: lines.joined(separator: "\n"), detail: summary.problemDetail)
+                     text: lines.joined(separator: "\n"), detail: detail)
+    }
+
+    /// How many names the alert's text has at most, so that its buttons stay on the screen.
+    static let nameLimit = 10
+
+    private static func names(_ titles: [String], limit: Int) -> String {
+        var names = titles.prefix(limit).map(DisplayString.safe)
+        if titles.count > limit { names.append(String(localized: "\(titles.count - limit) more")) }
+        return names.formatted(.list(type: .and))
+    }
+
+    private static func draftsSentence(_ names: String) -> String {
+        String(localized: "These posts had a password on your old site. They are drafts now, so visitors can't open them: \(names). Their pictures stay on your old site, because anyone can open a picture that is in your new one. Copy them before your old site closes.")
+    }
+
+    private static func leftOutSentence(_ names: String) -> String {
+        String(localized: "These had a password on your old site and aren't in the new one: \(names). You can copy what you need from your old site, but everyone can open a page that you add here.")
     }
 
     /// One sentence per kind of problem, each saying what it means for the new site.
@@ -55,6 +88,9 @@ enum ImportSummaryCopy {
         }
         if notSaved.settings {
             sentences.append(String(localized: "Your site's name and settings from the export weren't saved."))
+        }
+        if notSaved.menu {
+            sentences.append(String(localized: "The menu of your old site isn't in the new one."))
         }
         return sentences.joined(separator: " ")
     }

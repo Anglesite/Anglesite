@@ -107,17 +107,31 @@ public final class WindowRouter {
 
     /// Set by File ▸ New Site (which can't host the wizard sheet itself). The "Sites"
     /// launcher observes this, runs `presentNewSite()`, then clears it via
-    /// `clearNewSiteRequest()`. `private(set)` so only the two methods below mutate it —
+    /// `consumeNewSiteRequest()`. `private(set)` so only the two methods below mutate it —
     /// external callers can't subvert the set-then-consume contract the launcher relies on.
     /// Mirrors `requested`/`requestOpen` for the open-existing path.
     public private(set) var newSiteRequested = false
 
     /// Flags a pending File ▸ New Site request for the "Sites" launcher to consume — see
     /// ``newSiteRequested`` for the contract.
-    public func requestNewSite() { newSiteRequested = true }
+    ///
+    /// - Parameter purpose: What the website is for, in the owner's own words, for the search field
+    ///   of the New Site window.
+    public func requestNewSite(purpose: String = "") {
+        newSitePurpose = purpose
+        newSiteRequested = true
+    }
 
-    /// Called by the launcher once it has consumed the request.
-    public func clearNewSiteRequest() { newSiteRequested = false }
+    private var newSitePurpose = ""
+
+    /// Take (and clear) the request. Called by the launcher when it handles it.
+    ///
+    /// - Returns: The owner's words, or an empty text when the request has none.
+    public func consumeNewSiteRequest() -> String {
+        newSiteRequested = false
+        defer { newSitePurpose = "" }
+        return newSitePurpose
+    }
 
     /// Set by File ▸ New Community (which can't host the wizard sheet itself). Mirrors
     /// ``newSiteRequested``'s set-then-consume contract exactly — see that property's doc

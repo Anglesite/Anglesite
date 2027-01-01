@@ -12,12 +12,18 @@ public enum InboxCaptureAccess: Sendable, Equatable {
     /// Cloudflare didn't answer every question, for example because the connection dropped.
     case unknown
 
+    /// Asks Cloudflare what the sign-in allows.
+    /// - Parameters:
+    ///   - capability: The permission to look for: the storage of messages, or the one for Turnstile
+    ///     when the owner turns it on for a form.
+    ///   - token: The sign-in; `nil` for none.
+    ///   - prober: Replaceable for tests.
     public static func check(
-        token: String?, prober: CloudflareCapabilityProber = CloudflareCapabilityProber()
+        _ capability: TokenCapability = .kv, token: String?, prober: CloudflareCapabilityProber = CloudflareCapabilityProber()
     ) async -> InboxCaptureAccess {
         guard let token, !token.isEmpty else { return .notSignedIn }
         let capabilities = await prober.probe(token: token, zoneID: nil)
-        if capabilities.contains(.kv) { return .allowed }
+        if capabilities.contains(capability) { return .allowed }
         return capabilities.contains(.account) ? .notAllowed : .unknown
     }
 }

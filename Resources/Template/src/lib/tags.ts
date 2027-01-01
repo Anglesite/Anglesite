@@ -18,10 +18,9 @@ export interface TaggedEntry {
 }
 
 /**
- * Where a tagged entry's own page lives. Every collection in `TAGGED_COLLECTIONS` is routed
- * through `[collection]/[...slug].astro`, which always publishes at `/<collection>/<id>/`
- * (same shape `feeds.ts`'s `toFeedItem` uses for `FeedItem.link`) — `blog` is not among them
- * (it has no `tags` field), so there's no `/blog/<id>/` special case to handle here.
+ * Where a tagged entry's own page lives. Every collection in `TAGGED_COLLECTIONS` publishes at
+ * `/<collection>/<id>/` (same shape `feeds.ts`'s `toFeedItem` uses for `FeedItem.link`): `blog`
+ * through `blog/[...slug].astro`, the others through `[collection]/[...slug].astro`.
  */
 export function permalinkFor(collection: string, id: string): string {
   return `/${collection}/${id}/`;

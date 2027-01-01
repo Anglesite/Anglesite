@@ -8,6 +8,7 @@ import Foundation
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("tmpl-\(UUID().uuidString)")
         for p in ["integrations/components/BookingWidget.astro", "integrations/pages/book.astro",
                   "integrations/components/DonationButton.astro", "integrations/pages/donate.astro",
+                  "public/scripts/donate-funraise.js",
                   "integrations/components/Comments.astro"] {
             let url = root.appendingPathComponent(p)
             try! FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -33,6 +34,51 @@ import Foundation
                                         answers: ["provider": "stripe", "link": "not a url"],
                                         sourceDirectory: makeSource(), templateDirectory: makeTemplate())
         if case .failure(.invalidValue(let key, _)) = r { #expect(key == "link") } else { Issue.record("expected invalidValue") }
+    }
+
+    /// #2943: any donation service works as a link, and a link opens nothing in the site's policy.
+    @Test func anotherDonationServiceNeedsNoPermission() throws {
+        let plan = try IntegrationPlanner.plan(descriptor: IntegrationCatalog.descriptor(for: .donations),
+            answers: ["provider": "other", "link": "https://give.example.org/spring"],
+            sourceDirectory: makeSource(), templateDirectory: makeTemplate()).get()
+        let entries = plan.steps.flatMap { step -> [ConfigKV] in
+            if case .upsertConfig(let entries) = step { entries } else { [] }
+        }
+        #expect(entries.contains(ConfigKV(key: "DONATIONS_LINK", value: "https://give.example.org/spring")))
+        #expect(!plan.steps.contains { if case .addCSP(let hosts) = $0 { !hosts.isEmpty } else { false } })
+    }
+
+    private func funraisePlan(aware: String, form: String) -> Result<OperationPlan, IntegrationError> {
+        IntegrationPlanner.plan(descriptor: IntegrationCatalog.descriptor(for: .donations),
+            answers: ["provider": "funraise", "link": "https://give.example.org/spring", "funraiseOrg": aware, "funraiseForm": form],
+            sourceDirectory: makeSource(), templateDirectory: makeTemplate())
+    }
+
+    /// #2943: only two IDs of what the owner pastes reach the site.
+    @Test(arguments: [
+        #"<button type="button" data-formId="271">Donate 50</button>"#, "window.funraise.push('create', {form: 271});", " 271 ",
+    ])
+    func funraiseKeepsOnlyTheIDs(_ form: String) throws {
+        let id = "00000000-1111-2222-3333-444444444444"
+        let aware = #"<script>(function(f,u){var x=1;})("\#(id)","https://assets.funraise.io","/widget/common/2.0");</script>"#
+        let steps = try funraisePlan(aware: aware, form: form).get().steps
+        #expect(steps.contains(.upsertConfig([
+            ConfigKV(key: "DONATIONS_FUNRAISE_ORG", value: id), ConfigKV(key: "DONATIONS_FUNRAISE_FORM", value: "271"),
+        ])))
+        #expect(!steps.contains { if case .addCSP = $0 { true } else { false } })
+        #expect(steps.contains { if case .createFile("public/scripts/donate-funraise.js", _) = $0 { true } else { false } })
+    }
+
+    @Test func funraiseNeedsBothCodes() {
+        let id = "00000000-1111-2222-3333-444444444444"
+        #expect(funraisePlan(aware: "", form: "271") == .failure(.missingRequiredField(key: "funraiseOrg")))
+        for (aware, form, key) in [("my code", "271", "funraiseOrg"), (id, "spring", "funraiseForm"), (id, id, "funraiseForm")] {
+            guard case .failure(.invalidValue(let field, _)) = funraisePlan(aware: aware, form: form) else {
+                Issue.record("accepted \(aware), \(form)")
+                continue
+            }
+            #expect(field == key)
+        }
     }
 
     /// A scheme-only value like "https:" or a "mailto:" address parses with a non-nil scheme but

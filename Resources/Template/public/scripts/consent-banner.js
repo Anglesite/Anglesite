@@ -58,7 +58,13 @@
   function saveState(grants) {
     writeCookie(STORAGE_KEY, JSON.stringify({ version: config.version, grants: grants }), COOKIE_DAYS);
   }
+  // What is allowed now, also when the site's policy decided and there is no cookie. A module script
+  // that needs a category reads it from here (`embed-frame-enhance.ts`).
+  function publishGrants(grants) {
+    banner.dataset.consentGrants = config.categories.filter(function (c) { return grants[c]; }).join(",");
+  }
   function applyGrants(grants) {
+    publishGrants(grants);
     document.querySelectorAll('script[type="text/plain"][data-consent]').forEach(function (el) {
       var category = el.getAttribute("data-consent");
       if (!grants[category]) return;
@@ -95,6 +101,7 @@
     } else if (action === "reject") {
       grants = {};
       saveState(grants);
+      publishGrants(grants);
       hide(banner);
       hide(modal);
     } else if (action === "preferences") {

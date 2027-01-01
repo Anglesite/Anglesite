@@ -49,16 +49,46 @@ public enum ImportEmitter {
     ) -> ImportFileEmission {
         let fields = frontmatterFields(item: item, collection: collection, now: now)
         let relativePath = ContentScaffold.postRelativePath(collection: collection, slug: slug)
-        return ImportFileEmission(relativePath: relativePath, contents: render(fields: fields, body: item.markdown))
+        return ImportFileEmission(
+            relativePath: relativePath, contents: render(fields: fields, body: withTopHeading(nil, in: item.markdown)))
+    }
+
+    /// `markdown` with one first-level heading, which is the title of a page. The layout of a
+    /// collection entry shows the title itself, so its text has none.
+    /// - Parameters:
+    ///   - title: The page's title, for a text without such a heading. `nil` for a collection entry.
+    ///   - markdown: The text. Lines of code stay as they are.
+    private static func withTopHeading(_ title: String?, in markdown: String) -> String {
+        var hasHeading = title == nil
+        var fence: String?
+        let lines = markdown.components(separatedBy: "\n").map { line -> String in
+            let start = line.trimmingCharacters(in: .whitespaces)
+            if let open = fence {
+                if start.hasPrefix(open) { fence = nil }
+                return line
+            }
+            if let marks = ["```", "~~~"].first(where: start.hasPrefix) {
+                fence = marks
+                return line
+            }
+            guard line.hasPrefix("# ") else { return line }
+            defer { hasHeading = true }
+            return hasHeading ? "#" + line : line
+        }
+        let text = lines.joined(separator: "\n")
+        guard !hasHeading, let title = title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty else { return text }
+        let heading = title.components(separatedBy: .newlines).joined(separator: " ")
+            .replacing(#/[\\`*_\[\]<>#]/#) { "\\\($0.output)" }
+        return "# \(heading)" + (text.isEmpty ? "" : "\n\n\(text)")
     }
 
     /// Ordered `(key, value)` pairs for a collection entry: the collection's non-`draft` required
     /// fields (in the order the task brief's table lists them), then its optional fields (table
-    /// order, only when the item has a value), then `draft: false` last. `.strict()` rejects any
-    /// key the schema doesn't declare, so only fields the target collection's schema actually
-    /// declares are ever produced — an unrecognized collection name falls back to `draft: false`
-    /// alone, which fails loudly (missing a required field) rather than emitting a key `.strict()`
-    /// would reject.
+    /// order, only when the item has a value), then `draft` last, `true` only for an item that had a
+    /// password on the old site. `.strict()` rejects any key the schema doesn't declare, so only
+    /// fields the target collection's schema actually declares are ever produced — an unrecognized
+    /// collection name falls back to `draft` alone, which fails loudly (missing a required field)
+    /// rather than emitting a key `.strict()` would reject.
     private static func frontmatterFields(item: ImportItem, collection: String, now: Date) -> [(String, String)] {
         var fields: [(String, String)]
 
@@ -70,6 +100,8 @@ public enum ImportEmitter {
             ]
             if let excerpt = item.excerpt { fields.append(("description", yamlString(excerpt))) }
             if let lang = item.lang { fields.append(("lang", yamlString(lang))) }
+            if let author = item.author { fields.append(("author", yamlString(author))) }
+            if !item.tags.isEmpty { fields.append(("tags", yamlList(item.tags))) }
 
         case "notes":
             fields = [("publishDate", dateString(item.published, now: now))]
@@ -113,7 +145,7 @@ public enum ImportEmitter {
             fields = []
         }
 
-        fields.append(("draft", "false"))
+        fields.append(("draft", item.hadPassword ? "true" : "false"))
         return fields
     }
 
@@ -148,13 +180,14 @@ public enum ImportEmitter {
     /// Markdown-layout convention renders through `BaseLayout` directly.
     private static func pageEmission(item: ImportItem, route: String) -> ImportFileEmission {
         let normalizedRoute = ContentScaffold.normalizeRoute(route)
-        let astroPath = ContentScaffold.pageRelativePath(normalizedRoute: normalizedRoute)
+        let astroPath = ContentScaffold.pageRelativePath(servedRoute: normalizedRoute)
         let relativePath = String(astroPath.dropLast("astro".count)) + "md"
 
         var fields: [(String, String)] = [("layout", layoutPath(for: normalizedRoute))]
         if let title = item.title { fields.append(("title", yamlString(title))) }
 
-        return ImportFileEmission(relativePath: relativePath, contents: render(fields: fields, body: item.markdown))
+        return ImportFileEmission(
+            relativePath: relativePath, contents: render(fields: fields, body: withTopHeading(item.title ?? "", in: item.markdown)))
     }
 
     /// The relative path from a page's Markdown file back to `src/layouts/BaseLayout.astro`.

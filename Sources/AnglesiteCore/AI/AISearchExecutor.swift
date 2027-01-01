@@ -10,7 +10,27 @@ public struct AISearchExecutor: Sendable {
         /// User-facing warning when Bot Fight Mode is on, or couldn't be checked, and so may stop
         /// the AI Search crawler. `nil` when Bot Fight Mode is off.
         public let crawlerWarning: String?
+        /// Whether Search for Agents (`/.well-known/search`) was turned on and linked to this
+        /// AI Search instance (#2780).
+        public let searchForAgentsEnabled: Bool
+        /// User-facing warning when Search for Agents was requested but could not be fully
+        /// enabled. `nil` when not requested or when it succeeded.
+        public let searchForAgentsWarning: String?
         public let dashboardURL: URL
+
+        public init(
+            instance: AISearchInstance,
+            crawlerWarning: String?,
+            searchForAgentsEnabled: Bool = false,
+            searchForAgentsWarning: String? = nil,
+            dashboardURL: URL
+        ) {
+            self.instance = instance
+            self.crawlerWarning = crawlerWarning
+            self.searchForAgentsEnabled = searchForAgentsEnabled
+            self.searchForAgentsWarning = searchForAgentsWarning
+            self.dashboardURL = dashboardURL
+        }
     }
 
     private let reader: any CloudflareReading
@@ -27,8 +47,11 @@ public struct AISearchExecutor: Sendable {
         return "This site's AI usage policy currently says no to AI input. Update it in Content Licensing settings before enabling AI Search."
     }
 
-    public func provision(zoneID: String, domain: String, apiToken: String) async throws -> ProvisionedResult {
+    public func provision(
+        zoneID: String, domain: String, apiToken: String, enableSearchForAgents: Bool = false
+    ) async throws -> ProvisionedResult {
         let namespace = Self.namespaceID(for: domain)
+        let normalizedDomain = domain.lowercased()
         // Fetch-or-create semantics (#1478): `namespace` is derived deterministically from
         // `domain`, so an "already exists" error usually means an earlier run of this wizard
         // (complete or interrupted before this point) already created exactly the instance we're
@@ -45,15 +68,32 @@ public struct AISearchExecutor: Sendable {
             instance = try await provisioner.createAISearchInstance(domain: domain, instanceID: namespace, apiToken: apiToken)
         } catch AISearchProvisionError.instanceAlreadyExists {
             let existingSource = try await provisioner.aiSearchInstanceSource(instanceID: namespace, apiToken: apiToken)
-            guard existingSource.lowercased() == domain.lowercased() else {
+            guard existingSource.lowercased() == normalizedDomain else {
                 throw AISearchProvisionError.instanceIDCollision
             }
             instance = AISearchInstance(id: namespace, name: namespace)
         }
 
-        // From here on, the AI Search instance already exists, so a failed zone read degrades to a
-        // warning on an otherwise-successful result instead of throwing.
-        //
+        // From here on, the AI Search instance already exists, so optional post-create steps
+        // degrade to warnings on an otherwise-successful result instead of throwing.
+        var searchForAgentsEnabled = false
+        var searchForAgentsWarning: String?
+        if enableSearchForAgents {
+            do {
+                try await provisioner.setSearchForAgents(zoneID: zoneID, enabled: true, apiToken: apiToken)
+                do {
+                    try await provisioner.linkSearchForAgents(
+                        instanceID: instance.id, zoneID: zoneID,
+                        zoneName: normalizedDomain, hostname: normalizedDomain, apiToken: apiToken)
+                    searchForAgentsEnabled = true
+                } catch {
+                    searchForAgentsWarning = "AI Search is set up and search for AI assistants is on for your domain, but Anglesite couldn't connect it to this instance. Set up AI Search again to retry, or connect it in the Cloudflare dashboard."
+                }
+            } catch {
+                searchForAgentsWarning = "AI Search is set up, but Anglesite couldn't turn on search for AI assistants. Set up AI Search again to retry, or turn on Search for Agents in the Cloudflare dashboard."
+            }
+        }
+
         // Bot Fight Mode can't make an exception for the crawler: it runs outside Cloudflare's
         // rules engine, so a WAF skip rule has no effect on it
         // (https://developers.cloudflare.com/bots/get-started/bot-fight-mode/#limitations). Turning
@@ -71,7 +111,11 @@ public struct AISearchExecutor: Sendable {
         // Best-effort deep link — Cloudflare's dashboard URL scheme for an AI Search instance's
         // Settings page; re-verify at implementation time since this is a preview product.
         let dashboardURL = URL(string: "https://dash.cloudflare.com/?to=/:account/ai-search/\(namespace)/settings")!
-        return ProvisionedResult(instance: instance, crawlerWarning: crawlerWarning, dashboardURL: dashboardURL)
+        return ProvisionedResult(
+            instance: instance, crawlerWarning: crawlerWarning,
+            searchForAgentsEnabled: searchForAgentsEnabled,
+            searchForAgentsWarning: searchForAgentsWarning,
+            dashboardURL: dashboardURL)
     }
 
     /// The AI Search instance id Anglesite derives from `domain`. Public so the app can name it

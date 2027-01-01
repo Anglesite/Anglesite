@@ -16,11 +16,18 @@ struct WYSIWYGRichTextPasteMapperTests {
     }
 
     @Test("maps a bold run to strong and a plain run to text")
-    func mapsBoldRun() {
+    func mapsBoldRun() throws {
+        // A font by name: with `NSFont.boldSystemFont`, this test failed at random on the CI Mac.
+        // The trait is checked before and after the call, so that a failure shows its cause.
+        let font = try #require(NSFont(name: "Helvetica-Bold", size: 12))
+        try #require(font.fontDescriptor.symbolicTraits.contains(.bold), "\(font) has no bold trait")
         let attributed = NSMutableAttributedString(string: "bold plain")
-        attributed.addAttribute(.font, value: NSFont.boldSystemFont(ofSize: 12), range: NSRange(location: 0, length: 4))
+        attributed.addAttribute(.font, value: font, range: NSRange(location: 0, length: 4))
         let paragraphs = WYSIWYGRichTextPasteMapper.map(attributed)
-        #expect(paragraphs[0].contains { $0.kind == .strong && $0.text == "bold" })
+        #expect(
+            paragraphs[0].contains { $0.kind == .strong && $0.text == "bold" },
+            "runs: \(paragraphs[0]); bold trait now: \(font.fontDescriptor.symbolicTraits.contains(.bold))"
+        )
         #expect(paragraphs[0].contains { $0.kind == .text && $0.text == " plain" })
     }
 

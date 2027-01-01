@@ -59,7 +59,8 @@ Expected:
 - `Resources/container-image/oci-layout` exists.
 - `Resources/container-image/index.json` exists.
 - `Resources/container-image/blobs/sha256/` contains blobs.
-- The image reference matches `docker.io/library/anglesite-dev:latest`.
+- The image name in `index.json` is `anglesite-dev:latest`.
+- `scripts/check-container-resources.sh` reports no problem with `Resources/container-image`.
 
 ### Vendor Kernel And Initfs
 

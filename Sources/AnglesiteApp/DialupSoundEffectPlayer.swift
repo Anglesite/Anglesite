@@ -2,9 +2,9 @@ import AVFoundation
 import AnglesiteCore
 
 /// Plays (or doesn't) the synthesized dial-up modem sound effect
-/// (`DialupModemSoundEffect`) while a "loading" operation is in flight — dev-server startup,
-/// or a publish the owner asked for. `play()` checks `AppSettings.shared.playsDialupSoundEffect`
-/// first and never touches the audio engine when the setting is off.
+/// (`DialupModemSoundEffect`) while a site's preview starts up. A publish is always silent (owner
+/// decision, 2026-12-30). `play()` checks `AppSettings.shared.playsDialupSoundEffect` first and
+/// never touches the audio engine when the setting is off.
 @MainActor
 protocol DialupSoundEffectPlaying {
     /// Starts one modem call if the setting is on and no call is in progress. The call plays once
@@ -13,15 +13,6 @@ protocol DialupSoundEffectPlaying {
     func play()
     /// Stops playback, also in the middle of the call. Idempotent while already stopped.
     func stop()
-}
-
-extension DialupSoundEffectPlaying {
-    /// Plays for the publish that `deploy` has just started, unless it is an automatic one: that
-    /// follows every saved edit, so the modem would dial while the owner writes.
-    func play(forPublishOf deploy: DeployModel) {
-        guard !deploy.isAutomaticPublish else { return }
-        play()
-    }
 }
 
 /// Thin `AVFoundation` glue by design — deliberately untested directly (mirrors
@@ -33,8 +24,8 @@ final class DialupSoundEffectPlayer: DialupSoundEffectPlaying {
     /// engine, player node) — bundled together so they can be constructed lazily on first real
     /// playback instead of unconditionally in `init`. Building `AVAudioEngine` and touching
     /// `engine.mainMixerNode` forces CoreAudio HAL unit instantiation on first use, so this must
-    /// stay off the `init` path: two independent players are constructed per site window
-    /// regardless of whether the setting is on.
+    /// stay off the `init` path: a player is constructed per site window regardless of whether the
+    /// setting is on.
     private struct PreparedAudio {
         let engine: AVAudioEngine
         let playerNode: AVAudioPlayerNode

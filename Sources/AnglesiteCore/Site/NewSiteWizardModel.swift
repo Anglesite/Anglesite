@@ -62,8 +62,10 @@ public final class NewSiteWizardModel {
 
     /// The kinds of site that have pages to start with.
     private let kinds: [SiteKind]
-    /// The word search over all the kinds; `nil` when the app has none.
+    /// The word search over the kinds that are offered; `nil` when the app has none.
     private let kindCatalog: SiteKindCatalog?
+    /// Reads the owner's words with the on-device model; `nil` where there is none.
+    private let kindFinder: SiteKindFinder?
 
     /// The sidebar's starters, in the catalog's order: each one that has something to offer.
     public let starters: [SiteKindCatalog.Starter]
@@ -97,10 +99,21 @@ public final class NewSiteWizardModel {
         didSet {
             // A text field can write the same text again, which must not undo a click on another result.
             guard query != oldValue else { return }
+            foundKinds = []
+            dropKinds(settled: false)
+            isReadingWords = wantsKinds
             let choices = choices
-            if isSearching || !choices.contains(choice), let first = choices.first { choose(first) }
+            if isSearching || !choices.contains(choice), let first = choices.first { take(first) }
         }
     }
+    /// The kinds that the model found for the owner's words, best first.
+    private var foundKinds: [String] = []
+    /// Whether the model is reading the owner's words.
+    public private(set) var isReadingWords = false
+    /// Goes up when an answer that is on its way is no longer wanted.
+    private var wordsGeneration = 0
+    /// Whether the owner pressed a card since they typed, so that no answer replaces it.
+    private var isSettled = false
     private var isSearching: Bool { !query.allSatisfy(\.isWhitespace) }
 
     /// The search field over the themes, which also takes a description of one.
@@ -119,6 +132,8 @@ public final class NewSiteWizardModel {
     ///   - kindCatalog: The starters and their kinds. `nil` leaves the blank site alone.
     ///   - kindsWithPages: The ids of the kinds that the app has pages for
     ///     (``StarterPages/kinds(of:templateDirectory:)``). No other kind is offered.
+    ///   - makeKindFinder: Makes the finder that reads the owner's words, for the kinds that are
+    ///     offered. `nil` leaves the word search alone.
     ///   - isNameTaken: Availability check for a candidate display name (e.g. "Untitled 2").
     ///     The caller decides what "taken" means — the launcher checks both the recents
     ///     registry and the sites root on disk. Non-escaping: consulted only here, at init.
@@ -129,14 +144,17 @@ public final class NewSiteWizardModel {
         catalog: ThemeCatalog,
         kindCatalog: SiteKindCatalog? = nil,
         kindsWithPages: Set<String> = [],
+        makeKindFinder: ((SiteKindCatalog) -> SiteKindFinder)? = nil,
         isNameTaken: (String) -> Bool,
         emdashSearch: EmDashInstallSearch = EmDashInstallSearch(),
         themeSearch: ThemeSearch = ThemeSearch()
     ) {
         self.catalog = catalog
         self.themeSearch = themeSearch
-        self.kindCatalog = kindCatalog
-        let kinds = kindCatalog?.kinds.filter { kindsWithPages.contains($0.id) } ?? []
+        let offered = kindCatalog?.offering(kindsWithPages)
+        self.kindCatalog = offered
+        kindFinder = offered.flatMap { makeKindFinder?($0) }.flatMap { $0.hasModel ? $0 : nil }
+        let kinds = offered?.kinds ?? []
         self.kinds = kinds
         starters = kindCatalog?.starters.filter { starter in
             kinds.contains { $0.starter == starter.id } || !Self.designs(of: starter.id, in: catalog).isEmpty
@@ -188,8 +206,8 @@ public final class NewSiteWizardModel {
     /// designs. While there is a search, the matches from every starter, best first.
     public var choices: [Choice] {
         if isSearching {
-            let offered = Set(kinds.map(\.id))
-            let found = (kindCatalog?.kinds(typing: query) ?? []).map(\.id).filter(offered.contains)
+            let words = (kindCatalog?.kinds(typing: query) ?? []).map(\.id)
+            let found = foundKinds + words.filter { !foundKinds.contains($0) }
             let named = starters.flatMap { Self.designs(of: $0.id, in: catalog) }
                 .filter { $0.name.localizedStandardContains(query.trimmingCharacters(in: .whitespacesAndNewlines)) }
             return found.map(Choice.kind) + named.map { .design($0.id) }
@@ -209,11 +227,58 @@ public final class NewSiteWizardModel {
     public func select(_ category: Category) {
         query = ""
         self.category = category
-        if let first = choices.first { choose(first) }
+        if let first = choices.first { take(first) }
     }
 
-    /// Records what the owner starts with. One that isn't offered changes nothing.
+    /// Puts the owner's words from Siri or Shortcuts into the search field. An empty text changes nothing,
+    /// and neither do words that come after the first step.
+    public func search(for purpose: String) {
+        let purpose = purpose.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard step == .chooser, !purpose.isEmpty else { return }
+        query = purpose
+    }
+
+    /// Whether the model has something to read: enough words, and not the name of a kind or of a
+    /// ready-made design.
+    private var wantsKinds: Bool {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard kindFinder != nil, text.count >= 3, kindCatalog?.isName(typing: text) != true else { return false }
+        return !starters.contains { starter in
+            Self.designs(of: starter.id, in: catalog).contains { $0.name.localizedCaseInsensitiveCompare(text) == .orderedSame }
+        }
+    }
+
+    /// Reads the owner's words with the on-device model, such as "I tune pianos", and chooses the best
+    /// answer. The word search has already answered. Call it when the owner stops typing.
+    ///
+    /// - Returns: The kind that is chosen now, or `nil` when the choice stays as it is. An answer that
+    ///   comes after more typing or after a press on a card is dropped.
+    @discardableResult
+    public func findKinds() async -> SiteKind? {
+        guard let kindFinder, wantsKinds, foundKinds.isEmpty, !isSettled else { return nil }
+        let asked = wordsGeneration
+        let found = await kindFinder.kinds(for: query)
+        guard !Task.isCancelled, wordsGeneration == asked else { return nil }
+        isReadingWords = false
+        foundKinds = found.map(\.id)
+        guard let first = found.first, choice != .kind(first.id) else { return nil }
+        take(.kind(first.id))
+        return first
+    }
+
+    private func dropKinds(settled: Bool) {
+        wordsGeneration += 1
+        isReadingWords = false
+        isSettled = settled
+    }
+
+    /// Records what the owner pressed. One that isn't offered changes nothing.
     public func choose(_ choice: Choice) {
+        dropKinds(settled: true)
+        take(choice)
+    }
+
+    private func take(_ choice: Choice) {
         switch choice {
         case .blank:
             category = .blank

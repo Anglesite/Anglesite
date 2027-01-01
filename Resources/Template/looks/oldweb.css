@@ -35,7 +35,7 @@
   }
 
   /* The parts of the page are frames, over a tiled background. */
-  > :is(.site-header, main, .site-identity, .site-rights) {
+  > :is(.site-header, .language-links, main, .site-identity, .site-rights) {
     width: 100%;
     max-width: var(--content-width, 51rem);
     margin-inline: auto;
@@ -57,7 +57,8 @@
       font-size: 1.5rem;
     }
 
-    nav a {
+    nav a:not(.nav-folder a),
+    nav .nav-item {
       color: var(--color-text);
       font-family: var(--font-body);
       gap: 0;
@@ -248,6 +249,15 @@
       grid-column: 2;
     }
 
+    /* The links to a page's translations are one more row, above the page. */
+    &:has(> .language-links) {
+      grid-template-rows: auto 1fr auto auto;
+
+      > .site-header {
+        grid-row-end: 5;
+      }
+    }
+
     > .site-header {
       grid-column: 1;
       grid-row: 1 / 4;
@@ -269,10 +279,13 @@
       }
 
       nav {
+        --nav-folder-area: inline-end span-block-end;
+
         flex-direction: column;
       }
 
-      nav a {
+      nav a:not(.nav-folder a),
+      nav .nav-item {
         justify-content: center;
         border-block-start: 2px groove #bdbdbd;
         white-space: normal;

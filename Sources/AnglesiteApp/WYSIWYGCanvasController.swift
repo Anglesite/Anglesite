@@ -45,6 +45,15 @@ final class WYSIWYGCanvasController {
         webView?.window?.makeFirstResponder(webView)
     }
 
+    /// Selects nothing, here and on the page, and ends an edit in a text, which saves it. A later
+    /// click on the same block then selects it again.
+    func clearSelection() {
+        guard selectedBlockId != nil || isEditingText else { return }
+        selectedBlockId = nil
+        webView?.evaluateJavaScript(
+            "window.__anglesiteWysiwygRichTextEditor?.exit(); window.__anglesiteWysiwygEngine?.selection.clear()")
+    }
+
     /// Assistant suggestions waiting for the owner's decision (#2287) — today, image descriptions
     /// the on-device model wrote for a dropped image. `WYSIWYGInspectorView` shows the one for the
     /// selected block as a `SuggestionCard`; nothing reaches the page until `acceptSuggestion`.
@@ -152,6 +161,16 @@ final class WYSIWYGCanvasController {
         }
     }
 
+    // MARK: - Embeds (#2944)
+
+    // Kept here and not in the inspector's model, which is made again when the block's address changes
+    // and when the owner selects another block.
+
+    /// Addresses whose service said that other sites can't show the page.
+    var refusedEmbedAddresses: Set<String> = []
+    /// What the owner pasted in a block and the page doesn't have yet.
+    var pendingEmbeds: [BlockId: PendingEmbed] = [:]
+
     // MARK: - Media files (#2366)
 
     /// The open site's `Source/` directory, for ``reconcileMedia()`` and ``commitMedia(_:)``. Set by
@@ -252,10 +271,13 @@ final class WYSIWYGCanvasController {
     /// `+` menu and the block palette (#2831).
     let blockPalette: [WYSIWYGBlockPaletteEntry]
 
-    /// `manifest` is the site's own list of blocks.
-    init(initialModel: BlockModel, transport: any WYSIWYGHostTransport, manifest: BlockManifest = BlockManifest(blocks: [])) {
+    /// `manifest` is the site's own list of blocks, and `forms` are the forms that the owner made.
+    init(
+        initialModel: BlockModel, transport: any WYSIWYGHostTransport, manifest: BlockManifest = BlockManifest(blocks: []),
+        forms: [SiteForm] = []
+    ) {
         blockPalette = WYSIWYGBlockPalette.entries(
-            text: WYSIWYGSlashMenuItems.pageItems, image: WYSIWYGSlashMenuItems.image, manifest: manifest)
+            text: WYSIWYGSlashMenuItems.pageItems, image: WYSIWYGSlashMenuItems.image, manifest: manifest, forms: forms)
         self.model = initialModel
         self.transport = transport
         addOpAppliedListener { [weak self] op, inverse, _ in
@@ -1062,7 +1084,9 @@ final class WYSIWYGCanvasController {
     /// (JS side) labels blocks for VoiceOver (#1589). Two blocks of a site's manifest can have the same
     /// component; the first name wins.
     private var blockDisplayNames: [String: String] {
+        // The palette has the form block once for each form, by the form's name.
         Dictionary(blockPalette.map { ($0.componentName, $0.displayName) }, uniquingKeysWith: { first, _ in first })
+            .merging([WYSIWYGBlockPalette.formComponent: String(localized: "Form")]) { $1 }
     }
 
     /// The `unmount()` counterpart to `mountScript(for:displayNames:)` — no model to encode, so this is just the
@@ -1194,6 +1218,81 @@ extension WYSIWYGCanvasController: WYSIWYGBlockTextAccess {
         let runs = RichTextRun.plain(newText)
         let result = await submit(.editText(blockId: blockId, runs: runs, previousRuns: node.richText ?? []))
         if case .applied = result { return true }
+        return false
+    }
+
+    func element(_ id: String) async -> SelectedElement? { model.selectedElement(id) }
+
+    func canSetAttribute(blockId: String, name: String) async -> Bool {
+        let version = model.version
+        guard let nodeSourceClient,
+              let source = try? await nodeSourceClient.fetchNodeSource(
+                path: model.path, nodeId: blockId, baseVersion: version),
+              model.version == version
+        else { return false }
+        return AstroMarkup.canSetAttribute(name, onTagOf: source.markup)
+    }
+
+    func submitAttribute(blockId: String, name: String, value: String) async -> Bool {
+        guard await canSetAttribute(blockId: blockId, name: name), let node = model.blocks[blockId] else { return false }
+        let result = await submit(.setProp(
+            blockId: blockId, propName: name, value: .string(value), previousValue: node.props[name] ?? .null))
+        if case .applied = result { return true }
+        return false
+    }
+
+    /// A rule for the element's own class, in the page's `<style>`. The element gets a class when it
+    /// has none that is only its own: a rule for a shared class would change other elements too.
+    ///
+    /// Both edits go through `apply(_:)`, which registers no undo step. The chat's suggestion takes a
+    /// snapshot of the page's file, and that is the one ⌘Z step.
+    func submitStyle(blockId: String, property: String, value: String) async -> Bool {
+        guard model.selectedElement(blockId)?.isPlainElement == true,
+              await canSetAttribute(blockId: blockId, name: "class"), let node = model.blocks[blockId]
+        else { return false }
+        let previous = node.props["class"] ?? .null
+        let marker: String
+        var addedMarker = false
+        var rule: ComponentModel.StyleRule?
+        if let own = model.ownStyleClass(of: blockId) {
+            marker = own
+            guard let page = try? await nodeSourceClient?.fetch(path: model.path), page.version == model.version
+            else { return false }
+            rule = page.styles.last { $0.selector == ".\(own)" && $0.media == nil }
+        } else {
+            marker = BlockModel.newStyleClass()
+            let classes: String
+            switch previous {
+            case .string(let current): classes = "\(current) \(marker)"
+            case .null: classes = marker
+            default: return false
+            }
+            guard case .applied = await apply(.op(.setProp(
+                blockId: blockId, propName: "class", value: .string(classes), previousValue: previous))).result
+            else { return false }
+            addedMarker = true
+        }
+        let edit = if let rule {
+            ComponentStyleEditBuilder.setStyleProperty(
+                id: UUID().uuidString, path: model.path, baseVersion: model.version,
+                ruleSpan: [rule.span.start, rule.span.end], property: property, value: value)
+        } else {
+            ComponentStyleEditBuilder.addStyleRule(
+                id: UUID().uuidString, path: model.path, baseVersion: model.version, selector: ".\(marker)", media: nil,
+                declarations: [(property: property, value: value)])
+        }
+        // The transport sends a `.wire` payload to the site as it is, which is what this edit needs too.
+        if let component = edit.component,
+           case .applied = await apply(.wire(WireInverse(op: edit.op, component: component))).result {
+            hasUncommittedOps = true
+            return true
+        }
+        if addedMarker {
+            // Don't leave a class that no rule uses.
+            _ = await apply(.op(.setProp(
+                blockId: blockId, propName: "class", value: previous,
+                previousValue: model.blocks[blockId]?.props["class"] ?? .null)))
+        }
         return false
     }
 }
