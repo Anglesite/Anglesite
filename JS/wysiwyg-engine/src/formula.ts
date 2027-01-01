@@ -66,20 +66,44 @@ const MATHML_ELEMENTS = new Set([
   "munder", "munderover", "none", "semantics",
 ]);
 
+/** A tag of MathML with its attributes, or text. */
+const PART = /<(\/?)([a-z]+)((?:\s+[a-z][\w:-]*(?:\s*=\s*(?:"[^"<]*"|'[^'<]*'|[^\s"'<>=`]+))?)*)\s*\/?>|[^<]+/giy;
+/** An attribute that can run or load something. */
+const ACTIVE = /^on|href$|^src$|^style$/i;
+
+/** Whether `source` is one `<math>` element with only MathML in it, and nothing that runs or loads. */
+function isPlainSource(source: string): boolean {
+  if (!/^<math[\s>]/i.test(source) || source.search(/<\/math\s*>/i) !== source.lastIndexOf("</")) return false;
+  PART.lastIndex = 0;
+  let end = 0;
+  for (let part = PART.exec(source); part; part = PART.exec(source)) {
+    end = PART.lastIndex;
+    const [, , tag, attributes] = part;
+    if (tag === undefined) continue;
+    const names = (attributes ?? "").replace(/=\s*(?:"[^"]*"|'[^']*'|\S+)/g, " ").trim().split(/\s+/);
+    if (!MATHML_ELEMENTS.has(tag.toLowerCase()) || names.some((name) => ACTIVE.test(name))) return false;
+  }
+  return end === source.length && source.endsWith(">");
+}
+
 /**
  * The formula in copied HTML, when it is one that this editor put there. Any page can write the same
- * attribute, and its text goes into the owner's page, so it must be only MathML that can't run or load
- * anything.
+ * attribute, and its text goes into the owner's page, so both that text and the element must be only MathML
+ * that can't run or load anything. The text isn't read as HTML here.
  */
 export function copiedFormula(math: Element, doc: Document): Element | null {
   const source = math.getAttribute(SOURCE_ATTR);
-  if (source === null) return null;
-  const formula = createFormula(source, doc.implementation.createHTMLDocument(""));
-  if (!formula) return null;
-  const isPlain = [formula, ...Array.from(formula.querySelectorAll("*"))].every((el) =>
-    MATHML_ELEMENTS.has(el.localName) && el.namespaceURI === "http://www.w3.org/1998/Math/MathML" &&
-      Array.from(el.attributes).every(({ name }) => !/^on|href$|^src$|^style$/i.test(name)));
-  return isPlain ? doc.importNode(formula, true) : null;
+  if (source === null || !isPlainSource(source)) return null;
+  const copy = math.cloneNode(true) as Element;
+  for (const el of [copy, ...Array.from(copy.querySelectorAll("*"))]) {
+    if (!MATHML_ELEMENTS.has(el.localName) || el.namespaceURI !== "http://www.w3.org/1998/Math/MathML") return null;
+    // Safari puts a `style` on each element of a copy, and the preview its own attributes.
+    for (const { name } of Array.from(el.attributes)) {
+      if (ACTIVE.test(name) || /^(?:class|data-.*)$/i.test(name)) el.removeAttribute(name);
+    }
+  }
+  copy.setAttribute(SOURCE_ATTR, source);
+  return doc.importNode(copy, true);
 }
 
 /** The sources of the formulas in `runs`, in order. */
