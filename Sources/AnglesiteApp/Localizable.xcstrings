@@ -303,16 +303,6 @@
         }
       }
     },
-    "%@: %lld" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@: %2$lld"
-          }
-        }
-      }
-    },
     "%@: dependency alert" : {
 
     },
@@ -504,6 +494,9 @@
     "A draft to check. Visitors don't see it." : {
 
     },
+    "A place where a long word can go on in the next line, only when the line is full." : {
+      "comment" : "Insert menu: the help tag of Line Break Opportunity."
+    },
     "Add a Page with This Form" : {
 
     },
@@ -536,6 +529,9 @@
     },
     "A new handle can take a few minutes. Wait, then publish again." : {
 
+    },
+    "Alternate Voice" : {
+      "comment" : "Format menu: the HTML element i, for words of another kind, such as a term or another language."
     },
     "Anglesite can't read the forms of this site, so it doesn't change them." : {
 
@@ -2771,6 +2767,18 @@
     "Couldn't Save the File" : {
 
     },
+    "Date" : {
+
+    },
+    "Date for computers" : {
+      "comment" : "Date or Time window: the field for a date that the calendar fields can't show, such as a duration."
+    },
+    "Date of “%@”" : {
+      "comment" : "Date or Time window, for VoiceOver. The selected words."
+    },
+    "Date or Time…" : {
+      "comment" : "Format menu: the HTML element time."
+    },
     "Delete answers" : {
 
     },
@@ -2834,8 +2842,17 @@
     "Folder title" : {
 
     },
+    "For a name that can be in Arabic or Hebrew, so that it doesn’t change the order of the words and numbers beside it." : {
+      "comment" : "Format menu: the help tag of Isolate from the Text Around It."
+    },
     "For example, Volunteer sign-up. It's also the subject of the messages." : {
 
+    },
+    "Force Left to Right" : {
+      "comment" : "Format menu, Writing Direction: the HTML element bdo."
+    },
+    "Force Right to Left" : {
+      "comment" : "Format menu, Writing Direction: the HTML element bdo."
     },
     "Forms" : {
 
@@ -2843,8 +2860,14 @@
     "Forms…" : {
 
     },
+    "Heading Group" : {
+      "comment" : "Insert menu and Metadata inspector: the HTML element for a heading and the line under it."
+    },
     "Hint" : {
 
+    },
+    "How to say it" : {
+      "comment" : "Ruby Annotation window: what goes in the empty field."
     },
     "I agree." : {
 
@@ -2946,9 +2969,6 @@
 
     },
     "Canceled." : {
-
-    },
-    "Canvas" : {
 
     },
     "Card background" : {
@@ -5405,9 +5425,6 @@
     "Increase List Level" : {
 
     },
-    "Inline Frame" : {
-
-    },
     "Inline Quotation" : {
 
     },
@@ -5461,6 +5478,9 @@
     },
     "Is “%@” this site?" : {
 
+    },
+    "Isolate from the Text Around It" : {
+      "comment" : "Format menu, Writing Direction: the HTML element bdi."
     },
     "Issues" : {
 
@@ -5678,6 +5698,9 @@
     "Keyword" : {
 
     },
+    "Keywords" : {
+      "comment" : "Format menu: the HTML element b, for words to notice, such as product names."
+    },
     "Kind" : {
 
     },
@@ -5796,6 +5819,9 @@
     "Lets you choose, per site, whether Anglesite's own AI-bot blocklist or Cloudflare's Bot Preference Sync (a Cloudflare dashboard setting) manages named-bot blocking in robots.txt. Off by default while this option is experimental." : {
 
     },
+    "Level" : {
+      "comment" : "Insert menu: the label of a new meter on the page, a bar that shows an amount such as free seats. The owner can change it."
+    },
     "License" : {
 
     },
@@ -5816,6 +5842,12 @@
     },
     "Likes" : {
 
+    },
+    "Line Break" : {
+
+    },
+    "Line Break Opportunity" : {
+      "comment" : "Insert menu: the HTML element wbr, a place where a long word can break."
     },
     "Lining up the invisible spacer GIFs…" : {
       "comment" : "Joke: early web pages used invisible pictures for layout."
@@ -6059,6 +6091,9 @@
     },
     "Menu" : {
 
+    },
+    "Meter" : {
+      "comment" : "Insert menu and Metadata inspector: the HTML element for an amount in a known range, such as free seats."
     },
     "Moods" : {
       "comment" : "Theme chooser: the heading over themes that give a feeling more than a time, such as Goth."
@@ -7408,6 +7443,12 @@
     "Profile Links" : {
 
     },
+    "Progress" : {
+      "comment" : "Insert menu: the label of a new progress bar on the page. The owner can change it."
+    },
+    "Progress Bar" : {
+      "comment" : "Insert menu and Metadata inspector: the HTML element for how much of a task is done."
+    },
     "Progress: %lld of 3 steps complete" : {
 
     },
@@ -7678,11 +7719,20 @@
     "quote, quotation, citation" : {
       "comment" : "Block editor / menu: other words that find Blockquote. Give the words an owner may type in your language, with commas."
     },
+    "Reading" : {
+      "comment" : "Ruby Annotation window: the field for how to say the selected characters."
+    },
+    "Reading of “%@”" : {
+      "comment" : "Ruby Annotation window, for VoiceOver. The selected characters."
+    },
     "Received" : {
 
     },
     "Receive Messages" : {
 
+    },
+    "Related pages" : {
+      "comment" : "Insert menu: the name of a new navigation element, which a screen reader says. The owner can change it."
     },
     "Remove from Menu" : {
 
@@ -8097,6 +8147,9 @@
     "rows, columns" : {
       "comment" : "Block editor / menu: other words that find Table. Give the words an owner may type in your language, with commas."
     },
+    "Ruby Annotation…" : {
+      "comment" : "Format menu: the HTML element ruby, for small text over characters that says how to read them."
+    },
     "Rules" : {
 
     },
@@ -8131,6 +8184,9 @@
 
     },
     "Second choice" : {
+
+    },
+    "Sections" : {
 
     },
     "See the price on Cloudflare" : {
@@ -8259,6 +8315,9 @@
     "Suggested themes" : {
       "comment" : "Theme chooser: heading over the themes that fit the owner's description."
     },
+    "Summary" : {
+      "comment" : "Metadata inspector: the kind of the selected element, the line that a visitor clicks to see the details."
+    },
     "SVG (web)" : {
 
     },
@@ -8365,9 +8424,6 @@
 
     },
     "Screen new comments for spam?" : {
-
-    },
-    "Script" : {
 
     },
     "Scroll depth" : {
@@ -9373,6 +9429,9 @@
 
     },
     "This text is empty, or a mark is missing. Each mark of the original must be here one time." : {
+
+    },
+    "Time" : {
 
     },
     "title, section" : {
@@ -10768,6 +10827,9 @@
     "Will activate on next publish." : {
 
     },
+    "With a time" : {
+      "comment" : "Date or Time window: the date also has a time."
+    },
     "With your colors" : {
       "comment" : "Theme chooser: VoiceOver says it for a theme that has the colors from the owner's description or logo."
     },
@@ -10777,11 +10839,17 @@
     "Without it, more of your mail goes to spam folders." : {
 
     },
+    "Words of another kind, such as a term, a thought or another language. It looks the same as Emphasis, which changes how you say the sentence." : {
+      "comment" : "Format menu: the help tag of Alternate Voice."
+    },
     "Words on buttons" : {
 
     },
     "Words or phrases to avoid" : {
 
+    },
+    "Words to notice, such as product names, that aren’t more important than the rest. It looks the same as Strong, which says that the words are important." : {
+      "comment" : "Format menu: the help tag of Keywords."
     },
     "Workers AI uses your Cloudflare sign-in and includes a free amount each day. On Cloudflare's free plan, the assistant stops when that is used up and starts again the next day. On the Workers Paid plan, Cloudflare then charges $0.011 for each 1,000 neurons, its unit of use." : {
 

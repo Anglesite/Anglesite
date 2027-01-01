@@ -29,13 +29,19 @@ struct InsertCommands: Commands {
 
     /// One block of the menu, such as Heading 2. Gray where the editor that has the keyboard can't add it.
     private func block(_ title: LocalizedStringKey, _ item: WYSIWYGSlashMenuItem?) -> some View {
-        Button(title) {
+        block(Text(title), item)
+    }
+
+    private func block(_ title: Text, _ item: WYSIWYGSlashMenuItem?) -> some View {
+        Button {
             guard let item else { return }
             if let markdownController {
                 markdownController.insertBlock?(item.id)
             } else if let wysiwygCanvas {
                 Task { await wysiwygCanvas.insertBlock(item) }
             }
+        } label: {
+            title
         }
         .disabled(item == nil || (markdownController == nil ? wysiwygCanvas == nil : !isInPosts(item)))
     }
@@ -64,6 +70,16 @@ struct InsertCommands: Commands {
     /// One of the blocks that each site has, by its tag.
     private func textBlock(_ title: LocalizedStringKey, _ tag: String) -> some View {
         block(title, WYSIWYGSlashMenuItems.pageItems.first { $0.id == tag })
+    }
+
+    /// An element that comes with what it needs, such as a section with its heading. Gray where the page
+    /// can't have it, and in a post, because Markdown has no mark for it.
+    private func element(_ title: LocalizedStringKey, _ element: WYSIWYGPageElement) -> some View {
+        Button(title) {
+            guard let wysiwygCanvas else { return }
+            Task { await wysiwygCanvas.add(element) }
+        }
+        .disabled(markdownController != nil || wysiwygCanvas?.canAdd(element) != true)
     }
 
     /// `Insert ▸ Image…`'s action: pick a file, write it through the same `insert-image` op the
@@ -201,9 +217,19 @@ struct InsertCommands: Commands {
 
             Divider()
 
-            PlannedItem("Article")
-            PlannedItem("Section")
-            PlannedItem("Figure")
+            Menu("Sections") {
+                element("Article", .article)
+                element("Section", .section)
+                element("Navigation", .nav)
+                element("Sidebar", .aside)
+                Divider()
+                element("Header", .header)
+                element("Footer", .footer)
+                element("Heading Group", .hgroup)
+                Divider()
+                element("Search", .search)
+            }
+            element("Figure", .figure)
 
             Menu("Heading") {
                 block("Heading 1", WYSIWYGSlashMenuItems.heading(1))
@@ -218,6 +244,9 @@ struct InsertCommands: Commands {
             textBlock("Horizontal Rule", "hr")
             textBlock("Preformatted Text", "pre")
             textBlock("Blockquote", "blockquote")
+            block(
+                Text(verbatim: WYSIWYGSlashMenuItems.title(of: "address")),
+                WYSIWYGSlashMenuItems.pageItems.first { $0.id == "address" })
 
             Menu("List") {
                 textBlock("Ordered", "ol")
@@ -239,10 +268,14 @@ struct InsertCommands: Commands {
             block("Audio", siteBlock("AudioPlayer"))
             block("Image Gallery", siteBlock("Gallery"))
             formMenu
-            PlannedItem("Navigation")
 
             Divider()
 
+            Button("Line Break") { wysiwygCanvas?.insertLineBreak() }
+                .disabled(markdownController != nil || wysiwygCanvas?.isEditingText != true)
+            Button("Line Break Opportunity") { wysiwygCanvas?.insertWordBreak() }
+                .disabled(markdownController != nil || wysiwygCanvas?.isEditingText != true)
+                .help("A place where a long word can go on in the next line, only when the line is full.")
             PlannedItem("Highlight")
             PlannedItem("Comment", shortcut: "k", modifiers: [.command, .shift])
 
@@ -258,12 +291,11 @@ struct InsertCommands: Commands {
             PlannedItem("Equation…", shortcut: "e", modifiers: [.command, .option])
 
             Menu("Advanced") {
-                PlannedItem("Script")
-                PlannedItem("Canvas")
-                PlannedItem("Inline Frame")
                 block("Embed", siteBlock("Embed"))
-                PlannedItem("Details & Summary")
-                PlannedItem("Dialog")
+                element("Details & Summary", .details)
+                element("Dialog", .dialog)
+                element("Progress Bar", .progress)
+                element("Meter", .meter)
                 PlannedItem("Custom Element…")
             }
 

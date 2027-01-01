@@ -134,27 +134,51 @@ write path lands.
 
 - **Component ▸** Component Gallery… · New Component… · *(recently used components listed
   inline)* — *New Component… relocates from today's File ▸ New submenu (#516)*
-- Article · Section · Figure
+- **Sections ▸** Article · Section · Navigation · Sidebar (`aside`) · — · Header · Footer · Heading Group
+  (`hgroup`) · — · Search — *shipped 2026-12-31; see "HTML elements" below*
+- Figure — *goes around the selected picture, or is a new one with a caption*
 - **Heading ▸** Heading 1–6 — *renamed from "Header" to avoid collision with Page ▸ Edit
   Header (site chrome); HTML calls these headings*
-- Paragraph · Horizontal Rule · Preformatted Text · Blockquote
+- Paragraph · Horizontal Rule · Preformatted Text · Blockquote · Address
 - **List ▸** Ordered · Unordered · Description · — · List Item — *`<dl>` was "Association" until
   2026-12-30; now it has the name of the element, as in Format*
 - **Rich blocks (submenus; variants populated from the template's component library):**
-  Table ▸ · Image ▸ · Video ▸ · Audio ▸ · Image Gallery ▸ · Form ▸ · Navigation ▸
-- Highlight · Comment ⇧⌘K — draft annotations (§4.4)
+  Table ▸ · Image ▸ · Video ▸ · Audio ▸ · Image Gallery ▸ · Form ▸
+- Line Break (`br`, ⇧Return in the text) · Line Break Opportunity (`wbr`) · Highlight · Comment ⇧⌘K — draft annotations (§4.4)
 - Image Playground… `app+editor` (ImagePlayground API) · Web Video… (privacy-friendly
   YouTube/Vimeo embed component) · Import from Phone ▸ (Continuity Camera: Take Photo / Scan
   Documents / Add Sketch) · Record Audio… (AVFoundation)
 - Equation… ⌥⌘E — editor sheet emitting **MathML** (native browser rendering); accepts LaTeX
   input
-- **Advanced ▸** — lesser-used elements: Script · Canvas · Inline Frame · Embed ·
-  Details/Summary · Dialog · Custom Element… *(attribute editing is NOT here — it lives in the
+- **Advanced ▸** — lesser-used elements: Embed · Details & Summary · Dialog · Progress Bar ·
+  Meter · Custom Element… *(attribute editing is NOT here — it lives in the
   Inspector's Attributes tab, §2.8)*
 - Choose… ⇧⌘V — insert any file from disk (iWork parity); media routes through the asset
   pipeline
 
-**Cut:** *Formula ▸ (Sum/Average/…/New Formula)* — implies a formula engine over table data;
+**HTML elements (2026-12-31, owner decision).** The
+[elements of the HTML standard](https://html.spec.whatwg.org/multipage/#toc-semantics) that an owner adds
+to a page by hand. Each one comes with what it needs to help a visitor, and its item is gray where the
+standard doesn't allow it.
+
+| Item | Adds | Gray when |
+|---|---|---|
+| Article, Section, Sidebar | The element with a heading, one level below the heading around it, and a paragraph | In an `address` |
+| Navigation | `nav` with a name for screen readers (**Name** in the Inspector) and an empty list | In an `address` |
+| Header, Footer | `header` at the start of the article, section or sidebar around the selected block, with its heading in it. `footer` at its end | Not in one, or it has one. The page's own come from the site's layout |
+| Heading Group | `hgroup` with the selected heading, or a new one, and a line under it | In another one |
+| Search | `search` with a form that opens the site's search page | The site has no `src/pages/search.astro` |
+| Figure | `figure` with the selected picture, or a new one, and a caption | In another one, around a picture |
+| Details & Summary | `details` with its `summary` and a paragraph | |
+| Dialog | A button, and the `dialog` that it opens. The browser does it (`command`, `commandfor`), with no script | |
+| Progress Bar, Meter | The element with its label. **Value** and the limits are in the Inspector | |
+| Line Break, Line Break Opportunity | `br` or `wbr` at the caret | No caret in a text |
+
+All are gray in a post, which is Markdown. In neither this menu nor Format: `html`, `body`, `main` and the
+metadata elements (the layout has them), `div` and `span` (no meaning), and the parts of a larger element.
+
+**Cut:** *Script* and *Canvas* (2026-12-31): they do nothing without code. *Inline Frame*: **Embed** makes
+one, and asks for the owner's permission first. A page that has one of these keeps it. *Formula ▸ (Sum/Average/…/New Formula)* — implies a formula engine over table data;
 no demonstrated demand in a website builder. May revisit if data tables grow computation.
 
 ### 2.5 Page
@@ -183,14 +207,14 @@ offers these elements (Insert, the block's context menu, `/`, the **+** button) 
 | Item | Tag | Notes |
 |---|---|---|
 | Font ▸ Strong ⌘B · Emphasis ⌘I · Underline ⌘U · Strikethrough · — · Superscript ⌃⌘+ · Subscript ⌃⌘− · Small · Marked Text ⇧⌘H · — · Copy Style ⌥⌘C · Paste Style ⌥⌘V | shipped/editor | All but the last two work on a page, and Strong, Emphasis and Strikethrough in a post. Superscript takes the place of Subscript, and the reverse. Apple puts Copy and Paste Style in Font. The keys for Superscript, Subscript and Marked Text (`mark`) are those of Pages |
-| Phrase ▸ Code · Keyboard Input · Sample Output · Variable · — · Citation · Inline Quotation · Definition · Abbreviation · — · Inserted Text · Deleted Text | shipped | All work on a page, and Code in a post. Elements with a meaning and no place in Apple's Font menu. Code has no shortcut (⌘E belongs to Use Selection for Find) |
-| Text ▸ Align Left ⌘{ · Align Center ⌘\| · Justify · Align Right ⌘} · — · Writing Direction ▸ | editor | Apple's items, in Apple's order |
+| Phrase ▸ Code · Keyboard Input · Sample Output · Variable · — · Citation · Inline Quotation · Definition · Abbreviation · — · Inserted Text · Deleted Text · — · Keywords (`b`) · Alternate Voice (`i`) · — · Date or Time… (`time`) · Ruby Annotation… (`ruby`) | shipped | All work on a page, and Code in a post. Elements with a meaning and no place in Apple's Font menu. Code has no shortcut (⌘E belongs to Use Selection for Find). Keywords and Alternate Voice look like Strong and Emphasis, so they aren't in Font, they have the names of the standard's [list of elements](https://html.spec.whatwg.org/multipage/indices.html#elements-3), and a help tag says what each is for. One takes the place of the other. A small window asks for the date or the reading |
+| Text ▸ Align Left ⌘{ · Align Center ⌘\| · Justify · Align Right ⌘} · — · Writing Direction ▸ | editor | Apple's items, in Apple's order. Writing Direction also has Isolate from the Text Around It (`bdi`) and Force Left to Right and Force Right to Left (`bdo`), which work on a page |
 | Paragraph ⇧⌘B · Heading ▸ Heading 1–6 ⌥⌘1–⌥⌘6 · Blockquote ⌘' · Preformatted Text ⇧⌘M · Address | shipped | Directly in the menu, with a check mark at what the selected text is, as in Apple's Notes, whose shortcuts these are. Only Heading is a submenu, because its name repeats |
 | Unordered List ⇧⌘7 · Ordered List ⇧⌘9 · Description List · Increase List Level ⌘] · Decrease List Level ⌘[ | shipped | The choice of the other kind changes the whole list. The choice of the checked one ends it. A term leaves a description list with its descriptions |
 | Add Link… ⌘K / Remove Link | shipped | ⌘K claimed for links (see §3) |
 
-Left out: `b` and `i` look the same as Strong and Emphasis; `span`, `bdi`, `bdo` and `wbr` show nothing;
-`time`, `data` and `ruby` need a value that a menu can't ask for.
+Left out: `span` has no meaning, and `data` has a value that only a script reads. `b`, `i`, `bdi`, `bdo`,
+`time` and `ruby` were left out until 2026-12-31, when the owner asked for them; `wbr` is in Insert.
 
 **Cut:** *Turn Into*. *Table*, *Image*, *Auto-Align Table Cell*, *Copy Animation* and *Paste Animation*
 (2026-12-30): not text commands, and none of them did anything. *Conditional Highlighting…* — Numbers
