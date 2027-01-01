@@ -79,7 +79,7 @@ final class WslMachine: @unchecked Sendable {
                 }
                 return parts.values.reduce(into: (Int64(0), Int64(0))) { $0.0 += Int64($1.done); $0.1 += Int64($1.all) }
             }
-            return progress.report(done, all) ? S_OK : E_ABORT
+            return progress.report(done, all) ? S_OK : WslcFailure.stop
         }
         try withExtendedLifetime(progress) {
             try wslc("download the container image") { WslcPullSessionImage(session, &options, $0) }

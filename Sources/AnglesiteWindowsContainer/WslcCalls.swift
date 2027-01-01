@@ -23,6 +23,8 @@ public struct WslcFailure: Error, CustomStringConvertible {
     static let registryBlocked: UInt32 = 0x8004_060D
     /// `ERROR_ALREADY_EXISTS`.
     static let alreadyExists: UInt32 = 0x8007_00B7
+    /// `E_ABORT`, an answer to the API that stops a download.
+    static let stop = HRESULT(bitPattern: 0x8000_4004)
 }
 
 /// Runs one call of the API, and throws when it fails.

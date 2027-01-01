@@ -90,7 +90,7 @@ final class Probe {
     }
 
     private func open() async throws -> (LocalContainerSiteRuntime, URL) {
-        let runtime = LocalContainerSiteRuntime(ref: "HEAD", control: control, mcpClient: MCPClient())
+        let runtime = LocalContainerSiteRuntime(ref: "HEAD", control: control, mcpClient: MCPClient(supervisor: .shared))
         await runtime.start(siteID: siteID, siteDirectory: site)
         switch await runtime.state {
         case .ready(_, let url, _): return (runtime, url)

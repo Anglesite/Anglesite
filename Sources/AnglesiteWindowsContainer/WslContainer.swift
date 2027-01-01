@@ -95,8 +95,10 @@ final class GuestProcess: @unchecked Sendable {
     deinit {
         if let input { CloseHandle(input) }
         // Not here: this can be a thread of the API, in its last call for this process.
-        nonisolated(unsafe) let handle = handle
-        if let handle { DispatchQueue.global().async { _ = WslcReleaseProcess(handle) } }
+        if let handle {
+            nonisolated(unsafe) let handle = handle
+            DispatchQueue.global().async { _ = WslcReleaseProcess(handle) }
+        }
     }
 
     /// Gets the output from the API's own threads.
