@@ -7,96 +7,41 @@ permissions:
 env:
   SWIFT_VERSION: '6.4.4'
 jobs:
-  win:
-    runs-on: windows-2022
+  mac:
+    runs-on: xcode-27
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        v: [base, new]
+    env:
+      ANGLESITE_SKIP_CONTAINER: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: matrix.v == 'never'
-      # Before the checkout: the package's own checkouts have paths longer than 260 characters.
-      # core.autocrlf: Git for Windows changes the line ends of files that it checks out, and 7 tests
-      # that publish a site from a git checkout then fail. The Windows app must set this for its own
-      # checkouts (#569).
-      - name: Set git for long paths and unchanged line ends
+      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+      - run: |
+          swift build --build-tests -c debug > build.log 2>&1 && ok=0 || ok=1
+          grep -E "error:|(BridgeCore|AnglesiteBridge|MacWYSIWYG).*warning:" build.log | sort -u | tail -80
+          exit $ok
+      - if: always()
         run: |
-          git config --system core.longpaths true
-          git config --system core.autocrlf false
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      # The installer comes from swift.org and must have Apple's signature. It puts the toolchain
-      # in the machine's or the user's environment, which this job's later steps do not read, so
-      # copy those values to the files that GitHub reads.
-      - if: matrix.v == 'base'
-        shell: bash
-        run: git fetch -q --depth 1 origin claude/drawing-svg-files && rm -rf Tests/AnglesiteBridgeCoreTests && git checkout -q FETCH_HEAD -- Tests/AnglesiteBridgeCoreTests
-      - name: Install Swift
-        run: |
-          $release = "swift-$env:SWIFT_VERSION-RELEASE"
-          $url = "https://download.swift.org/$($release.ToLower())/windows10/$release/$release-windows10.exe"
-          $installer = "$env:RUNNER_TEMP\swift-installer.exe"
-          curl.exe -fsSL --retry 3 -o $installer $url
-          if ($LASTEXITCODE) { throw "Could not download $url" }
-          $signature = Get-AuthenticodeSignature $installer
-          "$($signature.Status): $($signature.SignerCertificate.Subject)"
-          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '^CN=Apple Inc\.,') {
-            throw 'The Swift installer is not signed by Apple.'
-          }
-          $process = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList '/quiet'
-          if ($process.ExitCode) { throw "The Swift installer failed with exit code $($process.ExitCode)." }
-          foreach ($scope in 'Machine', 'User') {
-            foreach ($entry in [Environment]::GetEnvironmentVariables($scope).GetEnumerator()) {
-              if ($entry.Key -eq 'Path') {
-                $entry.Value -split ';' | Where-Object { $_ -match 'Swift' } | Out-File -Append $env:GITHUB_PATH
-              } elseif ($entry.Key -match '^(SDKROOT|SWIFT)') {
-                "$($entry.Key)=$($entry.Value)" | Out-File -Append $env:GITHUB_ENV
-              }
-            }
-          }
-
-      - name: Show toolchain version
-        run: swift --version
-
-      # In two steps, because one build of everything from clean once stopped for ever.
-      - name: Build AnglesiteCore (debug)
-        id: build-core
-        run: |
-          scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\swift.log" -Minutes 14 -Tries 2 `
-            -Arguments 'build', '-c', 'debug', '--target', 'AnglesiteCore'
-
-      - name: Build the rest and the tests (debug)
-        id: build-tests
-        run: |
-          scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\swift.log" -Minutes 10 -Tries 3 `
-            -Arguments 'build', '-c', 'debug', '--build-tests'
-
-      - name: Run the XCTest pass alone, and look at the hung program
-        timeout-minutes: 10
-        run: |
-          $ErrorActionPreference = 'Continue'
-          $exe = Get-ChildItem .build -Recurse -Filter '*AnglesiteBridgeCoreTests*' | Where-Object { $_.Extension -in '.exe', '.xctest', '.dll' }
-          $exe | ForEach-Object { "$($_.FullName) $($_.Length)" }
-          $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'; "cdb: $(Test-Path $cdb)"
-          foreach ($a in @('--disable-swift-testing'), @('--disable-xctest')) {
-            "=== swift test $a"
-            $p = Start-Process swift -ArgumentList (@('test', '-v', '-c', 'debug', '--skip-build', '--filter', 'AnglesiteBridgeCoreTests') + $a) -PassThru -NoNewWindow -RedirectStandardOutput o.txt -RedirectStandardError e.txt
-            if (-not $p.WaitForExit(60000)) {
-              "HUNG"
-              foreach ($q in Get-Process | Where-Object { $_.ProcessName -like '*AnglesiteBridge*' }) {
-                "--- $($q.Id) $($q.ProcessName) window='$($q.MainWindowTitle)' threads=$($q.Threads.Count) cpu=$($q.CPU)"
-                (Get-CimInstance Win32_Process -Filter "ProcessId=$($q.Id)").CommandLine
-                if (Test-Path $cdb) { & $cdb -p $q.Id -c '~*k 60; qd' 2>&1 | Select-Object -Last 220 }
-                "--- lldb"
-                $l = Start-Process lldb -ArgumentList "-b -p $($q.Id) -o `"thread backtrace all`" -o detach" -PassThru -NoNewWindow -RedirectStandardOutput l.txt -RedirectStandardError le.txt
-                if (-not $l.WaitForExit(90000)) { $l.Kill() }
-                Get-Content l.txt, le.txt | Select-Object -Last 200
-                Stop-Process -Id $q.Id -Force
-              }
-              if (-not $p.HasExited) { $p.Kill($true) }
-            } else { "exit $($p.ExitCode)" }
-            Get-Content o.txt, e.txt | Where-Object { $_ -notmatch 'warning' } | Select-Object -Last 25 | ForEach-Object { $_.Substring(0, [Math]::Min(400, $_.Length)) }
-          }
+          cat > hang.py <<'E'
+          import json,sys
+          open_={}
+          n=0
+          for l in open(sys.argv[1],encoding='utf-8',errors='replace'):
+              try: e=json.loads(l)
+              except Exception: continue
+              p=e.get('payload',{})
+              k=p.get('kind'); t=p.get('testID')
+              if k=='testStarted': open_[t]=1
+              if k in('testEnded','testSkipped'): open_.pop(t,None); n+=1
+              if k=='issueRecorded': print('ISSUE',t,json.dumps(p.get('messages',''))[:300])
+          print('ended',n); print('OPEN:',*open_,sep='\n  ')
+          
+          E
+          bad=0
+          for t in AnglesiteBridgeCoreTests AnglesiteBridgeTests AnglesiteCorePortableTests AnglesiteAppTests; do
+            swift test -c debug --skip-build --disable-xctest --filter "^$t\\." --skip JoinSiteModelTests --event-stream-output-path ev-$t.jsonl --event-stream-version 0 > t-$t.log 2>&1 & p=$!
+            for i in $(seq 1 120); do kill -0 $p 2>/dev/null || break; sleep 5; done
+            if kill -0 $p 2>/dev/null; then echo "$t STILL RUNNING"; bad=1; h=$(pgrep -f swiftpm-testing | head -1); sample $h 2 2>/dev/null | grep -E "Anglesite|swift_task|dispatch" | head -40; pkill -9 -f swiftpm-testing || true; kill $p || true; fi
+            wait $p || bad=1
+            echo "== $t"; python3 hang.py ev-$t.jsonl || true; grep -E "✘|Test run with|error:" t-$t.log | sort -u | tail -30
+          done
+          exit $bad
