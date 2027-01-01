@@ -35,6 +35,7 @@ test("decodeHTML: a page that names nothing is UTF-8 if it can be, and windows-1
   assert.equal(decodeHTML(utf8("<p>“é”"), null), "<p>“é”");
   assert.equal(decodeHTML(bytes("<p>\u0093caf\u00E9\u0094"), "text/html"), "<p>“café”");
   assert.equal(decodeHTML(new Uint8Array(), null), "");
+  assert.ok(decodeHTML(bytes("\u00B1<!-- <meta charset=iso-8859-2>"), null).startsWith("±"));
 });
 
 test("decodeHTML: the name also counts after the first 1024 bytes, but only in the head", () => {

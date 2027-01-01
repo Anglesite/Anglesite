@@ -36,8 +36,10 @@ function pageEncoding(bytes: Uint8Array): string | undefined {
   // One character for each byte: the names are ASCII in every encoding that can have them here.
   const page = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("latin1");
   const end = page.slice(1024).search(/<body|<\/head/i);
-  const head = (end < 0 ? page : page.slice(0, 1024 + end)).replace(/<!--[\s\S]*?-->/g, "");
-  for (const [tag] of head.matchAll(/<meta[\s/][^>]*>/gi)) {
+  const head = end < 0 ? page : page.slice(0, 1024 + end);
+  // A comment matches as one piece, so an element inside it doesn't count.
+  for (const [tag] of head.matchAll(/<!--[\s\S]*?(?:-->|$)|<meta[\s/][^>]*>/gi)) {
+    if (tag.startsWith("<!--")) continue;
     const attributes = new Map<string, string>();
     for (const [, name = "", double, single, bare] of tag.slice(5).matchAll(ATTRIBUTE)) {
       const key = name.toLowerCase();
