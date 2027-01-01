@@ -12,7 +12,7 @@ env:
 jobs:
   window:
     runs-on: windows-2025
-    timeout-minutes: 60
+    timeout-minutes: 75
     defaults:
       run:
         shell: pwsh
@@ -79,15 +79,7 @@ jobs:
       - name: Show the window with a site from another computer
         timeout-minutes: 15
         run: |
-          $wslc = 'C:\Program Files\WSL\wslc.exe'
-          $image = Get-Content container/CANONICAL_IMAGE_DIGEST | Where-Object { $_ -match '@sha256:' } | Select-Object -First 1
-          $serve = 'printf "127.0.0.1\tlocalhost\n" > /etc/hosts; mkdir -p /workspace; cp -r /run/template /workspace/site; cd /workspace/site; git init -q; /usr/local/bin/anglesite-hydrate /workspace/site; (ANGLESITE_MCP_TRANSPORT=http ANGLESITE_MCP_HOST=0.0.0.0 ANGLESITE_MCP_PORT=4399 ANGLESITE_PROJECT_ROOT=/workspace/site node /usr/local/lib/anglesite-mcp/server/index.mjs &); npx astro dev --port 4321 --host 0.0.0.0'
-          Set-Content -NoNewline -Path "$env:RUNNER_TEMP\serve.sh" -Value $serve
-          & $wslc run -d --name site -p 4321:4321 -p 4399:4399 -v "$PWD\Resources\Template:/run/template:ro" -v "$($env:RUNNER_TEMP):/run/host:ro" $image sh /run/host/serve.sh
-          foreach ($try in 1..120) {
-            try { if ((Invoke-WebRequest http://127.0.0.1:4321/ -TimeoutSec 20).StatusCode -eq 200) { "ready after $try tries"; break } } catch { Start-Sleep 2 }
-          }
-          & $wslc logs site | Select-Object -Last 15
+          packaging/windows/serve-template.ps1
           packaging/windows/window-test.ps1 -LanHost 127.0.0.1 -Expect 'message bar: Preview from another computer' -Picture "$env:RUNNER_TEMP\lan.png"
           $text = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:RUNNER_TEMP\lan.png"))
           for ($i = 0; $i -lt $text.Length; $i += 4000) { "L|" + $text.Substring($i, [Math]::Min(4000, $text.Length - $i)) }
