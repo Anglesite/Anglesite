@@ -39,8 +39,9 @@ public struct WindowsCredentialStore: SecretStore {
     public func read(account: String) throws -> String? {
         try Self.lock.withLock {
             let name = name(of: account)
-            guard var (data, more) = try Self.entry(name) else { return nil }
-            for part in Self.parts(more, of: name) {
+            guard let first = try Self.entry(name) else { return nil }
+            var data = first.value
+            for part in Self.parts(first.more, of: name) {
                 guard let next = try Self.entry(part) else { throw Unreadable() }
                 data += next.value
             }
