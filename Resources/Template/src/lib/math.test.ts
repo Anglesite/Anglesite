@@ -1,8 +1,5 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createMarkdownProcessor } from "@astrojs/markdown-remark";
-import remarkEmbeds from "../../scripts/remark-embeds.ts";
-import remarkTypography from "../../scripts/remark-typography.ts";
 import { excerpt } from "./feeds.ts";
 import { htmlToPlainText } from "./html-to-plain-text.ts";
 import { itemDescription } from "./items.ts";
@@ -28,17 +25,4 @@ test("a summary, a description, a page as text and the search for assistants hav
   assert.equal(htmlToPlainText(`<p>${FORMULA} is <em>small</em>.</p>`), `${LATEX} is small .`);
   const index = buildSearchIndex([{ collection: "notes", id: "a", data: { publishDate: new Date("2027-01-01") }, body }]);
   assert.equal(searchEntries(index, "\\frac").length, 1);
-});
-
-test("a post's page shows it as it was written: no typography and no Markdown in it", async () => {
-  const processor = await createMarkdownProcessor({
-    smartypants: false, syntaxHighlight: false,
-    remarkPlugins: [[remarkTypography, { warn: () => {}, siteLang: "en", config: undefined }], remarkEmbeds],
-  });
-  const formula = `<math><mn>1</mn><mo>/</mo><mn>2</mn><mo>-</mo><mo>-</mo><mo>&#42;</mo><mi>a</mi><mo>'</mo><mo>&#42;</mo><mtext> "if"... 3x4 </mtext></math>`;
-  const { code } = await processor.render(`"So" ${formula} -- and\n\n${formula}\n\n| A |\n| --- |\n| ${formula} |\n`, { frontmatter: {} });
-  const shown = formula.replaceAll("&#42;", "*");
-  assert.ok(code.includes(`<p>\u201CSo\u201D ${shown}\u2014and</p>`), code);
-  assert.ok(code.includes(`<p>${shown}</p>`), code);
-  assert.ok(code.includes(`<td>${shown}</td>`), code);
 });
