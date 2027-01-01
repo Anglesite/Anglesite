@@ -35,6 +35,7 @@ Set-Content "$folder\etc\gitconfig" -Encoding ascii @'
 [core]
 	symlinks = false
 	autocrlf = false
+	eol = lf
 	longpaths = true
 '@
 Set-Content "$folder\version.txt" "$version $arch"
