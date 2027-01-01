@@ -3,8 +3,8 @@ import Foundation
 /// Portable seam for storing small user secrets (API tokens) — seam 1 of the cross-platform
 /// port design (docs/superpowers/specs/2026-07-08-cross-platform-swift-port-design.md §5).
 ///
-/// Implementations: `KeychainStore` (Darwin, SecItem generic passwords); a libsecret/Secret
-/// Service store arrives with the Linux MVP; Windows gets Credential Manager. Platforms
+/// Implementations: `KeychainStore` (Darwin, SecItem generic passwords); `WindowsCredentialStore`
+/// (Credential Manager); a libsecret/Secret Service store arrives with the Linux MVP. Platforms
 /// without a native implementation yet use `UnavailableSecretStore`, which reads as "nothing
 /// stored" and refuses writes — features degrade capability-flagged, never by silently
 /// dropping a secret.
@@ -544,11 +544,14 @@ public struct UnavailableSecretStore: SecretStore {
 /// tests and the app shell inject concrete stores directly.
 public enum PlatformSecretStore {
     /// Returns the best store this platform has: `KeychainStore` where the Security framework
-    /// exists, otherwise ``UnavailableSecretStore`` — the `#if` lives here so portable call
+    /// exists, `WindowsCredentialStore` on Windows, otherwise ``UnavailableSecretStore`` — the
+    /// `#if` lives here so portable call
     /// sites never carry platform conditionals themselves.
     public static func make() -> any SecretStore {
         #if canImport(Security)
         KeychainStore()
+        #elseif os(Windows)
+        WindowsCredentialStore()
         #else
         UnavailableSecretStore()
         #endif

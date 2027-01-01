@@ -36,7 +36,8 @@ def commit(author="dependabot[bot]", verified=True, text=None, files=(), hours=5
 
 
 def check(name="CI required checks", conclusion="success", status="completed", at="2026-12-28T04:00:00Z", head=True):
-    return {"name": name, "status": status, "conclusion": conclusion, "started_at": at, "head": head}
+    return {"name": name, "status": status, "conclusion": conclusion, "started_at": at, "head": head,
+            "html_url": "https://checks"}
 
 
 SCAN = check("CodeQL", "neutral")
@@ -125,6 +126,9 @@ class AssessTests(unittest.TestCase):
             check("build-test", "failure", at=early, head=False)])
         self.expect("person", "Windows", commits=commits,
                     checks=[check(), scan, check("Windows", "failure", at=early, head=False)])
+        # Windows runs again after the manifests, which its tests read: the later result counts.
+        self.expect("merge", "ready", commits=commits,
+                    checks=[check(), scan, check("Windows", "failure", at=early, head=False), check("Windows")])
         # The required check counts on the newest commit only.
         self.expect("wait", "not complete", commits=commits, checks=[scan, check(head=False)])
 
@@ -151,7 +155,8 @@ class IssueTests(unittest.TestCase):
 class NightTests(unittest.TestCase):
     """main() against a GitHub that only records what it is asked to do."""
 
-    def night(self, broken=(), runs=None, refuse=False, count=2):
+    def night(self, broken=(), runs=None, refuse=False, count=2, manifests=False, result="success",
+              auto_merged=False):
         repo = {"id": 1}
         prs = {n: {"number": n, "title": "Bump", "draft": False, "labels": [], "mergeable": True,
                    "user": {"login": "dependabot[bot]"}, "head": {"sha": f"head{n}", "repo": repo},
@@ -164,6 +169,8 @@ class NightTests(unittest.TestCase):
             path = path.removeprefix("repos/o/r/")
             if args:
                 writes.append((path, args))
+                if auto_merged and path.startswith("statuses/"):
+                    prs[1]["merged"] = True
                 if refuse and path.endswith("/merge"):
                     raise mdp.APIError("A conversation must be resolved.")
                 return {}
@@ -178,13 +185,19 @@ class NightTests(unittest.TestCase):
             if path == "pulls":
                 return list(prs.values())
             if path.endswith("/commits"):
-                return [{"sha": f"head{number}", "author": {"login": "dependabot[bot]"}, "commit": {
-                    "verification": {"verified": True}, "message": message("patch"),
-                    "committer": {"date": datetime.now(timezone.utc).isoformat()}}}]
+                def made(sha, author):
+                    return {"sha": sha, "author": {"login": author}, "commit": {
+                        "verification": {"verified": author == "dependabot[bot]"}, "message": message("patch"),
+                        "committer": {"date": datetime.now(timezone.utc).isoformat()}}}
+                if manifests:
+                    return [made(f"own{number}", "dependabot[bot]"), made(f"head{number}", "github-actions[bot]")]
+                return [made(f"head{number}", "dependabot[bot]")]
+            if path.startswith("commits/head") and manifests and not path.endswith("/check-runs"):
+                return {"files": [{"filename": "Resources/Attributions/website-template.json"}]}
             if path.endswith("/files"):
                 return [{"filename": "package-lock.json"}]
             if path.endswith("/check-runs"):
-                return {"check_runs": [check(), SCAN]}
+                return {"check_runs": [check(conclusion=result if "head" in path else "failure"), SCAN]}
             if path in ("dependabot/alerts", "code-scanning/alerts", "issues"):
                 return []
             return prs[number] if number else {}
@@ -220,6 +233,27 @@ class NightTests(unittest.TestCase):
         _, writes = self.night(refuse=True, count=1)
         self.assertEqual(self.paths(writes), ["pulls/1/merge", "issues"])
         self.assertIn("A conversation must be resolved", str(writes[1]))
+
+    def test_reports_ci_after_regenerated_manifests_and_then_merges(self):
+        code, writes = self.night(count=1, manifests=True)
+        self.assertEqual(self.paths(writes), [
+            "statuses/head1", "pulls/1/merge", "actions/workflows/ci.yml/dispatches"])
+        self.assertIn("context=CI required checks", writes[0][1])
+        self.assertIn("state=success", writes[0][1])
+        self.assertIn("target_url=https://checks", writes[0][1])
+        self.assertEqual(code, 0)
+
+    def test_reports_nothing_that_did_not_pass(self):
+        for result in ("failure", "cancelled", "action_required"):
+            self.assertEqual(self.paths(self.night(count=1, manifests=True, result=result)[1]), ["issues"])
+        red = {"event": "push", "status": "completed", "conclusion": "failure", "head_sha": "tip", "html_url": "https://red"}
+        self.assertEqual(self.paths(self.night(runs=[red], count=1, manifests=True)[1]), ["issues"])
+
+    def test_a_pr_that_auto_merge_took_first_is_not_listed(self):
+        _, writes = self.night(refuse=True, auto_merged=True, count=1, manifests=True)
+        self.assertEqual(self.paths(writes), ["statuses/head1", "pulls/1/merge"])
+        _, writes = self.night(refuse=True, count=1, manifests=True)
+        self.assertEqual(self.paths(writes), ["statuses/head1", "pulls/1/merge", "issues"])
 
     def test_main_is_compared_with_its_last_green_run(self):
         run = {"event": "push", "status": "completed", "html_url": "https://run"}
