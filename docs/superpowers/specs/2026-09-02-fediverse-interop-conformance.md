@@ -113,10 +113,10 @@ Caveats:
 10. **A Pixelfed user who cancels a follow stays a follower of the site.** As shipped, every Pixelfed
     follow stays at "requested" (caveat 1). When the user cancels it, Pixelfed 0.15.2 sends no `Undo`,
     so the site, which accepted the follow, keeps the follower.
-11. **The site sends one copy of a post, edit or delete for each follower**, also when the followers share
-    one inbox: three followers on one Pixelfed server got three copies. Pixelfed showed the post once.
-    The package's profile update already sends one copy for each inbox (`SELECT DISTINCT inbox`). This
-    belongs in `@dwk/activitypub` too.
+11. **Corrected (#2969): the site sent one copy of a post, edit or delete for each follower**, also when the
+    followers share one inbox: three followers on one Pixelfed server got three copies. Pixelfed showed the
+    post once. Since `@dwk/activitypub` 1.0.0-beta.36, which the template now has, an inbox gets one copy.
+    A test in `worker.test.ts` counts the requests. The run with Pixelfed was not done again.
 
 What a closed network can't show: how a server treats a site it has no history with (blocklists, spam
 limits, moderation queues), delivery under load, and Cloudflare's own edge in front of the actor. Four

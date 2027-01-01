@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
+import { createExecutionContext, runDurableObjectAlarm, waitOnExecutionContext } from "cloudflare:test";
 import { createIndieAuthStore, type AuthorizationRequest } from "@dwk/indieauth";
 import { signRequest, signRequestRfc9421 } from "@dwk/activitypub";
 import { generateSigningJwk, type SolidOidcAuthorizationRequest } from "@dwk/solid-oidc";
@@ -4914,6 +4914,77 @@ test("syndication: an edit reaches followers as an Update of the same object, an
 
   const { AP_PUBLISH_TOKEN: _token, ...withoutActivityPub } = testEnv;
   expect(await retractFromFollowers(objectId, withoutActivityPub as WorkerEnv, createExecutionContext(), "https://owner.example")).toBe("unavailable");
+});
+
+test("syndication: followers on one server share one delivery of a post, an edit and a delete (#2969)", async () => {
+  // Its own actor, so that the followers here get nothing from the other tests.
+  const siteEnv = { ...testEnv, AP_ACTOR_SLUG: "shared-delivery" } as WorkerEnv;
+  const origin = "https://owner.example";
+  const actorIRI = `${origin}/users/shared-delivery`;
+  const actor = siteEnv.ACTOR as unknown as DurableObjectNamespace;
+  const stub = actor.get(actor.idFromName(actorIRI));
+  const bigServer = "https://big.example/inbox";
+  const smallServer = "https://small.example/inbox";
+
+  const received: Array<{ inbox: string; type: string }> = [];
+  const receivedOf = (type: string) => received.filter((one) => one.type === type).map((one) => one.inbox).sort();
+  const runAlarmUntil = (check: () => void) => vi.waitFor(async () => {
+    await runDurableObjectAlarm(stub);
+    check();
+  }, { timeout: 10_000, interval: 50 });
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    if (request.method === "POST") {
+      received.push({ inbox: request.url, type: (await request.json() as { type: string }).type });
+      return new Response(null, { status: 202 });
+    }
+    const id = request.url.split("#")[0];
+    return Response.json({
+      id,
+      type: "Person",
+      inbox: `${id}/inbox`,
+      endpoints: { sharedInbox: `${new URL(id).origin}/inbox` },
+      publicKey: { id: `${id}#main-key`, owner: id, publicKeyPem: testEnv.AP_PUBLIC_KEY },
+    }, { headers: { "content-type": "application/activity+json" } });
+  }) as typeof fetch;
+  try {
+    for (const follower of ["https://big.example/users/ana", "https://big.example/users/bo", "https://small.example/users/cy"]) {
+      const body = new TextEncoder().encode(JSON.stringify({
+        "@context": "https://www.w3.org/ns/activitystreams",
+        id: `${follower}/follows/1`,
+        type: "Follow",
+        actor: follower,
+        object: actorIRI,
+      }));
+      const signed = await signRequest(`${actorIRI}/inbox`, body, {
+        keyId: `${follower}#main-key`,
+        privateKeyPem: testEnv.AP_PRIVATE_KEY!,
+      });
+      const followed = await worker.fetch(
+        new Request(`${actorIRI}/inbox`, { method: "POST", headers: signed.headers, body }), siteEnv, createExecutionContext());
+      expect(followed.status, follower).toBe(202);
+    }
+    // Each follower gets an answer of its own, and the site then knows each inbox.
+    await runAlarmUntil(() => expect(receivedOf("Accept")).toHaveLength(3));
+
+    const objectId = newPostObjectIri(origin, siteEnv);
+    await syndicatePublishedPost(emdashArticle, siteEnv, createExecutionContext(), { origin, federation: { kind: "create", objectId } });
+    await runAlarmUntil(() => expect(receivedOf("Create")).toContain(smallServer));
+    await syndicatePublishedPost({ ...emdashArticle, name: "Retitled" }, siteEnv, createExecutionContext(), { origin, federation: { kind: "update", objectId } });
+    await runAlarmUntil(() => expect(receivedOf("Update")).toContain(smallServer));
+    expect(await retractFromFollowers(objectId, siteEnv, createExecutionContext(), origin)).toBe("retracted");
+    await runAlarmUntil(() => expect(receivedOf("Delete")).toContain(smallServer));
+    // One more pass, for a copy that waits behind the others.
+    await runDurableObjectAlarm(stub);
+
+    for (const type of ["Create", "Update", "Delete"]) {
+      expect(receivedOf(type), type).toEqual([bigServer, smallServer]);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("syndication: an Update always says when, so servers refresh the post (#2174)", async () => {
