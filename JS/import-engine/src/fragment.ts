@@ -25,8 +25,8 @@ export function extractFragment(doc: Document): FragmentRecord {
   if (!/<!--\s*wp:/.test(body.innerHTML)) paragraphs(body);
   openClosedSections(body);
   for (const image of body.querySelectorAll<HTMLImageElement>("img[data-src]")) {
-    // The address of a picture that a script loads later.
-    if (!image.getAttribute("src")) image.src = image.dataset.src!;
+    // The address of a picture that a script loads later. `src` has a small one until then, or nothing.
+    if (image.dataset.src) image.setAttribute("src", image.dataset.src);
   }
   for (const frame of body.querySelectorAll("iframe")) frame.replaceWith(...linkTo(frame));
 
@@ -47,8 +47,11 @@ function paragraphs(container: Element): void {
   const doc = container.ownerDocument;
   const content: Node[] = [];
   let paragraph: Element | undefined;
+  let newLine = false;
   const add = (node: Node) => {
     if (!paragraph) content.push((paragraph = doc.createElement("p")));
+    else if (newLine) paragraph.append(doc.createElement("br"));
+    newLine = false;
     paragraph.append(node);
   };
   const nodes = [...container.childNodes]; // A copy, because `add` takes nodes out of the container.
@@ -57,8 +60,9 @@ function paragraphs(container: Element): void {
       (node.textContent ?? "").split(/\n\s*\n/).forEach((part, index) => {
         if (index > 0) paragraph = undefined;
         part.split("\n").forEach((line, number) => {
-          if (number > 0 && paragraph && line.trim()) add(doc.createElement("br"));
-          if (line.trim() || (paragraph && line)) add(doc.createTextNode(line));
+          // The next line can also start with a link or another element, after this text.
+          if (number > 0) newLine = true;
+          if (line.trim() || (paragraph && line && !newLine)) add(doc.createTextNode(line));
         });
       });
     } else if (BLOCK.test((node as Element).tagName ?? "")) {
@@ -112,7 +116,7 @@ function openClosedSections(body: Element): void {
 function linkTo(frame: HTMLIFrameElement): Node[] {
   let address: URL;
   try {
-    address = new URL(frame.getAttribute("src") ?? frame.dataset.src ?? "", "https://invalid.example");
+    address = new URL(frame.dataset.src || (frame.getAttribute("src") ?? ""), "https://invalid.example");
   } catch {
     return [];
   }

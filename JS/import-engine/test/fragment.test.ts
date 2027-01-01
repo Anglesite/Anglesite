@@ -17,6 +17,19 @@ describe("the text of an entry in an export file", () => {
     expect(markdown).toContain("Short note.");
   });
 
+  it("keeps the line breaks of the classic editor before and after a link or bold text", () => {
+    const { markdown } = convert("line one\n<strong>two</strong>\nthree <em>four</em> five\n\n<a href=\"https://e.example/\">six</a>\n \nseven\n");
+    expect(markdown).toBe("line one  \n**two**  \nthree _four_ five\n\n[six](https://e.example/)\n\nseven");
+  });
+
+  it("takes the address that a script loads later, and not the one that holds its place", () => {
+    const { markdown, images } = convert(
+      '<p><img src="data:image/gif;base64,R0lGOD" data-src="https://e.example/b.jpg" alt="B"></p>' +
+      '<iframe src="about:blank" data-src="https://www.youtube.com/embed/abc" title="Kiln"></iframe>');
+    expect(images).toEqual(["https://e.example/b.jpg"]);
+    expect(markdown).toBe("![B](https://e.example/b.jpg)\n\n[Kiln](https://www.youtube.com/watch?v=abc)");
+  });
+
   it("keeps the title and the text of each closed section", () => {
     const item = (n: number, question: string, answer: string) =>
       `<li class="accordion-item"><h4 role="heading" aria-level="3"><button aria-expanded="false" aria-controls="dropdown-${n}"><span>${question}</span><div aria-hidden="true"></div></button></h4>
