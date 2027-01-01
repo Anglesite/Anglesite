@@ -91,6 +91,15 @@ public actor EmDashDeployTarget: DeployTarget {
     /// between creating one and recording it, or a lost settings file, adopts what's already there
     /// instead of failing on "already exists".
     public func prepare(context: DeployTargetContext) async -> DeployCommand.Result? {
+        await LogCenter.shared.step(
+            "set up Cloudflare", source: "emdash-provision:\(context.siteID)",
+            including: ["worker-provision:\(context.siteID)"]
+        ) {
+            await prepareSteps(context: context)
+        }
+    }
+
+    private func prepareSteps(context: DeployTargetContext) async -> DeployCommand.Result? {
         guard WorkerComposition.isValidSiteName(siteName) else {
             return .failed(reason: "invalid Worker name: \(siteName)", exitCode: nil)
         }

@@ -5,7 +5,8 @@ import Testing
 /// The levels of the console standard, https://console.spec.whatwg.org/#loglevel-severity.
 struct ConsoleLevelTests {
     @Test("Each level is in the standard's group", arguments: [
-        (ConsoleLevel.log, ConsoleLevel.Severity.log), (.debug, .log), (.trace, .log), (.info, .info),
+        (ConsoleLevel.log, ConsoleLevel.Severity.log), (.debug, .log), (.trace, .log), (.group, .log), (.info, .info),
+        (.timeEnd, .info),
         (.warn, .warn), (.error, .error), (.assert, .error),
     ])
     func severity(level: ConsoleLevel, severity: ConsoleLevel.Severity) {
@@ -109,6 +110,6 @@ struct ConsoleLevelTests {
             return
         }
         let lines = await LogCenter.shared.snapshot().filter { $0.source == "backup:\(siteID)" }
-        #expect(lines.map(\.text) == [reason] && lines.first?.level == .error)
+        #expect(lines.filter { $0.level == .error }.map(\.text) == [reason])
     }
 }

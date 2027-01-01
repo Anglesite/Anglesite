@@ -139,6 +139,9 @@
     "%@ already permits this use. Crawlers reading both your license and these signals will see them disagree." : {
 
     },
+    "%@ can give you a file with your pages and posts. Pictures aren't in the file, so keep your old website open until the import is complete." : {
+
+    },
     "%@ changed on disk" : {
 
     },
@@ -415,6 +418,9 @@
 
     },
     "%lld selected" : {
+
+    },
+    "%lld times" : {
 
     },
     "%lld total pageviews over the last 7 days, %@" : {
@@ -1538,9 +1544,6 @@
 
     },
     "Anglesite couldn't give the links their own addresses back." : {
-
-    },
-    "Anglesite couldn't import that WordPress export." : {
 
     },
     "Anglesite couldn't import that site." : {
@@ -2779,6 +2782,9 @@
     "Close this sheet, then open it again to see whether automatic renewal is on." : {
 
     },
+    "Collapsed" : {
+
+    },
     "Correct the line, then save again." : {
 
     },
@@ -2834,6 +2840,9 @@
 
     },
     "Errors" : {
+
+    },
+    "Expanded" : {
 
     },
     "Export…" : {
@@ -3091,9 +3100,6 @@
     "Check that the Safari bridge is running. To see the steps, turn on Show developer tools in Settings → Advanced. Then try again." : {
 
     },
-    "Check that the file is a WordPress export (WXR), then try again." : {
-
-    },
     "Check that the preview shows your site and that the Safari bridge is running, then try again." : {
 
     },
@@ -3267,9 +3273,6 @@
 
     },
     "Choose a License" : {
-
-    },
-    "Choose a WordPress export (WXR) file to import. If one website has more than one file, choose all of them." : {
 
     },
     "Choose an Address" : {
@@ -3931,9 +3934,6 @@
 
     },
     "Couldn't Import the Site" : {
-
-    },
-    "Couldn't Import the WordPress Export" : {
 
     },
     "Couldn't Insert the Image" : {
@@ -5356,12 +5356,6 @@
     "Import Existing Site…" : {
 
     },
-    "Import Site…" : {
-
-    },
-    "Import WordPress Export (WXR)…" : {
-
-    },
     "Import complete" : {
 
     },
@@ -6303,9 +6297,6 @@
       }
     },
     "Moving from Mastodon? Add your old account here, then publish your site. After that, start the move in your old account's settings. Your followers move to your site. Your old posts stay where they are." : {
-
-    },
-    "Moving from WordPress? Choose File ▸ Import WordPress Export (WXR)… to bring your posts along." : {
 
     },
     "My New Webpage" : {
@@ -11471,10 +11462,55 @@
     "Add a List…" : {
 
     },
+    "Address of your old website" : {
+
+    },
+    "Anglesite can't import a website from %@ yet." : {
+
+    },
+    "Anglesite couldn't find out which pages are switched off on your old site. If you have such pages, they are in the new site now, so look for them before you publish." : {
+
+    },
+    "Anglesite couldn't import your website." : {
+
+    },
+    "Anglesite couldn't open that website." : {
+
+    },
+    "Anglesite doesn't know this website" : {
+
+    },
+    "Anglesite is making your new site and copying your pictures and files. This can take a few minutes for a large website." : {
+
+    },
+    "Anglesite reads the export file of WordPress, WordPress.com and Squarespace. Keep your old website open until the import is complete, because the pictures aren't in the file." : {
+
+    },
+    "Are these pages switched off?" : {
+
+    },
+    "Check that it's the export file of your website, then try again." : {
+
+    },
+    "Choose **All content**, then click **Download Export File**." : {
+
+    },
+    "Choose the File from Your Old Website" : {
+
+    },
+    "Choose the file from your old website. If one website has more than one file, choose all of them." : {
+
+    },
     "Anglesite couldn't add this to your home page, because your site doesn't have Anglesite's own home page. It didn't change anything. Choose another style, if there is one, then try again." : {
 
     },
     "claude-code-acp" : {
+
+    },
+    "Click **Export**, then the **WordPress** icon." : {
+
+    },
+    "Couldn't Import the Website" : {
 
     },
     "default" : {
@@ -11510,6 +11546,9 @@
     "Example: /old-page -> /new-page 301" : {
 
     },
+    "For a large website, the file comes by email. Double-click it in the Finder to open it, and choose all the files in it." : {
+
+    },
     "gpt-4o-mini" : {
 
     },
@@ -11528,6 +11567,9 @@
     "https://example.com/license" : {
 
     },
+    "I Have the File" : {
+
+    },
     "iCloud Sync" : {
 
     },
@@ -11540,7 +11582,28 @@
     "iCloud sync status" : {
 
     },
+    "If you can get an export file for WordPress from it, Anglesite can import the file. It can't copy a website from its address yet." : {
+
+    },
+    "If you have more than one blog, choose one, and make a file for each of them. Then click **Export**." : {
+
+    },
+    "Import" : {
+
+    },
     "Import the files of one website at a time." : {
+
+    },
+    "Import Website" : {
+
+    },
+    "Import Website…" : {
+
+    },
+    "Import Your Old Website" : {
+
+    },
+    "Importing your website…" : {
 
     },
     "iPhone/iPad" : {
@@ -11556,6 +11619,9 @@
 
     },
     "Made smaller for the web: ^[%lld image](inflect: true)." : {
+
+    },
+    "Moving from WordPress or Squarespace? Choose File ▸ Import Website… to bring your pages and posts along." : {
 
     },
     "name" : {
@@ -11576,6 +11642,9 @@
     "property" : {
 
     },
+    "Read the full steps from %@" : {
+
+    },
     "running…" : {
 
     },
@@ -11585,13 +11654,28 @@
     "selector" : {
 
     },
+    "Sign in to Squarespace and open the **Import & export content** panel." : {
+
+    },
+    "Sign in to WordPress.com, and open **Tools**, then **Export**." : {
+
+    },
+    "Sign in to your website's dashboard, and open **Tools**, then **Export**." : {
+
+    },
     "stays at %@" : {
+
+    },
+    "That isn't the address of a website." : {
 
     },
     "The lines in the field aren't a redirect. Correct them and add them again, or leave them out." : {
 
     },
     "These files are from different websites." : {
+
+    },
+    "They are in your file, but your old website doesn't list them for visitors. Choose the ones that you want in your new site. The others stay on your old website." : {
 
     },
     "trending down" : {
@@ -11603,7 +11687,13 @@
     "type" : {
 
     },
+    "Type an address such as example.com." : {
+
+    },
     "value" : {
+
+    },
+    "Wait until the file is ready, then click **Download**." : {
 
     },
     "wysiwyg.qualityGate.apply" : {
@@ -11638,6 +11728,18 @@
           }
         }
       }
+    },
+    "You can also make a new site and copy your text and pictures into it." : {
+
+    },
+    "You left these on your old site: %@." : {
+
+    },
+    "Your pages, posts, pictures and files come into a new Anglesite site. The look doesn't come with them: you choose a new one. Your old website stays as it is." : {
+
+    },
+    "Your website is on %@" : {
+
     },
     "{category} issue: {message}" : {
       "comment" : "VoiceOver label for a page-quality check. Keep {category} and {message} exactly as written; they are replaced at run time with the category name and the problem."
