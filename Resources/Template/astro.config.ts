@@ -12,6 +12,7 @@ import redirects from "./scripts/redirects.ts";
 import remarkEmbeds from "./scripts/remark-embeds.ts";
 import remarkTypography from "./scripts/remark-typography.ts";
 import co2Badge from "./scripts/co2-badge.ts";
+import pageDrawings from "./scripts/page-drawings.ts";
 import { isKeystaticDev } from "./scripts/keystatic-gate.ts";
 
 // The deploy step writes the real domain into `.site-config` (SITE_URL=…) before build.
@@ -71,6 +72,7 @@ export default defineConfig({
   integrations: [
     anglesiteHarness(),
     redirects(),
+    pageDrawings(), // before co2Badge, which weighs the finished pages
     co2Badge(),
     webmcpChunkPrune(webmcpEnabled),
     ...(isDev ? [react(), keystatic()] : []),
