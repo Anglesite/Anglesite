@@ -25,6 +25,13 @@ describe("cleanHtml (#2831)", () => {
       `<p>H<sub>2</sub>O <strong><kbd>Esc</kbd></strong> <s>old</s> <code>tt</code> <abbr>HTML</abbr></p>`);
   });
 
+  it("keeps a text with its readings, and none of their look", () => {
+    expect(html(
+      `<p>A <b><ruby class="x">漢<rp>(</rp><rt style="color:red">かん</rt><rp>)</rp><i>字</i><rt> じ </rt></ruby><ruby>人<rt>ひと</rt></ruby></b> b <ruby>x</ruby></p><ruby><rb>東</rb><rb>京</rb><rt>とうきょう</rt><rtc>Tokyo</rtc></ruby>`,
+    )).toBe(
+      `<p>A <strong><ruby>漢<rp>(</rp><rt>かん</rt><rp>)</rp><em>字</em><rt>じ</rt></ruby><ruby>人<rt>ひと</rt></ruby></strong> b x</p><p><ruby>東京<rt>とうきょう</rt></ruby></p>`);
+  });
+
   it("makes a paragraph of each division and each empty line", () => {
     expect(html(`<div>One</div><div><br></div><div>Two<br>three</div>four<br><br>five<section><div>six</div></section>`)).toBe(
       `<p>One</p><p>Two<br>three</p><p>four</p><p>five</p><p>six</p>`);
