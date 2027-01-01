@@ -42,6 +42,7 @@ public final class PageEditor {
     @ObservationIgnored public var chooseFile: @MainActor (WYSIWYGMediaFileKind) async -> URL? = { _ in nil }
     /// Shows why a file isn't on the page.
     @ObservationIgnored public var onFailure: @MainActor (OwnerFailure) -> Void = { _ in }
+    @ObservationIgnored private var lastChange: Task<Void, Never>?
 
     private let site: ShellModel.OpenedSite
     @ObservationIgnored private weak var page: (any EditorPage)?
@@ -295,8 +296,32 @@ public final class PageEditor {
     ///   - chosen: The block that it is for, also while a text in it is being edited, as in the menu of a
     ///     right-click. Without it, the command is for what is selected.
     public func perform(_ command: EditCommand, on chosen: BlockId? = nil) async {
+        switch command {
+        // These ask the owner first, for as long as that takes.
+        case .image, .equation: await run(command, on: chosen)
+        default: await inTurn { await self.run(command, on: chosen) }
+        }
+    }
+
+    /// Does the changes of fast keys one after the other. Each one starts from the page as the one before it
+    /// left it, or else the site refuses it.
+    private func inTurn(_ change: @escaping @MainActor () async -> Void) async {
+        let before = lastChange
+        let change = Task {
+            await before?.value
+            await change()
+            await canvas?.undoCoordinator.pendingPerform?.value
+        }
+        lastChange = change
+        await change.value
+    }
+
+    private func run(_ command: EditCommand, on chosen: BlockId?) async {
         if let chosen { canvas?.selectedBlockId = chosen }
-        guard isEnabled(command) else { return shell.beep() }
+        guard isEnabled(command) else {
+            await logCenter.append(source: "editor", level: .info, text: "nothing to do for \(command.id)")
+            return shell.beep()
+        }
         switch command {
         case .undo: return await undo()
         case .redo: return await redo()
@@ -376,7 +401,7 @@ public final class PageEditor {
     }
 
     /// Adds one of the site's own blocks, or one of its forms.
-    public func insert(_ entry: WYSIWYGBlockPaletteEntry) async { await canvas?.insertBlock(entry.item) }
+    public func insert(_ entry: WYSIWYGBlockPaletteEntry) async { await inTurn { await self.canvas?.insertBlock(entry.item) } }
 
     /// The site's own blocks for Insert ▸ Component, and its forms for Insert ▸ Form.
     public var siteBlocks: [WYSIWYGBlockPaletteEntry] {

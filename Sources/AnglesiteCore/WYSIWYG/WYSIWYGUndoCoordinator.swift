@@ -120,5 +120,5 @@ public final class WYSIWYGUndoCoordinator {
     /// The in-flight `perform` spawned by the most recent undo/redo fire. Exposed for tests
     /// (and any other caller that needs to observe completion), which `await` it to see the
     /// conditional-registration-rollback/-correction behavior deterministically.
-    var pendingPerform: Task<Void, Never>? { bridge.pendingPerform }
+    public var pendingPerform: Task<Void, Never>? { bridge.pendingPerform }
 }
