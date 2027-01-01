@@ -128,12 +128,21 @@ struct SiteAddresses {
         ["index", "index.html"].contains(path.last) ? Array(path.dropLast()) : path
     }
 
+    /// Windows writes the path of a file with `\`.
+    private static func isSeparator(_ sign: Character) -> Bool {
+        #if os(Windows)
+        sign == "/" || sign == "\\"
+        #else
+        sign == "/"
+        #endif
+    }
+
     /// The path of each file in the folder, in parts.
     private static func files(in folder: URL) -> [[String]] {
         guard let all = FileManager.default.enumerator(atPath: folder.path) else { return [] }
         return all.compactMap { $0 as? String }.filter { path in
             var isFolder: ObjCBool = false
             return FileManager.default.fileExists(atPath: folder.appendingPathComponent(path).path, isDirectory: &isFolder) && !isFolder.boolValue
-        }.map { $0.split(separator: "/").map(String.init) }
+        }.map { $0.split(whereSeparator: isSeparator).map(String.init) }
     }
 }
