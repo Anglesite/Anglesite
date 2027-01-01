@@ -11483,7 +11483,16 @@
     "^[%lld public post](inflect: true) will be left out. Something in it looks like an ID number or a password, and that stops you from publishing." : {
 
     },
+    "^[%lld redirect](inflect: true) added." : {
+
+    },
     "^[Follow %lld account](inflect: true) again after the move" : {
+
+    },
+    "Add a List of Redirects" : {
+
+    },
+    "Add a List…" : {
 
     },
     "Anglesite couldn't add this to your home page, because your site doesn't have Anglesite's own home page. It didn't change anything. Choose another style, if there is one, then try again." : {
@@ -11520,6 +11529,9 @@
 
     },
     "example.com, example.org" : {
+
+    },
+    "Example: /old-page -> /new-page 301" : {
 
     },
     "gpt-4o-mini" : {
@@ -11573,10 +11585,16 @@
     "name" : {
 
     },
+    "Not added, because your site uses the old address already, or the line leads back to it:" : {
+
+    },
     "Nothing was imported." : {
 
     },
     "owner@example.com" : {
+
+    },
+    "Paste the list from your old website, one redirect on each line. In Squarespace, it's in the Developer Tools panel, under URL Mappings." : {
 
     },
     "property" : {
@@ -11592,6 +11610,9 @@
 
     },
     "stays at %@" : {
+
+    },
+    "The lines in the field aren't a redirect. Correct them and add them again, or leave them out." : {
 
     },
     "These files are from different websites." : {
