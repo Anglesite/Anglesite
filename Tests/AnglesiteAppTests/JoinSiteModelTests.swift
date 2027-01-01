@@ -8,9 +8,10 @@ import Testing
 @Suite("Join a Site window")
 @MainActor
 struct JoinSiteModelTests {
-    private static let club = GitHubSharedSites.Site(
+    // `nonisolated`: the closures that stand in for GitHub read them from other threads.
+    private nonisolated static let club = GitHubSharedSites.Site(
         id: "Club/site", name: "Our Club", owner: "Club", address: "https://github.com/Club/site.git", size: 1_000)
-    private static let other = GitHubSharedSites.Site(
+    private nonisolated static let other = GitHubSharedSites.Site(
         id: "club/other", name: "Other", owner: "club", address: "https://github.com/club/other.git", size: nil)
     private nonisolated static let person = GitHubSharedSites.Person(login: "ana", author: .init(name: "Ana", email: "42+ana@users.noreply.github.com"))
 
