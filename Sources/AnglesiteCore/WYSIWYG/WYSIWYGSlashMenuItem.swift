@@ -14,20 +14,26 @@ public struct WYSIWYGSlashMenuItem: Encodable, Equatable, Identifiable, Sendable
         /// New blocks inside this one, such as the first item of a list. The first one with nothing
         /// inside it gets the text and the caret.
         public var children: [Block]
+        /// The words that a new text starts with. The first one with nothing inside it has them selected,
+        /// so that typing takes their place.
+        public var text: String?
 
         public init(
             kind: BlockKind, componentName: String, manifestName: String? = nil, props: [String: PropValue] = [:],
-            children: [Block] = []
+            children: [Block] = [], text: String? = nil
         ) {
             self.kind = kind
             self.componentName = componentName
             self.manifestName = manifestName
             self.props = props
             self.children = children
+            self.text = text
         }
 
+        var runs: [RichTextRun] { text.map { [RichTextRun(kind: .text, text: $0)] } ?? [] }
+
         private enum CodingKeys: String, CodingKey {
-            case kind, componentName, manifestName, children, props, slots, sourceSpan
+            case kind, componentName, manifestName, children, props, slots, sourceSpan, richText
         }
 
         public func encode(to encoder: Encoder) throws {
@@ -39,6 +45,7 @@ public struct WYSIWYGSlashMenuItem: Encodable, Equatable, Identifiable, Sendable
             try container.encode(props, forKey: .props)
             try container.encode([String: String](), forKey: .slots)
             try container.encode([0, 0], forKey: .sourceSpan)
+            if text != nil { try container.encode(runs, forKey: .richText) }
         }
     }
 

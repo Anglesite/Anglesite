@@ -258,7 +258,7 @@ export async function handlePrivateFeeds(
   const token = /^DPoP +(\S+)$/i.exec(request.headers.get("authorization")?.trim() ?? "")?.[1] ?? null;
   const writes = request.method === "POST";
   const auth = await authorize(
-    request, env, config, token, writes ? ["follow"] : [], writes, `${origin}${PRIVATE_FEEDS_PATH}`,
+    request, env, config, token, writes ? ["follow"] : ["read", "follow"], writes, `${origin}${PRIVATE_FEEDS_PATH}`,
   );
   if (!auth.ok) return json({ error: auth.error, error_description: auth.description }, auth.status);
 
