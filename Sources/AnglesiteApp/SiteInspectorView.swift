@@ -74,10 +74,10 @@ struct SiteInspectorView: View {
             WYSIWYGInspectorView(model: model)
         case (.collection(let inspection), .metadata):
             CollectionInspectorForm(inspection: inspection, previewBaseURL: previewBaseURL)
-        case (.page, .style), (.collection, .style), (.wysiwygBlock, .style):
-            // Element-level styling needs an element selection, which only the component canvas
-            // provides today; preview-page/WYSIWYG element-level styling is a future-phase design
-            // (spec §4) — same reasoning that already applies to .page/.collection here.
+        case (.wysiwygBlock(let model), .style):
+            ElementStylePane(model: model.style, showsSelectors: developerTools.showsCodeEditors)
+                .id(ObjectIdentifier(model.style))
+        case (.page, .style), (.collection, .style):
             ContentUnavailableView(
                 "Select something on the page", systemImage: "cursorarrow.rays")
         }

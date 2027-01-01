@@ -69,6 +69,16 @@ final class ComponentEditorModel {
     private(set) var isLoading = false
     var selectedNodeID: String?
     var computedStyles: [String: String] = [:]
+    /// The rules behind ``computedStyles``: all that match the selected element and its ancestors.
+    var matchedStyles: MatchedStylesReport?
+    /// The rule that the Style tab changes: one of ``styleTargets``, by its id. `nil` for the strongest one.
+    var styleTargetID: StyleTarget.ID?
+    /// When the changes apply. Each condition has a rule of its own.
+    var styleCondition = StyleCondition.always
+    /// A rule that was picked in the list of all rules. It comes before ``styleTargetID``.
+    var pickedRuleIndex: Int?
+    /// The list of CSS properties. `nil` when the app has none, as in a test that gives none.
+    @ObservationIgnored var cssProperties: CSSPropertyCatalog? = ComponentEditorModel.bundledCSSProperties
     var knobValues: [String: String] = [:]
     /// Set when a write op is refused as stale (the source changed outside Anglesite since
     /// `model` was fetched) — drives the "changed outside Anglesite — Reload" banner (design
@@ -279,6 +289,9 @@ final class ComponentEditorModel {
     }
 
     func canvasSelected(_ message: CanvasSelectionMessage) {
+        styleTargetID = nil
+        styleCondition = .always
+        pickedRuleIndex = nil
         guard let model,
               ComponentOutline.fileMatches(message.file, relativePath: relativePath),
               let line = message.line,
@@ -366,7 +379,9 @@ final class ComponentEditorModel {
     /// Add a new CSS rule to the component's `<style>` block.
     /// Returns whether the write actually applied — see `applyComponentStyleEdit`.
     @discardableResult
-    func addStyleRule(selector: String, media: String?, declarations: [(property: String, value: String)]) async -> Bool {
+    func addStyleRule(
+        selector: String, media: String?, atRules: [ComponentModel.AtRule] = [], declarations: [(property: String, value: String)]
+    ) async -> Bool {
         await applyComponentStyleEdit(
             ComponentStyleEditBuilder.addStyleRule(
                 id: UUID().uuidString,
@@ -374,6 +389,7 @@ final class ComponentEditorModel {
                 baseVersion: model?.version ?? "",
                 selector: selector,
                 media: media,
+                atRules: atRules,
                 declarations: declarations
             )
         )

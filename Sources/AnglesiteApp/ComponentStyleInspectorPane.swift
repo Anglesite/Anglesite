@@ -2,19 +2,19 @@ import SwiftUI
 import WebKit
 import AnglesiteCore
 
-/// Style tab of the unified inspector while a component is open (#714 slice 3): the component's
-/// scoped style rules (grouped by media, editable) and the selected element's computed values.
-/// Extracted from the retired in-pane `ComponentEditorInspectorPane`; the transient add-rule and
-/// collapse state is owned here.
+/// Style tab of the unified inspector while a component is open (#714 slice 3): the values of one
+/// rule in the sections of CSS, then all rules of the component and the computed values of the selected
+/// element. The add-rule and collapse state is owned here.
 ///
-/// `webView` is read-only — the harness canvas's live handle, used only to push a live scrub
-/// preview while a `ColorPicker` drags; the model has no webview handle of its own.
+/// `webView` is the harness canvas's live handle. This pane shows a value in it while a control changes,
+/// and asks it what CSS its browser has; the model has no webview handle of its own.
 struct ComponentStyleInspectorPane: View {
     @Bindable var model: ComponentEditorModel
     var webView: WKWebView?
     @State private var newRuleSelector: String = ""
     @State private var newRuleMedia: String = ""
-    @State private var collapsedMediaKeys: Set<String> = []
+    @State private var collapsedConditions: Set<String> = []
+    @State private var support = StyleSupport()
 
     var body: some View {
         ScrollView {
@@ -25,21 +25,78 @@ struct ComponentStyleInspectorPane: View {
                 if let writeError = model.writeError {
                     ComponentWriteErrorBanner(model: model, failure: writeError)
                 }
-                stylesGroup
+                valuesGroup
+                rulesGroup
                 computedGroup
             }
             .padding(10)
         }
+        .task(id: webView.map(ObjectIdentifier.init)) { support = await webView?.styleSupport() ?? support }
     }
 
-    // MARK: - Styles panel
+    // MARK: - The values of one rule
 
-    private var stylesGroup: some View {
-        GroupBox("Styles") {
+    @ViewBuilder private var valuesGroup: some View {
+        if let sections = model.styleSections, let catalog = model.cssProperties, let target = model.styleTarget {
+            targetPicker(target)
+            if model.pickedRuleIndex == nil {
+                StyleConditionPicker(
+                    conditions: model.model.map { StyleCondition.conditions(in: $0) } ?? (used: [], other: []),
+                    selection: $model.styleCondition)
+            }
+            StyleSectionsView(
+                sections: sections, catalog: catalog, support: support,
+                variables: model.styleCascade?.customProperties ?? [], actions: actions)
+                .id(target.id)
+        } else {
+            Text("Select an element in the canvas to change its style.").foregroundStyle(.secondary)
+        }
+    }
+
+    /// Says which rule the sections show, and so what else a change reaches.
+    private func targetPicker(_ target: StyleTarget) -> some View {
+        LabeledContent("Change") {
+            Menu {
+                ForEach(model.styleTargets) { other in
+                    Button {
+                        model.pickedRuleIndex = nil
+                        model.styleTargetID = other.id
+                    } label: {
+                        other.ruleIndex == nil ? Text("\(other.id) (new rule)") : Text(verbatim: other.id)
+                    }
+                }
+            } label: {
+                Text(verbatim: target.selector).font(.system(.body, design: .monospaced))
+            }
+            .disabled(model.styleTargets.isEmpty)
+        }
+    }
+
+    private var actions: StyleActions {
+        StyleActions(
+            set: { property, value in
+                if let webView, await !webView.acceptsStyle(property.name, value) { return false }
+                return await model.setStyle(property.name, to: value)
+            },
+            remove: { property in await model.removeStyle(property.name) },
+            preview: { property, value in
+                // The preview can't be in a condition, so it would show a change that the page does not have now.
+                guard let target = model.styleTarget, target.atRules.allSatisfy({ $0.name == "layer" }) else { return }
+                let script = value.map {
+                    "window.anglesiteCanvas?.scrub?.(\(WYSIWYGCanvasController.jsStringLiteral(target.browserSelector)), \(WYSIWYGCanvasController.jsStringLiteral(property.name)), \(WYSIWYGCanvasController.jsStringLiteral($0)))"
+                }
+                Task { _ = try? await webView?.evaluateJavaScript(script ?? "window.anglesiteCanvas?.clearScrub?.()") }
+            })
+    }
+
+    // MARK: - All rules
+
+    private var rulesGroup: some View {
+        GroupBox("All Rules") {
             if let styles = model.model?.styles, !styles.isEmpty {
                 let groups = ComponentStyleGrouping.groups(from: styles)
                 ForEach(Array(groups.enumerated()), id: \.offset) { groupIndex, group in
-                    DisclosureGroup(isExpanded: mediaExpandedBinding(for: group.media)) {
+                    DisclosureGroup(isExpanded: isExpanded(group.conditions)) {
                         ForEach(Array(group.rules.enumerated()), id: \.element.index) { position, indexed in
                             ruleRow(ruleIndex: indexed.index, rule: indexed.rule)
                             if position < group.rules.count - 1 {
@@ -47,8 +104,10 @@ struct ComponentStyleInspectorPane: View {
                             }
                         }
                     } label: {
-                        Text(group.media.map { "@media \($0)" } ?? "Base styles")
-                            .font(.caption).bold()
+                        Group {
+                            if let conditions = group.conditions { Text(verbatim: conditions) } else { Text("Base styles") }
+                        }
+                        .font(.caption).bold()
                     }
                     if groupIndex < groups.count - 1 {
                         Divider()
@@ -80,29 +139,22 @@ struct ComponentStyleInspectorPane: View {
         }
     }
 
-    /// Stable dictionary/Set key for a media group — `""` for the unscoped "Base styles" group,
-    /// the media condition string otherwise. Mirrors `ComponentStyleGrouping.groups`' own
-    /// `key.isEmpty ? nil : key` convention so the two stay in sync.
-    private func mediaGroupKey(_ media: String?) -> String { media ?? "" }
-
-    /// Expand/collapse binding for one media group's `DisclosureGroup`, backed by
-    /// `collapsedMediaKeys` — defaults to expanded (absent from the set) so the panel reads the
-    /// same as the old always-expanded flat list until the user explicitly collapses a section.
-    private func mediaExpandedBinding(for media: String?) -> Binding<Bool> {
-        let key = mediaGroupKey(media)
+    /// Whether the rules in these conditions show. They do until someone closes them.
+    private func isExpanded(_ conditions: String?) -> Binding<Bool> {
+        let key = conditions ?? ""
         return Binding(
-            get: { !collapsedMediaKeys.contains(key) },
+            get: { !collapsedConditions.contains(key) },
             set: { expanded in
                 if expanded {
-                    collapsedMediaKeys.remove(key)
+                    collapsedConditions.remove(key)
                 } else {
-                    collapsedMediaKeys.insert(key)
+                    collapsedConditions.insert(key)
                 }
             }
         )
     }
 
-    /// One rule's editable selector + declaration rows, grouped by media above.
+    /// One rule's selector and declarations, as text.
     @ViewBuilder
     private func ruleRow(ruleIndex: Int, rule: ComponentModel.StyleRule) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -111,7 +163,7 @@ struct ComponentStyleInspectorPane: View {
                 .textFieldStyle(.plain)
                 .bold()
                 .onSubmit { model.commitSelector(rule: rule) }
-            ForEach(rule.declarations, id: \.property) { decl in
+            ForEach(Array(rule.declarations.enumerated()), id: \.offset) { _, decl in
                 HStack(spacing: 4) {
                     TextField("property", text: propertyBinding(for: decl))
                         .font(.system(.caption, design: .monospaced))
@@ -132,12 +184,11 @@ struct ComponentStyleInspectorPane: View {
                     .accessibilityLabel("Remove \(decl.property)")
                 }
             }
-            Button("Add Declaration") {
-                let newProperty = "new-property-\(UUID().uuidString.prefix(8))"
-                Task { await model.setStyleProperty(ruleSpan: [rule.span.start, rule.span.end], property: newProperty, value: "") }
-            }
-            .font(.caption2)
-            .buttonStyle(.plain)
+            // Adding a property is the work of the sections: they know its name and its values.
+            Button("Show in Sections") { model.pickedRuleIndex = ruleIndex }
+                .font(.caption2)
+                .buttonStyle(.plain)
+                .disabled(model.pickedRuleIndex == ruleIndex)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 4)
@@ -180,7 +231,7 @@ struct ComponentStyleInspectorPane: View {
                         let formatted = CSSColor.format(newColor)
                         model.setValueDraft(formatted, for: decl)
                         webView?.evaluateJavaScript(
-                            "window.anglesiteCanvas?.scrub?.(\(jsStringLiteral(rule.selector)), \(jsStringLiteral(decl.property)), \(jsStringLiteral(formatted)))"
+                            "window.anglesiteCanvas?.scrub?.(\(WYSIWYGCanvasController.jsStringLiteral(rule.selector)), \(WYSIWYGCanvasController.jsStringLiteral(decl.property)), \(WYSIWYGCanvasController.jsStringLiteral(formatted)))"
                         )
                         model.debounceColorCommit(ruleIndex: ruleIndex, rule: rule, decl: decl) {
                             Task { _ = try? await webView?.evaluateJavaScript("window.anglesiteCanvas?.clearScrub?.()") }
@@ -190,15 +241,6 @@ struct ComponentStyleInspectorPane: View {
                 .labelsHidden()
             }
         }
-    }
-
-    /// Escapes a Swift string into a double-quoted JS string literal for
-    /// interpolation into `evaluateJavaScript` call sites.
-    private func jsStringLiteral(_ value: String) -> String {
-        let escaped = value
-            .replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-        return "\"\(escaped)\""
     }
 
     // MARK: - Computed
@@ -213,6 +255,35 @@ struct ComponentStyleInspectorPane: View {
                         .font(.system(.caption, design: .monospaced))
                 }
             }
+        }
+    }
+}
+
+/// Says when a change in the Style tab applies.
+struct StyleConditionPicker: View {
+    /// The ones that the component has, then the usual ones that it does not have.
+    let conditions: (used: [StyleCondition], other: [StyleCondition])
+    @Binding var selection: StyleCondition
+
+    var body: some View {
+        LabeledContent("When") {
+            Menu {
+                Button("Always") { selection = .always }
+                if conditions.used.isEmpty {
+                    buttons(conditions.other)
+                } else {
+                    Section("In this component") { buttons(conditions.used) }
+                    Section("New") { buttons(conditions.other) }
+                }
+            } label: {
+                Text(verbatim: StyleNames.title(of: selection))
+            }
+        }
+    }
+
+    private func buttons(_ conditions: [StyleCondition]) -> some View {
+        ForEach(conditions) { condition in
+            Button { selection = condition } label: { Text(verbatim: StyleNames.title(of: condition)) }
         }
     }
 }

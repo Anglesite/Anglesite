@@ -8,11 +8,20 @@ enum ThemeFiles {
     /// The site's copy of its theme's style file. The template's own one has no rules.
     static let lookRelativePath = "src/styles/look.css"
 
+    /// The line with the cascade layers in the `global.css` of a new site, the same as in
+    /// `scripts/css-layers.ts`. A site from before it, and one from a theme pack, has no layers.
+    static let layerOrder = "@layer base, composition, utility, block, exception, theme;"
+
     /// `css`, a site's `global.css`, with the `@font-face` rules of `theme`'s fonts, and with the
     /// import of the style file when the site was made before the template had it.
     static func stylesheet(_ css: String, taking theme: Theme) -> String {
         var result = css
         if theme.look != nil, takesLook(css), !importsLook(css) {
+            if let layers = css.range(of: layerOrder) {
+                // After the line, because the first name of a layer on the page gives it its place.
+                result.insert(contentsOf: "\n" + #"@import "./look.css" layer(theme);"#, at: layers.upperBound)
+                return theme.fonts.reduce(result) { addingFontFace($1, to: $0) }
+            }
             // An `@import` counts only ahead of every other rule, and `@charset` only as the first bytes.
             let start = css.hasPrefix("@charset") ? css.firstIndex(of: ";").map(css.index(after:)) ?? css.startIndex : css.startIndex
             result.insert(contentsOf: (start == css.startIndex ? "" : "\n") + #"@import "./look.css";"# + "\n", at: start)

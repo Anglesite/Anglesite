@@ -11,7 +11,7 @@ struct ComponentStyleGroupingTests {
         let styles = [rule(".a"), rule(".b")]
         let groups = ComponentStyleGrouping.groups(from: styles)
         #expect(groups.count == 1)
-        #expect(groups[0].media == nil)
+        #expect(groups[0].conditions == nil)
         #expect(groups[0].rules.map(\.index) == [0, 1])
     }
 
@@ -24,7 +24,7 @@ struct ComponentStyleGroupingTests {
             rule(".d", media: "(min-width: 1024px)"),
         ]
         let groups = ComponentStyleGrouping.groups(from: styles)
-        #expect(groups.map(\.media) == [nil, "(min-width: 768px)", "(min-width: 1024px)"])
+        #expect(groups.map(\.conditions) == [nil, "@media (min-width: 768px)", "@media (min-width: 1024px)"])
         #expect(groups[0].rules.map(\.index) == [0, 2])
         #expect(groups[1].rules.map(\.index) == [1])
         #expect(groups[2].rules.map(\.index) == [3])
@@ -38,8 +38,18 @@ struct ComponentStyleGroupingTests {
             rule(".c", media: "(min-width: 768px)"),
         ]
         let groups = ComponentStyleGrouping.groups(from: styles)
-        #expect(groups.map(\.media) == ["(min-width: 768px)", nil])
+        #expect(groups.map(\.conditions) == ["@media (min-width: 768px)", nil])
         #expect(groups[0].rules.map(\.index) == [0, 2])
+    }
+
+    @Test("a rule groups by all that is around it, not by the innermost media query only")
+    func groupsByLayerAndCondition() {
+        var layered = rule(".a", media: "print")
+        layered.atRules = [.init(name: "layer", prelude: "block"), .init(name: "media", prelude: "print")]
+        var unnamed = rule(".b")
+        unnamed.atRules = [.init(name: "layer", prelude: "")]
+        let groups = ComponentStyleGrouping.groups(from: [layered, rule(".c", media: "print"), unnamed])
+        #expect(groups.map(\.conditions) == ["@layer block\n@media print", "@media print", "@layer"])
     }
 
     @Test("empty styles produce no groups")

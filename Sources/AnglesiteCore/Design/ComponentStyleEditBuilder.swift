@@ -91,7 +91,7 @@ public enum ComponentStyleEditBuilder {
     }
 
     /// Builds the `add-style-rule` message: append a new rule (optionally inside an `@media`
-    /// block) with the given declarations. The only CSS op with no `ruleSpan` — there is no
+    /// block, or with an edit server of 1.20 or later in `atRules`, outermost first) with the given declarations. The only CSS op with no `ruleSpan` — there is no
     /// existing rule to address yet. `media` is omitted from the payload entirely when `nil`
     /// (top-level rule), not sent as null.
     public static func addStyleRule(
@@ -100,6 +100,7 @@ public enum ComponentStyleEditBuilder {
         baseVersion: String,
         selector: String,
         media: String?,
+        atRules: [ComponentModel.AtRule] = [],
         declarations: [(property: String, value: String)]
     ) -> EditMessage {
         var payload: [String: JSONValue] = [
@@ -110,7 +111,12 @@ public enum ComponentStyleEditBuilder {
                 .object(["property": .string($0.property), "value": .string($0.value)])
             }),
         ]
-        if let media { payload["media"] = .string(media) }
+        // An edit server before 1.20 knows one media query around a rule, and nothing else.
+        if let media = media ?? (atRules.count == 1 && atRules[0].name == "media" ? atRules[0].prelude : nil) {
+            payload["media"] = .string(media)
+        } else if !atRules.isEmpty {
+            payload["atRules"] = .array(atRules.map { .object(["name": .string($0.name), "prelude": .string($0.prelude)]) })
+        }
         return EditMessage(id: id, path: path, selector: nil, op: EditMessage.Op.addStyleRule, component: .object(payload), value: nil)
     }
 }
