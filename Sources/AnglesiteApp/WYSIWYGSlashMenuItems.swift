@@ -42,16 +42,19 @@ enum WYSIWYGSlashMenuItems {
                 symbolName: "textformat.size.smaller"),
             item(
                 "ul", String(localized: "bulleted list, bullets, points", comment: "Block editor / menu: other words that find Unordered List. Give the words an owner may type in your language, with commas."),
-                symbolName: "list.bullet"),
+                symbolName: "list.bullet", block: list("ul")),
             item(
                 "ol", String(localized: "numbered list, steps", comment: "Block editor / menu: other words that find Ordered List. Give the words an owner may type in your language, with commas."),
-                symbolName: "list.number"),
+                symbolName: "list.number", block: list("ol")),
             item(
                 "dl", String(localized: "definition list, dictionary, glossary, terms", comment: "Block editor / menu: other words that find Description List. Give the words an owner may type in your language, with commas."),
-                symbolName: "list.dash"),
+                symbolName: "list.dash", block: .init(kind: .element, componentName: "dl", children: [
+                    .init(kind: .text, componentName: "dt"), .init(kind: .text, componentName: "dd"),
+                ])),
             item(
                 "blockquote", String(localized: "quote, quotation, citation", comment: "Block editor / menu: other words that find Blockquote. Give the words an owner may type in your language, with commas."),
-                symbolName: "text.quote"),
+                symbolName: "text.quote",
+                block: .init(kind: .element, componentName: "blockquote", children: [.init(kind: .text, componentName: "p")])),
             item(
                 "pre", String(localized: "code block", comment: "Block editor / menu: other words that find Preformatted Text. Give the words an owner may type in your language, with commas."),
                 symbolName: "curlybraces"),
@@ -60,31 +63,54 @@ enum WYSIWYGSlashMenuItems {
                 symbolName: "person.text.rectangle"),
             item(
                 "hr", String(localized: "divider, line, separator", comment: "Block editor / menu: other words that find Horizontal Rule. Give the words an owner may type in your language, with commas."),
-                symbolName: "minus"),
+                symbolName: "minus", block: .init(kind: .element, componentName: "hr")),
             item(
                 "table", String(localized: "rows, columns", comment: "Block editor / menu: other words that find Table. Give the words an owner may type in your language, with commas."),
-                symbolName: "tablecells"),
+                symbolName: "tablecells", block: table),
             item(
                 WYSIWYGTextType.equation, String(localized: "math, formula, LaTeX", comment: "Block editor / menu: other words that find Equation. Give the words an owner may type in your language, with commas."),
-                symbolName: "x.squareroot"),
+                symbolName: "x.squareroot", block: .init(kind: .element, componentName: WYSIWYGTextType.equation)),
         ]
     }
 
-    private static func item(_ tag: String, _ keywords: String, symbolName: String) -> WYSIWYGSlashMenuItem {
-        WYSIWYGSlashMenuItem(id: tag, title: title(of: tag), keywords: words(keywords), symbolName: symbolName, block: .element(tag))
+    private static func item(
+        _ tag: String, _ keywords: String, symbolName: String, block: WYSIWYGSlashMenuItem.Block? = nil
+    ) -> WYSIWYGSlashMenuItem {
+        WYSIWYGSlashMenuItem(
+            id: tag, title: title(of: tag), keywords: words(keywords), symbolName: symbolName,
+            block: block ?? .init(kind: .text, componentName: tag))
     }
 
+    private static func list(_ tag: String) -> WYSIWYGSlashMenuItem.Block {
+        .init(kind: .element, componentName: tag, children: [.init(kind: .text, componentName: "li")])
+    }
+
+    /// The page model reports a plain tag as an element. The engine pairs the new block with the one in
+    /// the answer, so the two kinds must be the same.
     static var image: WYSIWYGSlashMenuItem {
         WYSIWYGSlashMenuItem(
             id: "img", title: String(localized: "Image"),
             keywords: words(String(localized: "picture, photo", comment: "Block editor / menu: other words that find Image. Give the words an owner may type in your language, with commas.")),
-            symbolName: "photo", block: .element("img"))
+            symbolName: "photo", block: .init(kind: .element, componentName: "img"))
     }
 
     /// Insert ▸ Heading has all six levels. The other lists have the two that a page needs most.
     static func heading(_ level: Int) -> WYSIWYGSlashMenuItem {
         WYSIWYGSlashMenuItem(
-            id: "h\(level)", title: title(of: "h\(level)"), symbolName: "textformat.size", block: .element("h\(level)"))
+            id: "h\(level)", title: title(of: "h\(level)"), symbolName: "textformat.size",
+            block: .init(kind: .text, componentName: "h\(level)"))
+    }
+
+    /// Two columns, with a row for their names and one empty row.
+    private static var table: WYSIWYGSlashMenuItem.Block {
+        func row(_ cell: String) -> WYSIWYGSlashMenuItem.Block {
+            let cell = WYSIWYGSlashMenuItem.Block(kind: .text, componentName: cell)
+            return .init(kind: .element, componentName: "tr", children: [cell, cell])
+        }
+        return .init(kind: .element, componentName: "table", children: [
+            .init(kind: .element, componentName: "thead", children: [row("th")]),
+            .init(kind: .element, componentName: "tbody", children: [row("td")]),
+        ])
     }
 
     /// The words that the elements of the Insert menu start with.

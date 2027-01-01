@@ -96,7 +96,7 @@ export class SelectionToolbar {
    *  text editor would end the edit with it. */
   #onKeydown = (event: KeyboardEvent): void => {
     if (event.isComposing || !this.#open || this.#open.phase.kind === "buttons") return;
-    const isAccept = event.key === "Enter" && (event.metaKey || event.ctrlKey);
+    const isAccept = event.key === "Enter" && event.metaKey;
     if (event.key !== "Escape" && !isAccept) return;
     event.preventDefault();
     event.stopPropagation();

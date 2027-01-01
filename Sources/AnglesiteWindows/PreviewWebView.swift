@@ -10,28 +10,24 @@ import WindowsFoundation
 /// The preview: a WebView2 with the page bridge. It is the Windows twin of `AnglesiteBridge`'s
 /// WKWebView stack and of `AnglesiteLinux`'s `PreviewWebView`. The message schema and its routing are in
 /// the portable `WYSIWYGOpsDispatcher`; this type only carries a page's message there and the answer back.
+///
+/// It injects no engine bundle yet, because the block editor comes next (#569).
 @MainActor
-final class PreviewWebView: EditorPage {
+final class PreviewWebView {
     /// The view to put in the window.
     let view = WebView2()
 
     /// A page opened, or didn't: its address, and whether the preview can go back and forward.
     var pageChanged: () -> Void = {}
-    /// The preview starts to leave its page.
-    var willLeavePage: () -> Void = {}
-    /// The page of this route is there, and its scripts are.
-    var didShow: (_ route: String) async -> Void = { _ in }
-    /// The page got the keys of a command, whose name this is.
-    var perform: (String) -> Void = { _ in }
-    /// The editor's script in the page says something, as JSON.
-    var receive: (_ json: String) async -> Void = { _ in }
+    /// The page got the keys of a command.
+    var perform: (ShellCommand) -> Void = { _ in }
 
     /// Which page of the site shows. ``pageChanged`` comes after a change.
     private(set) var location: PreviewLocation
     private(set) var canGoBack = false
     private(set) var canGoForward = false
 
-    private let engine: String?
+    private let handlers: WYSIWYGOpsDispatcher.Handlers
     private let logCenter: LogCenter
     private var site: URL?
     private var appearance = PreviewAppearance.system
@@ -40,17 +36,14 @@ final class PreviewWebView: EditorPage {
     /// What the control said when it started the browser: 0, or a Windows error code.
     private var startResult: HRESULT = 0
 
-    /// - Parameters:
-    ///   - engine: The block editor's script (`ShellModel.engineSource`). Without it, the pages only show.
-    ///   - logCenter: The log.
-    init(engine: String?, logCenter: LogCenter = .shared) {
-        location = PreviewLocation(route: nil)
-        (self.engine, self.logCenter) = (engine, logCenter)
+    init(route: String?, handlers: WYSIWYGOpsDispatcher.Handlers = .init(), logCenter: LogCenter = .shared) {
+        location = PreviewLocation(route: route)
+        (self.handlers, self.logCenter) = (handlers, logCenter)
         try? AutomationProperties.setName(view, "Preview")
         view.webMessageReceived.addHandler { [weak self] _, args in
-            guard let args else { return }
-            let (source, json) = (args.source, args.webMessageAsJson)
-            Task { @MainActor in await self?.take(json, from: source) }
+            guard let json = args?.webMessageAsJson else { return }
+            // The JSON crosses into the task, not the decoded `Any`, which isn't `Sendable`.
+            Task { @MainActor in await self?.receive(json) }
         }
         view.coreWebView2Initialized.addHandler { [weak self] _, args in
             let result = args?.exception ?? 0
@@ -89,10 +82,7 @@ final class PreviewWebView: EditorPage {
     private func loaded(_ succeeded: Bool) async {
         let page = shown
         if succeeded {
-            if case .page(let route) = location.landing(at: page, base: site) {
-                _ = location.follow(to: route, base: site)
-                Task { await didShow(route) }
-            }
+            if case .page(let route) = location.landing(at: page, base: site) { _ = location.follow(to: route, base: site) }
         } else {
             location.loadDidFail(cancelled: false)
         }
@@ -143,11 +133,31 @@ final class PreviewWebView: EditorPage {
     /// Gives a page `window.webkit.messageHandlers.wysiwyg`, the one name that the page scripts use
     /// on every platform. WebView2's own channel is `window.chrome.webview`.
     private static let bridgeScript = """
-        if (window === window.top) window.webkit = { messageHandlers: { \(WYSIWYGOpsDispatcher.scriptMessageNamespace): {
+        window.webkit = { messageHandlers: { \(WYSIWYGOpsDispatcher.scriptMessageNamespace): {
           postMessage: (body) => window.chrome.webview.postMessage(body)
         } } };
         """
 
+    /// Sends the keys of the app's commands to the app. A web view keeps all keys while the focus is in
+    /// it, and WinUI's web view has no event for them.
+    private static let keyScript: String = {
+        let commands = ShellCommand.allCases.flatMap { command in
+            command.shortcuts.map { $0.inPage.merging(["command": command.rawValue]) { $1 } }
+        }
+        let json = (try? JSONSerialization.data(withJSONObject: commands, options: .sortedKeys)) ?? Data("[]".utf8)
+        return """
+            (() => {
+              const commands = \(String(decoding: json, as: UTF8.self));
+              window.addEventListener('keydown', (event) => {
+                const wanted = commands.find((c) => c.codes.includes(event.code)
+                  && c.ctrl === event.ctrlKey && c.shift === event.shiftKey && c.alt === event.altKey);
+                if (!wanted || event.defaultPrevented) return;
+                event.preventDefault();
+                window.chrome.webview.postMessage({ \(commandKey): wanted.command });
+              });
+            })();
+            """
+    }()
     private nonisolated static let commandKey = "anglesiteCommand"
 
     private func startBrowser() async -> CoreWebView2? {
@@ -163,8 +173,7 @@ final class PreviewWebView: EditorPage {
             browser.settings.areBrowserAcceleratorKeysEnabled = false
             browser.settings.isZoomControlEnabled = false
             browser.settings.isStatusBarEnabled = false
-            let keys = PageScript.keys(send: "((name) => window.chrome.webview.postMessage({ \(Self.commandKey): name }))")
-            for script in [Self.bridgeScript, PageScript.rememberTexts, keys] + (engine.map { [PageScript.whenLoaded($0)] } ?? []) {
+            for script in [Self.bridgeScript, Self.keyScript] {
                 _ = try await browser.addScriptToExecuteOnDocumentCreatedAsync(script).get()
             }
             watch(browser)
@@ -177,7 +186,6 @@ final class PreviewWebView: EditorPage {
     }
 
     private func watch(_ browser: CoreWebView2) {
-        browser.navigationStarting.addHandler { [weak self] _, _ in ui { self?.willLeavePage() } }
         browser.navigationCompleted.addHandler { [weak self] _, args in
             let succeeded = args?.isSuccess == true
             // A page that gives way to the next one has no result of its own.
@@ -201,64 +209,38 @@ final class PreviewWebView: EditorPage {
 
     // MARK: Messages
 
-    /// Only the site's own pages can use the editor and the app's commands. A link can lead anywhere.
-    private func take(_ json: String, from source: String) async {
-        guard let site, let source = URL(string: source), source.host == site.host, source.port == site.port else {
-            return await log("a page that isn't the site's sent a message, which the app ignores")
+    private func receive(_ json: String) async {
+        guard let body = try? JSONSerialization.jsonObject(with: Data(json.utf8), options: .fragmentsAllowed) else {
+            await log("undecodable script message: \(json)")
+            return
         }
-        if let body = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any], let name = body[Self.commandKey] as? String {
-            return perform(name)
+        if let name = (body as? [String: Any])?[Self.commandKey] as? String {
+            if let command = ShellCommand(rawValue: name) { perform(command) }
+            return
         }
-        await receive(json)
-    }
-
-    // MARK: Editor
-
-    // All calls go through the developer protocol, so that they arrive in the order that they were made.
-
-    func run(_ script: String) {
-        guard let browser = view.coreWebView2 else { return }
-        _ = try? browser.callDevToolsProtocolMethodAsync("Runtime.evaluate", PageScript.run(script))
-    }
-
-    func call(_ body: String, arguments: [String: Any], in world: WYSIWYGPageWorld) async throws -> Any? {
-        let context = world == .isolated ? try await isolatedWorld() : nil
-        return try PageScript.value(
-            of: try await protocolCall("Runtime.evaluate", PageScript.call(body, arguments: arguments, context: context)))
-    }
-
-    func find(_ query: String, backwards: Bool, found: @escaping @MainActor (Bool) -> Void) {
-        Task {
-            // The parts are: the words, in any letter case, backwards, and on from the other end.
-            let reply = try? await call(
-                "return window.find(query, false, backwards, true)", arguments: ["query": query, "backwards": backwards], in: .page)
-            found(reply as? Bool == true)
+        switch await WYSIWYGOpsDispatcher.dispatch(body: body, via: nil, handlers: handlers) {
+        case .writingHelpReply(let requestId, let outcome):
+            await reply("_handleWritingHelpReply", requestId: requestId, payload: outcome)
+        case .log(let message, let isWarning):
+            await log(message, level: isWarning ? .warn : .info)
+        case .rejected(let reason):
+            await log("rejected message: \(reason)")
+        case let other:
+            await log("no consumer yet for \(other)")
         }
     }
 
-    func focus() { _ = try? view.focus(.programmatic) }
-
-    func perform(_ command: BrowserCommand) {
-        focus()
-        let event: [String: Any] = ["type": "keyDown", "commands": [command.rawValue]]
-        _ = try? view.coreWebView2?.callDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", PageScript.json(event))
-    }
-
-    private func protocolCall(_ method: String, _ parameters: String) async throws -> String {
-        guard let answer = try await view.coreWebView2?.callDevToolsProtocolMethodAsync(method, parameters).get() else {
-            throw PageScript.Failure(description: "the web view is not there")
+    /// Calls `window.__anglesiteWysiwygHost?.<callback>?.(<requestId>, <payload>)` in the page, as
+    /// the other two adapters do.
+    private func reply(_ callback: String, requestId: String, payload: some Encodable) async {
+        do {
+            let id = String(decoding: try JSONEncoder().encode(requestId), as: UTF8.self)
+            let value = String(decoding: try JSONEncoder().encode(payload), as: UTF8.self)
+            let script = "window.__anglesiteWysiwygHost?.\(callback)?.(\(id), \(value))"
+            _ = try await view.executeScriptAsync(script).get()
+        } catch {
+            await log("\(callback) reply for id=\(requestId) failed: \(error)")
         }
-        return answer
-    }
-
-    /// Makes a world for one call, because a page that gives way to the next one takes its worlds along.
-    private func isolatedWorld() async throws -> Int {
-        func object(_ json: String) throws -> [String: Any] { try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any] ?? [:] }
-        let tree = try object(await protocolCall("Page.getFrameTree", "{}"))["frameTree"] as? [String: Any]
-        let frame = (tree?["frame"] as? [String: Any])?["id"] as? String ?? ""
-        let world = try object(await protocolCall("Page.createIsolatedWorld", PageScript.json(["frameId": frame, "worldName": "Anglesite"])))
-        guard let id = world["executionContextId"] as? Int else { throw PageScript.Failure(description: "no world for a script") }
-        return id
     }
 
     private func log(_ text: String, level: ConsoleLevel = .warn) async {

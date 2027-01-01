@@ -70,7 +70,7 @@ public enum SiteRuntimePersistenceError: LocalizedError, Sendable, Equatable {
 /// `containerCapability` (#823): the container control snapshot the deploy/ACP path executes
 /// commands through, the network-reset action the failure pane's "Restart Networking" button
 /// drives, and the guest-to-host edit persistence hop. `AnyObject`-bound so callers (e.g.
-/// `MCPApplyEditRouter.persister(for:)`) can capture it `[weak]` the same way they used to capture
+/// `PreviewModel.editPersister(for:)`) can capture it `[weak]` the same way they used to capture
 /// a weak `LocalContainerSiteRuntime`.
 ///
 /// Only `LocalContainerSiteRuntime` conforms and returns itself from `containerCapability`; every
@@ -142,7 +142,7 @@ public protocol SiteRuntime: Actor {
     ///
     /// `nonisolated`, unlike `mcpClient` above: callers need to branch on nil-vs-non-nil
     /// synchronously (the same way the `as? LocalContainerSiteRuntime` downcast it replaces was
-    /// synchronous) — e.g. `MCPApplyEditRouter.persister(for:)` resolves it inside a non-`async`
+    /// synchronous) — e.g. `PreviewModel.editPersister(for:)` resolves it inside a non-`async`
     /// function. Every conformer's witness just returns `self` or `nil`, never touching isolated
     /// state, so `nonisolated` is safe to implement everywhere.
     nonisolated var containerCapability: (any SiteRuntimeContainerCapability)? { get }

@@ -1,122 +1,77 @@
-name: Windows keys (TEMPORARY)
+name: Edit time (TEMPORARY)
+
+# Opens a large site in our container on Windows, as the app does (#569), and measures it:
+# scripts/windows-container-probe/README.md. A run takes about 25 minutes, so it starts only when the
+# container's own code changes, and by hand.
+
+on:
+  push:
+    branches: [claude/windows-proof-spike]
+
 permissions:
   contents: read
-  actions: read
+
 concurrency:
-  group: temporary-keys
+  group: temporary-edit-time
   cancel-in-progress: true
+
 env:
-  SWIFT_VERSION: 6.4.4
-  ANGLESITE_WINDOWS_SHELL: '1'
+  SWIFT_VERSION: '6.4.4'
+
 jobs:
-  windows-window:
-    name: Windows (app, ${{ matrix.arch }})
+  probe:
+    name: Container probe
+    # The only standard Windows runner that has the WSL app and can run a virtual machine.
+    runs-on: windows-2025
     strategy:
       fail-fast: false
       matrix:
-        include:
-        - arch: x64
-          os: windows-2025
-          platform: windows10
-    runs-on: ${{ matrix.os }}
+        part: [1]
     timeout-minutes: 75
     defaults:
       run:
         shell: pwsh
     steps:
-    - name: Set git for long paths and unchanged line ends
-      run: |
-        git config --system core.longpaths true
-        git config --system core.autocrlf false
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-      with:
-        name: program
-        path: .build/program
-        run-id: '53200151214'
-        github-token: ${{ github.token }}
-    - name: Get ready
-      run: |
-        .build/program/install-runtime.ps1
-        packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Garden.anglesite" -Name "Garden Club"
-    - name: Try
-      timeout-minutes: 8
-      run: |
-        $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333 --remote-allow-origins=*'
-        packaging/windows/window-test.ps1 -Arguments "$env:RUNNER_TEMP\Garden.anglesite" -Steps {
-          Add-Type -Namespace Anglesite -Name Look -UsingNamespace System.Text -MemberDefinition @'
-        [StructLayout(LayoutKind.Sequential)] public struct Info { public int Size, Flags; public IntPtr Active, Focus, Capture, Menu, Move, Caret; public int L, T, R, B; }
-        [DllImport("user32.dll")] public static extern bool GetGUIThreadInfo(uint thread, ref Info info);
-        [DllImport("user32.dll")] public static extern int GetClassName(IntPtr window, StringBuilder name, int count);
-        [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr window, out uint process);
-        [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
-        [DllImport("user32.dll")] public static extern IntPtr GetParent(IntPtr window);
-        [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
-        [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, UIntPtr extra);
-        [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(long point);
-        public static string Name(IntPtr window) {
-          var name = new StringBuilder(200); GetClassName(window, name, 200); uint process; GetWindowThreadProcessId(window, out process);
-          return window + " " + name + " of " + process + " in " + GetParent(window);
-        }
-        public static string Focus() {
-          var info = new Info(); info.Size = Marshal.SizeOf(info); GetGUIThreadInfo(0, ref info);
-          return "focus " + Name(info.Focus) + " | active " + Name(info.Active) + " | foreground " + Name(GetForegroundWindow());
-        }
-        '@
-          function Ask($script) {
-            try {
-              $page = (Invoke-RestMethod http://127.0.0.1:9333/json -TimeoutSec 5 | Where-Object type -eq 'page')[0]
-              $socket = [Net.WebSockets.ClientWebSocket]::new()
-              $none = [Threading.CancellationToken]::None
-              $socket.ConnectAsync($page.webSocketDebuggerUrl, $none).Wait(5000) | Out-Null
-              $text = @{ id = 1; method = 'Runtime.evaluate'; params = @{ expression = $script; returnByValue = $true } } | ConvertTo-Json -Depth 5 -Compress
-              $socket.SendAsync([ArraySegment[byte]][Text.Encoding]::UTF8.GetBytes($text), 'Text', $true, $none).Wait(5000) | Out-Null
-              $buffer = [byte[]]::new(65536)
-              $got = $socket.ReceiveAsync([ArraySegment[byte]]$buffer, $none); $null = $got.Wait(5000)
-              $answer = [Text.Encoding]::UTF8.GetString($buffer, 0, $got.Result.Count)
-              $socket.Dispose(); $answer
-            } catch { "no answer: $_" }
+      - name: Set git for long paths and unchanged line ends
+        run: |
+          git config --system core.longpaths true
+          git config --system core.autocrlf false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The same as in windows.yml, which has the reasons.
+      - name: Install Swift
+        run: |
+          $release = "swift-$env:SWIFT_VERSION-RELEASE"
+          $url = "https://download.swift.org/$($release.ToLower())/windows10/$release/$release-windows10.exe"
+          $installer = "$env:RUNNER_TEMP\swift-installer.exe"
+          curl.exe -fsSL --retry 3 -o $installer $url
+          if ($LASTEXITCODE) { throw "Could not download $url" }
+          $signature = Get-AuthenticodeSignature $installer
+          "$($signature.Status): $($signature.SignerCertificate.Subject)"
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '^CN=Apple Inc\.,') {
+            throw 'The Swift installer is not signed by Apple.'
           }
-          function Say($what) {
-            "DIAG | $what | $([Anglesite.Look]::Focus()) | reloads $(Measure-Line 'command: reload') next $(Measure-Line 'command: nextArea')"
-            "DIAG |    page: $(Ask 'JSON.stringify([document.hasFocus(), document.visibilityState, document.activeElement?.tagName, (window.__keys||[]).join(","), (window.__clicks||[]).join(",")])')"
+          $process = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList '/quiet'
+          if ($process.ExitCode) { throw "The Swift installer failed with exit code $($process.ExitCode)." }
+          foreach ($scope in 'Machine', 'User') {
+            foreach ($entry in [Environment]::GetEnvironmentVariables($scope).GetEnumerator()) {
+              if ($entry.Key -eq 'Path') {
+                $entry.Value -split ';' | Where-Object { $_ -match 'Swift' } | Out-File -Append $env:GITHUB_PATH
+              } elseif ($entry.Key -match '^(SDKROOT|SWIFT)') {
+                "$($entry.Key)=$($entry.Value)" | Out-File -Append $env:GITHUB_ENV
+              }
+            }
           }
-          Wait-Line 'the editor is on src/pages/index.astro' 200
-          Start-Sleep 3
-          Ask 'window.__keys=[];window.__clicks=[];addEventListener("keydown",e=>__keys.push(e.code),true);addEventListener("mousedown",e=>__clicks.push(e.clientX+"/"+e.clientY),true);1'
-          Say 'start'
-          Focus-Item 'About'; Say 'focus About'
-          Press-Keys '{F6}'; Start-Sleep 1; Say 'F6'
-          Press-Keys '{DOWN}'; Say 'Down'
-          Press-Keys '{F5}'; Start-Sleep 1; Say 'F5'
-          $screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $shot = [Drawing.Bitmap]::new($screen.Width, $screen.Height)
-          [Drawing.Graphics]::FromImage($shot).CopyFromScreen(0, 0, 0, 0, $screen.Size); $shot.Save("$env:RUNNER_TEMP\d1-screen.png")
-          $rect = [Anglesite.Win32+Rect]::new()
-          $null = [Anglesite.Win32]::GetWindowRect([IntPtr](Get-AppWindows)[0].Current.NativeWindowHandle, [ref]$rect)
-          $x = $rect.Left + 640; $y = $rect.Top + 400
-          "DIAG | window $($rect.Left) $($rect.Top) $($rect.Right) $($rect.Bottom), screen $($screen.Width) $($screen.Height), at the point: $([Anglesite.Look]::Name([Anglesite.Look]::WindowFromPoint(([long]$y -shl 32) -bor $x)))"
-          $null = [Anglesite.Look]::SetCursorPos($x, $y); Start-Sleep 1
-          [Anglesite.Look]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [Anglesite.Look]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
-          Start-Sleep 2; Say 'click'
-          Press-Keys '{DOWN}'; Say 'Down after click'
-          Press-Keys '{F5}'; Start-Sleep 2; Say 'F5 after click'
-          Save-Picture "$env:RUNNER_TEMP\d2.png"
-          foreach ($try in 1..3) { Press-Keys '{F6}'; Say "F6 number $try" }
-        }
-    - name: Print the pictures
-      if: always()
-      run: |
-        Add-Type -AssemblyName System.Drawing
-        foreach ($f in Get-ChildItem $env:RUNNER_TEMP\*.png) {
-          $p = [Drawing.Image]::FromFile($f.FullName); $j = "$($f.FullName).jpg"
-          $c = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
-          $e = [Drawing.Imaging.EncoderParameters]::new(1); $e.Param[0] = [Drawing.Imaging.EncoderParameter]::new([Drawing.Imaging.Encoder]::Quality, [long]60)
-          $p.Save($j, $c, $e)
-          $t = [Convert]::ToBase64String([IO.File]::ReadAllBytes($j))
-          for ($i = 0; $i -lt $t.Length; $i += 4000) { "P|$($f.BaseName)|" + $t.Substring($i, [Math]::Min(4000, $t.Length - $i)) }
-        }
-'on':
-  push:
-    branches:
-    - claude/windows-proof-spike
+
+      # Drive D has 220 GB free, and drive C only 25.
+      - name: Open a large site two times
+        run: scripts/windows-container-probe/run.ps1 -Work D:\probe
+
+      - name: Show the results
+        if: always()
+        run: |
+          if (-not (Test-Path D:\probe\result.txt)) { exit 0 }
+          '| Step | Result |', '| --- | --- |' | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          Select-String -Path D:\probe\result.txt -Pattern '^RESULT (.*)$' |
+            ForEach-Object { $_.Matches[0].Groups[1].Value } | Out-File -Append $env:GITHUB_STEP_SUMMARY

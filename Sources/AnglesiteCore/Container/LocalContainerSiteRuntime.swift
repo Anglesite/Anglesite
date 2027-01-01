@@ -79,7 +79,7 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
             #if canImport(Darwin)
             try await InProcessEditPersistence.importBundle(bundle, commit: commit, into: source)
             #else
-            try await GitEditPersistence.importBundle(bundle, commit: commit, into: source)
+            throw SiteRuntimePersistenceError.syncFailed("in-process git import is unavailable on this platform")
             #endif
         },
         suddenTerminationController: SuddenTerminationController = .shared,
