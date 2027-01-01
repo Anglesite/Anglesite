@@ -57,6 +57,8 @@ final class KeptSiteCopyTests {
         #expect(try await prepare().contains("copied the site"))
         #expect(text("index.md") == "one\n")
         #expect(try await run(["git", "status", "--porcelain", "--branch"], in: copy).stdout == "## main...origin/main\n")
+        // The history stays where it is.
+        #expect(try await run(["git", "count-objects"], in: copy).stdout.hasPrefix("0 objects"))
     }
 
     @Test("a later open brings the copy to the site's last commit, and keeps packages and Astro's cache")
@@ -106,6 +108,18 @@ final class KeptSiteCopyTests {
         try write(head, ".git/HEAD", in: copy)
         #expect(try await prepare().contains("copied the site"))
         #expect(text("index.md") == "one\n")
+    }
+
+    @Test("a copy whose history is gone from the site is made again")
+    func lostHistory() async throws {
+        _ = try await prepare()
+        try await run(["git", "commit", "-q", "--amend", "-m", "another history"], in: host)
+        try await run(["git", "reflog", "expire", "--expire=now", "--all"], in: host)
+        try await run(["git", "gc", "-q", "--prune=now"], in: host)
+        _ = try await prepare()
+        #expect(text("index.md") == "one\n")
+        #expect(try await run(["git", "log", "--format=%s"], in: copy).stdout == "another history\n")
+        #expect(try await run(["git", "fsck"], in: copy).exitCode == 0)
     }
 
     @Test("a commit can be asked for by name")
