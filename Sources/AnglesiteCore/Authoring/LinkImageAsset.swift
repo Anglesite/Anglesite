@@ -42,28 +42,18 @@ public enum LinkImageAsset {
 
     /// The format `data` actually is, or nil when it isn't one of ``Format``'s.
     ///
-    /// Magic-byte sniffing, so an HTML error page served with `Content-Type: image/jpeg` (or an
-    /// SVG, or a renamed archive) is refused rather than written into the site.
+    /// The bytes decide (``SniffedFileType``), so an HTML error page served with
+    /// `Content-Type: image/jpeg` (or an SVG, or a renamed archive) is refused rather than written
+    /// into the site.
     public static func format(sniffing data: Data) -> Format? {
-        func matches(_ signature: [UInt8], at offset: Int) -> Bool {
-            guard data.count >= offset + signature.count else { return false }
-            let start = data.index(data.startIndex, offsetBy: offset)
-            return Array(data[start..<data.index(start, offsetBy: signature.count)]) == signature
+        switch SniffedFileType(sniffing: data) {
+        case .jpeg: .jpeg
+        case .png: .png
+        case .gif: .gif
+        case .webp: .webp
+        case .avif: .avif
+        default: nil
         }
-        // FF D8 FF — the SOI marker plus the first byte of the following marker.
-        if matches([0xFF, 0xD8, 0xFF], at: 0) { return .jpeg }
-        if matches([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], at: 0) { return .png }
-        // "GIF8" covers both 87a and 89a.
-        if matches(Array("GIF8".utf8), at: 0) { return .gif }
-        // RIFF container with a WEBP form type: "RIFF" <4-byte size> "WEBP".
-        if matches(Array("RIFF".utf8), at: 0), matches(Array("WEBP".utf8), at: 8) { return .webp }
-        // ISO-BMFF `ftyp` box whose major brand is AVIF (`avif` still images; `avis` sequences
-        // are animated AVIF, which browsers render as an image too).
-        if matches(Array("ftyp".utf8), at: 4),
-           matches(Array("avif".utf8), at: 8) || matches(Array("avis".utf8), at: 8) {
-            return .avif
-        }
-        return nil
     }
 
     /// The on-disk filename for the card image of the entry with `slug`.

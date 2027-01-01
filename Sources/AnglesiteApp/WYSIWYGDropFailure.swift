@@ -48,7 +48,8 @@ enum WYSIWYGDropFailure {
 
     /// The dropped bytes aren't a picture Anglesite can publish (`WYSIWYGImageAssetIngestor.ingest`
     /// returned `nil`: an unknown format, a format that couldn't be converted, or location data
-    /// that couldn't be removed). Nothing was written. The reason is in the Debug pane.
+    /// that couldn't be removed). Insert ▸ Image… says this too. Nothing was written. For a drop, the
+    /// reason is in the Debug pane.
     static var notUsableImage: OwnerFacingCopy.Failure {
         OwnerFacingCopy.failure(
             String(localized: "Anglesite can't use that file as an image."),
@@ -57,7 +58,8 @@ enum WYSIWYGDropFailure {
     }
 
     /// A Finder file that is neither a picture, a sound nor a video
-    /// (`WYSIWYGImageDropHandler.DropContent.unsupported`). Nothing was read.
+    /// (`WYSIWYGImageDropHandler.DropContent.unsupported`), by its name or by its first bytes. Nothing was
+    /// added to the site.
     static var unsupportedFile: OwnerFacingCopy.Failure {
         OwnerFacingCopy.failure(
             String(localized: "Anglesite can't add that kind of file to a page."),
