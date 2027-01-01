@@ -183,13 +183,14 @@ Xcode project), never as a new job.
 - **Fails at "Test" with "test program … runs longer than 600 seconds;
   stopping it":** a test never ended. `scripts/swift-test.sh` then stops that
   target's test program (`ANGLESITE_TEST_PROGRAM_LIMIT_SECONDS`) and prints
-  where each of its threads waited, if `sample` can read the program. To find
+  where each of its threads waited, if `sample` can read the program, and the
+  programs that it had started, which are stopped too. To find
   the test, look for tests with "started" and no "passed" *after* that message
   too: `swift test` writes its output in blocks of 64 KB, so the newest lines
   come only when the program has ended. For the same reason the last line
   before a stop is not the last test that ran. A test that waits with `await`
   holds no thread, and only the list of tests shows it. `xcode27-compile` has
-  the same limit.
+  the same limit, and the nightly has 3600 seconds.
 - **Fails at "Check no test UserDefaults suites leaked":** a test used a
   hand-rolled `UserDefaults(suiteName:)` instead of `AnglesiteTestSupport`'s
   `TemporaryUserDefaults` and left a plist behind, or a test process of this

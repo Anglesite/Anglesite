@@ -18,7 +18,7 @@
 #     the other holder's lock alone
 #   * ANGLESITE_TEST_LOCK_WAIT=fail exits 75 immediately while the lock is held
 #   * ANGLESITE_TEST_PROGRAM_LIMIT_SECONDS stops a test program below `swift test` that
-#     runs too long, and no program of another run
+#     runs too long and what it started, and no program of another run
 #
 # Runs in CI's linux-build-test lane (ci.yml) — plain POSIX-ish bash + perl against a
 # stubbed `swift`, so it needs no live model contention to exercise the lock/retry logic.
@@ -51,9 +51,10 @@ cat >"$stubs/swift" <<'STUB'
 echo "start $(date +%s) args: $*" >>"$FAKE_SWIFT_LOG"
 sleeper=""
 if [[ -n "${FAKE_TEST_PROGRAM_SECONDS:-}" ]]; then
-  # One process between, as `swift test` has `swift-package`.
-  ( bash -c "exec -a /tools/swiftpm-testing-helper sleep $FAKE_TEST_PROGRAM_SECONDS"; exit $? )
-  echo "program exit $?" >>"$FAKE_SWIFT_LOG"
+  # One process between, as `swift test` has `swift-package`. The program starts another one, which
+  # holds its output open, and the stub reads that output to its end, as `swift test` does.
+  ( bash -c "sleep $FAKE_TEST_PROGRAM_SECONDS & exec -a /tools/swiftpm-testing-helper sleep $FAKE_TEST_PROGRAM_SECONDS"
+    echo "program exit $?" >>"$FAKE_SWIFT_LOG" ) 2>&1 | cat
 fi
 # Take the sleeper down with us so an interrupted case leaves no orphan `sleep`
 # behind (this Mac is shared with other agents; never `pkill` by name here).
@@ -257,6 +258,7 @@ elapsed=$(( $(date +%s) - started ))
 assert_status "the run keeps swift test's own exit status" 1 "$st"
 assert_output "the program was killed" "program exit 137" "$log"
 assert_output "the log says which program was stopped" "runs longer than 2 seconds; stopping it" "$out"
+assert_output_re "the log names what the program had started" "^ *[0-9]+ .* sleep 60$" "$out"
 [[ "$elapsed" -le 30 ]] && pass "the run ends soon after the limit (${elapsed}s)" || fail "the run took ${elapsed}s"
 kill -0 "$other" 2>/dev/null && pass "another run's program stays" || fail "another run's program was stopped"
 kill "$other" 2>/dev/null || true; wait "$other" 2>/dev/null || true
@@ -269,8 +271,11 @@ assert_status "a run within the limit passes" 0 "$st"
 assert_output "its program ends by itself" "program exit 0" "$log"
 assert_no_output "and nothing is stopped" "stopping it" "$out"
 
-st=0; ANGLESITE_TEST_PROGRAM_LIMIT_SECONDS=soon run --filter SiteStoreTests >"$out" 2>&1 || st=$?
-assert_status "a limit that isn't a number is refused" 64 "$st"
+for bad in LIMIT_SECONDS=soon LIMIT_SECONDS=08 POLL_SECONDS=10sec POLL_SECONDS=0; do
+  st=0
+  ( export "ANGLESITE_TEST_PROGRAM_$bad"; run --filter SiteStoreTests ) >"$out" 2>&1 || st=$?
+  assert_status "ANGLESITE_TEST_PROGRAM_$bad is refused" 64 "$st"
+done
 
 echo
 if [[ "$overall_status" -eq 0 ]]; then echo "PASS: all swift-test.sh cases"; else echo "FAIL: see above"; fi

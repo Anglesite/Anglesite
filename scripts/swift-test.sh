@@ -84,8 +84,11 @@ case "$lock_wait" in wait|fail) ;; *)
   echo "swift-test.sh: ANGLESITE_TEST_LOCK_WAIT must be wait or fail (got '$lock_wait')" >&2; exit 64 ;;
 esac
 
-[[ "$program_limit" =~ ^[0-9]+$ ]] || {
+# No zero in front: bash reads such a number as octal.
+[[ "$program_limit" =~ ^(0|[1-9][0-9]*)$ ]] || {
   echo "swift-test.sh: ANGLESITE_TEST_PROGRAM_LIMIT_SECONDS must be a number of seconds (got '$program_limit')" >&2; exit 64; }
+[[ "$program_poll" =~ ^[1-9][0-9]*$ ]] || {
+  echo "swift-test.sh: ANGLESITE_TEST_PROGRAM_POLL_SECONDS must be 1 or more seconds (got '$program_poll')" >&2; exit 64; }
 
 # ---- Does this invocation need the lock? -----------------------------------
 
@@ -222,16 +225,16 @@ acquire_lock() {
 
 # ---- Test programs that never end --------------------------------------------
 
-# Prints the pid of each test program below process $1 that is $2 seconds old or older. SwiftPM
-# starts one for each test target: `swiftpm-testing-helper`, or `xctest` for XCTest.
-old_test_programs() {
-  ps -A -o pid= -o ppid= -o etime= -o command= | awk -v root="$1" -v limit="$2" '
+# Prints the pid of each process below process $1 that is $2 seconds old or older and whose command
+# matches $3.
+processes_below() {
+  ps -A -o pid= -o ppid= -o etime= -o command= | awk -v root="$1" -v limit="$2" -v pattern="$3" '
     {
       pid = $1; parent[pid] = $2
       n = split($3, t, /[-:]/); age = 0          # [[dd-]hh:]mm:ss
       for (i = 1; i <= n; i++) age = age * (n - i == 2 && n == 4 ? 24 : 60) + t[i]
       $1 = $2 = $3 = ""
-      if (age >= limit && $0 ~ /(^|[ \/])(swiftpm-testing-helper|xctest)( |$)/) old[pid] = 1
+      if (pid != root && age >= limit && $0 ~ pattern) old[pid] = 1
     }
     END {
       for (pid in old) {
@@ -242,10 +245,13 @@ old_test_programs() {
     }'
 }
 
+# SwiftPM starts one test program for each test target: `swiftpm-testing-helper`, or `xctest`.
+test_program_pattern='(^|[ /])(swiftpm-testing-helper|xctest)( |$)'
+
 # Prints where the program waits, and then ends it. `swift test` prints what it still holds of the
 # program's output (it writes in blocks of 64 KB), reports the failure and goes on.
 stop_test_program() {
-  local pid="$1" report
+  local pid="$1" report started
   echo "swift-test.sh: test program $pid runs longer than $program_limit seconds; stopping it. Its threads:" >&2
   if command -v sample >/dev/null 2>&1; then
     report=$(mktemp)
@@ -255,7 +261,15 @@ stop_test_program() {
   else
     echo "swift-test.sh: no \`sample\` on this machine" >&2
   fi
-  kill -KILL "$pid" 2>/dev/null || true
+  # What a test started, such as `git`, can hold the program's output open. `swift test` reads that to
+  # its end, so these must end too. Listed before the kill: after it, they have another parent.
+  started=$(processes_below "$pid" 0 '')
+  if [[ -n "$started" ]]; then
+    echo "swift-test.sh: it started these programs, which are stopped too:" >&2
+    ps -o pid= -o etime= -o command= -p "$(echo "$started" | paste -s -d , -)" >&2 || true
+  fi
+  # shellcheck disable=SC2086 # one word for each pid
+  kill -KILL "$pid" $started 2>/dev/null || true
 }
 
 watch_test_programs() {
@@ -263,7 +277,7 @@ watch_test_programs() {
   while kill -0 "$1" 2>/dev/null; do
     # No output of its own: whoever reads this script's output must not wait for the sleep.
     sleep "$program_poll" >/dev/null 2>&1
-    for pid in $(old_test_programs "$1" "$program_limit"); do stop_test_program "$pid"; done
+    for pid in $(processes_below "$1" "$program_limit" "$test_program_pattern"); do stop_test_program "$pid"; done
   done
 }
 
