@@ -106,6 +106,7 @@ struct MarkdownRubyTests {
         ("<ruby>**東**<rt>とう</rt>**京**<rt>きょう</rt></ruby>は", "**東****京**(とうきょう)は"),
         ("<ruby>漢<rp>（</rp><rt>かん</rt><rp>）</rp>字<rp>（</rp><rt>じ</rt><rp>）</rp></ruby>", "漢字（かんじ）"),
         ("<ruby>取<rt>と</rt>り<rt></rt></ruby>", "取り(とり)"),
+        ("<ruby>食<rt>た</rt>べる</ruby>", "食べる(たべる)"),
         ("`<ruby>a<rt>b</rt></ruby>` <ruby>x</ruby>", "`<ruby>a<rt>b</rt></ruby>` x"),
     ])
     func brackets(text: String, expected: String) {

@@ -224,6 +224,7 @@ public struct MarkdownRuby: Equatable, Sendable {
             }
         }
         base += part
+        if !reading.isEmpty { reading += part.trimmingCharacters(in: .whitespaces) }
         guard !reading.isEmpty, reading != base else { return base }
         return base + (brackets.first ?? "(") + reading + (brackets.dropFirst().first ?? ")")
     }
