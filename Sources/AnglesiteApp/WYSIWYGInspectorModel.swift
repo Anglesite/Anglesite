@@ -154,6 +154,15 @@ final class WYSIWYGInspectorModel {
         Task { await commit(name: name, value: .string(value)) }
     }
 
+    func imageDescription(for name: String) -> ImageDescription {
+        ImageDescription(alt: node?.props[name])
+    }
+
+    func setImageDescription(_ description: ImageDescription, for name: String) {
+        guard description != imageDescription(for: name) else { return }
+        Task { await commit(name: name, value: description.alt) }
+    }
+
     func numberValue(for name: String) -> Double {
         guard case .number(let value)? = node?.props[name] else { return 0 }
         return value

@@ -9,6 +9,7 @@
 import type { IndexItem } from "../lib/collection-index-astro.ts";
 import { tagSlug } from "../lib/tags.ts";
 import { hasPage } from "../lib/site-pages.ts";
+import { pictureAlt } from "../lib/picture-alt.ts";
 import DraftBadge from "./DraftBadge.astro";
 
 interface Props {
@@ -41,7 +42,7 @@ const human = item.date.toLocaleDateString("en-US", {
       </>
     ) : (
       <>
-        {item.image && <img class="u-photo" src={item.image} alt={item.caption ?? ""} />}
+        {item.image && <img class="u-photo" src={item.image} alt={pictureAlt(item)} />}
         {(item.summary ?? item.caption) && <p class="p-summary">{item.summary ?? item.caption}</p>}
         <div class="e-content">
           {!item.hasBody && item.targetUrl && item.targetClass ? (

@@ -155,6 +155,9 @@ public enum MicropubContentSync {
         case .imageArray:
             let strings = values.compactMap(plainText)
             return strings.isEmpty ? nil : .list(strings)
+        // `values(for:)` reads these from the pictures' own property.
+        case .imageDescription, .imageDescriptionArray:
+            return nil
         // No field in the built-in registry maps a raw mf2 property to `.objectArray` today (h-resume
         // lands in #964, and even then p-experience/p-education are nested h-event/h-card mf2
         // objects this bridge doesn't attempt to flatten back into records) — this arm exists only
@@ -189,6 +192,14 @@ public enum MicropubContentSync {
             // "draft" or "published"/absent before storing it).
             if field.name == "draft" {
                 out["draft"] = .flag(isDraft(properties))
+                continue
+            }
+
+            // A picture's description is in the picture's own property. Without one, the key is left
+            // out, so a description that the owner wrote on the Mac stays.
+            if let imageField = field.kind.describedImageField {
+                let pictures = descriptor.projections.rawMf2Property(forField: imageField).flatMap { properties[$0] } ?? []
+                out[field.name] = descriptions(of: pictures, kind: field.kind)
                 continue
             }
 
@@ -228,6 +239,17 @@ public enum MicropubContentSync {
             out[field.name] = TypedContentEditor.defaultValue(for: field.kind)
         }
         return out
+    }
+
+    /// The `alt` of each picture, in the order of the pictures, or `nil` when none has one.
+    private static func descriptions(of pictures: [JSONValue], kind: ContentTypeField.Kind) -> TypedContentEditor.FieldValue? {
+        let texts = pictures.filter { plainText(from: $0) != nil }.map { picture -> String in
+            guard case .object(let object) = picture, case .string(let alt)? = object["alt"] else { return "" }
+            return alt.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard texts.contains(where: { !$0.isEmpty }) else { return nil }
+        if case .imageDescription = kind { return texts.first.flatMap { $0.isEmpty ? nil : .text($0) } }
+        return .list(texts)
     }
 
     private static func isDraft(_ properties: [String: [JSONValue]]) -> Bool {

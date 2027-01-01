@@ -95,6 +95,19 @@ struct WYSIWYGInspectorModelTests {
         #expect(model.stringValue(for: "title") == "new")
     }
 
+    @Test("an image is decoration only when the owner says so, and a cleared field is no answer")
+    func imageDescription() async throws {
+        let (controller, blockId) = Self.makeController(componentName: "img", props: ["src": .string("/images/a.png")])
+        let model = WYSIWYGInspectorModel(controller: controller, blockId: blockId)
+        #expect(model.descriptors.map(\.kind) == [.text, .imageDescription])
+        #expect(model.imageDescription(for: "alt") == .notWritten)
+
+        for description in [ImageDescription.words("A barn"), .notWritten, .decoration, .notWritten] {
+            model.setImageDescription(description, for: "alt")
+            try await waitUntil("the description is on the page") { model.imageDescription(for: "alt") == description }
+        }
+    }
+
     @Test("boolValue defaults to false for a prop not yet set on the block")
     func boolValueDefaultsFalse() {
         let (controller, blockId) = Self.makeController(componentName: "AudioPlayer")

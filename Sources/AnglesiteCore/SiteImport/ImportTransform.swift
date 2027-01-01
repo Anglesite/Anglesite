@@ -260,8 +260,8 @@ public enum ImportTransform {
             // the mapping and keeps its remote URL — already reported as an `ImportProblem` above,
             // so it stays visible rather than being silently rewritten to a file that isn't there.
             localizedItem.images = localizedItem.images.map { localized.localizedURLs[$0] ?? $0 }
-            if case .photo(let image) = localizedItem.hint, let localPath = localized.localizedURLs[image] {
-                localizedItem.hint = .photo(image: localPath)
+            if case .photo(let image, let alt) = localizedItem.hint, let localPath = localized.localizedURLs[image] {
+                localizedItem.hint = .photo(image: localPath, alt: alt)
             }
             let localizedClassified = ClassifiedItem(item: localizedItem, destination: classifiedItem.destination)
             let emission = ImportEmitter.emission(for: localizedClassified, now: now)

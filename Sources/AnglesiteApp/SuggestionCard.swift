@@ -177,6 +177,7 @@ extension SuggestionCard {
             emptyExplanation: String(localized: "This image looks decorative. Leave its description empty so screen readers skip it."),
             fieldLabel: String(localized: "Image description"),
             isBusy: isBusy,
+            emptyIsCurrent: ImageDescription(alt: suggestion.baseline) == .decoration,
             onUse: onUse,
             onDismiss: onDismiss)
     }
