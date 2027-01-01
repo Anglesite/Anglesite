@@ -9,7 +9,7 @@ import Testing
 @Suite("SharedSitePublishModel", .serialized)
 @MainActor
 struct SharedSitePublishModelTests {
-    private static let page = "src/pages/index.md"
+    private nonisolated static let page = "src/pages/index.md"
 
     /// A joined site whose page this person and a teammate both changed.
     private struct Team {
