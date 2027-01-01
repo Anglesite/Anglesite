@@ -10,6 +10,11 @@ public enum MarkdownTextStyle {
         public var range: NSRange
         public var replacement: String
         public var selection: NSRange
+
+        /// The same change as one of the `/` menu, for the editor.
+        public var command: MarkdownSlashCommand.Edit {
+            .init(range: range, replacement: replacement, caret: NSMaxRange(selection))
+        }
     }
 
     /// The formats that Markdown has a mark for, by the names of their HTML elements.

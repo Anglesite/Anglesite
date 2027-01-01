@@ -233,4 +233,19 @@ describe("Copy Style and Paste Style", () => {
     expect(host.model.blocks.n1!.richText).toEqual([{ kind: "strong", text: "Hello" }]);
     expect(host.model.blocks.n1!.props.class).toBe("text-center");
   });
+
+  it("takes a ruby text with all of its readings, also when only a part of it is selected", async () => {
+    const ruby = "<ruby>東<rt>とう</rt>京<rt>きょう</rt></ruby>";
+    const { engine, richText, layout, el } = setUp(`<p>昨日${ruby}に</p>`);
+    engine.selection.select("n1");
+    richText.enter("n1");
+    select(el.querySelector("ruby")!, 0, 1);
+    expect(await layout.pasteStyle({ formats: ["strong", "em"], align: "center" })).toBe(true);
+    expect(el.innerHTML.replace(/ contenteditable="false"/g, "")).toBe(`昨日<em><strong>${ruby}</strong></em>に`);
+    expect(el.className).toBe("");
+    expect(layout.copyStyle()?.formats).toEqual(["strong", "em"]);
+
+    expect(await layout.pasteStyle({ formats: [] })).toBe(true);
+    expect(el.innerHTML.replace(/ contenteditable="false"/g, "")).toBe(`昨日${ruby}に`);
+  });
 });

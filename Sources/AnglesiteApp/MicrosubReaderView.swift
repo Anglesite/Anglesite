@@ -181,7 +181,8 @@ struct MicrosubReaderView: View {
         }
         .padding(.vertical, 4)
         .contextMenu {
-            if let urlString = entry.url, let url = URL(string: urlString) {
+            // A feed can name any address, and other kinds open other apps.
+            if let address = entry.url.flatMap({ WebAddress($0) }), address.isWeb, let url = address.url {
                 Button("Open in Browser") { NSWorkspace.shared.open(url) }
             }
         }

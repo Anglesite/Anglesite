@@ -63,14 +63,14 @@ public struct MicropubEndpointDiscovery: Sendable {
         }
 
         let baseURL = http.url ?? siteURL
-        let html = String(data: data, encoding: .utf8) ?? ""
+        let html = WebText.html(data, response: http)
         let linkHeader = http.value(forHTTPHeaderField: "Link") ?? ""
 
         func endpoint(rel: String) -> URL? {
             // `Link` headers take precedence over HTML <link> elements (Micropub §3.3).
             let href = Self.href(rel: rel, inLinkHeader: linkHeader)
                 ?? Self.href(rel: rel, inHTML: html)
-            return href.flatMap { URL(string: $0, relativeTo: baseURL)?.absoluteURL }
+            return href.flatMap { URL(webAddress: $0, relativeTo: baseURL) }
         }
 
         guard let micropub = endpoint(rel: "micropub") else {
