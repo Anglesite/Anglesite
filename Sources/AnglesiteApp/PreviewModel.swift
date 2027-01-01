@@ -759,7 +759,7 @@ final class PreviewModel {
     /// navigation. Without this, `activeRoute` would persist and keep showing the old page.
     func clearRoute() { request(nil) }
 
-    /// Whether a page that the app asked for still loads (``PreviewPage/isRequestedPageComing``).
+    /// Whether a page that the app asked for still loads (``PreviewLocation/isRequestedPageComing``).
     private(set) var isRequestedPageComing = false
 
     private func request(_ route: String?) {
@@ -770,20 +770,20 @@ final class PreviewModel {
         if let load { view?.load(URLRequest(url: load)) }
     }
 
-    /// Call once for each load that failed (``PreviewPage/loadDidFail(cancelled:)``).
+    /// Call once for each load that failed (``PreviewLocation/loadDidFail(cancelled:)``).
     func loadDidFail(_ error: any Error) {
         let error = error as NSError
         changePage { $0.loadDidFail(cancelled: error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled) }
     }
 
-    /// Call once for each finished load (``PreviewPage/landing(at:base:)``).
-    func landing(at url: URL?) -> PreviewPage.Landing? {
+    /// Call once for each finished load (``PreviewLocation/landing(at:base:)``).
+    func landing(at url: URL?) -> PreviewLocation.Landing? {
         let base = readyURL
         return changePage { $0.landing(at: url, base: base) }
     }
 
     /// Takes `route` as the page to show, because the web view already shows it
-    /// (``PreviewPage/follow(to:base:)``).
+    /// (``PreviewLocation/follow(to:base:)``).
     ///
     /// - Returns: Whether that is another page than before.
     @discardableResult
@@ -792,10 +792,10 @@ final class PreviewModel {
         return changePage { $0.follow(to: route, base: base) }
     }
 
-    /// Runs one change of ``PreviewPage``. Its two values stay properties of their own here, and only
+    /// Runs one change of ``PreviewLocation``. Its two values stay properties of their own here, and only
     /// one that changed is set, so a view that reads one doesn't draw again when the other changes.
-    private func changePage<Value>(_ change: (inout PreviewPage) -> Value) -> Value {
-        var page = PreviewPage(route: activeRoute, isRequestedPageComing: isRequestedPageComing)
+    private func changePage<Value>(_ change: (inout PreviewLocation) -> Value) -> Value {
+        var page = PreviewLocation(route: activeRoute, isRequestedPageComing: isRequestedPageComing)
         let result = change(&page)
         if page.route != activeRoute { activeRoute = page.route }
         if page.isRequestedPageComing != isRequestedPageComing { isRequestedPageComing = page.isRequestedPageComing }
@@ -808,7 +808,7 @@ final class PreviewModel {
     /// `EsiInclude`'s dev shim can read it.
     var displayURL: URL? {
         guard let base = readyURL else { return nil }
-        return PreviewPage(route: activeRoute).url(base: base, unprocessedESI: EsiPreviewMode.shared.unprocessed)
+        return PreviewLocation(route: activeRoute).url(base: base, unprocessedESI: EsiPreviewMode.shared.unprocessed)
     }
 
     // MARK: Preview navigation (#514)

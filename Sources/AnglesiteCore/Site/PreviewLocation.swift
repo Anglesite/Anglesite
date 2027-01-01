@@ -5,7 +5,7 @@ import Foundation
 /// The page changes in two ways: the app asks for one, or the owner follows a link in the page.
 /// Each shell owns its web view and tells this type what the web view did. So the rules for what
 /// counts as "the page that the owner looks at" are the same in every app, and are tested without one.
-public struct PreviewPage: Equatable, Sendable {
+public struct PreviewLocation: Equatable, Sendable {
     /// The page's route, or `nil` for the home page.
     public private(set) var route: String?
     /// True from a page change that the app asked for until the next page finishes loading, or can't
