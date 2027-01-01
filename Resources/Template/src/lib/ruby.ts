@@ -34,6 +34,7 @@ export function rubyParts(ruby: string): { text: string; reading: string } {
     reading += own || withoutTags(content.slice(end, match.index)).trim();
     end = match.index + match[0].length;
   }
+  if (end > 0) reading += withoutTags(content.slice(end)).trim();
   return { text: withoutTags(content.replace(READING, "")), reading };
 }
 

@@ -1,13 +1,15 @@
 /**
  * Texts with readings in the site's search. Pagefind reads `<ruby>東<rt>とう</rt>京<rt>きょう</rt></ruby>` as
  * 東とう京きょう, so a visitor who looks for 東京 doesn't find the page, and とうきょう finds it only now and
- * then. This tells Pagefind to leave the readings out of the text, and gives it all of them at the end of
- * the page: 東京 and とうきょう both find it. Nothing that a visitor sees or hears changes.
+ * then. This tells Pagefind to leave the readings out of the text, and gives it all of them as metadata of
+ * the page (https://pagefind.app/docs/metadata/): 東京 and とうきょう both find it. Pagefind looks in metadata
+ * but doesn't show it, so the text in the results stays the text of the page.
  *
  * It runs on the built pages (`anglesite-harness.ts`), so that it covers posts, pages and themes.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { decodeEntities } from "../src/lib/html-to-plain-text.ts";
 import { rubiesIn, rubyParts } from "../src/lib/ruby.ts";
 import { walkFiles } from "./broken-links.ts";
 
@@ -30,6 +32,11 @@ function asWords(reading: string, language: string): string {
   return Array.from(words).filter(({ isWordLike }) => isWordLike).map(({ segment }) => segment).join(" ");
 }
 
+/** Without markup, whose names and values would be words too. */
+const plain = (html: string): string => decodeEntities(html.replace(/<[^>]*>/g, ""));
+
+const inAttribute = (text: string): string => text.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+
 export function prepareRubyForSearch(html: string): string {
   if (!/<rt\b/i.test(html) || html.includes(` ${ATTRIBUTE}="`)) return html;
   const skipped = Array.from(html.matchAll(NOT_TEXT), (match) => [match.index, match.index + match[0].length] as const);
@@ -42,7 +49,7 @@ export function prepareRubyForSearch(html: string): string {
     // Two `<ruby>` with nothing between them are one word.
     if (ruby.start !== end && word !== "") readings.push(word), (word = "");
     const { text, reading } = rubyParts(ruby.html);
-    if (reading !== text) word += reading;
+    if (plain(reading) !== plain(text)) word += plain(reading);
     result += html.slice(end, ruby.start) + ruby.html.replace(/<(rt|rp)\b(?![^>]*\bdata-pagefind-ignore)/gi, "<$1 data-pagefind-ignore");
     end = ruby.end;
   }
@@ -50,8 +57,8 @@ export function prepareRubyForSearch(html: string): string {
   if (readings.length === 0) return html;
   result += html.slice(end);
   const language = /<html\b[^>]*\slang\s*=\s*["']?([\w-]+)/i.exec(html)?.[1] ?? "";
-  const all = [...new Set(readings.map((reading) => asWords(reading.replace(/\s+/g, " "), language)))].join(", ").replaceAll('"', "&quot;");
-  const index = `<span hidden data-pagefind-index-attrs="${ATTRIBUTE}" ${ATTRIBUTE}="${all}"></span>`;
+  const all = [...new Set(readings.map((reading) => asWords(reading.replace(/\s+/g, " "), language)))].join(", ");
+  const index = `<span hidden data-pagefind-meta="readings[${ATTRIBUTE}]" ${ATTRIBUTE}="${inAttribute(all)}"></span>`;
   const at = Math.max(result.lastIndexOf("</main>"), 0) || result.lastIndexOf("</body>");
   return at <= 0 ? result + index : result.slice(0, at) + index + result.slice(at);
 }

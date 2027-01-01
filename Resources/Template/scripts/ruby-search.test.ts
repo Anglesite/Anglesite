@@ -12,14 +12,17 @@ import { prepareRubyForSearch, prepareSearchOfRuby } from "./ruby-search.ts";
 const page = (body: string, lang = "ja") =>
   `<!doctype html><html lang="${lang}"><head><title>A</title></head><body><main><h1>Page</h1>${body}</main><footer>x</footer></body></html>`;
 
-test("the readings leave the text, and are at the end of the page once each", () => {
+test("the readings leave the text, and are metadata of the page once each", () => {
   const html = page(`<p><ruby>東<rt>とう</rt>京<rp>(</rp><rt lang="ja">きょう</rt><rp>)</rp></ruby>と<ruby>東京<rt>とうきょう</rt></ruby>。<ruby>日<rt>に</rt></ruby><ruby>本<rt>"ほん"</rt></ruby></p>`);
   const prepared = prepareRubyForSearch(html);
   assert.match(prepared, /京<rp data-pagefind-ignore>\(<\/rp><rt data-pagefind-ignore lang="ja">きょう/);
-  assert.match(prepared, /<span hidden data-pagefind-index-attrs="data-readings" data-readings="とう きょう, に ほん"><\/span><\/main>/);
+  assert.match(prepared, /<span hidden data-pagefind-meta="readings\[data-readings\]" data-readings="とう きょう, に ほん"><\/span><\/main>/);
   assert.equal(prepareRubyForSearch(prepared), prepared);
   // A visitor's words on an English page are split at spaces only.
   assert.match(prepareRubyForSearch(page(`<ruby>東京<rt>"Tōkyō" to</rt></ruby>`, "en")), /data-readings="&quot;Tōkyō&quot; to"/);
+  // Markup in a reading isn't a word of it.
+  assert.match(prepareRubyForSearch(page(`<ruby>漢字<rt><em class="a">かんじ</em></rt></ruby>`)), /data-readings="かん じ"/);
+  assert.match(prepareRubyForSearch(page(`<ruby>a<rt>x &lt; y &amp; z</rt></ruby>`, "en")), /data-readings="x < y &amp; z"/);
 });
 
 test("a page with no readings stays as it is, and so does code about them", () => {
@@ -34,6 +37,7 @@ test("the site's search finds the text and its reading", async (t) => {
   const pages = {
     word: "<p>昨日、<ruby>東京<rt>とうきょう</rt></ruby>に行きました。</p>",
     characters: "<p>そして<ruby>東<rt>とう</rt>京<rt>きょう</rt></ruby>タワーを見た。</p>",
+    ending: "<p>よく<ruby>食<rt>た</rt>べる</ruby>人。</p>",
     other: "<p><ruby>京都<rt>きょうと</rt></ruby>は関係ない。</p>",
   };
   for (const [name, body] of Object.entries(pages)) {
@@ -69,13 +73,18 @@ test("the site's search finds the text and its reading", async (t) => {
   const pagefind = await import(pathToFileURL(script).href);
   await pagefind.options({ basePath: base, baseUrl: "/", noWorker: true });
   await pagefind.init("ja");
+  const excerpts: Record<string, string> = {};
   const find = async (words: string) => {
     const { results } = await pagefind.search(words);
-    const found: { url: string }[] = await Promise.all(results.map((result: { data(): Promise<{ url: string }> }) => result.data()));
+    type Found = { url: string; excerpt: string };
+    const found: Found[] = await Promise.all(results.map((result: { data(): Promise<Found> }) => result.data()));
+    for (const { url, excerpt } of found) excerpts[url] = excerpt;
     return found.map(({ url }) => url).sort();
   };
   assert.deepEqual(await find("東京"), ["/characters/", "/word/"]);
   assert.deepEqual(await find("とうきょう"), ["/characters/", "/word/"]);
+  assert.equal(excerpts["/word/"], "Page. 昨日、東京に行きました。", "the results show the text of the page only");
+  assert.deepEqual(await find("たべる"), ["/ending/"]);
   assert.deepEqual(await find("京都"), ["/other/"]);
   await pagefind.destroy();
 });

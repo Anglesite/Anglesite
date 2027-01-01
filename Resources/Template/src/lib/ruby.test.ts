@@ -21,5 +21,6 @@ test("rubyAsText shows a reading after its text, and one for all the characters 
   assert.equal(rubyAsText("<ruby>東<rt>とう</rt>京<rt>きょう</rt></ruby>は<ruby>漢<rt>kan</rt>字<rt>ji</rt></ruby>"), "東京(とうきょう)は漢字(kanji)");
   assert.equal(rubyAsText("<ruby>漢<rp>（</rp><rt>かん</rt><rp>）</rp>字<rp>（</rp><rt>じ</rt><rp>）</rp></ruby>"), "漢字（かんじ）");
   assert.equal(rubyAsText("<ruby>取<rt>と</rt>り<rt></rt>引<rt>ひ</rt>き<rt></rt></ruby>"), "取り引き(とりひき)");
+  assert.equal(rubyAsText("<ruby>食<rt>た</rt>べる</ruby>"), "食べる(たべる)");
   assert.equal(rubyAsText("<ruby>東京</ruby>"), "東京");
 });

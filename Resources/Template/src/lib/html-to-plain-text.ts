@@ -33,7 +33,7 @@ const NAMED_ENTITIES: Record<string, string> = {
   "&ndash;": "–",
 };
 
-function decodeEntities(text: string): string {
+export function decodeEntities(text: string): string {
   return text
     .replace(/&(amp|lt|gt|quot|#39|apos|nbsp|mdash|ndash);/g, (m) => NAMED_ENTITIES[m] ?? m)
     .replace(/&#(\d+);/g, (_m, code: string) => String.fromCodePoint(Number(code)))
