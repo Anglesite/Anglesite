@@ -34,6 +34,8 @@ final class WYSIWYGInspectorModel {
 
     let controller: WYSIWYGCanvasController
     let blockId: BlockId
+    /// What the Style tab shows for the block.
+    let style: ElementStyleModel
     private let sourceDirectory: URL?
     private let collection: LicensableCollection?
     private let licensingPolicy: LicensingPolicy
@@ -51,11 +53,14 @@ final class WYSIWYGInspectorModel {
     /// tests that don't need the license section); `routePath` is the active preview route,
     /// resolved to a `LicensableCollection` the same way `InsertCommands.insertImage` does.
     /// Both default so every existing 2-arg call site keeps compiling unchanged.
-    /// `embedCheck` is for tests.
+    /// `registerStyleChange` makes a change in the Style tab one ⌘Z step. `embedCheck` is for tests.
     init(
         controller: WYSIWYGCanvasController, blockId: BlockId, sourceDirectory: URL? = nil, routePath: String = "/",
+        registerStyleChange: @escaping @MainActor ([AssistantEditSnapshot.FileChange]) -> Void = { _ in },
         embedCheck: EmbedFrameCheck = EmbedFrameCheck()
     ) {
+        style = ElementStyleModel(
+            controller: controller, blockId: blockId, sourceDirectory: sourceDirectory, register: registerStyleChange)
         self.controller = controller
         self.blockId = blockId
         self.embedCheck = embedCheck

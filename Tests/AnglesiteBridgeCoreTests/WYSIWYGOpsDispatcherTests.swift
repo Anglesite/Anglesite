@@ -474,6 +474,28 @@ struct WYSIWYGOpsDispatcherPageBridgeTests {
         #expect(received.value?.styles["display"] == "block")
     }
 
+    @Test("routes matched-styles to its handler, and drops it without one") func routesMatchedStyles() async {
+        let received = LockIsolated<MatchedStylesReport?>(nil)
+        let body: [String: Any] = ["type": "anglesite:matched-styles", "rules": [] as [Any], "elements": [] as [Any]]
+        let result = await WYSIWYGOpsDispatcher.dispatch(
+            body: body, via: nil, handlers: .init(onMatchedStyles: { report in received.setValue(report) }))
+        guard case .matchedStylesHandled = result else {
+            Issue.record("expected .matchedStylesHandled, got \(result)")
+            return
+        }
+        #expect(received.value?.rules.isEmpty == true)
+        guard case .matchedStylesDropped = await WYSIWYGOpsDispatcher.dispatch(body: body, via: nil) else {
+            Issue.record("expected .matchedStylesDropped")
+            return
+        }
+        guard case .rejected(.matchedStylesDecode(.malformed)) = await WYSIWYGOpsDispatcher.dispatch(
+            body: ["type": "anglesite:matched-styles"], via: nil)
+        else {
+            Issue.record("expected a malformed rejection")
+            return
+        }
+    }
+
     @Test("canvas messages without a handler are dropped, not rejected") func dropsUnhandledCanvas() async {
         let result = await WYSIWYGOpsDispatcher.dispatch(
             body: ["type": "anglesite:computed-styles", "styles": ["display": "block"]], via: nil)

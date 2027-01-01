@@ -16,16 +16,16 @@ This program opens a large site on Windows in the same way as the app will ([#56
 
 On GitHub's `windows-2025` machine (4 processors, 16 GB), January 1, 2027:
 
-| Step | Result of three runs |
+| Step | Result of five runs |
 | --- | --- |
-| Get the container image (only once) | 22 to 33 s |
-| First open, without the image | 71 to 105 s |
-| Second open, with a commit that came in between | 14 to 21 s |
-| An edit on the page, middle of 9 | 2.0 to 2.6 s |
-| An edit on the page, slowest | 2.9 s |
-| A teammate's commit on the page, after the pull | 4.2 to 5.5 s |
-| Build the site | 133 to 186 s |
-| Safety check | passes a good site in 3 to 5 s, stops a made-up key |
+| Get the container image (only once) | 22 to 34 s |
+| First open, without the image | 61 to 126 s |
+| Second open, with a commit that came in between | 13 to 21 s |
+| An edit on the page, middle of 9 | 1.9 to 2.7 s |
+| An edit on the page, slowest | 3.3 s |
+| A teammate's commit on the page, after the pull | 3.3 to 5.8 s |
+| Build the site | 107 to 227 s |
+| Safety check | passes a good site in 2 to 5 s, stops a made-up key |
 | Memory in use in Linux | 1.1 to 1.2 GB |
 | Disk | 8.8 GB |
 
@@ -33,7 +33,7 @@ The goal for an edit is less than 2 seconds, and this misses it by up to 0.6 sec
 
 ## Open fault
 
-On January 1, 2027, one close of a site never came to its end. All 80 other closes were good: 30 with the large site, 40 with a small one, and those of the other runs. The cause is not known. If the probe writes nothing for four minutes, `run.ps1` now shows where each of its threads is, and fails.
+On January 1, 2027, one close of a site never came to its end. All 84 other closes were good: 30 with the large site, 40 with a small one, and those of the other runs. The cause is not known. One more run had no end, and GitHub kept no log of it. If the probe writes nothing for four minutes, `run.ps1` now shows where each of its threads is, and fails.
 
 ## Run it
 

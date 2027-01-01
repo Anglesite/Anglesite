@@ -10,7 +10,7 @@
     "lint": "oxlint src test e2e",
     "test": "vitest run",
     "test:watch": "vitest",
-    "build:e2e": "esbuild e2e/fixture-page.ts --bundle --format=iife --target=es2022 --outfile=e2e/.generated/fixture-bundle.js && esbuild e2e/breakpoints-fixture-page.ts --bundle --format=iife --target=es2022 --outfile=e2e/.generated/breakpoints-bundle.js",
+    "build:e2e": "esbuild e2e/fixture-page.ts --bundle --format=iife --target=es2022 --outfile=e2e/.generated/fixture-bundle.js && esbuild e2e/breakpoints-fixture-page.ts --bundle --format=iife --target=es2022 --outfile=e2e/.generated/breakpoints-bundle.js && esbuild e2e/style-report-fixture-page.ts --bundle --format=iife --target=es2022 --outfile=e2e/.generated/style-report-bundle.js",
     "test:e2e": "npm run build:e2e && playwright test"
   },
   "devDependencies": {
@@ -19,7 +19,7 @@
     "@vitest/coverage-v8": "^5.1.2",
     "esbuild": "^0.28.2",
     "jsdom": "^31.3.0",
-    "oxlint": "^1.99.0",
+    "oxlint": "^1.100.0",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   },
