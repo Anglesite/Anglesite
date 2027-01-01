@@ -1,4 +1,5 @@
 import rss from "@astrojs/rss";
+import { formulasAsText } from "./math.ts";
 import { bracketReadings, rubyAsText } from "./ruby.ts";
 import { feedRslContent, RSL_NAMESPACE } from "./rsl.ts";
 import type { AIUsage, LicenseRef } from "./licensing.ts";
@@ -54,7 +55,7 @@ export interface FeedCollectionConfig {
 /** Exported for reuse by `/tags/[tag]/` (`tags.ts`), which needs the same title-less-entry
  * fallback text as the feeds do. */
 export function excerpt(body: string | undefined, max = 80): string {
-  const text = rubyAsText(body ?? "").replace(/\s+/g, " ").trim();
+  const text = formulasAsText(rubyAsText(body ?? "")).replace(/\s+/g, " ").trim();
   if (text.length <= max) return text;
   return text.slice(0, max).trimEnd() + "…";
 }

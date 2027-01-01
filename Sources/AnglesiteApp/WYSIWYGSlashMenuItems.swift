@@ -36,9 +36,10 @@ enum WYSIWYGSlashMenuItems {
     /// own to add.
     static let equationID = "math"
 
-    /// The blocks of a text. A post, which is Markdown, has these only.
+    /// The blocks of a text. A post, which is Markdown, has these only, and no equation where its format shows
+    /// HTML tags as text.
     static var textItems: [WYSIWYGSlashMenuItem] {
-        pageItems.filter { !["dl", "address", equationID].contains($0.id) }
+        pageItems.filter { !["dl", "address"].contains($0.id) }
     }
 
     /// The blocks of a text on a page.

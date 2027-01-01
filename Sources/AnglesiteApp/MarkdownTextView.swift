@@ -110,6 +110,7 @@ private struct EditorFocusSentinel: NSViewRepresentable {
     func makeNSView(context: Context) -> SentinelView {
         let view = SentinelView()
         view.slashMenu.isWholeFile = isWholeFile
+        view.slashMenu.allowsHTML = allowsHTML
         view.onFocusChange = { [weak controller, busNames] focused in
             guard let controller else { return }
             if focused {
@@ -132,6 +133,9 @@ private struct EditorFocusSentinel: NSViewRepresentable {
         }
         controller.presentRuby = !allowsHTML ? nil : { [weak view] in
             view?.presentRuby()
+        }
+        controller.presentEquation = !allowsHTML ? nil : { [weak view] in
+            view?.slashMenu.editEquation()
         }
         view.slashMenu.onTextType = { [weak controller] type in
             if controller?.textType != type { controller?.textType = type }

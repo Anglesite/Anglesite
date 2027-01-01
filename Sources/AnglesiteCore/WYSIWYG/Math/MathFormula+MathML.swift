@@ -195,6 +195,11 @@ extension MathFormula {
 // MARK: - Reading
 
 extension MathFormula {
+    /// `text` with its character references as characters, or as it is when it has one that isn't known.
+    static func decoded(_ text: String) -> String {
+        MathElementReader.decoded(text, allowsBraces: true) ?? text
+    }
+
     /// Reads a `<math>` element.
     ///
     /// Each part that ``MathNode`` can't hold without a loss becomes a ``MathNode/sealed(_:)`` one: an

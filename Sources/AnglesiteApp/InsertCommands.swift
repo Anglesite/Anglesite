@@ -288,9 +288,15 @@ struct InsertCommands: Commands {
 
             Divider()
 
-            Button("Equation…") { Task { await wysiwygCanvas?.editEquation() } }
-                .keyboardShortcut("e", modifiers: [.command, .option])
-                .disabled(markdownController != nil || wysiwygCanvas == nil)
+            Button("Equation…") {
+                if let markdownController {
+                    markdownController.presentEquation?()
+                } else {
+                    Task { await wysiwygCanvas?.editEquation() }
+                }
+            }
+            .keyboardShortcut("e", modifiers: [.command, .option])
+            .disabled(markdownController.map { $0.presentEquation == nil } ?? (wysiwygCanvas == nil))
 
             Menu("Advanced") {
                 block("Embed", siteBlock("Embed"))

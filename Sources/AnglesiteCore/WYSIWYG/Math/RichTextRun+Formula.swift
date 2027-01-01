@@ -12,9 +12,7 @@ extension RichTextRun {
     /// isn't a formula.
     var formulaInText: String? {
         guard kind == .math, let value else { return nil }
-        let words = MathFormula(mathML: value)?.latex
-            ?? value.replacing(#/<annotation[\s\S]*?<\/annotation>|<[^>]*>/#, with: " ").split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        return "$\(words)$"
+        return MathFormula.words(of: value)
     }
 
     /// The formulas in `runs`, at any depth.
