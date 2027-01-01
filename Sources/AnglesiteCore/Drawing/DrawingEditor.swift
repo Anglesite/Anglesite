@@ -145,10 +145,14 @@ public struct DrawingEditor: Sendable {
     }
 
     /// The drawing for the view: an `<svg>` in which each part is in a `<g data-part="…">` with its number, and
-    /// has the theme's colors.
+    /// has the theme's colors. What the tool makes now is the last one.
     ///
     /// - Parameter isDark: Whether the sheet shows the drawing in dark mode.
-    public func canvas(isDark: Bool) -> String { drawing.canvas(theme: theme, isDark: isDark) }
+    public func canvas(isDark: Bool) -> String {
+        var shown = drawing
+        if let sketch { shown.add(sketch, style: style, theme: theme) }
+        return shown.canvas(theme: theme, isDark: isDark)
+    }
 
     // MARK: - Selection
 

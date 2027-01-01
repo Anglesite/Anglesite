@@ -76,6 +76,18 @@ public struct DrawingTheme: Sendable, Equatable {
         self.init(light: hex(light, Self.standard.light), dark: hex(dark, Self.standard.dark), isComplete: true)
     }
 
+    /// The theme of a site.
+    ///
+    /// - Parameter css: The site's `global.css`. A color that isn't a hex value in it is the template's.
+    public init(css: String) {
+        func roles(_ values: [String: String]) -> [DrawingColor.Role: String] {
+            Dictionary(uniqueKeysWithValues: DrawingColor.Role.allCases.compactMap { role in values["color-\(role.rawValue)"].map { (role, $0) } })
+        }
+        let light = DesignApplyService.rootVars(in: css)
+        // A color that dark mode doesn't change is the light one there too.
+        self.init(light: roles(light), dark: roles(light.merging(DesignApplyService.darkRootVars(in: css)) { $1 }))
+    }
+
     /// The color on a page.
     ///
     /// - Parameters:

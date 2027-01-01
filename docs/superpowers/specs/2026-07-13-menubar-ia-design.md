@@ -152,6 +152,8 @@ write path lands.
 - Equation… ⌥⌘E — editor sheet emitting **MathML** (native browser rendering); accepts LaTeX
   input. The owner types in the formula itself, LaTeX is a second field, and no library is used
   *(owner decision, 2026-12-31)*
+- Drawing… — editor sheet for shapes, lines and words; the site gets one SVG file with a
+  description. Our own editor, no library *(owner decision, 2026-12-31)*
 - **Advanced ▸** — lesser-used elements: Embed · Details & Summary · Dialog · Progress Bar ·
   Meter · Custom Element… *(attribute editing is NOT here — it lives in the
   Inspector's Attributes tab, §2.8)*

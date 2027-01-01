@@ -82,6 +82,9 @@ final class WYSIWYGInspectorModel {
 
     private var node: BlockNode? { controller.model.blocks[blockId] }
 
+    /// Whether the block shows a drawing, which the Drawing sheet can change.
+    var isDrawing: Bool { node?.componentName == SiteDrawing.componentName }
+
     /// The editable props for this block's kind, from the site's list of blocks.
     var descriptors: [WYSIWYGPropDescriptor] {
         guard let node else { return [] }
@@ -206,13 +209,18 @@ final class WYSIWYGInspectorModel {
         Task { await commit(name: name, value: isAttribute ? .string(text) : .number(value)) }
     }
 
+    /// Whether a switch of a block is on. The page's source has the attribute then, with a value or without:
+    /// to a component, `"false"` is a text like each other, so it is on too.
     func boolValue(for name: String) -> Bool {
-        guard case .bool(let value)? = node?.props[name] else { return false }
-        return value
+        switch node?.props[name] {
+        case nil, .string("")?, .bool(false)?: false
+        default: true
+        }
     }
 
+    /// Turns a switch of a block on, or takes its attribute away.
     func setBool(_ value: Bool, for name: String) {
-        Task { await commit(name: name, value: .bool(value)) }
+        Task { await commit(name: name, value: value ? .string("true") : .null) }
     }
 
     private func commit(name: String, value: PropValue) async {

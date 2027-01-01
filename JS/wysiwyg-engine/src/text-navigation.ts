@@ -3,6 +3,7 @@ import type { RichTextEditor } from "./rich-text.js";
 import type { BlockId } from "./types.js";
 import { withoutFiller } from "./formula.js";
 import { BLOCK_ID_ATTR, blockIdForElement } from "./hit-test.js";
+import { hasOwnSheet } from "./own-sheet.js";
 
 /** A click on one of these does something of its own, and a mouse can't put a caret in some of
  *  them. Return on the selected block still edits their text. */
@@ -95,7 +96,7 @@ export class TextNavigation {
   #onDoubleClick = (event: MouseEvent): void => {
     const id = blockIdForElement(event.target as Element | null);
     const block = id === null ? undefined : this.#engine.modelSync.getBlock(id);
-    if (block?.math !== undefined) this.#onEditFormula(block.id);
+    if (block && hasOwnSheet(block)) this.#onEditFormula(block.id);
     else if (block?.textLocked) this.#onLockedText();
   };
 

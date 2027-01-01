@@ -341,5 +341,33 @@ struct DrawingEditorTests {
         #expect(!dark.contains("<style>"))
         #expect(editor.canvas(isDark: false).contains(##"fill="#2563eb""##))
         #expect(editor.drawing.svg.contains("<style>"))
+        editor.tool = .rectangle
+        editor.press(at: .zero, on: .nothing)
+        editor.move(to: point(100, 100))
+        #expect(editor.canvas(isDark: false).contains(#"<rect x="0" y="0" width="100" height="100""#))
+        #expect(editor.drawing.parts.count == 2)
+    }
+
+    @Test("A drawing is as large as the view lets it be, and a place in one is a place in the other")
+    func placement() {
+        let placement = DrawingPlacement(CGRect(x: 10, y: 20, width: 800, height: 400), in: CGSize(width: 440, height: 340), margin: 20)
+        #expect(placement.scale == 0.5)
+        #expect(placement.frame == CGRect(x: 20, y: 70, width: 400, height: 200))
+        #expect(placement.toView(point(10, 20)) == point(20, 70))
+        #expect(placement.toDrawing(point(20, 70)) == point(10, 20))
+        #expect(placement.toView(CGRect(x: 110, y: 20, width: 40, height: 20)) == CGRect(x: 70, y: 70, width: 20, height: 10))
+        #expect(DrawingPlacement(CGRect(x: 0, y: 0, width: 8, height: 8), in: .zero, margin: 20).scale > 0)
+    }
+
+    @Test("The colors come from the site's style sheet")
+    func siteTheme() {
+        let theme = DrawingTheme(css: """
+            :root { --color-primary: #A00; --color-text: oklch(0.2 0 0); --color-accent: #00aa00; }
+            @media (prefers-color-scheme: dark) { :root { --color-primary: #ff8888; } }
+            """)
+        #expect(theme.light[.primary] == "#aa0000" && theme.dark[.primary] == "#ff8888")
+        #expect(theme.light[.accent] == "#00aa00" && theme.dark[.accent] == "#00aa00")
+        #expect(theme.light[.text] == DrawingTheme.standard.light[.text])
+        #expect(DrawingTheme(css: "") == .standard)
     }
 }

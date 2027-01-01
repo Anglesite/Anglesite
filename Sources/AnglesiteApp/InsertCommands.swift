@@ -291,6 +291,8 @@ struct InsertCommands: Commands {
                 Task { await InsertCommands.insertImage(into: preview) }
             }
             .disabled(preview == nil)
+            Button("Drawing…") { Task { await wysiwygCanvas?.addDrawing() } }
+                .disabled(markdownController != nil || wysiwygCanvas == nil)
             block("Video", siteBlock("VideoPlayer"))
             block("Audio", siteBlock("AudioPlayer"))
             block("Image Gallery", siteBlock("Gallery"))

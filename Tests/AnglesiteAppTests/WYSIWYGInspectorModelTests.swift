@@ -137,6 +137,20 @@ struct WYSIWYGInspectorModelTests {
         #expect(model.boolValue(for: "download") == false)
     }
 
+    @Test("a switch writes its attribute, and off takes the attribute away")
+    func switchWritesAttribute() async throws {
+        let (controller, blockId) = Self.makeController(componentName: "AudioPlayer", props: ["download": .string("false")])
+        let model = WYSIWYGInspectorModel(controller: controller, blockId: blockId)
+        // To the component, "false" is a text, so the page shows the button.
+        #expect(model.boolValue(for: "download"))
+
+        model.setBool(false, for: "download")
+        try await waitUntil("the switch is off") { !model.boolValue(for: "download") }
+        model.setBool(true, for: "download")
+        try await waitUntil("the switch is on") { model.boolValue(for: "download") }
+        #expect(controller.model.blocks[blockId]?.props["download"] == .string("true"))
+    }
+
     @Test("licenseSectionState is nil for a non-img block")
     func licenseSectionNilForNonImgBlock() {
         let (controller, blockId) = Self.makeController(componentName: "Callout")

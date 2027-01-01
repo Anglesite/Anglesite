@@ -309,6 +309,12 @@ struct WYSIWYGInspectorView: View {
                     .foregroundStyle(.secondary)
             }
             if descriptor.fileKind == .captions { captionsControl() }
+            if model.isDrawing, descriptor.name == "src" {
+                Button(status == .none ? LocalizedStringKey("New Drawing…") : LocalizedStringKey("Edit Drawing…")) {
+                    Task { await model.controller.editDrawing(model.blockId) }
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
     }
 
