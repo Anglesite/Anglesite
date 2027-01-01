@@ -151,12 +151,38 @@ You need [Swift 6.4+](https://www.swift.org/install/windows/) and [Git for Windo
 
 A build on Windows changes `Package.resolved`, because the MCP SDK has another pin there. Don't commit that change: `git restore Package.resolved` takes it back.
 
-A test window ([#568](https://github.com/Anglesite/Anglesite/issues/568)) shows a page in WebView2 and answers a message from it. It uses [swift-winui](https://github.com/moreSwift/swift-winui), which needs the Windows App Runtime that [its README](https://github.com/moreSwift/swift-winui#runtime-dependencies) names:
+A test window ([#568](https://github.com/Anglesite/Anglesite/issues/568)) shows a tree of pages and a page in WebView2, and answers a message from that page. Its controls come from Microsoft's Windows App SDK. Make the Swift code for them one time, install their runtime, and start the window:
 
 ```powershell
+packaging\windows\WindowsUI\generate.ps1
+packaging\windows\install-runtime.ps1
 $env:ANGLESITE_WINDOWS_SHELL = '1'
 swift run anglesite-windows
 ```
+
+If you have Visual Studio 2026 and not 2022, its C++ library refuses the clang in Swift 6.4. Then add `-Xcxx -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH` to the last command.
+
+### The test window in a virtual machine on a Mac
+
+Windows can't run its Linux containers in a virtual machine on a Mac with Apple silicon. So the window has an option for developers: it shows the preview of a site that the Mac serves. It tests only the window. It does not test the container on a PC, the speed, or files and Git on Windows.
+
+1. Start the virtual machine. In Windows, download the `windows-window-arm64` file from a run of the [`Windows window` workflow](https://github.com/Anglesite/Anglesite/actions/workflows/windows-window.yml), and extract it.
+2. On the Mac, in this folder, with the sidecar repo next to it and the site closed in Anglesite:
+
+   ```sh
+   swift run anglesite-lan-host serve --site ~/Sites/Example.anglesite --bind 10.211.55.2
+   ```
+
+   `10.211.55.2` is the Mac's address in Parallels' Shared network. Don't leave `--bind` out: the host has no password, so each computer on your network could then open and change the site.
+3. In Windows, open a terminal in the extracted folder:
+
+   ```bat
+   .\Start.cmd 10.211.55.2
+   ```
+
+   It installs Microsoft's window parts the first time. Windows can warn about a program that it does not know.
+
+With no address, `Start.cmd` opens the window with its own test page.
 
 ## Relationship to the sidecar repo
 
