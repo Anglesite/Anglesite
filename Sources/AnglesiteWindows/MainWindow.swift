@@ -121,9 +121,12 @@ final class MainWindow {
         messages.isClosable = true
 
         let place = Grid()
-        place.children.append(preview.view)
         for part in editor.views { place.children.append(part) }
         place.children.append(status.view)
+        // A screen reader finds nothing that comes after the web view, so it is the last one, and under
+        // the others.
+        place.children.append(preview.view)
+        try? Canvas.setZIndex(preview.view, -1)
         let columns = Grid()
         columns.columnDefinitions.append(listColumn)
         columns.columnDefinitions.append(ColumnDefinition())

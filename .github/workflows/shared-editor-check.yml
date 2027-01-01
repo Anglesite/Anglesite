@@ -3,7 +3,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: temporary-keys-2
+  group: temporary-keys-1798844161.3855565
   cancel-in-progress: true
 env:
   SWIFT_VERSION: 6.4.4
@@ -39,8 +39,9 @@ jobs:
       run: |
         .build/program/install-runtime.ps1
         packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Garden.anglesite" -Name "Garden Club"
-    - name: Try
-      timeout-minutes: 18
+    - name: Try tree
+      timeout-minutes: 4
+      continue-on-error: true
       run: |
         $site = "$env:RUNNER_TEMP\Garden.anglesite"
         $pages = "$site\Source\src\pages"
@@ -69,6 +70,22 @@ jobs:
           function Last($e, $depth) { $c = $w.GetLastChild($e); $n = 0; while ($c -and $n -lt 6) { "TREE | $(' ' * $depth)< $($c.Current.ClassName) '$($c.Current.Name)'"; if ($depth -lt 5) { Last $c ($depth + 1) }; $c = $w.GetPreviousSibling($c); $n++ } }
           Last (Get-AppWindows | Select-Object -First 1) 0
         }
+    - name: Try block
+      timeout-minutes: 4
+      continue-on-error: true
+      run: |
+        $site = "$env:RUNNER_TEMP\Garden.anglesite"
+        $pages = "$site\Source\src\pages"
+        $page = "$pages\about.astro"
+        Add-Type -AssemblyName System.Drawing
+        $picture = "$env:RUNNER_TEMP\square.png"
+        [Drawing.Bitmap]::new(200, 200).Save($picture, [Drawing.Imaging.ImageFormat]::Png)
+        $open = { Wait-Line 'the editor is on src/pages/index.astro' 200; Focus-Item 'About'; Press-Keys '{ENTER}'; Wait-Line 'the editor is on src/pages/about.astro' 60; Start-Sleep 1 }
+        function Try-Steps($name, $steps) {
+          "##### $name $(Get-Date -Format HH:mm:ss)"
+          try { packaging/windows/window-test.ps1 -Arguments $site -Steps $steps } catch { "FAILED | $name | $_" }
+          if (Test-Path "$env:RUNNER_TEMP\9-failure.png") { Move-Item -Force "$env:RUNNER_TEMP\9-failure.png" "$env:RUNNER_TEMP\f-$name.png" }
+        }
         Try-Steps 'block' {
           . $open
           Press-Keys '{F6}'; Press-Keys '{DOWN}{DOWN}'; Press-Keys '{ENTER}'; Press-Keys '^{END}'; Press-Keys ' Typed by a test.'
@@ -81,12 +98,44 @@ jobs:
           Press-Keys '^y'; Wait-File $page 'Typed by a' 2
           Get-Content $page
         }
+    - name: Try insert
+      timeout-minutes: 4
+      continue-on-error: true
+      run: |
+        $site = "$env:RUNNER_TEMP\Garden.anglesite"
+        $pages = "$site\Source\src\pages"
+        $page = "$pages\about.astro"
+        Add-Type -AssemblyName System.Drawing
+        $picture = "$env:RUNNER_TEMP\square.png"
+        [Drawing.Bitmap]::new(200, 200).Save($picture, [Drawing.Imaging.ImageFormat]::Png)
+        $open = { Wait-Line 'the editor is on src/pages/index.astro' 200; Focus-Item 'About'; Press-Keys '{ENTER}'; Wait-Line 'the editor is on src/pages/about.astro' 60; Start-Sleep 1 }
+        function Try-Steps($name, $steps) {
+          "##### $name $(Get-Date -Format HH:mm:ss)"
+          try { packaging/windows/window-test.ps1 -Arguments $site -Steps $steps } catch { "FAILED | $name | $_" }
+          if (Test-Path "$env:RUNNER_TEMP\9-failure.png") { Move-Item -Force "$env:RUNNER_TEMP\9-failure.png" "$env:RUNNER_TEMP\f-$name.png" }
+        }
         Try-Steps 'insert' {
           . $open
           Press-Keys '{F6}'; Press-Keys '{DOWN}{DOWN}'
           Press-Keys '%i'; Save-Picture "$env:RUNNER_TEMP\6-insert-menu.png"
           Press-Keys 't'; Wait-File $page '<table'
           Press-Keys '{ESC}^z'; Wait-File $page '<table' 0
+        }
+    - name: Try slash
+      timeout-minutes: 4
+      continue-on-error: true
+      run: |
+        $site = "$env:RUNNER_TEMP\Garden.anglesite"
+        $pages = "$site\Source\src\pages"
+        $page = "$pages\about.astro"
+        Add-Type -AssemblyName System.Drawing
+        $picture = "$env:RUNNER_TEMP\square.png"
+        [Drawing.Bitmap]::new(200, 200).Save($picture, [Drawing.Imaging.ImageFormat]::Png)
+        $open = { Wait-Line 'the editor is on src/pages/index.astro' 200; Focus-Item 'About'; Press-Keys '{ENTER}'; Wait-Line 'the editor is on src/pages/about.astro' 60; Start-Sleep 1 }
+        function Try-Steps($name, $steps) {
+          "##### $name $(Get-Date -Format HH:mm:ss)"
+          try { packaging/windows/window-test.ps1 -Arguments $site -Steps $steps } catch { "FAILED | $name | $_" }
+          if (Test-Path "$env:RUNNER_TEMP\9-failure.png") { Move-Item -Force "$env:RUNNER_TEMP\9-failure.png" "$env:RUNNER_TEMP\f-$name.png" }
         }
         Try-Steps 'slash' {
           . $open
@@ -95,12 +144,44 @@ jobs:
           Press-Keys '{ENTER}'; Press-Keys 'A quote.'; Wait-File $page '<blockquote'
           Press-Keys '^f'; Press-Keys 'person{ENTER}'; Save-Picture "$env:RUNNER_TEMP\8-find.png"
         }
+    - name: Try picture
+      timeout-minutes: 4
+      continue-on-error: true
+      run: |
+        $site = "$env:RUNNER_TEMP\Garden.anglesite"
+        $pages = "$site\Source\src\pages"
+        $page = "$pages\about.astro"
+        Add-Type -AssemblyName System.Drawing
+        $picture = "$env:RUNNER_TEMP\square.png"
+        [Drawing.Bitmap]::new(200, 200).Save($picture, [Drawing.Imaging.ImageFormat]::Png)
+        $open = { Wait-Line 'the editor is on src/pages/index.astro' 200; Focus-Item 'About'; Press-Keys '{ENTER}'; Wait-Line 'the editor is on src/pages/about.astro' 60; Start-Sleep 1 }
+        function Try-Steps($name, $steps) {
+          "##### $name $(Get-Date -Format HH:mm:ss)"
+          try { packaging/windows/window-test.ps1 -Arguments $site -Steps $steps } catch { "FAILED | $name | $_" }
+          if (Test-Path "$env:RUNNER_TEMP\9-failure.png") { Move-Item -Force "$env:RUNNER_TEMP\9-failure.png" "$env:RUNNER_TEMP\f-$name.png" }
+        }
         Try-Steps 'picture' {
           . $open
           Press-Keys '{F6}'; Press-Keys '{DOWN}{DOWN}'
           Press-Keys '%i'; Press-Keys 'i'; Start-Sleep 3; Press-Keys "$picture{ENTER}"
           Wait-File $page '<img'
           Press-Keys '%{ENTER}'; Save-Picture "$env:RUNNER_TEMP\12-picture.png"
+        }
+    - name: Try delete
+      timeout-minutes: 4
+      continue-on-error: true
+      run: |
+        $site = "$env:RUNNER_TEMP\Garden.anglesite"
+        $pages = "$site\Source\src\pages"
+        $page = "$pages\about.astro"
+        Add-Type -AssemblyName System.Drawing
+        $picture = "$env:RUNNER_TEMP\square.png"
+        [Drawing.Bitmap]::new(200, 200).Save($picture, [Drawing.Imaging.ImageFormat]::Png)
+        $open = { Wait-Line 'the editor is on src/pages/index.astro' 200; Focus-Item 'About'; Press-Keys '{ENTER}'; Wait-Line 'the editor is on src/pages/about.astro' 60; Start-Sleep 1 }
+        function Try-Steps($name, $steps) {
+          "##### $name $(Get-Date -Format HH:mm:ss)"
+          try { packaging/windows/window-test.ps1 -Arguments $site -Steps $steps } catch { "FAILED | $name | $_" }
+          if (Test-Path "$env:RUNNER_TEMP\9-failure.png") { Move-Item -Force "$env:RUNNER_TEMP\9-failure.png" "$env:RUNNER_TEMP\f-$name.png" }
         }
         Try-Steps 'delete' {
           . $open
@@ -109,8 +190,6 @@ jobs:
           Wait-Path $page $false
           Start-Sleep 2; Press-Keys '^z'; Wait-Path $page $true; Start-Sleep 3
         }
-        git -C "$site\Source" log --oneline -30
-        git -C "$site\Source" status --porcelain
     - name: Print the pictures
       if: always()
       run: |

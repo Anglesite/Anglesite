@@ -14,6 +14,7 @@ Microsoft.UI.Xaml.Controls.AppBarToggleButton
 Microsoft.UI.Xaml.Controls.AutoSuggestBox
 Microsoft.UI.Xaml.Controls.Border
 Microsoft.UI.Xaml.Controls.Button
+Microsoft.UI.Xaml.Controls.Canvas
 Microsoft.UI.Xaml.Controls.CalendarDatePicker
 Microsoft.UI.Xaml.Controls.CheckBox
 Microsoft.UI.Xaml.Controls.ColumnDefinition
