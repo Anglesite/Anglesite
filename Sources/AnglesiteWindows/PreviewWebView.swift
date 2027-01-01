@@ -18,6 +18,8 @@ final class PreviewWebView {
     private let logCenter: LogCenter
     /// What the control said when it started the browser: 0, or a Windows error code.
     private var startResult: HRESULT = 0
+    private var site: URL?
+    private var watchesPages = false
 
     /// Gives a page `window.webkit.messageHandlers.wysiwyg`, the one name that the page scripts use
     /// on every platform. WebView2's own channel is `window.chrome.webview`.
@@ -43,17 +45,47 @@ final class PreviewWebView {
     /// Starts the browser and shows `html`. Call it once the view is in a window that is open.
     @MainActor
     func show(html: String) async {
+        guard await startBrowser() != nil else { return }
+        try? view.navigateToString(html)
+    }
+
+    /// Starts the browser and shows the home page of a site.
+    @MainActor
+    func show(site: URL) async {
+        self.site = site
+        guard let browser = await startBrowser() else { return }
+        if !watchesPages {
+            watchesPages = true
+            browser.navigationCompleted.addHandler { [weak self] browser, args in
+                let page = browser?.source ?? ""
+                let result = args?.isSuccess == true ? "opened" : "did not open"
+                Task { @MainActor in await self?.log("\(page) \(result)") }
+            }
+        }
+        open(path: "/")
+    }
+
+    /// Shows a page of the site. It does nothing while the test page shows.
+    func open(path: String) {
+        guard let site, let url = URL(string: path, relativeTo: site) else { return }
+        try? view.coreWebView2?.navigate(url.absoluteString)
+    }
+
+    @MainActor
+    private func startBrowser() async -> CoreWebView2? {
+        if let browser = view.coreWebView2 { return browser }
         do {
             // This call throws nothing when the browser can't start: only the event has the reason.
             try await view.ensureCoreWebView2Async().get()
             guard let browser = view.coreWebView2 else {
                 await log("The web view did not start: Windows error 0x\(String(UInt32(bitPattern: startResult), radix: 16))")
-                return
+                return nil
             }
             _ = try await browser.addScriptToExecuteOnDocumentCreatedAsync(Self.bridgeScript).get()
-            try view.navigateToString(html)
+            return browser
         } catch {
             await log("The web view did not start: \(error)")
+            return nil
         }
     }
 

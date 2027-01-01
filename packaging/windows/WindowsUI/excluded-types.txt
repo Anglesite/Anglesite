@@ -3,3 +3,5 @@ Windows.Foundation.PropertyValue
 Windows.ApplicationModel.Core.CoreApplication
 Windows.Devices.Enumeration.Panel
 Windows.Management.Deployment.PackageStatus
+Windows.Foundation.GuidHelper
+Windows.Foundation.IGuidHelperStatics

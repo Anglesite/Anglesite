@@ -48,9 +48,40 @@ jobs:
           }
       - name: Build the parts
         run: |
-          scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\swift.log" -Minutes 30 -Tries 2 `
+          scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\parts.log" -Minutes 30 -Tries 2 `
             -Arguments 'build', '-c', 'debug', '--package-path', 'packaging/windows/WindowsUI' | Out-Null
           $code = $LASTEXITCODE
-          Select-String -Path "$env:RUNNER_TEMP\swift.log" -Pattern 'error:' | Select-Object -ExpandProperty Line -Unique | Select-Object -First 80 | ForEach-Object { "E| $_" }
-          Get-Content "$env:RUNNER_TEMP\swift.log" -Tail 25
+          Select-String -Path "$env:RUNNER_TEMP\parts.log" -Pattern 'error:|Stack dump|Assertion' | Where-Object { $_.Line -notmatch 'SwiftCompile normal|`- error' } | Select-Object -ExpandProperty Line -Unique | Select-Object -First 80 | ForEach-Object { "E| $_" }
+          Get-Content "$env:RUNNER_TEMP\parts.log" -Tail 8 | ForEach-Object { $_.Substring(0, [Math]::Min(300, $_.Length)) }
           exit $code
+      - name: Build the window
+        env:
+          ANGLESITE_WINDOWS_SHELL: '1'
+        run: |
+          scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\window.log" -Minutes 30 -Tries 2 `
+            -Arguments 'build', '-c', 'debug', '--product', 'anglesite-windows' | Out-Null
+          $code = $LASTEXITCODE
+          Select-String -Path "$env:RUNNER_TEMP\window.log" -Pattern 'error:|Stack dump|Assertion' | Where-Object { $_.Line -notmatch 'SwiftCompile normal|`- error' } | Select-Object -ExpandProperty Line -Unique | Select-Object -First 80 | ForEach-Object { "E| $_" }
+          Get-Content "$env:RUNNER_TEMP\window.log" -Tail 8 | ForEach-Object { $_.Substring(0, [Math]::Min(300, $_.Length)) }
+          exit $code
+      - name: Show the window
+        timeout-minutes: 20
+        env:
+          ANGLESITE_WINDOWS_SHELL: '1'
+        run: |
+          packaging/windows/install-runtime.ps1
+          packaging/windows/window-test.ps1
+          $code = $LASTEXITCODE
+          $text = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:RUNNER_TEMP\window.png"))
+          for ($i = 0; $i -lt $text.Length; $i += 4000) { "S|" + $text.Substring($i, [Math]::Min(4000, $text.Length - $i)) }
+      # What the Swift code looks like, to read when something does not compile.
+      - name: Show some of the Swift code
+        if: always()
+        run: |
+          $g = 'packaging/windows/WindowsUI/Sources/Generated/WinUI'
+          foreach ($type in 'TreeView', 'TreeViewNode', 'TreeViewItemInvokedEventArgs', 'InfoBar', 'CommandBar', 'AppBarButton', 'SymbolIcon') {
+            $lines = Get-Content "$g/Microsoft.UI.Xaml.Controls.swift"
+            $start = ($lines | Select-String -Pattern "class $type :" | Select-Object -First 1).LineNumber
+            $lines[$start..($start + 500)] | ForEach-Object { if ($_ -match '^}') { $script:stop = $true }; if (-not $script:stop) { $_ } } | Where-Object { $_ -match '^\s{4}(override )?(public|open).*(var|func|init)' } | ForEach-Object { "G| $type $_" }
+            $script:stop = $false
+          }
