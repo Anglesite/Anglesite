@@ -390,6 +390,9 @@
     "%lld selected" : {
 
     },
+    "%lld times" : {
+
+    },
     "%lld total pageviews over the last 7 days, %@" : {
       "localizations" : {
         "en" : {
@@ -2737,6 +2740,9 @@
     "Close this sheet, then open it again to see whether automatic renewal is on." : {
 
     },
+    "Collapsed" : {
+
+    },
     "Correct the line, then save again." : {
 
     },
@@ -2789,6 +2795,9 @@
 
     },
     "Errors" : {
+
+    },
+    "Expanded" : {
 
     },
     "Export…" : {

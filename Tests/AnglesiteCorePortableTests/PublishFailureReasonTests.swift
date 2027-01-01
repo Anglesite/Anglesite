@@ -133,6 +133,12 @@ struct PublishFailureReasonTests {
     func limits() throws {
         #expect(DeployFailureSummaryRequest(
             reason: "cf deploy exited with code 1", exitCode: 1, log: Array(Self.log.prefix(3)), siteID: "s") == nil)
+        // The app's own lines about the step say nothing about the cause.
+        let step: [LogCenter.LogLine] = [(ConsoleLevel.group, "build"), (.timeEnd, "build: 12 ms")].map {
+            .init(id: 0, timestamp: Date(), source: "deploy:s:build", stream: .stdout, level: $0, text: $1)
+        }
+        #expect(DeployFailureSummaryRequest(
+            reason: "npm run build failed (exit 1)", exitCode: 1, log: step, siteID: "s") == nil)
         let request = try #require(DeployFailureSummaryRequest(
             reason: OwnerPhrasing.cloudflareSetupReason + String(repeating: "x", count: 9_000), exitCode: 1,
             log: Self.log, siteID: "s"))
