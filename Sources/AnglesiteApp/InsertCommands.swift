@@ -133,13 +133,19 @@ struct InsertCommands: Commands {
             return
         }
 
+        let claimedType = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType
+        guard let mimeType = SniffedFileType.imageType(of: bytes, claimed: claimedType) else {
+            presentFailure(WYSIWYGDropFailure.notUsableImage)
+            return
+        }
+
         if !suppressesEmbedding, let checkbox = licenseCheckbox, let popup = licensePopup {
             let choice = InsertImageLicenseChoice(
                 isEnabled: checkbox.state == .on,
                 catalogID: popup.selectedItem?.representedObject as? String ?? initialChoice.catalogID)
             AppSettings.shared.lastUsedFileLicenseSelection = choice.persisted
             if let license = choice.resolvedLicense(),
-               let type = UTType(filenameExtension: url.pathExtension) {
+               let type = UTType(mimeType: mimeType) {
                 do {
                     let result = try LicenseMetadataEmbedder.embed(license, into: bytes, type: type)
                     if case .embedded(let embeddedData) = result {
@@ -152,11 +158,10 @@ struct InsertCommands: Commands {
             }
         }
 
-        let mimeType = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
         let dataURL = InsertImageEditBuilder.dataURL(bytes: bytes, mimeType: mimeType)
         let message = InsertImageEditBuilder.message(
             path: preview.activeRoute ?? "/",
-            filename: url.lastPathComponent,
+            filename: fileName(of: url, claimedType: claimedType, type: mimeType),
             mimeType: mimeType,
             dataURL: dataURL,
             description: descriptionFields.answer
@@ -166,6 +171,15 @@ struct InsertCommands: Commands {
         if reply.status != .applied {
             presentFailure(InsertImageFailure.notApplied(reply))
         }
+    }
+
+    /// The name to send with an image. The site keeps the original under this name, so an image with the
+    /// extension of another kind gets its own: a JPEG with the name `photo.png` becomes `photo.jpeg`.
+    nonisolated static func fileName(of url: URL, claimedType: String?, type: String) -> String {
+        guard type != claimedType, let fileExtension = UTType(mimeType: type)?.preferredFilenameExtension else {
+            return url.lastPathComponent
+        }
+        return url.deletingPathExtension().appendingPathExtension(fileExtension).lastPathComponent
     }
 
     /// Builds the `NSOpenPanel` accessory view for the attach-time license picker (#999): a

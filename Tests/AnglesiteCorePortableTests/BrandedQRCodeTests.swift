@@ -456,7 +456,7 @@ struct BrandedQRCodeTests {
         try Data("<svg/>".utf8).write(to: publicDir.appendingPathComponent("logo.svg"))
         #expect(BrandedQRCodeMaker.brandStyle(sourceDirectory: dir, tokenSource: FixedTokens()).showsLogo)
         #expect(QRCodeLogoLocator.logoURL(sourceDirectory: dir)?.lastPathComponent == "logo.svg")
-        #expect(QRCodeLogoLocator.mimeType(for: publicDir.appendingPathComponent("logo.svg")) == "image/svg+xml")
+        #expect(QRCodeLogoLocator.mimeType(for: publicDir.appendingPathComponent("logo.svg"), data: Data("<svg/>".utf8)) == "image/svg+xml")
     }
 
     @Test("export file names come from the code's name")

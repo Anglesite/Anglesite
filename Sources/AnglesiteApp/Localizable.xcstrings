@@ -1176,6 +1176,9 @@
     "Anglesite never sends links from hidden pages, private addresses or links to shared files." : {
 
     },
+    "Anglesite opened the page, but couldn't find the exact place on it. The page may have changed since the audit." : {
+
+    },
     "Anglesite Website" : {
 
     },
@@ -8313,6 +8316,9 @@
 
     },
     "Show Help" : {
+
+    },
+    "Show on the Page" : {
 
     },
     "Shown under the question" : {
