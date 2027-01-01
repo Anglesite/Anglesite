@@ -1,3 +1,4 @@
+import Accessibility
 import Foundation
 import Observation
 import AppKit
@@ -118,15 +119,42 @@ final class WYSIWYGCanvasController {
     /// Edit ▸ Find dispatch flips this on; `WYSIWYGFindBar` flips it off.
     var isFindBarPresented = false
 
+    /// The words in the find bar. Find Next and Find Previous also look for them when the bar is closed.
+    var findQuery = "" {
+        didSet { if findQuery != oldValue { findFoundNothing = false } }
+    }
+
+    /// Whether the page doesn't have the words.
+    private(set) var findFoundNothing = false
+
     /// Performs a native in-page find via `WKWebView.find` — no custom highlighting/DOM
-    /// manipulation needed, WebKit handles scroll-to-match and highlight itself.
-    func find(_ query: String, backwards: Bool = false) {
-        guard let webView, !query.isEmpty else { return }
+    /// manipulation needed, WebKit handles scroll-to-match and highlight itself. With no words yet, it
+    /// opens the find bar.
+    func find(backwards: Bool = false) {
+        let query = findQuery
+        guard !query.isEmpty else {
+            isFindBarPresented = true
+            return
+        }
+        guard let webView else { return }
         let configuration = WKFindConfiguration()
         configuration.backwards = backwards
         configuration.caseSensitive = false
         configuration.wraps = true
-        webView.find(query, configuration: configuration) { _ in }
+        webView.find(query, configuration: configuration) { [weak self] result in
+            self?.didFind(query, found: result.matchFound)
+        }
+    }
+
+    /// VoiceOver is in the find bar or in the page, and the words "Not found" are in neither.
+    func didFind(_ query: String, found: Bool) {
+        guard query == findQuery else { return }
+        findFoundNothing = !found
+        guard !found else { return }
+        // With the bar closed, nothing on the screen says it.
+        if !isFindBarPresented { NSSound.beep() }
+        AccessibilityNotification.Announcement(String(
+            localized: "\(query) not found", comment: "VoiceOver: read when Find has no match on the page. The placeholder is what the owner looks for.")).post()
     }
 
     /// Bridges this canvas's applied ops into the window's `UndoManager` for real ⌘Z/⇧⌘Z (#1225,
@@ -407,7 +435,7 @@ final class WYSIWYGCanvasController {
         if case .applied(let newModel) = result, mountCount != mountsBefore { catchUpEngine(with: newModel) }
         if case .rejected(let reason, let message, _) = result {
             await LogCenter.shared.append(
-                source: "wysiwyg", stream: .stderr,
+                source: "wysiwyg", level: .error,
                 text: "undo/redo replay rejected: \(reason.rawValue) — \(message ?? "no detail")")
         }
         return (await absorb(result), serverInverse.map(WYSIWYGReversal.wire))
@@ -483,7 +511,7 @@ final class WYSIWYGCanvasController {
         // call resolves to WebKit's `async throws` one instead.
         webView?.evaluateJavaScript(Self.modelUpdateScript(for: fresh), completionHandler: nil)
         await LogCenter.shared.append(
-            source: "wysiwyg", stream: .stdout,
+            source: "wysiwyg", level: .info,
             text: "page changed outside the editor (\(previousVersion) → \(fresh.version)); canvas updated")
         await runQualityGates(model: fresh)
     }
@@ -730,6 +758,7 @@ final class WYSIWYGCanvasController {
     /// A refused insert shows the same message on the canvas as a refused drop, and is logged. It
     /// can be a site whose `blocks.manifest.json` has no block with this name.
     func insertBlock(_ item: WYSIWYGSlashMenuItem, logCenter: LogCenter = .shared) async {
+        if item.id == WYSIWYGSlashMenuItems.equationID { return await editEquation(logCenter: logCenter) }
         await addBlock(item.block, logCenter: logCenter)
     }
 
@@ -748,7 +777,7 @@ final class WYSIWYGCanvasController {
             dismissDropFailure()
         case .rejected(let reason, let message, _):
             await logCenter.append(
-                source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
+                source: WYSIWYGImageAssetIngestor.logSource, level: .error,
                 text: "insert of \(name) was refused: \(reason.rawValue) — \(message ?? "no detail")")
             reportDropFailure(WYSIWYGDropFailure.refused(reason: reason, message: message, subject: .block))
         }
@@ -979,6 +1008,19 @@ final class WYSIWYGCanvasController {
         }
     }
 
+    /// Edit ▸ Select Parent: the part of the page around the selected one, which ends an edit in its text.
+    /// The page does it, because it knows which blocks it shows. Beeps when there is none.
+    func selectParent() {
+        guard let webView else { return }
+        focusCanvas()
+        Task {
+            let reply = try? await webView.callAsyncJavaScript(
+                "return window.__anglesiteWysiwygKeyboardNav?.selectParent() ?? false",
+                arguments: [:], in: nil, contentWorld: .page)
+            if reply as? Bool != true { NSSound.beep() }
+        }
+    }
+
     private func parent(of blockId: BlockId) -> BlockNode? {
         locate(blockId).flatMap { model.blocks[$0.parentId] }
     }
@@ -1017,12 +1059,40 @@ final class WYSIWYGCanvasController {
     /// The formats that all of the selected text has, for the check marks in the Format menu.
     private(set) var selectionFormats: Set<WYSIWYGTextBar.Format> = []
 
+    /// How far a rewrite of the selected text is, for Edit ▸ Rewrite. `nil` when no text is selected.
+    private(set) var rewriteStage: RewriteStage?
+
+    enum RewriteStage {
+        case ready, writing, suggested
+    }
+
+    /// The items of Edit ▸ Rewrite. They do what the bar over the text does, which the keyboard can't reach.
+    func rewrite(_ action: WYSIWYGTextBar.Action) {
+        textBar.perform(action)
+    }
+
     /// Shows, updates or closes the bar. Called by `PreviewView` for each message.
     func updateTextBar(_ update: WYSIWYGTextBar.Update) {
         guard let webView else { return textBar.close() }
         guard textBar.update(update, in: webView) else { return }
         let formats = update.state?.formats ?? []
         if formats != selectionFormats { selectionFormats = formats }
+        let stage = update.state.map { RewriteStage($0.phase) }
+        if stage != rewriteStage { rewriteStage = stage }
+    }
+
+    /// How the selected text looks, for the check marks in Format ▸ Text. `nil` when the selected block
+    /// can't have an alignment, such as a picture.
+    private(set) var textLayout: WYSIWYGTextLayout.State?
+    @ObservationIgnored private var textLayoutRevision = -Double.infinity
+    /// The last change of the selected text's layout or style (`WYSIWYGTextStyle.swift`).
+    @ObservationIgnored var layoutChange: Task<Void, Never>?
+
+    /// Takes one `text-layout` message. An older one that comes last is ignored.
+    func updateTextLayout(_ update: WYSIWYGTextLayout.Update) {
+        guard update.revision > textLayoutRevision else { return }
+        textLayoutRevision = update.revision
+        if update.state != textLayout { textLayout = update.state }
     }
 
     /// For when the page goes away with the list or the bar open, because then it can't say that it
@@ -1031,6 +1101,8 @@ final class WYSIWYGCanvasController {
         slashMenu.close()
         textBar.close()
         selectionFormats = []
+        textLayout = nil
+        rewriteStage = nil
     }
 
     /// Presents Format ▸ Add Link…'s address popover (#2216). See `WYSIWYGLinkPopoverPresenter`.
@@ -1052,6 +1124,53 @@ final class WYSIWYGCanvasController {
         guard let webView else { return }
         textBar.close()
         Task { await linkPopover.presentValue(kind, in: webView) }
+    }
+
+    /// Whether the Equation sheet is open.
+    @ObservationIgnored
+    private var isEditingEquation = false
+
+    /// Insert ▸ Equation…, and a double click or Return on a formula. The sheet changes the formula that is
+    /// selected, or adds one: at the caret, or as a new paragraph where no text is being edited.
+    /// - Parameters:
+    ///   - blockId: The formula, when it is a block of its own.
+    ///   - place: Where a new one goes, for a drop from the block palette.
+    func editEquation(
+        _ blockId: BlockId? = nil, at place: BlockModel.Place? = nil, logCenter: LogCenter = .shared
+    ) async {
+        guard !isEditingEquation, let webView, let window = webView.window else { return }
+        isEditingEquation = true
+        defer { isEditingEquation = false }
+        closeFloatingPanels()
+        let block = place == nil ? blockId ?? (isEditingText ? nil : selectedBlockId) : nil
+        if let block, let old = model.blocks[block]?.math {
+            guard let new = await EquationSheetPresenter.ask(old, isBlock: true, over: window) else { return }
+            guard let op = model.replacingFormula(model.blocks[block] == nil ? selectedBlockId ?? block : block, with: new) else { return NSSound.beep() }
+            return await reportInsert(of: "math", await submitAndSelectNew(op), logCenter: logCenter)
+        }
+        var context: WYSIWYGFormulaEdit.Context?
+        if place == nil {
+            let reply = try? await webView.callAsyncJavaScript(
+                WYSIWYGFormulaEdit.beginScript, arguments: [:], in: nil, contentWorld: .page)
+            context = WYSIWYGFormulaEdit.Context(jsReply: reply)
+        }
+        let new = await EquationSheetPresenter.ask(context?.source, isBlock: context?.isAlone ?? true, over: window)
+        window.makeFirstResponder(webView)
+        let paragraph = WYSIWYGSlashMenuItem.Block(kind: .text, componentName: "p", math: new)
+        guard let context else {
+            guard new != nil else { return }
+            guard let place else { return await addBlock(paragraph, logCenter: logCenter) }
+            return await reportInsert(of: "math", await insertBlock(paragraph, at: place), logCenter: logCenter)
+        }
+        guard let new else {
+            _ = try? await webView.evaluateJavaScript(WYSIWYGLinkEdit.cancelScript)
+            return
+        }
+        let result = try? await webView.callAsyncJavaScript(
+            WYSIWYGFormulaEdit.commitScript, arguments: ["source": new], in: nil, contentWorld: .page)
+        if result as? String == WYSIWYGLinkEdit.CommitResult.applied.rawValue { return }
+        // The text changed under the sheet, such as after a reload. A new formula isn't lost.
+        if context.source == nil { await addBlock(paragraph, logCenter: logCenter) } else { NSSound.beep() }
     }
 
     /// Format ▸ Remove Link — unwraps the link under the caret or selection (#2216).
@@ -1080,6 +1199,48 @@ final class WYSIWYGCanvasController {
         // A new block has a temporary id until its op is answered.
         let selected = selectedBlockId.flatMap { model.blocks[$0]?.id }
         webView.evaluateJavaScript(Self.mountScript(for: model, displayNames: blockDisplayNames, selectedBlockId: selected, strings: WYSIWYGEngineStrings.table, slashMenuItems: slashMenuItems))
+        if let watchedStylesBlock { watchStyles(of: watchedStylesBlock) }
+    }
+
+    /// The styles of ``watchedStylesBlock``, as the page has them now. `nil` until the page says.
+    private(set) var matchedStyles: MatchedStylesReport?
+    /// The block whose styles the page reports, and reports again when they change.
+    @ObservationIgnored private(set) var watchedStylesBlock: BlockId?
+
+    /// Asks the page for the styles of a block, now and at each change.
+    func watchStyles(of blockId: BlockId) {
+        if blockId != watchedStylesBlock { matchedStyles = nil }
+        watchedStylesBlock = blockId
+        webView?.evaluateJavaScript("window.__anglesiteWysiwygMount?.watchStyles(\(Self.jsStringLiteral(blockId)))", completionHandler: nil)
+    }
+
+    /// Ends ``watchStyles(of:)``. Does nothing when another block has taken its place.
+    func stopWatchingStyles(of blockId: BlockId) {
+        guard blockId == watchedStylesBlock else { return }
+        watchedStylesBlock = nil
+        matchedStyles = nil
+        webView?.evaluateJavaScript("window.__anglesiteWysiwygMount?.watchStyles(null)", completionHandler: nil)
+    }
+
+    func receive(_ report: MatchedStylesReport) {
+        // A message about the block before this one can come late.
+        if report.block == watchedStylesBlock { matchedStyles = report }
+    }
+
+    /// Shows a value on a block without writing it. `nil` takes it off again.
+    func previewStyle(_ property: String, _ value: String?, on blockId: BlockId) {
+        let arguments = [blockId, property].map(Self.jsStringLiteral) + [value.map(Self.jsStringLiteral) ?? "null"]
+        webView?.evaluateJavaScript(
+            "window.__anglesiteWysiwygMount?.previewStyle(\(arguments.joined(separator: ", ")))", completionHandler: nil)
+    }
+
+    /// Where the values of a block come from now. `nil` with no page to ask.
+    private func styleCascade(of blockId: BlockId) async -> StyleCascade? {
+        guard let catalog = ComponentEditorModel.bundledCSSProperties, let webView,
+              var body = (try? await webView.evaluateJavaScript(
+                "window.__anglesiteWysiwygMount?.styleReport(\(Self.jsStringLiteral(blockId)))")) as? [String: Any] else { return nil }
+        body["type"] = MatchedStylesReport.messageType
+        return (try? MatchedStylesReport.decode(from: body).get()).map { StyleCascade(report: $0, catalog: catalog) }
     }
 
     /// Lets an op see that the page was loaded again while it was in flight.
@@ -1178,7 +1339,7 @@ final class WYSIWYGCanvasController {
         lastQualityGateResult = result
         pushQualityFindings(result.findings)
         for category in result.failedCategories {
-            await LogCenter.shared.append(source: "quality-gates", stream: .stderr, text: "\(category.rawValue) checker failed for \(model.path)")
+            await LogCenter.shared.append(source: "quality-gates", level: .warn, text: "\(category.rawValue) checker failed for \(model.path)")
         }
     }
 
@@ -1199,9 +1360,8 @@ final class WYSIWYGCanvasController {
     }
 
     /// Escapes a Swift string into a double-quoted JS string literal for `evaluateJavaScript`
-    /// interpolation — mirrors `ComponentStyleInspectorPane.jsStringLiteral`, needed here too
-    /// since `href` (a future link-URL prompt's user input) isn't safe to interpolate raw.
-    private static func jsStringLiteral(_ value: String) -> String {
+    /// interpolation: what an owner types isn't safe to interpolate raw.
+    nonisolated static func jsStringLiteral(_ value: String) -> String {
         let escaped = value
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
@@ -1274,11 +1434,12 @@ extension WYSIWYGCanvasController: WYSIWYGBlockTextAccess {
     /// Replaces the block's rich text with a single plain-text run (see plan Global Constraints
     /// on formatting loss — a chat-driven whole-block rewrite has no selection-scoped DOM to
     /// mutate the way the canvas toolbar's `applyTextReplacement` does, so this always replaces
-    /// the block's entire content).
+    /// the block's entire content). A text that lost a formula isn't submitted.
     func submitRewrite(blockId: String, newText: String) async -> Bool {
         guard let node = model.blocks[blockId] else { return false }
-        let runs = RichTextRun.plain(newText)
-        let result = await submit(.editText(blockId: blockId, runs: runs, previousRuns: node.richText ?? []))
+        let previous = node.richText ?? []
+        guard let runs = RichTextRun.plain(newText, keepingFormulasOf: previous) else { return false }
+        let result = await submit(.editText(blockId: blockId, runs: runs, previousRuns: previous))
         if case .applied = result { return true }
         return false
     }
@@ -1303,26 +1464,29 @@ extension WYSIWYGCanvasController: WYSIWYGBlockTextAccess {
         return false
     }
 
+    func submitStyle(blockId: String, property: String, value: String) async -> Bool {
+        await submitStyle(blockId: blockId, property: property, value: value, when: .always)
+    }
+
+    /// Whether the element can get a style that only it has.
+    func canStyle(blockId: String) async -> Bool {
+        guard model.selectedElement(blockId)?.isPlainElement == true else { return false }
+        return await canSetAttribute(blockId: blockId, name: "class")
+    }
+
     /// A rule for the element's own class, in the page's `<style>`. The element gets a class when it
     /// has none that is only its own: a rule for a shared class would change other elements too.
     ///
-    /// Both edits go through `apply(_:)`, which registers no undo step. The chat's suggestion takes a
-    /// snapshot of the page's file, and that is the one ⌘Z step.
-    func submitStyle(blockId: String, property: String, value: String) async -> Bool {
-        guard model.selectedElement(blockId)?.isPlainElement == true,
-              await canSetAttribute(blockId: blockId, name: "class"), let node = model.blocks[blockId]
-        else { return false }
+    /// Both edits go through `apply(_:)`, which registers no undo step. The caller takes a snapshot of
+    /// the page's file, and that is the one ⌘Z step.
+    func submitStyle(blockId: String, property: String, value: String, when condition: StyleCondition) async -> Bool {
+        guard await canStyle(blockId: blockId), let node = model.blocks[blockId],
+              let page = await stylesOfPage() else { return false }
+        let cascade = await styleCascade(of: blockId)
         let previous = node.props["class"] ?? .null
-        let marker: String
-        var addedMarker = false
-        var rule: ComponentModel.StyleRule?
-        if let own = model.ownStyleClass(of: blockId) {
-            marker = own
-            guard let page = try? await nodeSourceClient?.fetch(path: model.path), page.version == model.version
-            else { return false }
-            rule = page.styles.last { $0.selector == ".\(own)" && $0.media == nil }
-        } else {
-            marker = BlockModel.newStyleClass()
+        let own = model.ownStyleClass(of: blockId)
+        let marker = own ?? BlockModel.newStyleClass()
+        if own == nil {
             let classes: String
             switch previous {
             case .string(let current): classes = "\(current) \(marker)"
@@ -1332,29 +1496,75 @@ extension WYSIWYGCanvasController: WYSIWYGBlockTextAccess {
             guard case .applied = await apply(.op(.setProp(
                 blockId: blockId, propName: "class", value: .string(classes), previousValue: previous))).result
             else { return false }
-            addedMarker = true
         }
-        let edit = if let rule {
+        // No rule has a new class, so the rules from before it still say where the change goes.
+        let style = PageElementStyle(marker: own, page: page, condition: condition)
+        let target = style.target(for: property, marker: marker, cascade: cascade)
+        let edit = if let index = target.ruleIndex {
             ComponentStyleEditBuilder.setStyleProperty(
                 id: UUID().uuidString, path: model.path, baseVersion: model.version,
-                ruleSpan: [rule.span.start, rule.span.end], property: property, value: value)
+                ruleSpan: [page.styles[index].span.start, page.styles[index].span.end],
+                property: page.styles[index].declarations.last { $0.property == property || isName($0.property, of: property) }?.property ?? property,
+                value: value)
         } else {
             ComponentStyleEditBuilder.addStyleRule(
-                id: UUID().uuidString, path: model.path, baseVersion: model.version, selector: ".\(marker)", media: nil,
-                declarations: [(property: property, value: value)])
+                id: UUID().uuidString, path: model.path, baseVersion: model.version, selector: target.selector, media: nil,
+                atRules: target.atRules, declarations: [(property: property, value: value)])
         }
-        // The transport sends a `.wire` payload to the site as it is, which is what this edit needs too.
-        if let component = edit.component,
-           case .applied = await apply(.wire(WireInverse(op: edit.op, component: component))).result {
-            hasUncommittedOps = true
-            return true
-        }
-        if addedMarker {
+        if await applyStyleEdit(edit) { return true }
+        if own == nil {
             // Don't leave a class that no rule uses.
             _ = await apply(.op(.setProp(
                 blockId: blockId, propName: "class", value: previous,
                 previousValue: model.blocks[blockId]?.props["class"] ?? .null)))
         }
         return false
+    }
+
+    /// Takes a property out of the element's own rules for `condition`. Registers no undo step, as above.
+    func removeStyle(blockId: String, property: String, when condition: StyleCondition) async -> Bool {
+        guard let marker = model.ownStyleClass(of: blockId) else { return false }
+        var hasRemoved = false
+        // The element has up to two rules for one condition.
+        for _ in 0..<2 {
+            guard let page = await stylesOfPage(),
+                  let (target, written) = PageElementStyle(marker: marker, page: page, condition: condition)
+                    .target(setting: { $0 == property || isName($0, of: property) }),
+                  let span = target.ruleIndex.map({ page.styles[$0].span }) else { break }
+            guard await applyStyleEdit(ComponentStyleEditBuilder.removeStyleProperty(
+                id: UUID().uuidString, path: model.path, baseVersion: model.version,
+                ruleSpan: [span.start, span.end], property: written)) else { return false }
+            hasRemoved = true
+        }
+        return hasRemoved
+    }
+
+    /// The rules in the page's `<style>`. `nil` when the page has changed since ``model``.
+    func stylesOfPage() async -> ComponentModel? {
+        guard let page = try? await nodeSourceClient?.fetch(path: model.path), page.version == model.version else { return nil }
+        return page
+    }
+
+    /// Whether `written` is another name of `property`: `word-wrap` for `overflow-wrap`.
+    private func isName(_ written: String, of property: String) -> Bool {
+        ComponentEditorModel.bundledCSSProperties?[written]?.name == property
+    }
+
+    private func applyStyleEdit(_ edit: EditMessage) async -> Bool {
+        // The transport sends a `.wire` payload to the site as it is, which is what this edit needs too.
+        guard let component = edit.component,
+              case .applied = await apply(.wire(WireInverse(op: edit.op, component: component))).result else { return false }
+        hasUncommittedOps = true
+        return true
+    }
+}
+
+extension WYSIWYGCanvasController.RewriteStage {
+    init(_ phase: WYSIWYGTextBar.Phase) {
+        self = switch phase {
+        case .buttons, .failed: .ready
+        case .rewriting: .writing
+        case .preview: .suggested
+        }
     }
 }

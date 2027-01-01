@@ -8,6 +8,8 @@
  * namespace changed.
  */
 
+import { styleReport, watchSiteStyles } from "./style-report.js";
+
 const HARNESS_PREFIX = "/_anglesite/component/";
 const RING_CLASS = "anglesite-canvas-ring";
 const SCRUB_STYLE_ID = "anglesite-scrub";
@@ -56,13 +58,17 @@ export function installComponentCanvas(): void {
   // The app can switch the canvas between light and dark (Preview Appearance), and so can the Mac,
   // with no reload. The clicked element's colors may then be different, so report them again.
   window.matchMedia?.("(prefers-color-scheme: dark)").addEventListener("change", () => {
-    if (reportedElement?.isConnected) reportComputedStyles(reportedElement);
+    reportStylesAgain();
   });
+  styleObserver ??= watchSiteStyles(reportStylesAgain);
   (window as unknown as Record<string, unknown>).anglesiteCanvas = {
     highlight(line: number, column: number): void {
       clearRing();
       const el = findByLoc(line, column);
-      if (el) drawRing(el);
+      if (!el) return;
+      drawRing(el);
+      // A click already said it. A selection in the outline, or after a reload, has not.
+      if (el !== reportedElement) reportStyles(el);
     },
     clear: clearRing,
     scrub,
@@ -175,15 +181,16 @@ function onClick(event: MouseEvent): void {
     line: loc?.line ?? null,
     column: loc?.column ?? null,
   });
-  reportComputedStyles(target);
+  reportStyles(target);
   clearRing();
   drawRing(target);
 }
 
-/** The element whose computed styles the inspector shows: the last one clicked. */
+/** The element whose styles the inspector shows: the last one clicked. */
 let reportedElement: Element | null = null;
+let styleObserver: MutationObserver | null = null;
 
-function reportComputedStyles(el: Element): void {
+function reportStyles(el: Element): void {
   reportedElement = el;
   const computed = getComputedStyle(el);
   const styles: Record<string, string> = {};
@@ -191,6 +198,11 @@ function reportComputedStyles(el: Element): void {
     styles[property] = computed.getPropertyValue(property);
   }
   post({ type: "anglesite:computed-styles", styles });
+  post({ type: "anglesite:matched-styles", ...styleReport(el, sourceLoc) });
+}
+
+function reportStylesAgain(): void {
+  if (reportedElement?.isConnected) reportStyles(reportedElement);
 }
 
 function drawRing(el: Element): void {

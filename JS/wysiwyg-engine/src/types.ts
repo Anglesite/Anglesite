@@ -17,12 +17,20 @@ export type ValueKind = "time" | "ruby";
 
 export interface RichTextRun {
   /** `"break"` is a line break inside the block (`<br>`); its `text` is `"\n"`. `"wbr"` is a place where a
-   *  long word can break; its `text` is a zero-width space, which is the same thing as a character. */
-  kind: "text" | "link" | "break" | "wbr" | ValueKind | FormatKind;
+   *  long word can break; its `text` is a zero-width space, which is the same thing as a character.
+   *  `"math"` is a formula; its `text` is the character that stands for an object in a text. */
+  kind: "text" | "link" | "break" | "wbr" | "math" | ValueKind | FormatKind;
   text: string;
   /** The date and time of a `"time"` in the form that computers read, empty where it has none, or the
-   *  reading of a `"ruby"`, which isn't part of its `text`. */
+   *  reading of a `"ruby"`, which isn't part of its `text`. Of a `"math"`, the whole `<math>` element, as
+   *  the page's file has it. */
   value?: string;
+  /** Only for a `"ruby"`: `"pair"` when its text and reading are in the same `<ruby>` as those of the run
+   *  before it, as with a reading for each character. `"ruby"` when it is a new `<ruby>` right after one
+   *  with the same reading, which a list of runs doesn't show. */
+  start?: "pair" | "ruby";
+  /** Only for a `"ruby"`: the two `<rp>` around its reading, for a reader that can't show it over the text. */
+  brackets?: [string, string];
   /** Only meaningful when kind === "link". */
   href?: string;
   children?: RichTextRun[];
@@ -76,6 +84,9 @@ export interface BlockNode {
    *  text edit would lose (a component, a live value, …). Return on it explains why, in place of
    *  starting an edit (#2393). Mirrors Swift's `BlockNode.textLocked`. */
   textLocked?: boolean;
+  /** The source of a `<math>` that isn't in a text, which the host's Equation sheet changes. Mirrors
+   *  Swift's `BlockNode.math`. */
+  math?: string;
   /** `true` when the source has an HTML comment between this block and the one before it, which
    *  joining the two would delete (#2831). Mirrors Swift's `BlockNode.commentBefore`. */
   commentBefore?: boolean;

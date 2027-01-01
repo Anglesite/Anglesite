@@ -96,5 +96,31 @@ struct ComponentStyleEditBuilderTests {
             return
         }
         #expect(component["media"] == .string("(min-width: 768px)"))
+        #expect(component["atRules"] == nil)
+    }
+
+    @Test("addStyleRule includes all the at-rules around a rule")
+    func addStyleRuleWithAtRules() {
+        let message = ComponentStyleEditBuilder.addStyleRule(
+            id: "6", path: "src/components/Card.astro", baseVersion: "sha256:abc123456789", selector: "h2", media: nil,
+            atRules: [.init(name: "layer", prelude: "block"), .init(name: "media", prelude: "print")], declarations: [])
+        guard case .object(let component)? = message.component else {
+            Issue.record("expected component object")
+            return
+        }
+        #expect(component["atRules"] == .array([
+            .object(["name": .string("layer"), "prelude": .string("block")]), .object(["name": .string("media"), "prelude": .string("print")]),
+        ]))
+
+        // One media query goes in the field that each edit server knows.
+        let simple = ComponentStyleEditBuilder.addStyleRule(
+            id: "7", path: "src/components/Card.astro", baseVersion: "sha256:abc123456789", selector: "h2", media: nil,
+            atRules: [.init(name: "media", prelude: "print")], declarations: [])
+        guard case .object(let fields)? = simple.component else {
+            Issue.record("expected component object")
+            return
+        }
+        #expect(fields["media"] == .string("print"))
+        #expect(fields["atRules"] == nil)
     }
 }

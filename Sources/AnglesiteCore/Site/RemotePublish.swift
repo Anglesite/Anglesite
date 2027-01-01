@@ -38,8 +38,8 @@ public enum RemotePublishUpdate: Codable, Sendable, Equatable {
     /// The publish reached a step: an ``OperationProgress`` phase, such as `"building"`.
     /// ``DeployPanelProgress/step(currentMilestonePhase:milestoneInProgress:)`` names it.
     case step(phase: String)
-    /// One line of the publish's own output, exactly as it was written.
-    case log(text: String, isError: Bool)
+    /// One line of the publish's own output, exactly as it was written, and its level.
+    case log(text: String, level: ConsoleLevel)
     /// The publish is over.
     case finished(RemotePublishOutcome)
 }

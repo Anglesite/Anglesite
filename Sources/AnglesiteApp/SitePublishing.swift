@@ -356,7 +356,7 @@ final class SitePublishing {
                 await resumeNow(publishingSiteFiles: created != nil)
             case .failure(.failed(let reason)):
                 await LogCenter.shared.append(
-                    source: "publish:\(site.id)", stream: .stderr,
+                    source: "publish:\(site.id)", level: .error,
                     text: "couldn't put the site's files back to \(commit): \(reason)")
                 resumeFailureMessage = String(localized: "Your pages couldn't be put back to that version. Nothing was lost, and publishing is still paused.")
             }
@@ -428,7 +428,7 @@ final class SitePublishing {
         // §3 step 1: never go back unpaused, or a waiting edit would publish over the version.
         guard isPublishingPaused else {
             await LogCenter.shared.append(
-                source: "deploy:\(site.id)", stream: .stderr,
+                source: "deploy:\(site.id)", level: .error,
                 text: "couldn't go back: automatic publishing couldn't be paused first (it hasn't started yet)")
             return .failed
         }

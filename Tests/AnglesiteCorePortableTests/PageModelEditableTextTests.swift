@@ -88,6 +88,98 @@ struct PageModelEditableTextTests {
         #expect(try JSONDecoder().decode([RichTextRun].self, from: JSONEncoder().encode(text)) == text)
     }
 
+    private static let square = "<math  alttext='{x}'><msup><mi>x</mi><mn>2</mn></msup></math>"
+
+    @Test("a formula goes to the page and back with its source as it was, with the link and the format on it")
+    func formulaRoundTrip() throws {
+        let runs: [PageModel.TextRun] = [.init(text: "So "), .init(text: "\u{FFFC}", marks: ["strong"], href: "/math", math: Self.square)]
+        let text = try #require(PageModelBlockAdapter.adapt(page([node("n1", .element, tag: "p", runs: runs)])).blocks["n1"]?.richText)
+        #expect(text[1].children?.first?.children?.first == RichTextRun(kind: .math, text: "\u{FFFC}", value: Self.square))
+        let wire = try JSONEncoder().encode(JSONValue.array(text.flatMap { ComponentStructureEditBuilder.wireRuns($0) }))
+        // A sidecar that doesn't know formulas writes the text of the run, which is then the LaTeX.
+        let sent: [PageModel.TextRun] = [runs[0], .init(text: "$x^2$", marks: ["strong"], href: "/math", math: Self.square)]
+        #expect(try JSONDecoder().decode([PageModel.TextRun].self, from: wire) == sent)
+        #expect(try JSONDecoder().decode([RichTextRun].self, from: JSONEncoder().encode(text)) == text)
+        #expect(RichTextRun.plainText(text) == "So $x^2$")
+        let copied = WYSIWYGBlockClipboardWriter.render(
+            BlockNode(id: "n1", kind: .text, componentName: "p", props: [:], slots: [:], sourceSpan: [0, 0], richText: text))
+        #expect(copied.plainText == "So $x^2$")
+        #expect(copied.html.hasSuffix("<math data-anglesite-mathml=\"&lt;math  alttext=&#39;{x}&#39;&gt;&lt;msup&gt;&lt;mi&gt;x&lt;/mi&gt;&lt;mn&gt;2&lt;/mn&gt;&lt;/msup&gt;&lt;/math&gt;\"  alttext='{x}'><msup><mi>x</mi><mn>2</mn></msup></math></strong></a></p>"))
+    }
+
+    @Test("a formula outside a text is one block, and its change puts the new source in its place")
+    func formulaBlock() throws {
+        let json = """
+            {"id":"n2","kind":"element","tag":"math","attrs":[],"span":[0,9],"children":[],"math":"<math><mi>x</mi></math>"}
+            """
+        let node = try JSONDecoder().decode(PageModel.Node.self, from: Data(json.utf8))
+        #expect(node.math == "<math><mi>x</mi></math>")
+        let block = BlockNode(id: "n2", kind: .element, componentName: "math", props: [:], slots: [:], sourceSpan: [0, 9], math: node.math)
+        let model = BlockModel(path: "src/pages/index.astro", version: "v1", rootIds: ["n2"], blocks: ["n2": block])
+        let op = try #require(model.replacingFormula("n2", with: Self.square))
+        #expect(model.replacingFormula("n1", with: Self.square) == nil)
+        let message = WYSIWYGOpTranslator.translate(op, requestId: "r", path: model.path, baseVersion: "v1", rootId: "n0")
+        guard case .object(let component)? = message.component else { Issue.record("no component"); return }
+        #expect(component["nodeIds"] == .array([.string("n2")]))
+        #expect(component["nodes"] == .array([.object(["kind": .string("raw"), "markup": .string(Self.square)])]))
+    }
+
+    @Test("a new formula with no text around it goes in a paragraph of its own")
+    func newFormula() throws {
+        let block = WYSIWYGSlashMenuItem.Block(kind: .text, componentName: "p", math: Self.square)
+        #expect(block.content().markup == "<p>\(Self.square)</p>")
+        #expect(block.newBlock().node.richText == [RichTextRun(kind: .math, text: "\u{FFFC}", value: Self.square)])
+        struct Sent: Decodable { var richText: [RichTextRun] }
+        #expect(try JSONDecoder().decode(Sent.self, from: JSONEncoder().encode(block)).richText == block.newBlock().node.richText)
+    }
+
+    @Test("a formula that LaTeX can't say is its letters and numbers in plain text")
+    func formulaWithoutLaTeX() {
+        let run = RichTextRun(kind: .math, text: "\u{FFFC}", value: "<math><mmultiscripts><mi>C</mi><mprescripts/><mn>6</mn><mn>14</mn></mmultiscripts></math>")
+        #expect(RichTextRun.plainText([run]) == "$C 6 14$")
+    }
+
+    @Test("a text that is written again keeps its formulas, or isn't saved")
+    func rewriteKeepsFormulas() {
+        let x = RichTextRun(kind: .math, text: "\u{FFFC}", value: Self.square)
+        let y = RichTextRun(kind: .math, text: "\u{FFFC}", value: "<math><mi>y</mi></math>")
+        let old = [RichTextRun(kind: .text, text: "So "), RichTextRun(kind: .strong, text: "\u{FFFC} \u{FFFC}", children: [x, RichTextRun(kind: .text, text: " "), y])]
+        #expect(RichTextRun.plainText(old) == "So $x^2$ $y$")
+        #expect(RichTextRun.plain("$y$ and\n$x^2$.", keepingFormulasOf: old) == [
+            y, RichTextRun(kind: .text, text: " and"), .lineBreak, x, RichTextRun(kind: .text, text: "."),
+        ])
+        #expect(RichTextRun.plain("Only $y$", keepingFormulasOf: old) == nil)
+        #expect(RichTextRun.plain("No formula", keepingFormulasOf: [RichTextRun(kind: .text, text: "Old")]) == RichTextRun.plain("No formula"))
+    }
+
+    @Test("each part of a ruby text keeps its reading on the page, in the file and in a copy")
+    func rubyParts() throws {
+        let runs: [PageModel.TextRun] = [
+            .init(text: "取", marks: ["strong"], ruby: "と", rp: ["(", ")"]), .init(text: "り", ruby: "", rubyStart: .pair),
+            .init(text: "日", ruby: "に"), .init(text: "二", marks: ["em"], ruby: "に", rubyStart: .ruby), .init(text: "本", ruby: "に"),
+        ]
+        let model = PageModelBlockAdapter.adapt(page([node("n1", .element, tag: "p", runs: runs)]))
+        let block = try #require(model.blocks["n1"])
+        let text = try #require(block.richText)
+        let wire = try JSONEncoder().encode(JSONValue.array(text.flatMap { ComponentStructureEditBuilder.wireRuns($0) }))
+        #expect(try JSONDecoder().decode([PageModel.TextRun].self, from: wire) == runs)
+        #expect(try JSONDecoder().decode([RichTextRun].self, from: JSONEncoder().encode(text)) == text)
+        #expect(WYSIWYGBlockClipboardWriter.render(block).html
+            == "<p><ruby><strong>取</strong><rp>(</rp><rt>と</rt><rp>)</rp>り<rt></rt></ruby><ruby>日<rt>に</rt></ruby><ruby><em>二</em>本<rt>に</rt></ruby></p>")
+        #expect(RichTextRun.Kind.known.contains("ruby-pairs"))
+    }
+
+    @Test("a part with two formats in it, as the page editor sends it, starts once")
+    func rubyPartWithFormats() {
+        let part = RichTextRun(kind: .ruby, text: "父母", value: "ふぼ", start: .pair, children: [
+            .init(kind: .strong, text: "父"), .init(kind: .text, text: "母"),
+        ])
+        #expect(ComponentStructureEditBuilder.wireRuns(part) == [
+            .object(["text": .string("父"), "marks": .array([.string("strong")]), "ruby": .string("ふぼ"), "rubyStart": .string("pair")]),
+            .object(["text": .string("母"), "marks": .array([]), "ruby": .string("ふぼ")]),
+        ])
+    }
+
     @Test func manifestBlockWithRunsKeepsItsOwnKind() {
         let badge = node(
             "n1", .component, tag: "Badge",

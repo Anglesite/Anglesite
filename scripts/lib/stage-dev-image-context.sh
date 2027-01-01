@@ -56,10 +56,14 @@ _version_ge() {
 # v1.18.0 (sidecar #507) lets a text have inline elements such as `sub` and `kbd`, which the Format
 # menu adds; an older sidecar refuses an edit with one, and the page shows the old text again.
 # v1.19.0 (sidecar #510) does the same for `b`, `i`, `time`, `ruby`, `bdi`, `bdo` and `wbr`.
+# v1.21.0 (sidecar #513) keeps a reading for each character in one `ruby`; an older sidecar writes
+# a `ruby` for each, and makes one of two with the same reading.
+# v1.22.0 (sidecar #514) keeps a formula in a text that the owner edits; an older sidecar writes its
+# LaTeX as text in place of it.
 # This is the oldest sidecar the app fully works with, not the CI sidecar pin in
 # .github/workflows/ci.yml: CI can pin a newer release without a change here. Raise it
 # only when an app feature stops working with an older sidecar.
-MIN_SIDECAR_VERSION="1.19.0"
+MIN_SIDECAR_VERSION="1.22.0"
 
 # Fails loud if the sidecar checkout at $1's package.json declares a version older than $2
 # ("x.y.z"). Without this, a too-old sidecar checkout bakes a broken MCP path into the staged

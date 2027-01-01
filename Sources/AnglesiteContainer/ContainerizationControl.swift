@@ -100,7 +100,7 @@ public struct ContainerizationControl: LocalContainerControl {
             // follows it failed) — it's already been removed from the registry by `reclaim`
             // above, so this instance now owns tearing it down. Never leave the user stuck on a
             // broken resume: fall through to a normal cold boot.
-            onOutput("[resume] resuming the paused VM failed; falling back to a cold boot", .stderr)
+            onOutput(ConsoleLevel.warn.marking("[resume] resuming the paused VM failed; falling back to a cold boot"), .stderr)
             await PausedContainerRegistry.teardown(paused, siteID: siteID)
         }
 
@@ -525,7 +525,7 @@ public struct ContainerizationControl: LocalContainerControl {
             kernelURL = try BundledImage.kernelURL()
             initfsLayoutURL = try BundledImage.initfsLayoutURL()
         } catch {
-            onOutput("[boot] artifact resolution failed: \(error)", .stderr)
+            onOutput(ConsoleLevel.error.marking("[boot] artifact resolution failed: \(error)"), .stderr)
             throw LocalContainerError.imageUnavailable("\(error)")
         }
 
@@ -598,13 +598,13 @@ public struct ContainerizationControl: LocalContainerControl {
                     onOutput("[boot] reclaimed \(deleted.count) orphaned image blob(s), \(freedText)", .stdout)
                 }
             } catch {
-                onOutput("[boot] orphaned-blob cleanup failed (will retry next boot): \(error)", .stderr)
+                onOutput(ConsoleLevel.warn.marking("[boot] orphaned-blob cleanup failed (will retry next boot): \(error)"), .stderr)
             }
         } catch {
             // Unpacking may have created partial ext4 files before failing; don't leak them.
             try? FileManager.default.removeItem(at: rootfsURL)
             try? FileManager.default.removeItem(at: initfsURL)
-            onOutput("[boot] image import/unpack failed: \(error)", .stderr)
+            onOutput(ConsoleLevel.error.marking("[boot] image import/unpack failed: \(error)"), .stderr)
             // An unpack that stopped says nothing about the image, so the owner gets "try again" and
             // not "install Anglesite again".
             if error is RootfsTemplateStore.Stalled { throw LocalContainerError.bootFailed("\(error)") }
@@ -696,9 +696,9 @@ public struct ContainerizationControl: LocalContainerControl {
                 timeout: Self.vmBootTimeout,
                 timeoutError: timeoutError,
                 onLateSuccess: { lateContainer in
-                    onOutput(
+                    onOutput(ConsoleLevel.warn.marking(
                         "[boot] VM finished booting after its \(Self.vmBootTimeout) timeout already failed "
-                        + "this request; stopping it now to avoid an orphaned VM", .stderr)
+                        + "this request; stopping it now to avoid an orphaned VM"), .stderr)
                     Task {
                         await self.stopBareContainer(lateContainer, siteID: siteID)
                         // If `container.stop()` failed inside (it's best-effort `try?`), the VM is
@@ -734,7 +734,7 @@ public struct ContainerizationControl: LocalContainerControl {
         } catch {
             let errorDescription = "\(error)"
             let diagnostic = VmnetFailureRecovery.message(for: errorDescription) ?? errorDescription
-            onOutput("[boot] VM boot failed: \(diagnostic)", .stderr)
+            onOutput(ConsoleLevel.error.marking("[boot] VM boot failed: \(diagnostic)"), .stderr)
             // A timeout leaves create/start running. Its operation releases on a late failure;
             // onLateSuccess stops the late VM and releases through stopBareContainer. Releasing
             // here would let another site reuse the address while that VM is still starting.
@@ -778,13 +778,13 @@ public struct ContainerizationControl: LocalContainerControl {
             try removeItem(url)
         } catch {
             let message = "could not remove stale \(label) ext4 artifact at \(url.path): \(error)"
-            onOutput("[boot] \(message)", .stderr)
+            onOutput(ConsoleLevel.error.marking("[boot] \(message)"), .stderr)
             throw LocalContainerError.imageUnavailable(message)
         }
 
         guard !fileExists(url.path) else {
             let message = "stale \(label) ext4 artifact still exists after removal at \(url.path)"
-            onOutput("[boot] \(message)", .stderr)
+            onOutput(ConsoleLevel.error.marking("[boot] \(message)"), .stderr)
             throw LocalContainerError.imageUnavailable(message)
         }
     }
@@ -1429,6 +1429,6 @@ final class EventRateLimiter: Sendable {
         }
 
         guard count <= 5 || count % 100 == 0 else { return }
-        onOutput("\(message) (occurrence #\(count))", .stderr)
+        onOutput(ConsoleLevel.warn.marking("\(message) (occurrence #\(count))"), .stderr)
     }
 }

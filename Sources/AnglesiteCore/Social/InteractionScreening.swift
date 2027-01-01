@@ -163,7 +163,7 @@ public struct InteractionScreener: Sendable {
         self.policy = policy
         self.now = now
         self.log = log ?? { text in
-            await LogCenter.shared.append(source: "InteractionScreener", stream: .stderr, text: text)
+            await LogCenter.shared.append(source: "InteractionScreener", level: .warn, text: text)
         }
     }
 

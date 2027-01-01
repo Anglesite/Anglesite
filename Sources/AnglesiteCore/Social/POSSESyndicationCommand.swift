@@ -189,7 +189,7 @@ public actor POSSESyndicationCommand {
                     await logError("\(platform) accepted \(entry.sourceFile), but source write-back failed: \(error.localizedDescription)", source: source)
                 }
                 await logCenter.append(
-                    source: source, stream: .stdout,
+                    source: source, level: .info,
                     text: "posse: syndicated \(entry.canonicalURL.absoluteString) to \(platform): \(syndicationURL.absoluteString)"
                 )
             }
@@ -225,14 +225,14 @@ public actor POSSESyndicationCommand {
             return nil
         case .failure(.tooLarge(let bytes)):
             await logCenter.append(
-                source: source, stream: .stdout,
+                source: source, level: .warn,
                 text: "posse: skipped bluesky thumb — \(bytes) bytes exceeds the 1 MB limit (no downscaling yet)"
             )
             return nil
-        case .failure(.unsupportedExtension(let ext)):
+        case .failure(.unsupportedFormat(let fileName)):
             await logCenter.append(
-                source: source, stream: .stdout,
-                text: "posse: skipped bluesky thumb — unrecognized image extension \"\(ext)\""
+                source: source, level: .warn,
+                text: "posse: skipped bluesky thumb — \(fileName) isn't a PNG, JPEG, GIF or WebP image"
             )
             return nil
         }
@@ -269,7 +269,7 @@ public actor POSSESyndicationCommand {
     }
 
     private func logError(_ message: String, source: String) async {
-        await logCenter.append(source: source, stream: .stderr, text: "posse: \(message)")
+        await logCenter.append(source: source, level: .warn, text: "posse: \(message)")
     }
 
     /// Production ``POSSEHTTPTransport``: `URLSession.shared`, failing on any non-HTTP response.

@@ -97,11 +97,10 @@ struct BackupDrawerView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 1) {
+                    let groups = model.logLines.namedGroups
                     ForEach(model.logLines) { line in
-                        Text(line.text)
+                        LogLineRow(line: line, groups: groups)
                             .font(.system(.caption, design: .monospaced))
-                            .foregroundStyle(line.stream == .stderr ? Color.red : Color.primary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
                             .id(line.id)
                     }
                     if model.logLines.isEmpty {

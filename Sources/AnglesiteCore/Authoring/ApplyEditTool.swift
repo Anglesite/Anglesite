@@ -201,7 +201,7 @@ public struct ApplyEditTool: Tool, Sendable {
             if mayNotApply, let preview {
                 // #2407: the card only warns, so the reason goes to the Debug pane.
                 await LogCenter.shared.append(
-                    source: "assistant:\(siteID)", stream: .stderr,
+                    source: "assistant:\(siteID)", level: .warn,
                     text: "Assistant edit check failed (\(preview.reason ?? "?")): \(preview.message ?? "no message"). "
                         + "The suggestion shows with a warning.")
             }
@@ -218,7 +218,7 @@ public struct ApplyEditTool: Tool, Sendable {
                     // The dry run didn't name this file, so the ⌘Z step doesn't cover it.
                     // Say so in the Debug pane.
                     await LogCenter.shared.append(
-                        source: "assistant:\(siteID)", stream: .stderr,
+                        source: "assistant:\(siteID)", level: .warn,
                         text: "Assistant edit landed in \(landedIn), not \(filePath); it has no Undo step.")
                 }
                 await holder.set(reply)

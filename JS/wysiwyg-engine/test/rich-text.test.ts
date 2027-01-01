@@ -2,7 +2,9 @@
 import { describe, it, expect, vi } from "vitest";
 import { FORMAT_KINDS,
   blockRuns,
+  charactersOf,
   runsFromElement,
+  sameRuns,
   plainText,
   DebouncedCommitter,
   findAncestorTag,
@@ -100,6 +102,29 @@ describe("runsFromElement", () => {
     expect(runsFromElement(root).map((run) => run.kind)).toEqual(["b", "i", "bdi", "bdo-rtl", "bdo-ltr", "text"]);
   });
 
+  it("reads each part of a <ruby>, and says where another one starts with the same reading", () => {
+    const root = setBody(`<ruby>取<rt>と</rt>り<rt></rt></ruby><em><ruby>日<rt>に</rt></ruby></em><ruby>二<rt>に</rt></ruby> <ruby>二<rt>に</rt></ruby><ruby>x</ruby>`);
+    const runs = runsFromElement(root);
+    expect(runs).toEqual([
+      { kind: "ruby", text: "取", value: "と" },
+      { kind: "ruby", text: "り", value: "", start: "pair" },
+      { kind: "em", text: "日", children: [{ kind: "ruby", text: "日", value: "に" }] },
+      { kind: "ruby", text: "二", value: "に", start: "ruby" },
+      { kind: "text", text: " " },
+      { kind: "ruby", text: "二", value: "に" },
+      { kind: "text", text: "x" },
+    ]);
+    const joined = structuredClone(runs);
+    delete joined[1]!.start;
+    expect(sameRuns(runs, structuredClone(runs))).toBe(true);
+    expect(sameRuns(runs, joined)).toBe(false);
+  });
+
+  it("splits a text in characters for a reading over each", () => {
+    expect(charactersOf("か\u3099 葛\u{E0100}城")).toEqual(["か\u3099 ", "葛\u{E0100}", "城"]);
+    expect(charactersOf(" 東京")).toEqual([" 東", "京"]);
+  });
+
   it("reads a date, a ruby text with its reading apart, and a word break", () => {
     const root = setBody(
       `<time datetime="2027-01-01">New <em>Year</em></time> <time>noon</time> <ruby>漢<rp>(</rp><rt>kan</rt><rp>)</rp></ruby> a<wbr>b`);
@@ -108,7 +133,7 @@ describe("runsFromElement", () => {
       { kind: "text", text: " " },
       { kind: "time", text: "noon", value: "" },
       { kind: "text", text: " " },
-      { kind: "ruby", text: "漢", value: "kan" },
+      { kind: "ruby", text: "漢", value: "kan", brackets: ["(", ")"] },
       { kind: "text", text: " a" },
       { kind: "wbr", text: "\u200b" },
       { kind: "text", text: "b" },
@@ -1093,6 +1118,72 @@ describe("RichTextEditor link edit hold (#2216)", () => {
     editor.beginValueEdit("ruby");
     editor.commitValueEdit("ruby", null);
     expect(el.innerHTML).toBe("東京 is big");
+  });
+
+  const TOKYO = `<ruby>東<rt>とう</rt>京<rt>きょう</rt></ruby>`;
+  const click = (el: Element) => el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+  it("gives each character its own reading, and keeps the formats of the text", async () => {
+    const { engine, editor, el } = setup("<strong>東</strong>京は大きい");
+    select(el.querySelector("strong")!.firstChild as Text, 0, 1);
+    const range = document.getSelection()!.getRangeAt(0);
+    range.setEnd(el.lastChild!, 1);
+    const context = editor.beginValueEdit("ruby");
+    expect(context).toMatchObject({ value: null, text: "東京", characters: ["東", "京"] });
+    expect(context).not.toHaveProperty("readings");
+    expect(editor.commitValueEdit("ruby", [{ text: "東", value: "とう" }, { text: "京", value: "きょう" }])).toBe("applied");
+    expect(el.querySelector("ruby")!.innerHTML).toBe("<strong>東</strong><rt>とう</rt>京<rt>きょう</rt>");
+    await vi.waitFor(() => expect(engine.modelSync.getBlock("t1")?.richText).toEqual([
+      { kind: "ruby", text: "東", value: "とう", children: [{ kind: "strong", text: "東" }] },
+      { kind: "ruby", text: "京", value: "きょう", start: "pair" },
+      { kind: "text", text: "は大きい" },
+    ]));
+  });
+
+  it("changes one of several readings, makes one of them, and takes them off", () => {
+    const { editor, el } = setup(`<ruby>東<rp>(</rp><rt>とう</rt><rp>)</rp>京<rp>[</rp><rt>きょう</rt><rp>]</rp></ruby>は`);
+    const ruby = el.querySelector("ruby")!;
+    click(ruby);
+    expect(editor.beginValueEdit("ruby")).toMatchObject({
+      value: "とうきょう", text: "東京", readings: [{ text: "東", value: "とう" }, { text: "京", value: "きょう" }],
+    });
+    editor.commitValueEdit("ruby", [{ text: "東", value: "ひがし" }, { text: "京", value: "きょう" }]);
+    expect(ruby.innerHTML).toBe("東<rp>(</rp><rt>ひがし</rt><rp>)</rp>京<rp>[</rp><rt>きょう</rt><rp>]</rp>");
+    click(ruby);
+    editor.beginValueEdit("ruby");
+    editor.commitValueEdit("ruby", "Tōkyō");
+    expect(ruby.innerHTML).toBe("東京<rp>(</rp><rt>Tōkyō</rt><rp>)</rp>");
+    click(ruby);
+    editor.beginValueEdit("ruby");
+    expect(editor.commitValueEdit("ruby", [{ text: "東", value: "" }, { text: "京", value: "" }])).toBe("removed");
+    expect(el.innerHTML).toBe("東京は");
+  });
+
+  it("changes nothing when the readings are for another text", () => {
+    const { editor, el } = setup(TOKYO);
+    click(el.querySelector("ruby")!);
+    editor.beginValueEdit("ruby");
+    expect(editor.commitValueEdit("ruby", [{ text: "大", value: "おお" }, { text: "阪", value: "さか" }])).toBe("stale");
+    expect(el.querySelector("ruby")!.innerHTML).toBe("東<rt>とう</rt>京<rt>きょう</rt>");
+  });
+
+  it("puts a format, a link or a date around all of a selected <ruby>, and takes it off again", () => {
+    const { editor, el } = setup(`${TOKYO}は`);
+    const html = () => el.innerHTML.replaceAll(` contenteditable="false"`, "");
+    click(el.querySelector("ruby")!);
+    editor.toggleFormat("strong");
+    expect(html()).toBe(`<strong>${TOKYO}</strong>は`);
+    editor.toggleFormat("strong");
+    expect(html()).toBe(`${TOKYO}は`);
+    click(el.querySelector("ruby")!);
+    editor.beginLinkEdit();
+    editor.commitLinkEdit("/tokyo");
+    expect(html()).toBe(`<a href="/tokyo">${TOKYO}</a>は`);
+    editor.unsetLink();
+    click(el.querySelector("ruby")!);
+    editor.beginValueEdit("time");
+    editor.commitValueEdit("time", "");
+    expect(html()).toBe(`<time>${TOKYO}</time>は`);
   });
 
   it("gives no date and no reading without words, over a line break, or in code", () => {

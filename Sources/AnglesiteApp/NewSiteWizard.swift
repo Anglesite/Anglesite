@@ -48,29 +48,8 @@ struct NewSiteWizard: View {
         }
     }
 
-    /// What the site is for. An EmDash site has no starter, because its articles come from EmDash, so
-    /// its owner reads here what EmDash does and goes on to the design.
-    @ViewBuilder private var chooserStep: some View {
-        if model.draft.siteKind == .emdash {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("A website for a team of writers").font(.title2.bold())
-                // Consequences for the owner's site, not mechanics (decision D1, #2050).
-                if model.connectsExistingEmDash {
-                    Text("Your writers keep signing in to your EmDash site as they do now. Its articles stay in EmDash, and the website shows them with the design you choose here, starting the first time you publish it.")
-                        .font(.callout).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else {
-                    Text("Your writers sign in to EmDash in their browser to write, edit, and publish articles. You keep the website's design here, and Anglesite sets up EmDash for you the first time you publish the website.")
-                        .font(.callout).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                EmDashSetupRow(model: model, signIn: emdashSignIn)
-            }
-            .padding(24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        } else {
-            StarterPicker(model: model, templateURL: templateURL, onOpen: goOn)
-        }
+    private var chooserStep: some View {
+        StarterPicker(model: model, emdashSignIn: emdashSignIn, templateURL: templateURL, onOpen: goOn)
     }
 
     private var themeStep: some View {
@@ -134,28 +113,6 @@ struct NewSiteWizard: View {
         }
     }
 
-    /// Who writes for the site (#2050): chosen once, at creation — the kind is recorded in the
-    /// package and can't be changed later, so it's asked here rather than in Website Settings.
-    private var siteKindPicker: some View {
-        Picker("Writers:", selection: $model.draft.siteKind) {
-            ForEach(NewSiteWizardModel.siteKindChoices, id: \.self) { kind in
-                Text(Self.siteKindLabel(kind)).tag(kind)
-            }
-        }
-        .pickerStyle(.menu)
-        .fixedSize()
-        .help("Who writes this website's articles. This can't be changed after the website is created.")
-        // `.help` isn't reliably announced by VoiceOver, so the can't-change caveat goes here too.
-        .accessibilityHint("Who writes this website's articles. This can't be changed after the website is created.")
-    }
-
-    private static func siteKindLabel(_ kind: AnglesitePackage.SiteKind) -> String {
-        switch kind {
-        case .emdash: return String(localized: "A team, in EmDash")
-        case .anglesite, .unrecognized: return String(localized: "Me, in Anglesite")
-        }
-    }
-
     @ViewBuilder private var footer: some View {
         HStack {
             if model.step == .building { Spacer() }
@@ -163,7 +120,6 @@ struct NewSiteWizard: View {
             // always reaches .done or .failed (failure shows Close below), so cancelling
             // mid-build would leak the in-flight work and the MAS security scope.
             if model.step != .building {
-                if model.step == .chooser { siteKindPicker }
                 Spacer()
                 Button("Cancel") { onCancel() }
                     .keyboardShortcut(.cancelAction)

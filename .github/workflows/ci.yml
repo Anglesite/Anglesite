@@ -61,6 +61,7 @@ jobs:
       wysiwyg: ${{ steps.filter.outputs.wysiwyg }}
       safariExt: ${{ steps.filter.outputs.safariExt }}
       importEngine: ${{ steps.filter.outputs.importEngine }}
+      cssProperties: ${{ steps.filter.outputs.cssProperties }}
       emdashGate: ${{ steps.filter.outputs.emdashGate }}
       template: ${{ steps.filter.outputs.template }}
       helpBook: ${{ steps.filter.outputs.helpBook }}
@@ -127,7 +128,7 @@ jobs:
             return 1
           }
 
-          swift=false; swiftMac=false; swiftMacApp=false; swiftMacTsan=false; swiftMacTest=false; swiftPackages=false; modelStream=false; wysiwyg=false; safariExt=false; importEngine=false; emdashGate=false; template=false; helpBook=false; workers=false; docsIndex=false
+          swift=false; swiftMac=false; swiftMacApp=false; swiftMacTsan=false; swiftMacTest=false; swiftPackages=false; modelStream=false; wysiwyg=false; safariExt=false; importEngine=false; cssProperties=false; emdashGate=false; template=false; helpBook=false; workers=false; docsIndex=false
           # `swift` is the broad group: it gates the Linux and lint lanes, which start at once on
           # ubuntu runners, so over-triggering them is cheap. The four groups below gate the four
           # macOS lanes, which share five runner slots with every other PR, so they list only
@@ -181,20 +182,21 @@ jobs:
           # The Linux lane's pin-cloudflare-canonical-image.test.sh compares this digest with the
           # Swift pin, so a commit that changes only the digest must start the lane (#1291).
           matches 'container/CANONICAL_IMAGE_DIGEST' && swift=true
-          matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Template/**' 'Resources/Attributions/**' 'scripts/**' 'container/install-sidecar-deps*' 'packaging/flatpak/**' '.github/workflows/ci.yml' && swift=true
+          matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Template/**' 'Resources/Attributions/**' 'Resources/CSSProperties/**' 'scripts/**' 'container/install-sidecar-deps*' 'packaging/flatpak/**' '.github/workflows/ci.yml' && swift=true
           matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Assets-iOS.xcassets/**' 'scripts/check-xcodeproj-sync.sh' 'scripts/refresh-xcodeproj.sh' 'scripts/build-wysiwyg-engine.sh' 'scripts/build-import-engine.sh' '.github/workflows/ci.yml' && swiftMac=true
           matches 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Assets.xcassets/**' 'Resources/Assets-iOS.xcassets/**' 'Resources/Template/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/ci-swift-packages.sh' 'scripts/annotate-swift-log.sh' 'scripts/swift-test.sh' 'scripts/lib/live-model-tests.sh' 'scripts/check-test-userdefaults-leak.sh' '.github/workflows/ci.yml' && swiftMacApp=true
           matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/ci-swift-packages.sh' 'scripts/annotate-swift-log.sh' 'scripts/test-concurrency-tsan.sh' 'scripts/check-test-userdefaults-leak.sh' '.github/workflows/ci.yml' && swiftMacTsan=true
           # SiteHelpTopicsBookTests builds the help's topics and asks them questions.
-          matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Assets.xcassets/**' 'Resources/Assets-iOS.xcassets/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/ci-swift-packages.sh' 'scripts/annotate-swift-log.sh' 'scripts/check-test-userdefaults-leak.sh' 'Resources/Template/**' 'Resources/Attributions/**' 'Resources/Fonts/**' 'scripts/node-version.txt' 'scripts/lib/timing-sensitive-tests.sh' 'scripts/lib/live-model-tests.sh' 'scripts/generate-npm-attributions.mjs' 'scripts/generate-container-attributions.sh' 'scripts/attributions-overrides.json' 'scripts/generate-swift-attributions.sh' 'scripts/generate-swift-attributions.test.sh' 'scripts/test-timing-sensitive.sh' 'scripts/swift-test.sh' 'scripts/build-industry-help.py' 'Resources/Anglesite.help/Contents/Resources/en.lproj/data/**' 'scripts/worker-catalog.lock.json' 'scripts/check-emdash-overlay.sh' 'container/install-sidecar-deps.sh' 'container/install-sidecar-deps.test.sh' '.github/workflows/ci.yml' && swiftMacTest=true
+          matches_outside_app 'Package.swift' 'Package.resolved' 'project.yml' 'Sources/**' 'Tests/**' 'Resources/Assets.xcassets/**' 'Resources/Assets-iOS.xcassets/**' 'scripts/ci-stable-source-mtimes.sh' 'scripts/ci-swift-packages.sh' 'scripts/annotate-swift-log.sh' 'scripts/check-test-userdefaults-leak.sh' 'Resources/Template/**' 'Resources/Attributions/**' 'Resources/Fonts/**' 'Resources/CSSProperties/**' 'Resources/PageCheck/**' 'scripts/node-version.txt' 'scripts/lib/timing-sensitive-tests.sh' 'scripts/lib/live-model-tests.sh' 'scripts/generate-npm-attributions.mjs' 'scripts/generate-container-attributions.sh' 'scripts/attributions-overrides.json' 'scripts/generate-swift-attributions.sh' 'scripts/generate-swift-attributions.test.sh' 'scripts/test-timing-sensitive.sh' 'scripts/swift-test.sh' 'scripts/build-industry-help.py' 'Resources/Anglesite.help/Contents/Resources/en.lproj/data/**' 'scripts/worker-catalog.lock.json' 'scripts/check-emdash-overlay.sh' 'container/install-sidecar-deps.sh' 'container/install-sidecar-deps.test.sh' '.github/workflows/ci.yml' && swiftMacTest=true
           if [ "$swiftMacTest" = true ] && ! matches '.github/workflows/ci.yml'; then swiftMacApp=false; fi
           # Two steps of build-test read these: what decides the app-binary attributions manifest, and
           # the code whose crash the ten rounds of "abandoning a generate stream" are there to find.
-          matches 'Package.swift' 'Package.resolved' 'Resources/Attributions/app-binary.json' 'Resources/Fonts/**' 'scripts/attributions-overrides.json' 'scripts/generate-swift-attributions.sh' '.github/workflows/ci.yml' && swiftPackages=true
+          matches 'Package.swift' 'Package.resolved' 'Resources/Attributions/app-binary.json' 'Resources/Fonts/**' 'Resources/CSSProperties/**' 'Resources/PageCheck/**' 'scripts/attributions-overrides.json' 'scripts/generate-swift-attributions.sh' '.github/workflows/ci.yml' && swiftPackages=true
           matches 'Sources/AnglesiteCore/AI/FoundationModelAssistant*' 'Sources/AnglesiteCore/Container/TextStreamRelay.swift' 'Tests/AnglesiteCoreTests/FoundationModelAssistantTests.swift' && modelStream=true
-          matches 'JS/wysiwyg-engine/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && wysiwyg=true
+          matches 'JS/wysiwyg-engine/**' 'Resources/PageCheck/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && wysiwyg=true
           matches 'JS/safari-extension/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && safariExt=true
-          matches 'JS/import-engine/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && importEngine=true
+          matches 'JS/import-engine/**' 'JS/wysiwyg-engine/src/foreign-formula.ts' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/actions/js-coverage/**' 'scripts/js-coverage-report.sh' '.github/workflows/ci.yml' && importEngine=true
+          matches 'JS/css-properties/**' 'Resources/CSSProperties/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/workflows/ci.yml' && cssProperties=true
           matches 'JS/anglesite-gate/**' 'Resources/Template/scripts/gate-checks.ts' 'Resources/Template/scripts/emdash-gate/**' 'scripts/node-version.txt' '.github/actions/npm-ci/**' '.github/workflows/ci.yml' && emdashGate=true
           # Resources/Template/** covers the EmDash overlay's own package.json/package-lock.json
           # (Resources/Template/emdash/), the input to the emdash-site attributions manifest.
@@ -215,6 +217,7 @@ jobs:
           echo "wysiwyg=$wysiwyg" >> "$GITHUB_OUTPUT"
           echo "safariExt=$safariExt" >> "$GITHUB_OUTPUT"
           echo "importEngine=$importEngine" >> "$GITHUB_OUTPUT"
+          echo "cssProperties=$cssProperties" >> "$GITHUB_OUTPUT"
           echo "emdashGate=$emdashGate" >> "$GITHUB_OUTPUT"
           echo "template=$template" >> "$GITHUB_OUTPUT"
           echo "helpBook=$helpBook" >> "$GITHUB_OUTPUT"
@@ -274,6 +277,25 @@ jobs:
           title: JS coverage (import-engine)
           artifact-name: js-coverage-import-engine
 
+  css-properties:
+    name: JS css-properties (test, data is up to date)
+    # Makes Resources/CSSProperties/properties.json, the Style tab's list of CSS properties, from
+    # W3C data. A Dependabot PR for that data is red until someone runs `npm run generate`.
+    needs: changes
+    if: needs.changes.outputs.cssProperties == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: JS/css-properties
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/npm-ci
+        with:
+          directory: JS/css-properties
+      - run: npm test
+      - run: npm run check
+
   anglesite-gate:
     name: JS anglesite-gate (EmDash plugin validate/typecheck/test/build)
     # The EmDash publish-gate plugin (#2055). Its hooks and policy live in the pinned template
@@ -318,7 +340,7 @@ jobs:
           lcov: JS/wysiwyg-engine/coverage/lcov.info
           title: JS coverage (wysiwyg-engine)
           artifact-name: js-coverage-wysiwyg-engine
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - run: npm run test:e2e
 
   template-worker:
@@ -467,12 +489,12 @@ jobs:
     # Cross-platform port, phase 1 "purity" (2026-07-08 design §9/§10): the compiler is the
     # purity lint. Off-Darwin, Package.swift exposes only the targets that compile there —
     # AnglesiteSiteModel, AnglesiteQuickLookSupport, AnglesiteCore, AnglesiteBridgeCore, and
-    # the Linux shell's GTK-free core AnglesiteLinuxCore (#1968) with their test targets; each
+    # the Linux and Windows shells' core AnglesiteShellCore (#1968) with their test targets; each
     # seam PR that purifies more of the portable set expands that list until `swift build &&
     # swift test` covers the whole portable core. The official Swift image pins the toolchain
     # (and ships the right libxml2), so this lane is immune to runner-image drift.
     #
-    # The `Test` step below is what runs AnglesiteLinuxTests — `ShellModel`'s open/switch/stop
+    # The `Test` step below is what runs AnglesiteShellCoreTests — `ShellModel`'s open/switch/stop
     # lifecycle against a fake SiteRuntime, plus its engine-candidate logic — on every Swift
     # PR (#1968, D2). Before the ShellModel split, that suite hung off the
     # ANGLESITE_LINUX_SHELL=1-gated GTK executable and only the non-required Flatpak lane
@@ -769,7 +791,7 @@ jobs:
     # in .build/checkouts (upstream drift — file an issue like #1385) before suspecting your
     # own change.
     continue-on-error: true
-    # Builds packaging/flatpak/io.dwk.anglesite.linux.yml for real and runs AnglesiteLinuxTests
+    # Builds packaging/flatpak/io.dwk.anglesite.linux.yml for real and runs AnglesiteShellCoreTests
     # inside the same GNOME-SDK sandbox — the CI lane
     # docs/superpowers/specs/2026-08-06-flatpak-packaging-investigation.md §8/§9 and Package.swift's
     # own comment on the ANGLESITE_LINUX_SHELL=1 gate both named as the blocker for un-gating
@@ -780,13 +802,13 @@ jobs:
     # container through `flatpak-spawn --host` (no conmon hang), the document-portal bind-mount
     # resolves correctly, the engine JS loads, and a long-lived `podman exec -i` interactive
     # session's stdio survives the same `flatpak-spawn --host` proxy — this job exercises the
-    # first two of those (build + AnglesiteLinuxTests); the rest need a live GTK/podman
+    # first two of those (build + AnglesiteShellCoreTests); the rest need a live GTK/podman
     # environment this headless runner doesn't have and stay manually verified.
     #
     # Does NOT run AnglesiteCoreTests (so PodmanContainerControlTests and
     # DocumentPortalResolutionTests don't execute here either) — that target isn't in
     # Package.swift's off-Darwin `portableTargets` set yet, tracked separately in #1284. Only
-    # AnglesiteLinuxTests (ShellModel's pure engine-candidate logic) is Linux-portable today.
+    # AnglesiteShellCoreTests (ShellModel's pure engine-candidate logic) is Linux-portable today.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -833,12 +855,12 @@ jobs:
       # `--build-shell` accepts piped stdin non-interactively (verified live) — the only way to
       # run `swift test` with the SDK extension's toolchain on PATH, since `flatpak run` against
       # the *installed* app only mounts the GNOME runtime, not the build-time SDK extension.
-      - name: Run AnglesiteLinuxTests inside the build sandbox
+      - name: Run AnglesiteShellCoreTests inside the build sandbox
         run: |
           dbus-run-session -- flatpak-builder --build-shell=anglesite-linux \
             packaging/flatpak/build-dir packaging/flatpak/io.dwk.anglesite.linux.yml <<'SHELL_EOF'
           set -e
-          ANGLESITE_LINUX_SHELL=1 swift test --filter AnglesiteLinuxTests
+          ANGLESITE_LINUX_SHELL=1 swift test --filter AnglesiteShellCoreTests
           exit
           SHELL_EOF
 
@@ -900,6 +922,10 @@ jobs:
     # 60, not 40, since #128: a cold hosted run on `xcode-27` needs 34 minutes before the release
     # build, and that build was not complete 10 minutes later.
     timeout-minutes: 60
+    env:
+      # For both test steps (scripts/swift-test.sh): a test that never ended kept this job, and the
+      # machine-wide test lock, for the whole hour.
+      ANGLESITE_TEST_PROGRAM_LIMIT_SECONDS: 600
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -945,10 +971,11 @@ jobs:
           # `get_node_source` read tool that block and outline Copy use (#2316). v1.16.2 refuses
           # an insert that would put a component inside itself (`nests-itself`, #2625). v1.17.0
           # adds the `replaceBlocks` op and the text runs that the block editor needs (#2831).
-          # v1.18.0 and v1.19.0 add the inline elements of the Format menu (#2831), and v1.19.0 is
-          # MIN_SIDECAR_VERSION. Bump this pin again the next time a newer sidecar feature
-          # becomes load-bearing for CI.
-          ref: v1.19.0
+          # v1.18.0 and v1.19.0 add the inline elements of the Format menu (#2831). v1.21.0
+          # keeps a reading for each character in one `ruby`. v1.22.0 keeps a formula in a text
+          # (`math` runs, sidecar #514), and is MIN_SIDECAR_VERSION. Bump this
+          # pin again the next time a newer sidecar feature becomes load-bearing for CI.
+          ref: v1.22.0
           path: anglesite-plugin
 
       - name: Set up Node (for plugin MCP server tests)
@@ -1343,6 +1370,8 @@ jobs:
       # renamed test target would otherwise leave this lane green with nothing run.
       - name: Test (AnglesiteAppTests, AnglesiteIntentsTests)
         id: swift-test
+        env:
+          ANGLESITE_TEST_PROGRAM_LIMIT_SECONDS: 600
         run: |
           set -o pipefail
           status=0
@@ -1666,6 +1695,10 @@ jobs:
       # local hook — absent in any clone that skipped setup-dev-env.sh, and already bypassed
       # more than once (#970). Enforce it here so the last byte stops flip-flopping.
       - run: scripts/check-xcstrings-newline.sh
+      # Another generated file of the app. It is here because this lane has python3 and runs for every
+      # change in Sources/ and scripts/.
+      - name: Check the tables of the Encoding standard
+        run: scripts/generate-web-encoding-tables.py --check
 
   test-userdefaults-suite-lint:
     name: Tests lint (no direct UserDefaults(suiteName:) literals)
@@ -1767,6 +1800,7 @@ jobs:
       - wysiwyg-engine
       - safari-extension
       - import-engine
+      - css-properties
       - anglesite-gate
       - help-book-links
       - docs-index

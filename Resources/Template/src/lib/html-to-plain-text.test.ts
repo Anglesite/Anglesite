@@ -29,3 +29,7 @@ test("htmlToPlainText: strips HTML comments", () => {
 test("htmlToPlainText: empty input yields empty string", () => {
   assert.equal(htmlToPlainText(""), "");
 });
+
+test("htmlToPlainText: puts a reading in brackets after its text", () => {
+  assert.equal(htmlToPlainText("<p><ruby>東<rt>とう</rt>京<rt>きょう</rt></ruby>は大きい。</p>"), "東京(とうきょう)は大きい。");
+});

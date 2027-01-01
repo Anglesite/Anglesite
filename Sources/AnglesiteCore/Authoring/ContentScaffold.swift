@@ -129,13 +129,10 @@ public enum ContentScaffold {
     /// Returns `""` when `value` has no host, so callers fall back to their own default rather than
     /// producing a date-only slug that says nothing about the entry.
     public static func slugFromURL(_ value: String, now: Date) -> String {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let components = URLComponents(string: trimmed),
-              let host = components.host, !host.isEmpty
-        else { return "" }
+        guard let url = URL(webAddress: value), let host = url.host, !host.isEmpty else { return "" }
 
         let bareHost = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-        let lastSegment = components.path
+        let lastSegment = url.path
             .split(separator: "/", omittingEmptySubsequences: true)
             .last
             .map(String.init) ?? ""
@@ -335,10 +332,13 @@ public enum ContentScaffold {
                 let value = fieldValues[field.name] ?? cases.first ?? ""
                 lines.append("\(field.name): \"\(escapeYAML(value))\"")
             // An unset language means the site's own, so a new entry gets no line for it either. The
-            // collections of an older site can refuse the key (#2766).
-            case .language:
+            // collections of an older site can refuse the key (#2766). A description with no words is
+            // one that the owner still has to write.
+            case .language, .imageDescription:
                 let value = scalarValue(field, title: title, fieldValues: fieldValues)
                 if !value.isEmpty { lines.append("\(field.name): \"\(escapeYAML(value))\"") }
+            case .imageDescriptionArray:
+                continue
             case .string, .text, .image:
                 lines.append("\(field.name): \"\(escapeYAML(scalarValue(field, title: title, fieldValues: fieldValues)))\"")
             // A `.url` line is commented out only when the field is optional *and* nothing was
@@ -398,8 +398,8 @@ public enum ContentScaffold {
                 continue // a data record has no body
             case .bool:
                 value = "false"
-            case .optionalBool:
-                continue // unset means "site default": write no key (#2566)
+            case .optionalBool, .imageDescription, .imageDescriptionArray:
+                continue // unset means "site default" or "not described yet": write no key (#2566)
             case .number:
                 value = "0"
             case .stringArray, .imageArray, .objectArray:

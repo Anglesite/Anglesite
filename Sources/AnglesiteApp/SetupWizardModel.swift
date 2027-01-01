@@ -244,7 +244,7 @@ final class SetupWizardModel {
             await goOn()
         } catch {
             await LogCenter.shared.append(
-                source: "setup-wizard:\(site.id)", stream: .stderr,
+                source: "setup-wizard:\(site.id)", level: .error,
                 text: "Saving a setup step failed: \(OwnerPhrasing.technicalDetail(for: error))")
             failure = words(error)
         }

@@ -21,6 +21,8 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
     private let onTextEditingChanged: (@Sendable (Bool, Double) -> Void)?
     private let onSlashMenu: (@Sendable (WYSIWYGSlashMenu.Update) -> Void)?
     private let onTextBar: (@Sendable (WYSIWYGTextBar.Update) -> Void)?
+    private let onTextLayout: (@Sendable (WYSIWYGTextLayout.Update) -> Void)?
+    private let onEditFormula: (@Sendable (BlockId?) -> Void)?
     private let onFocusInspectorRequested: (@Sendable (WYSIWYGOpsDispatcher.FocusDirection, BlockId) -> Void)?
 
     /// - Parameters:
@@ -37,6 +39,8 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
     ///     canvas's block Cut/Paste.
     ///   - onSlashMenu: Shows, updates or closes the native `/` list (#2831).
     ///   - onTextBar: Shows, updates or closes the bar over selected text (#2831).
+    ///   - onTextLayout: Takes the alignment and the direction of the selected text, for the Format menu.
+    ///   - onEditFormula: Opens the Equation sheet.
     ///   - onFocusInspectorRequested: Moves AppKit focus into the native inspector (#1616).
     public init(
         transport: (any WYSIWYGHostTransport)?,
@@ -47,6 +51,8 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
         onTextEditingChanged: (@Sendable (Bool, Double) -> Void)? = nil,
         onSlashMenu: (@Sendable (WYSIWYGSlashMenu.Update) -> Void)? = nil,
         onTextBar: (@Sendable (WYSIWYGTextBar.Update) -> Void)? = nil,
+        onTextLayout: (@Sendable (WYSIWYGTextLayout.Update) -> Void)? = nil,
+        onEditFormula: (@Sendable (BlockId?) -> Void)? = nil,
         onFocusInspectorRequested: (@Sendable (WYSIWYGOpsDispatcher.FocusDirection, BlockId) -> Void)? = nil
     ) {
         self.transport = transport
@@ -57,6 +63,8 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
         self.onTextEditingChanged = onTextEditingChanged
         self.onSlashMenu = onSlashMenu
         self.onTextBar = onTextBar
+        self.onTextLayout = onTextLayout
+        self.onEditFormula = onEditFormula
         self.onFocusInspectorRequested = onFocusInspectorRequested
         super.init()
     }
@@ -75,6 +83,8 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
         let onTextEditingChanged = self.onTextEditingChanged
         let onSlashMenu = self.onSlashMenu
         let onTextBar = self.onTextBar
+        let onTextLayout = self.onTextLayout
+        let onEditFormula = self.onEditFormula
         let onFocusInspectorRequested = self.onFocusInspectorRequested
         Task {
             switch await WYSIWYGOpsDispatcher.dispatch(body: body, via: transport, handlers: handlers) {
@@ -88,10 +98,14 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
                 onSlashMenu?(update)
             case .textBar(let update):
                 onTextBar?(update)
+            case .textLayout(let update):
+                onTextLayout?(update)
+            case .editFormula(let blockId):
+                onEditFormula?(blockId)
             case .focusInspector(let direction, let blockId):
                 onFocusInspectorRequested?(direction, blockId)
             case .log(let message, let isWarning):
-                await logCenter.append(source: "wysiwyg-engine", stream: isWarning ? .stderr : .stdout, text: message)
+                await logCenter.append(source: "wysiwyg-engine", level: isWarning ? .warn : .info, text: message)
             case .opResult(let requestId, let result):
                 await Self.reply(
                     webView: webView, callback: "_handleOpResult", requestId: requestId, payload: result,
@@ -104,7 +118,7 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
                 await Self.reply(
                     webView: webView, callback: "_handleImageReplaceReply", requestId: requestId, payload: reply,
                     describing: "replace-image", logCenter: logCenter)
-            case .visibleElementsHandled, .canvasSelectionHandled, .computedStylesHandled,
+            case .visibleElementsHandled, .canvasSelectionHandled, .computedStylesHandled, .matchedStylesHandled,
                  .placementPickHandled, .goalElementPickHandled:
                 return
             case .visibleElementsDropped:
@@ -112,18 +126,20 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
                 // one; reaching here implies a regression. Log so the wiring failure is
                 // observable rather than silently swallowing every Siri report.
                 await logCenter.append(
-                    source: "wysiwyg-bridge", stream: .stderr,
+                    source: "wysiwyg-bridge", level: .error,
                     text: "visible-elements message dropped: no handler installed (provider not threaded through PreviewView?)")
             case .canvasSelectionDropped:
-                await logCenter.append(source: "wysiwyg-bridge", stream: .stderr, text: "canvas-selection message dropped: no handler installed")
+                await logCenter.append(source: "wysiwyg-bridge", level: .error, text: "canvas-selection message dropped: no handler installed")
             case .computedStylesDropped:
-                await logCenter.append(source: "wysiwyg-bridge", stream: .stderr, text: "computed-styles message dropped: no handler installed")
+                await logCenter.append(source: "wysiwyg-bridge", level: .error, text: "computed-styles message dropped: no handler installed")
+            case .matchedStylesDropped:
+                await logCenter.append(source: "wysiwyg-bridge", level: .error, text: "matched-styles message dropped: no handler installed")
             case .placementPickDropped:
-                await logCenter.append(source: "wysiwyg-bridge", stream: .stderr, text: "pick-placement message dropped: no handler installed")
+                await logCenter.append(source: "wysiwyg-bridge", level: .error, text: "pick-placement message dropped: no handler installed")
             case .goalElementPickDropped:
-                await logCenter.append(source: "wysiwyg-bridge", stream: .stderr, text: "pick-goal-element message dropped: no handler installed")
+                await logCenter.append(source: "wysiwyg-bridge", level: .error, text: "pick-goal-element message dropped: no handler installed")
             case .rejected(let reason):
-                await logCenter.append(source: "wysiwyg-bridge", stream: .stderr, text: "rejected message: \(reason)")
+                await logCenter.append(source: "wysiwyg-bridge", level: .warn, text: "rejected message: \(reason)")
             }
         }
     }
@@ -135,7 +151,7 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
         describing messageName: String, logCenter: LogCenter
     ) async {
         guard let webView else {
-            await logCenter.append(source: "wysiwyg-bridge", stream: .stderr, text: "webView deallocated before \(messageName) reply for id=\(requestId)")
+            await logCenter.append(source: "wysiwyg-bridge", level: .warn, text: "webView deallocated before \(messageName) reply for id=\(requestId)")
             return
         }
         guard let data = try? JSONEncoder().encode(payload),
@@ -143,7 +159,7 @@ public final class WYSIWYGScriptHandler: NSObject, WKScriptMessageHandler {
               let requestIdData = try? JSONEncoder().encode(requestId),
               let requestIdJSON = String(data: requestIdData, encoding: .utf8)
         else {
-            await logCenter.append(source: "wysiwyg-bridge", stream: .stderr, text: "failed to encode \(messageName) reply for id=\(requestId)")
+            await logCenter.append(source: "wysiwyg-bridge", level: .error, text: "failed to encode \(messageName) reply for id=\(requestId)")
             return
         }
         let script = "window.__anglesiteWysiwygHost?.\(callback)?.(\(requestIdJSON), \(json))"

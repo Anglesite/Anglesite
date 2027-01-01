@@ -55,10 +55,11 @@ public enum WXRRung {
     ///
     /// - Parameters:
     ///   - files: What ``WXRParser/parse(_:)`` read from each file.
+    ///   - leavingOut: The addresses (``SwitchedOffPage/id``) that the owner doesn't want.
     ///   - convert: Converts a body's rendered HTML to Markdown + referenced image URLs.
     /// - Returns: The items and the problems of all files.
     public static func items(
-        from files: [(channel: WXRChannel, entries: [WXREntry])], convert: any ImportHTMLConverter
+        from files: [(channel: WXRChannel, entries: [WXREntry])], leavingOut: Set<String> = [], convert: any ImportHTMLConverter
     ) async -> (items: [ImportItem], problems: [ImportProblem]) {
         var items: [ImportItem] = []
         var problems: [ImportProblem] = []
@@ -70,8 +71,9 @@ public enum WXRRung {
                 uniquingKeysWith: { first, _ in first })
             for entry in file.entries {
                 guard entry.status == "publish", entry.postType == "post" || entry.postType == "page" else { continue }
-                let sourceURL = ImportSnapshot.normalizeURL(absolute(entry.link, siteURL: file.channel.link))
-                guard seen.insert(addressKey(sourceURL)).inserted else { continue }
+                let sourceURL = address(of: entry, in: file.channel)
+                let key = addressKey(sourceURL)
+                guard !leavingOut.contains(key), seen.insert(key).inserted else { continue }
 
                 if entry.hasPassword, entry.postType == "page" {
                     items.append(ImportItem(
@@ -119,11 +121,16 @@ public enum WXRRung {
         return (items, problems)
     }
 
+    /// The complete address of an entry, as ``ImportItem/sourceURL`` has it.
+    static func address(of entry: WXREntry, in channel: WXRChannel) -> String {
+        ImportSnapshot.normalizeURL(absolute(entry.link, siteURL: channel.link))
+    }
+
     /// What tells the addresses of one site apart. The files of a site can write the same address with and
     /// without `www.`, and with `http` and `https`.
     static func addressKey(_ address: String) -> String {
-        guard let url = URLComponents(string: address.trimmingCharacters(in: .whitespacesAndNewlines)) else { return address }
-        let host = url.host?.lowercased() ?? ""
+        guard let url = URLComponents(string: ImportSnapshot.normalizeURL(address)) else { return address }
+        let host = url.host ?? ""
         let path = url.path.hasSuffix("/") ? String(url.path.dropLast()) : url.path
         return (host.hasPrefix("www.") ? String(host.dropFirst(4)) : host) + path + (url.query.map { "?" + $0 } ?? "")
     }
@@ -150,8 +157,8 @@ public enum WXRRung {
     private static func absolute(_ link: String, siteURL: String?) -> String {
         let link = link.trimmingCharacters(in: .whitespacesAndNewlines)
         guard link.hasPrefix("/"), !link.hasPrefix("//"), let siteURL,
-              let base = URL(string: siteURL.trimmingCharacters(in: .whitespacesAndNewlines)) else { return link }
-        return URL(string: link, relativeTo: base)?.absoluteString ?? link
+              let base = URL(webAddress: siteURL) else { return link }
+        return URL(webAddress: link, relativeTo: base)?.absoluteString ?? link
     }
 
     /// The name of a picture's file with its two folders, without the size that WordPress adds to the name of

@@ -121,6 +121,9 @@
     "Editing your site happens through your Mac. In Anglesite on your Mac, open Settings and choose iPhone/iPad. Let your devices connect, then scan the pairing code shown there." : {
 
     },
+    "Error" : {
+
+    },
     "Finding your sites…" : {
 
     },
@@ -341,6 +344,9 @@
     "That content type isn't available." : {
 
     },
+    "That file can't be used as an image. Try a different one." : {
+
+    },
     "That file couldn't be read." : {
 
     },
@@ -393,6 +399,12 @@
 
     },
     "Waking your Mac…" : {
+
+    },
+    "Warning" : {
+
+    },
+    "What the image shows" : {
 
     },
     "What to Fix" : {

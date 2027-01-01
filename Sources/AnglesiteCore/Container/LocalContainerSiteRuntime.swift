@@ -189,7 +189,7 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
             // endpoints from stale code, so it goes.
             try? await control.stopWorkersDev(siteID: siteID)
             await logCenter.append(
-                source: source, stream: .stdout,
+                source: source, level: .info,
                 text: "the site's Worker runs in the preview (cloudflare.config.ts), so no separate local Worker session starts")
             workersDevURLs[siteID] = previewURL
             await statusCenter.update(siteID: siteID, displayName: displayName, status: .running(url: previewURL))
@@ -214,7 +214,7 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
             return url
         } catch {
             await logCenter.append(
-                source: source, stream: .stderr,
+                source: source, level: .error,
                 text: "local cf dev failed to start: \(error) — active workers will have no local dev endpoint this session")
             await statusCenter.update(siteID: siteID, displayName: displayName, status: .failed(reason: "\(error)"))
             return nil
@@ -339,7 +339,7 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
                 throw SiteRuntimePersistenceError.runtimeNotRunning
             }
             let error = SiteRuntimePersistenceError.setAside(paths: paths, reason: reason)
-            await logCenter.append(source: source, stream: .stderr, text: "edit \(commit) set aside: \(error.localizedDescription)")
+            await logCenter.append(source: source, level: .error, text: "edit \(commit) set aside: \(error.localizedDescription)")
             // The guest's copies are back at its HEAD; show the host's versions of them now.
             let toCopy = Set(paths).union(pendingHostPaths)
             if !toCopy.isEmpty {
@@ -347,7 +347,7 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
             }
             throw error
         } catch {
-            await logCenter.append(source: source, stream: .stderr, text: "persist failed: \(error.localizedDescription)")
+            await logCenter.append(source: source, level: .error, text: "persist failed: \(error.localizedDescription)")
             guard stateMachine.isCurrent(expectedGeneration), activeSiteID == siteID else {
                 throw SiteRuntimePersistenceError.runtimeNotRunning
             }
@@ -418,7 +418,7 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
             throw SiteRuntimePersistenceError.syncFailed(
                 detail.isEmpty ? "git pull exited \(result.exitCode)" : detail)
         }
-        await logCenter.append(source: source, stream: .stdout, text: "synced host Source/ changes into the guest")
+        await logCenter.append(source: source, level: .info, text: "synced host Source/ changes into the guest")
     }
 
     /// Streams every subsequent state transition (the `SiteRuntime.observe()` requirement),
@@ -431,6 +431,12 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
     /// `siteDirectory` is the package's `Source/` directory; it becomes the `file://` repo the
     /// container clones (git is the source of truth, #72). The configured `ref` selects the commit.
     public func start(siteID: String, siteDirectory: URL) async {
+        await logCenter.step("start the preview", source: "container:\(siteID)") {
+            await startSteps(siteID: siteID, siteDirectory: siteDirectory)
+        }
+    }
+
+    private func startSteps(siteID: String, siteDirectory: URL) async {
         await teardown()
         let gen = stateMachine.beginStarting(siteID: siteID)
         let suddenTerminationLease = suddenTerminationController.acquire()
@@ -715,7 +721,7 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
     private func syncHostChanges(_ batch: FileChangeBatch, siteID: String, sourceDirectory: URL, generation gen: Int) async {
         guard let paths = HostSourceSync.relevantPaths(in: batch, sourceDirectory: sourceDirectory) else {
             await logCenter.append(
-                source: "container:\(siteID):host-sync", stream: .stderr,
+                source: "container:\(siteID):host-sync", level: .warn,
                 text: "many files changed outside Anglesite at once; the preview will show them after the site is reopened")
             return
         }
@@ -750,7 +756,7 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
                     })
             }
         } catch {
-            await logCenter.append(source: source, stream: .stderr, text: "couldn't check the preview's copy: \(error)")
+            await logCenter.append(source: source, level: .warn, text: "couldn't check the preview's copy: \(error)")
             return
         }
         hostSyncHashes = outcome.lastSynced
@@ -758,35 +764,35 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
         if outcome.skippedUnsavedGuestWork {
             pendingHostPaths.formUnion(paths)
             await logCenter.append(
-                source: source, stream: .stderr,
+                source: source, level: .warn,
                 text: "files changed outside Anglesite (\(paths.sorted().joined(separator: ", "))), but the editor has changes not saved to your site yet; the preview shows them once those are saved")
             return
         }
         pendingHostPaths.subtract(paths)
         if let failure = outcome.catchUpFailure {
             await logCenter.append(
-                source: source, stream: .stderr,
+                source: source, level: .warn,
                 text: "couldn't bring the preview up to date with changes committed outside Anglesite: \(failure)")
         }
         if !outcome.written.isEmpty || !outcome.deleted.isEmpty {
             let changed = (outcome.written + outcome.deleted).joined(separator: ", ")
-            await logCenter.append(source: source, stream: .stdout, text: "showing changes made outside Anglesite: \(changed)")
+            await logCenter.append(source: source, level: .info, text: "showing changes made outside Anglesite: \(changed)")
         }
         for path in outcome.conflicts {
             await logCenter.append(
-                source: source, stream: .stderr,
+                source: source, level: .warn,
                 text: "\(path) changed outside Anglesite while the editor was also changing it; the preview keeps the editor's version")
         }
         for path in outcome.unsafe {
             await logCenter.append(
-                source: source, stream: .stderr,
+                source: source, level: .warn,
                 text: "not showing \(path) in the preview: it's a link to somewhere else, and only files inside the site are copied")
         }
         for path in outcome.tooLarge {
-            await logCenter.append(source: source, stream: .stderr, text: "\(path) is too large to show in the preview until the site is reopened")
+            await logCenter.append(source: source, level: .warn, text: "\(path) is too large to show in the preview until the site is reopened")
         }
         for path in outcome.failed {
-            await logCenter.append(source: source, stream: .stderr, text: "couldn't copy \(path) into the preview")
+            await logCenter.append(source: source, level: .warn, text: "couldn't copy \(path) into the preview")
         }
     }
 

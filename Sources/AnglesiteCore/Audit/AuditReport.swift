@@ -57,6 +57,25 @@ public struct AuditReport: Sendable, Equatable {
         /// because each runner names locations differently (a11y → page URL,
         /// pre-deploy security → file path, etc.).
         public let location: String?
+        /// The part of the page that the finding is about, when the app can show it there.
+        public let element: Element?
+
+        /// A place on a page of the site.
+        public struct Element: Sendable, Equatable, Hashable {
+            /// The page's route.
+            public let page: String
+            /// A CSS selector.
+            public let selector: String
+            /// Whether the problem shows only in dark mode.
+            public let isDark: Bool
+
+            /// Memberwise.
+            public init(page: String, selector: String, isDark: Bool = false) {
+                self.page = page
+                self.selector = selector
+                self.isDark = isDark
+            }
+        }
 
         /// Memberwise. `remediation`/`location` take no default `nil` on purpose: a runner must
         /// say explicitly that it has nothing to offer, rather than omitting them by accident.
@@ -66,7 +85,8 @@ public struct AuditReport: Sendable, Equatable {
             title: String,
             detail: String,
             remediation: String?,
-            location: String?
+            location: String?,
+            element: Element? = nil
         ) {
             self.category = category
             self.severity = severity
@@ -74,6 +94,7 @@ public struct AuditReport: Sendable, Equatable {
             self.detail = detail
             self.remediation = remediation
             self.location = location
+            self.element = element
         }
 
         /// Content-derived identity (no stored UUID), so the *same* issue keeps the same `id`
@@ -81,7 +102,7 @@ public struct AuditReport: Sendable, Equatable {
         /// row each time the audit runs. `severity` is deliberately excluded: a rule whose
         /// severity classification changes is still the same finding.
         public var id: String {
-            "\(category.rawValue):\(title):\(detail):\(location ?? "")"
+            "\(category.rawValue):\(title):\(detail):\(location ?? "")" + (element.map { ":\($0.selector)" } ?? "")
         }
     }
 
@@ -102,6 +123,27 @@ public struct AuditReport: Sendable, Equatable {
         }
     }
 
+    /// Something that no runner can find out, for the owner to try. A rule that is only partly
+    /// checked has one, so that an audit without findings never reads as "passed every rule".
+    public struct HandCheck: Sendable, Equatable, Identifiable {
+        /// The number of the rule, such as `"2.4.11"`.
+        public let criterion: String
+        /// The rule in a few plain words.
+        public let name: String
+        /// What to try on the site.
+        public let instruction: String
+
+        /// Memberwise; public so a runner outside this module can have its own.
+        public init(criterion: String, name: String, instruction: String) {
+            self.criterion = criterion
+            self.name = name
+            self.instruction = instruction
+        }
+
+        /// The rule's number, which a list has once.
+        public var id: String { criterion }
+    }
+
     /// All runners' issues, concatenated in runner-declaration order (not sorted here — display
     /// ordering is the UI's decision).
     public let findings: [Finding]
@@ -110,17 +152,21 @@ public struct AuditReport: Sendable, Equatable {
     public let runnersExecuted: [Finding.Category]
     /// Categories whose runner threw; see ``SkippedRunner``.
     public let runnersSkipped: [SkippedRunner]
+    /// What the completed runners leave to the owner; see ``HandCheck``.
+    public let handChecks: [HandCheck]
 
     /// Memberwise; assembled by `AuditCommand.audit(siteID:siteDirectory:onProgress:)` in
     /// production, directly by tests.
     public init(
         findings: [Finding],
         runnersExecuted: [Finding.Category],
-        runnersSkipped: [SkippedRunner]
+        runnersSkipped: [SkippedRunner],
+        handChecks: [HandCheck] = []
     ) {
         self.findings = findings
         self.runnersExecuted = runnersExecuted
         self.runnersSkipped = runnersSkipped
+        self.handChecks = handChecks
     }
 }
 

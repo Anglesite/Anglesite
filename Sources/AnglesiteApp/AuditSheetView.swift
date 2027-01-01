@@ -11,6 +11,8 @@ struct AuditSheetView: View {
     /// Called when the owner wants to re-run the audit. Wired in `SiteWindow` to
     /// the same `audit(siteID:, siteDirectory:)` call the toolbar button triggers.
     let onRunAgain: () -> Void
+    /// "Show on the Page": called before the sheet closes, and `SiteWindow` opens the page after it.
+    let onShowElement: (AuditReport.Finding.Element) -> Void
 
     @Environment(\.dismiss) private var dismiss
 
@@ -122,14 +124,20 @@ struct AuditSheetView: View {
     @ViewBuilder
     private func findingsList(_ report: AuditReport) -> some View {
         if report.findings.isEmpty && report.runnersSkipped.isEmpty {
-            VStack(spacing: 8) {
-                Image(systemName: "checkmark.seal.fill")
-                    .foregroundStyle(.green).font(.largeTitle)
-                Text("No issues found.").font(.headline)
-                Text("Audited: \(report.runnersExecuted.map(\.rawValue).joined(separator: ", ")).")
-                    .font(.callout).foregroundStyle(.secondary)
+            ScrollView {
+                VStack(spacing: 8) {
+                    Image(systemName: "checkmark.seal.fill")
+                        .foregroundStyle(.green).font(.largeTitle)
+                    Text("No issues found.").font(.headline)
+                    Text("Audited: \(report.runnersExecuted.map(\.rawValue).joined(separator: ", ")).")
+                        .font(.callout).foregroundStyle(.secondary)
+                    handChecks(report.handChecks)
+                        .padding(.top, 16)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(16)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .defaultScrollAnchor(.center, for: .alignment)
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
@@ -145,6 +153,7 @@ struct AuditSheetView: View {
                     if !report.runnersSkipped.isEmpty {
                         skippedRunners(report.runnersSkipped)
                     }
+                    handChecks(report.handChecks)
                 }
                 .padding(16)
             }
@@ -192,6 +201,15 @@ struct AuditSheetView: View {
                 if let remediation = finding.remediation {
                     Text(remediation).font(.caption).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+                if let element = finding.element {
+                    Button("Show on the Page") {
+                        onShowElement(element)
+                        model.dismissSheet()
+                        dismiss()
+                    }
+                    .buttonStyle(.link)
+                    .accessibilityHint(finding.title)
                 }
             }
             Spacer(minLength: 0)
@@ -247,10 +265,34 @@ struct AuditSheetView: View {
         }
     }
 
+    /// What the checks leave to the owner. It is here also when there are no findings, because that
+    /// says nothing about these rules.
+    @ViewBuilder
+    private func handChecks(_ checks: [AuditReport.HandCheck]) -> some View {
+        if !checks.isEmpty {
+            DisclosureGroup("Check These Yourself") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("No tool can fully check these accessibility rules. Try them on your site.")
+                        .font(.callout).foregroundStyle(.secondary)
+                    ForEach(checks) { check in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(check.name).font(.callout.weight(.medium))
+                            Text(check.instruction).font(.callout)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 6)
+            }
+        }
+    }
+
     // MARK: Failure log
 
     /// Monospaced scroller of the captured `audit:<siteID>:build` output. Mirrors the deploy
-    /// drawer's log presentation (stderr in red) so a failed audit shows the same diagnostic
+    /// drawer's log presentation so a failed audit shows the same diagnostic
     /// surface owners already know from deploys, without making them open the Debug pane.
     @ViewBuilder
     private func failureLog(_ tail: [LogCenter.LogLine]) -> some View {
@@ -263,11 +305,10 @@ struct AuditSheetView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 1) {
+                        let groups = tail.namedGroups
                         ForEach(tail) { line in
-                            Text(line.text)
+                            LogLineRow(line: line, groups: groups)
                                 .font(.system(.caption, design: .monospaced))
-                                .foregroundStyle(line.stream == .stderr ? Color.red : Color.primary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
                                 .textSelection(.enabled)
                                 .id(line.id)
                         }

@@ -47,8 +47,10 @@ public struct PageModel: Sendable, Equatable, Codable {
         public let commentBefore: Bool?
         /// `true` when the source has an HTML comment beside this node's children (#2831).
         public let commentInside: Bool?
+        /// The source of a `<math>` element that isn't in a text. It has no children here.
+        public let math: String?
 
-        public init(id: String, kind: Kind, tag: String?, attrs: [Attr], span: Span, loc: Loc?, text: String?, children: [Node], block: BlockInfo?, runs: [TextRun]? = nil, ownRuns: [TextRun]? = nil, textEditable: Bool? = nil, commentBefore: Bool? = nil, commentInside: Bool? = nil) {
+        public init(id: String, kind: Kind, tag: String?, attrs: [Attr], span: Span, loc: Loc?, text: String?, children: [Node], block: BlockInfo?, runs: [TextRun]? = nil, ownRuns: [TextRun]? = nil, textEditable: Bool? = nil, commentBefore: Bool? = nil, commentInside: Bool? = nil, math: String? = nil) {
             self.id = id
             self.kind = kind
             self.tag = tag
@@ -63,6 +65,7 @@ public struct PageModel: Sendable, Equatable, Codable {
             self.textEditable = textEditable
             self.commentBefore = commentBefore
             self.commentInside = commentInside
+            self.math = math
         }
 
         public init(from decoder: Decoder) throws {
@@ -81,10 +84,11 @@ public struct PageModel: Sendable, Equatable, Codable {
             textEditable = try c.decodeIfPresent(Bool.self, forKey: .textEditable)
             commentBefore = try c.decodeIfPresent(Bool.self, forKey: .commentBefore)
             commentInside = try c.decodeIfPresent(Bool.self, forKey: .commentInside)
+            math = try c.decodeIfPresent(String.self, forKey: .math)
         }
 
         enum CodingKeys: String, CodingKey {
-            case id, kind, tag, attrs, span, loc, text, children, block, runs, ownRuns, textEditable, commentBefore, commentInside
+            case id, kind, tag, attrs, span, loc, text, children, block, runs, ownRuns, textEditable, commentBefore, commentInside, math
         }
 
         public enum Kind: String, Sendable, Codable {
@@ -95,7 +99,10 @@ public struct PageModel: Sendable, Equatable, Codable {
     /// One run of a node's text, in the sidecar's flat `editText` shape: the text, the inline
     /// marks on it (`RichTextRun.Kind.marks`), and the link it sits in, if any. `br` marks a
     /// line break, whose text is a newline, and `wbr` a place where a word can break, whose text is a
-    /// zero-width space. `time` and `ruby` are the value of that element around the text.
+    /// zero-width space. `time` and `ruby` are the value of that element around the text. `math` is a
+    /// formula: the whole `<math>` element, as the source has it.
+    /// `rubyStart` and `rp` are for a `<ruby>` with more than one reading, or with brackets around them
+    /// (`RichTextRun.start` and `brackets`).
     public struct TextRun: Sendable, Equatable, Codable {
         public let text: String
         public let marks: [String]
@@ -103,11 +110,14 @@ public struct PageModel: Sendable, Equatable, Codable {
         public let br: Bool
         public let time: String?
         public let ruby: String?
+        public let rubyStart: RichTextRun.RubyStart?
+        public let rp: [String]?
         public let wbr: Bool
+        public let math: String?
 
         public init(
             text: String, marks: [String] = [], href: String? = nil, br: Bool = false, time: String? = nil, ruby: String? = nil,
-            wbr: Bool = false
+            rubyStart: RichTextRun.RubyStart? = nil, rp: [String]? = nil, wbr: Bool = false, math: String? = nil
         ) {
             self.text = text
             self.marks = marks
@@ -115,10 +125,13 @@ public struct PageModel: Sendable, Equatable, Codable {
             self.br = br
             self.time = time
             self.ruby = ruby
+            self.rubyStart = rubyStart
+            self.rp = rp
             self.wbr = wbr
+            self.math = math
         }
 
-        enum CodingKeys: String, CodingKey { case text, marks, href, br, time, ruby, wbr }
+        enum CodingKeys: String, CodingKey { case text, marks, href, br, time, ruby, rubyStart, rp, wbr, math }
 
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -128,7 +141,10 @@ public struct PageModel: Sendable, Equatable, Codable {
             br = try c.decodeIfPresent(Bool.self, forKey: .br) ?? false
             time = try c.decodeIfPresent(String.self, forKey: .time)
             ruby = try c.decodeIfPresent(String.self, forKey: .ruby)
+            rubyStart = try c.decodeIfPresent(RichTextRun.RubyStart.self, forKey: .rubyStart)
+            rp = try c.decodeIfPresent([String].self, forKey: .rp)
             wbr = try c.decodeIfPresent(Bool.self, forKey: .wbr) ?? false
+            math = try c.decodeIfPresent(String.self, forKey: .math)
         }
     }
 

@@ -112,7 +112,24 @@
       "name": "Tilt Card",
       "description": "A card that tilts in 3D as the pointer moves over it.",
       "icon": null,
-      "propEditors": [],
+      "propEditors": [
+        {
+          "prop": "title",
+          "editor": "text"
+        },
+        {
+          "prop": "body",
+          "editor": "text"
+        },
+        {
+          "prop": "imageSrc",
+          "editor": "image"
+        },
+        {
+          "prop": "imageAlt",
+          "editor": "text"
+        }
+      ],
       "slots": [],
       "placement": {
         "allowedParents": null
@@ -393,6 +410,36 @@
         {
           "prop": "description",
           "editor": "text"
+        },
+        {
+          "prop": "caption",
+          "editor": "text"
+        }
+      ],
+      "slots": [],
+      "placement": {
+        "allowedParents": null
+      }
+    },
+    {
+      "path": "src/components/Drawing.astro",
+      "export": "Drawing",
+      "kind": "astro",
+      "name": "Drawing",
+      "description": "An SVG drawing from the site's images, in the theme's colors. Say what it shows, for people who can't see it.",
+      "icon": null,
+      "propEditors": [
+        {
+          "prop": "src",
+          "editor": "image"
+        },
+        {
+          "prop": "description",
+          "editor": "text"
+        },
+        {
+          "prop": "decorative",
+          "editor": "boolean"
         },
         {
           "prop": "caption",

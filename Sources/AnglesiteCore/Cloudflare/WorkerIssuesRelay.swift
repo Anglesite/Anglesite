@@ -272,10 +272,10 @@ public enum WorkerIssuesReconciler {
         }
         let provisioned = automationResult?.automation != nil
         if let message = logMessage(for: outcome, automationProvisioned: provisioned) {
-            await logCenter.append(source: "deploy:\(siteID)", stream: .stdout, text: message)
+            await logCenter.append(source: "deploy:\(siteID)", level: .info, text: message)
         }
         if let automationResult, let message = WorkerIssuesAutomationProvisioner.logMessage(for: automationResult.outcome) {
-            await logCenter.append(source: "deploy:\(siteID)", stream: .stdout, text: message)
+            await logCenter.append(source: "deploy:\(siteID)", level: .info, text: message)
         }
         return outcome
     }

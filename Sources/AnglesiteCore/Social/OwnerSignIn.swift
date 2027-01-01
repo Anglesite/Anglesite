@@ -60,7 +60,7 @@ public enum OwnerSignIn {
                 }
             } catch {
                 await LogCenter.shared.append(
-                    source: source, stream: .stderr,
+                    source: source, level: .warn,
                     text: "couldn't check for a new site owner password, so the site keeps the one it has: \(error)")
             }
         } else {

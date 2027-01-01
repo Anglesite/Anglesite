@@ -23,6 +23,7 @@ export interface IndexItem {
   summary?: string;
   caption?: string;
   image?: string;
+  imageAlt?: string;
   tags?: string[];
   /** Whether the entry's markdown body renders to non-empty content — when false, an
    * interaction post (likes/replies/bookmarks) falls back to its target URL as a link in place
@@ -64,6 +65,7 @@ function toIndexItemMeta(collection: string, entry: any): IndexItemMeta {
     summary: typeof data.summary === "string" ? data.summary : undefined,
     caption: typeof data.caption === "string" ? data.caption : undefined,
     image: typeof data.image === "string" ? data.image : undefined,
+    imageAlt: typeof data.imageAlt === "string" ? data.imageAlt : undefined,
     tags: Array.isArray(data.tags) && data.tags.length > 0 ? (data.tags as string[]) : undefined,
     hasBody: Boolean((entry.body as string | undefined)?.trim()),
     targetUrl: targetUrlFor(collection, data),

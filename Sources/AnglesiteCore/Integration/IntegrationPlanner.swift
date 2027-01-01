@@ -53,7 +53,7 @@ public enum IntegrationPlanner {
                 return .failure(.invalidValue(key: field.key, reason: "not an absolute URL (needs a host, e.g. https://example.com)"))
             case .path where value.contains(where: { $0.isWhitespace }):
                 return .failure(.invalidValue(key: field.key, reason: "must not contain whitespace"))
-            case .path where !(value.hasPrefix("/") || URL(string: value)?.host != nil):
+            case .path where !(value.hasPrefix("/") || ContentFieldValidation.isAbsoluteURL(value)):
                 return .failure(.invalidValue(key: field.key, reason: "must start with / or be an absolute URL"))
             case .pastedCode(let pattern, let missing):
                 guard let found = firstGroup(of: pattern, in: value) else {
@@ -120,7 +120,7 @@ public enum IntegrationPlanner {
                    let provider = descriptor.providers.first(where: { $0.id == p }) {
                     domains = provider.cspDomains + extra
                 }
-                if let key = fromFieldHost, let value = effective[key], let host = URL(string: value)?.host {
+                if let key = fromFieldHost, let value = effective[key], let host = WebAddress(value)?.host {
                     domains.append(host)
                 }
                 if !domains.isEmpty { steps.append(.addCSP(domains)) }

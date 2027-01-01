@@ -131,8 +131,17 @@ NESTED_COMPONENTS = {
 
 
 # Third-party files that are committed to this repo and ship in the app, so that no pin lists them.
-# An entry applies when its file is there, and then its license file has to be there too.
+# An entry applies when its file is there, and then its license file has to be there too. A file that
+# says its own version has a "versionPattern" in place of "version".
 VENDORED_FILES = [
+    {
+        "file": os.path.join("Resources", "PageCheck", "axe.min.js"),
+        "licenseFile": os.path.join("Resources", "PageCheck", "axe-LICENSE.txt"),
+        "name": "axe-core",
+        "versionPattern": r"/\*! axe v([\d.]+)",
+        "licenseSPDXId": "MPL-2.0 AND MIT",
+        "homepage": "https://github.com/dequelabs/axe-core",
+    },
     {
         "file": os.path.join("Resources", "Fonts", "SyneMono-Regular.ttf"),
         "licenseFile": os.path.join("Resources", "Fonts", "SyneMono-OFL.txt"),
@@ -140,6 +149,33 @@ VENDORED_FILES = [
         "version": "2.000",
         "licenseSPDXId": "OFL-1.1",
         "homepage": "https://gitlab.com/bonjour-monde/fonderie/syne-typeface",
+    },
+    # The data that JS/css-properties puts in properties.json. The major version only, so that a
+    # monthly update of the data does not change the manifest.
+    {
+        "file": os.path.join("Resources", "CSSProperties", "properties.json"),
+        "licenseFile": os.path.join("Resources", "CSSProperties", "webref-LICENSE.txt"),
+        "name": "W3C webref (CSS property definitions)",
+        "version": "8",
+        "licenseSPDXId": "MIT",
+        "homepage": "https://github.com/w3c/webref",
+    },
+    {
+        "file": os.path.join("Resources", "CSSProperties", "properties.json"),
+        "licenseFile": os.path.join("Resources", "CSSProperties", "web-features-LICENSE.txt"),
+        "name": "web-features (Baseline status of CSS properties)",
+        "version": "3",
+        "licenseSPDXId": "Apache-2.0",
+        "homepage": "https://github.com/web-platform-dx/web-features",
+    },
+    {
+        # The version is the start of COMMIT in scripts/generate-web-encoding-tables.py.
+        "file": os.path.join("Sources", "AnglesiteCore", "TextDecoding", "WebEncodingTables.swift"),
+        "licenseFile": os.path.join("scripts", "lib", "whatwg-encoding-license.txt"),
+        "name": "WHATWG Encoding standard (tables)",
+        "version": "12e5ae955f71",
+        "licenseSPDXId": "BSD-3-Clause",
+        "homepage": "https://github.com/whatwg/encoding",
     },
 ]
 
@@ -155,9 +191,17 @@ def vendored_entries(repo_root, vendored_failures):
         except FileNotFoundError:
             vendored_failures.append(f"{item['file']}: license file {item['licenseFile']} not found")
             continue
+        version = item.get("version")
+        if not version:
+            with open(os.path.join(repo_root, item["file"]), encoding="utf-8") as f:
+                match = re.search(item["versionPattern"], f.read(1000))
+            if not match:
+                vendored_failures.append(f"{item['file']}: version not found (its format changed; update versionPattern)")
+                continue
+            version = match.group(1)
         entries.append({
             "name": item["name"],
-            "version": item["version"],
+            "version": version,
             "licenseSPDXId": item["licenseSPDXId"],
             "licenseText": license_text,
             "homepage": item["homepage"],

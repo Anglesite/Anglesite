@@ -1552,11 +1552,13 @@ struct SiteWindow: View {
             EmDashWorkersPlanSheetView(model: model.deploy)
                 .interactiveDismissDisabled()
         }
-        .sheet(isPresented: $bindableModel.audit.sheetPresented) {
+        .sheet(isPresented: $bindableModel.audit.sheetPresented,
+               onDismiss: { model.showPendingBlockedFindingPage() }) {
             AuditSheetView(
                 model: model.audit,
                 siteName: site.name,
-                onRunAgain: { model.auditSite() }
+                onRunAgain: { model.auditSite() },
+                onShowElement: { model.pendingBlockedFinding = BlockedFindingTarget(element: $0) }
             )
         }
         .sheet(isPresented: $bindableModel.sync.resolutionSheetPresented) {
@@ -2087,7 +2089,7 @@ struct SiteWindow: View {
                 },
                 closestMatcher: EffectClosestMatcher.onDevice(
                     siteID: site.id, siteDirectory: site.sourceDirectory,
-                    log: { await LogCenter.shared.append(source: "effects", stream: .stderr, text: $0) })
+                    log: { await LogCenter.shared.append(source: "effects", level: .warn, text: $0) })
             )
         }
         .sheet(isPresented: $bindableModel.micropubConnectPresented) {
@@ -2469,7 +2471,7 @@ struct SiteWindow: View {
                         },
                         log: { text in
                             await logCenter.append(
-                                source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr, text: text)
+                                source: WYSIWYGImageAssetIngestor.logSource, level: .warn, text: text)
                         }
                     )
                     guard let proposed = await proposer.propose(

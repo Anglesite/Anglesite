@@ -165,6 +165,16 @@ public struct PublishSequence: Sendable {
     public func publish(
         _ site: Site, to target: any DeployTarget, with executor: any DeployExecutor, observers: Observers = Observers()
     ) async -> Outcome {
+        await logCenter.step(
+            "publish", source: "deploy:\(site.id)", including: DeployCoordinator.setupLogSources(siteID: site.id)
+        ) {
+            await publishSteps(site, to: target, with: executor, observers: observers)
+        }
+    }
+
+    private func publishSteps(
+        _ site: Site, to target: any DeployTarget, with executor: any DeployExecutor, observers: Observers
+    ) async -> Outcome {
         // The steps below make and publish a Cloudflare Worker. Without this, a site on another host stops
         // later for want of a Cloudflare token, which a sign-in can't put right.
         guard target is CloudflareDeployTarget else {
@@ -265,8 +275,10 @@ public struct PublishSequence: Sendable {
             _ = try? await configStore.update { @Sendable in $0.provisionedWorkerResources = resources }
         }
 
+        let result = provisioned.asDeployCommandResult
+        await logFailure(of: result, siteID: site.id)
         return .finished(Published(
-            result: provisioned.asDeployCommandResult, domainAttach: domainAttach.value,
+            result: result, domainAttach: domainAttach.value,
             inboxStorageFailed: inboxStorageFailed.value,
             catalog: catalog, activeWorkerIDs: plan.effectiveActiveIDs, cloudflareTarget: cloudflareTarget,
             site: site, details: details, websubProvisioned: websubProvisioned, activitypubProvisioned: hasActivityPub))
@@ -276,27 +288,46 @@ public struct PublishSequence: Sendable {
         let source = "deploy:\(siteID)"
         if !plan.removedIDs.isEmpty {
             await logCenter.append(
-                source: source, stream: .stdout,
+                source: source, level: .info,
                 text: "Deactivating workers: \(plan.removedIDs.sorted().joined(separator: ", "))")
         }
         if let notice = DeployCoordinator.activeWorkerIDsFallbackNotice(source: plan.activeWorkerIDsSource) {
-            await logCenter.append(source: source, stream: .stdout, text: notice)
+            await logCenter.append(source: source, level: .info, text: notice)
         }
         if let warning = WorkerActivation.missingDescriptorWarning(unresolvedIDs: plan.unresolvedIDs) {
-            await logCenter.append(source: source, stream: .stderr, text: warning)
+            await logCenter.append(source: source, level: .warn, text: warning)
         }
         // Advice only (#359). A status that can't be fetched is an empty one.
         if let advisory = WorkerActivation.conformanceAdvisory(
             activeIDs: plan.effectiveActiveIDs, conformance: await conformance()) {
-            await logCenter.append(source: source, stream: .stdout, text: advisory)
+            await logCenter.append(source: source, level: .info, text: advisory)
         }
     }
 
     /// Owner text already, so it is shown as it stands.
     static let otherHostReason = "Anglesite can't publish to GitHub Pages yet. Nothing was published, and your edits are saved. To publish this site, choose Cloudflare in its Settings, under Website ▸ Other Hosts."
 
+    /// Says in the log why the site isn't online, so that this doesn't depend on how a tool words it.
+    private func logFailure(of result: DeployCommand.Result, siteID: String) async {
+        let (level, text): (ConsoleLevel, String)
+        switch result {
+        case .failed(PublishCancellation.canceledReason, _): (level, text) = (.info, PublishCancellation.canceledReason)
+        case .failed(let reason, _): (level, text) = (.error, reason)
+        case .blocked(let failures, _):
+            // Only the kind of each problem: a message can name what must not leave the Mac.
+            let kinds = Set(failures.map(\.category.rawValue)).sorted().joined(separator: ", ")
+            (level, text) = (.error, "the safety check stopped the publish: \(kinds)")
+        case .workerNameConflict(let name):
+            (level, text) = (.error, "the Cloudflare account already has a Worker named \(name)")
+        case .domainConfigDrift(let findings):
+            (level, text) = (.error, "the domain's settings on Cloudflare don't match the site's: \(findings.count) difference(s)")
+        case .succeeded: return
+        }
+        await logCenter.append(source: "deploy:\(siteID)", level: level, text: text)
+    }
+
     private func refuse(_ reason: String, siteID: String) async -> Outcome {
-        await logCenter.append(source: "deploy:\(siteID)", stream: .stderr, text: reason)
+        await logCenter.append(source: "deploy:\(siteID)", level: .error, text: reason)
         return .refused(reason: reason)
     }
 

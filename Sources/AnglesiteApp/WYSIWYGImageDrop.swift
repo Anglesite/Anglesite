@@ -39,7 +39,7 @@ func insertDroppedImage(
         target = resolved
     case .failure(let reason):
         await logCenter.append(
-            source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
+            source: WYSIWYGImageAssetIngestor.logSource, level: .error,
             text: "dropped image had no place on the page to go — nothing added")
         canvas.reportDropFailure(WYSIWYGDropFailure.noPlace(reason, subject: .image))
         return nil
@@ -59,7 +59,7 @@ func insertDroppedImage(
             }
         } catch {
             await logCenter.append(
-                source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
+                source: WYSIWYGImageAssetIngestor.logSource, level: .warn,
                 text: "failed to embed license metadata into dropped image: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
         }
     }
@@ -80,18 +80,19 @@ func insertDroppedImage(
         assetPath = ingested
     } catch {
         await logCenter.append(
-            source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
+            source: WYSIWYGImageAssetIngestor.logSource, level: .error,
             text: "failed to write dropped image into public/images: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
         canvas.reportDropFailure(WYSIWYGDropFailure.notSaved(error, subject: .image))
         return nil
     }
 
-    // #2287: the image goes in first, with an empty description; the on-device model's
-    // description arrives later as a suggestion in the inspector.
+    // The image goes in with no `alt`, so that it has a note until the owner describes it or says that
+    // it is decoration. The on-device model's description arrives later as a suggestion in the
+    // inspector (#2287).
     let newId = UUID().uuidString
     let content = BlockNodeContent(
         kind: .astro, componentName: "img",
-        props: ["src": .string(assetPath), "alt": .string("")],
+        props: ["src": .string(assetPath)],
         slots: [:], sourceSpan: [0, 0])
     switch await canvas.insertBlockAndSelect(
         parentId: target.parentId, slot: target.slot, index: target.index, newId: newId, block: content
@@ -102,7 +103,7 @@ func insertDroppedImage(
         return WYSIWYGDroppedImage(blockId: newId, assetPath: assetPath, model: model)
     case .rejected(let reason, let message, _):
         await logCenter.append(
-            source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
+            source: WYSIWYGImageAssetIngestor.logSource, level: .error,
             text: "inserting an image block for \(assetPath) was refused: \(reason.rawValue) — \(message ?? "no detail")")
         if reason != .hostError {
             // `ingest` named the copy freshly, so nothing else can use it: take it back out.
@@ -119,11 +120,11 @@ private func removeAbandonedImage(_ assetPath: String, siteDirectory: URL, logCe
     do {
         try FileManager.default.removeItem(at: url)
         await logCenter.append(
-            source: WYSIWYGImageAssetIngestor.logSource, stream: .stdout,
+            source: WYSIWYGImageAssetIngestor.logSource, level: .info,
             text: "removed \(assetPath) — its drop was not added to the page")
     } catch {
         await logCenter.append(
-            source: WYSIWYGImageAssetIngestor.logSource, stream: .stderr,
+            source: WYSIWYGImageAssetIngestor.logSource, level: .warn,
             text: "could not remove \(assetPath) after its drop was refused: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
     }
 }
