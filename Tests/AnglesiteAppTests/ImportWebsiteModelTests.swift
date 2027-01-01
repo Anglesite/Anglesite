@@ -9,13 +9,14 @@ struct ImportWebsiteModelTests {
     private static let squarespace = OldWebsite(url: URL(string: "https://old.example/")!, host: .squarespace)
     private static let files = [URL(fileURLWithPath: "/tmp/export.xml")]
 
-    private static func entry(_ path: String, _ title: String) -> WXREntry {
-        WXREntry(title: title, link: path, postType: "page", status: "publish", published: nil, contentEncoded: "x", excerptEncoded: nil)
+    private static func exports(
+        _ text: String = #"<img src="https://images.squarespace-cdn.com/a.jpg">"#
+    ) -> [(channel: WXRChannel, entries: [WXREntry])] {
+        func entry(_ path: String, _ title: String) -> WXREntry {
+            WXREntry(title: title, link: path, postType: "page", status: "publish", published: nil, contentEncoded: text, excerptEncoded: nil)
+        }
+        return [(WXRChannel(title: "Pots", link: "https://old.example"), [entry("/about", "About"), entry("/old-prices", "Old prices")])]
     }
-
-    private static let exports = [(
-        channel: WXRChannel(title: "Pots", link: "https://old.example"), entries: [entry("/about", "About"), entry("/old-prices", "Old prices")]
-    )]
 
     /// What the import got from the question about the pages.
     private final class Answer {
@@ -23,16 +24,18 @@ struct ImportWebsiteModelTests {
     }
 
     private func makeModel(
-        host: OldWebsite = Self.squarespace, publicPaths: Set<String>? = ["/about"], answer: Answer = Answer()
+        site: OldWebsite? = Self.squarespace, publicPaths: Set<String>? = ["/about"],
+        exports: [(channel: WXRChannel, entries: [WXREntry])] = Self.exports(), answer: Answer = Answer()
     ) -> ImportWebsiteModel {
         ImportWebsiteModel(
             find: { text in
                 guard text != "bad" else { throw OldWebsite.Problem.notAnAddress }
-                return host
+                guard let site else { throw OldWebsite.Problem.noAnswer("offline") }
+                return site
             },
             publicPaths: { _ in publicPaths },
             importFiles: { _, question in
-                answer.choice = try await question(Self.exports)
+                answer.choice = try await question(exports)
                 return nil
             })
     }
@@ -41,7 +44,7 @@ struct ImportWebsiteModelTests {
     private func waitForPages(_ model: ImportWebsiteModel) async -> [SwitchedOffPage] {
         for _ in 0..<1_000 {
             if case .pages(let pages) = model.step { return pages }
-            await Task.yield()
+            try? await Task.sleep(for: .milliseconds(2))
         }
         return []
     }
@@ -90,17 +93,30 @@ struct ImportWebsiteModelTests {
 
     @Test("without a site map the summary has to say so, and another host gets no question")
     func noQuestion() async throws {
-        let unknown = Answer()
-        let first = makeModel(publicPaths: nil, answer: unknown)
-        first.haveFile()
-        _ = try await first.importSite(from: Self.files)
-        #expect(unknown.choice?.isUnknown == true)
+        for site in [Self.squarespace, nil] {
+            let unknown = Answer()
+            let first = makeModel(site: site, publicPaths: nil, answer: unknown)
+            first.haveFile()
+            _ = try await first.importSite(from: Self.files)
+            #expect(unknown.choice?.isUnknown == true)
+        }
 
         let wordPress = Answer()
-        let second = makeModel(host: OldWebsite(url: Self.squarespace.url, host: .wordPress), answer: wordPress)
+        let second = makeModel(site: OldWebsite(url: Self.squarespace.url, host: .wordPress), exports: Self.exports("x"), answer: wordPress)
         second.haveFile()
         _ = try await second.importSite(from: Self.files)
         #expect(wordPress.choice?.isUnknown == false && wordPress.choice?.leavingOut.isEmpty == true)
+    }
+
+    @Test("a Squarespace file gets the question also after the address of another website")
+    func anotherAddress() async throws {
+        let model = makeModel(site: OldWebsite(url: Self.squarespace.url, host: .wordPress))
+        model.address = "other.example"
+        await model.lookUp()
+        let task = Task { try await model.importSite(from: Self.files) }
+        #expect(await waitForPages(model).count == 1)
+        model.answerPages(goOn: false)
+        _ = try await task.value
     }
 
     @Test("each host that has a file has steps")

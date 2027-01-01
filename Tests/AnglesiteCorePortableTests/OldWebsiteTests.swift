@@ -105,6 +105,17 @@ struct OldWebsiteTests {
         #expect(SwitchedOffPage.find(in: [export], publicPaths: ["/shop"]) == nil)
     }
 
+    @Test("Only a file from Squarespace can have such pages without a mark")
+    func squarespaceFile() {
+        func isPossible(_ link: String, _ text: String) -> Bool {
+            let entry = WXREntry(title: nil, link: "/a", postType: "page", status: "publish", published: nil, contentEncoded: text, excerptEncoded: nil)
+            return SwitchedOffPage.isPossible(in: [(WXRChannel(title: nil, link: link), [entry])])
+        }
+        #expect(isPossible("https://pots.squarespace.com", ""))
+        #expect(isPossible("https://old.example", #"<img src="https://images.squarespace-cdn.com/content/a.jpg">"#))
+        #expect(!isPossible("https://old.example", #"<a href="https://www.squarespace.com">Squarespace</a>"#))
+    }
+
     private struct Converter: ImportHTMLConverter {
         func convert(html: String) async -> (markdown: String, images: [String]) { ("x", []) }
     }

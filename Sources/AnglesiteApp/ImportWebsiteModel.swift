@@ -95,10 +95,12 @@ final class ImportWebsiteModel {
 
     /// Only Squarespace puts pages that are switched off in its file with no mark.
     private func askAboutPages(of exports: [(channel: WXRChannel, entries: [WXREntry])]) async throws -> SiteActions.PageChoice {
-        var old = website
+        // The file decides, and not only the address: the owner can type another one, or none.
+        let isFromSquarespace = await Task.detached { SwitchedOffPage.isPossible(in: exports) }.value
+        guard isFromSquarespace || website?.host == .squarespace else { return .init() }
+        var old = website?.host == .squarespace ? website : nil
         if old == nil, let link = exports.lazy.compactMap(\.channel.link).first { old = try? await find(link) }
-        guard let old, old.host == .squarespace else { return .init() }
-        guard let paths = await publicPaths(old), let pages = SwitchedOffPage.find(in: exports, publicPaths: paths) else {
+        guard let old, let paths = await publicPaths(old), let pages = SwitchedOffPage.find(in: exports, publicPaths: paths) else {
             return .init(isUnknown: true)
         }
         guard !pages.isEmpty else { return .init() }

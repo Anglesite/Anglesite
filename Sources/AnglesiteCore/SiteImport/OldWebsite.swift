@@ -193,6 +193,17 @@ public struct SwitchedOffPage: Sendable, Equatable, Identifiable {
         self.title = title
     }
 
+    /// Whether the files are from Squarespace, which is the only host that puts these pages in its file with
+    /// no mark. Its pictures are always at its own addresses.
+    public static func isPossible(in exports: [(channel: WXRChannel, entries: [WXREntry])]) -> Bool {
+        let addresses = ["squarespace-cdn.com/", "static1.squarespace.com/"]
+        return exports.contains { export in
+            export.channel.link?.contains(".squarespace.com") == true || export.entries.contains { entry in
+                addresses.contains { entry.attachmentURL?.contains($0) == true || entry.contentEncoded.contains($0) }
+            }
+        }
+    }
+
     /// Compares an export with the public site map.
     ///
     /// - Returns: The pages that aren't public, or `nil` when the site map has no page of the export, so
