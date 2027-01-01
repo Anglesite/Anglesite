@@ -128,9 +128,20 @@ public enum AstroMarkup {
         OpeningTag(markup: markup)?.canSet(name) ?? false
     }
 
-    /// The microdata attributes that an edit must not change on the element that `markup` starts with,
-    /// because it would lose some of the owner's code. `nil` when the tag can't be read.
-    public static func lockedMicrodata(onTagOf markup: String) -> Set<MicrodataAttribute>? {
-        OpeningTag(markup: markup).map { tag in Set(MicrodataAttribute.allCases.filter { !tag.canSet($0.rawValue) }) }
+    /// How the microdata is written on the element that `markup` starts with. `nil` when the tag can't be read.
+    public static func microdataSource(onTagOf markup: String) -> MicrodataSource? {
+        OpeningTag(markup: markup).map { tag in
+            MicrodataSource(
+                locked: Set(MicrodataAttribute.allCases.filter { !tag.canSet($0.rawValue) }),
+                code: Set(MicrodataAttribute.allCases.filter { tag.hasSpread || tag.dynamic.contains($0.rawValue) }))
+        }
     }
+}
+
+/// Where the microdata of an element comes from in the page's source.
+public struct MicrodataSource: Equatable, Sendable {
+    /// The attributes that an edit must not change, because it would lose some of the owner's code.
+    public let locked: Set<MicrodataAttribute>
+    /// The attributes that the page's code sets, or can set. The page model has the code and not its value.
+    public let code: Set<MicrodataAttribute>
 }

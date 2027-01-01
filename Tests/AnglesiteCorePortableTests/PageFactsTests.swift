@@ -48,7 +48,7 @@ struct PageFactsTests {
         #expect(page.microdataProblems(of: "d") == [.needsDate("startDate")], "the source alone can't tell code from a date")
         let facts = PageFacts(values: ["d": "2027-02-06"])
         #expect(facts.value(of: "d", on: page) == .attribute(name: "datetime", value: "2027-02-06"))
-        #expect(page.microdataProblems(of: "d", value: facts.value(of: "d", on: page)).isEmpty)
+        #expect(page.microdataProblems(of: "d", facts: facts).isEmpty)
         #expect(facts.value(of: "l", on: page) == nil)
         #expect(PageFacts(values: ["l": " Bike\n Night "]).value(of: "l", on: page) == .text("Bike Night"))
         #expect(facts.value(of: "s", on: page) == .item)

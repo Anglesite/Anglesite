@@ -25,7 +25,8 @@ struct WYSIWYGInspectorView: View {
         Form {
             suggestionSection()
             elementSection()
-            MicrodataSection(model: model.microdata)
+            // Words that are typed for one element must not stay in the field for the next one.
+            MicrodataSection(model: model.microdata).id(model.blockId)
             licenseSection()
         }
         .formStyle(.grouped)

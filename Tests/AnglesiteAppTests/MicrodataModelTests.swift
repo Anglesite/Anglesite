@@ -136,6 +136,61 @@ struct MicrodataModelTests {
         let inspector = WYSIWYGInspectorModel(controller: controller, blockId: "s")
         #expect(inspector.elementAttributes.map(\.name) == ["id", "class", "lang"])
     }
+
+    @Test("a difference from the page's JSON-LD shows after the page is read")
+    func differences() async {
+        let controller = Self.controller(Self.page(
+            section: ["itemscope": "", "itemtype": Self.business], title: ["itemprop": "name"]))
+        let business = #"{"@type":"LocalBusiness","name":"Old Quad Bikes"}"#
+        func model(_ block: BlockId, name: String) -> MicrodataModel {
+            MicrodataModel(controller: controller, blockId: block) { PageFacts(scripts: [business], values: ["h": name]) }
+        }
+
+        let other = model("h", name: "Old Quad Cycles")
+        #expect(other.differences == nil)
+        await other.readSource()
+        #expect(other.value == .text("Old Quad Cycles"))
+        #expect(other.differences?.map(MicrodataWords.text(for:)).first?.contains("Old Quad Bikes") == true)
+
+        let same = model("s", name: "Old Quad Bikes")
+        await same.readSource()
+        #expect(same.differences == [])
+    }
+
+    @Test("a note needs the page: the code of a type is not a wrong type")
+    func typeFromCode() async {
+        let page = Self.page(section: ["itemscope": "", "itemtype": "type"])
+        let code = MicrodataModel(controller: Self.controller(page, markup: "<section itemscope itemtype={type}>"), blockId: "s")
+        let words = MicrodataModel(controller: Self.controller(page, markup: #"<section itemscope itemtype="type">"#), blockId: "s")
+        #expect(words.problems.isEmpty)
+        await code.readSource()
+        await words.readSource()
+        #expect(code.problems.isEmpty)
+        #expect(words.problems == [.typeIsNotAnAddress("type")])
+    }
+
+    @Test("Undo of a change with two steps doesn't use the server's reversals, which fit the page only one time")
+    func undoWithServerInverses() async {
+        let page = Self.page(section: ["itemscope": "", "itemtype": Self.business])
+        let controller = Self.controller(page, transport: StaleInverseTransport(page))
+        let undoManager = UndoManager()
+        undoManager.groupsByEvent = false
+        controller.undoCoordinator.undoManager = undoManager
+
+        await MicrodataModel(controller: controller, blockId: "s").setType(nil)
+        #expect(controller.model.blocks["s"]?.props.isEmpty == true)
+        undoManager.undo()
+        await controller.undoCoordinator.pendingPerform?.value
+        #expect(controller.model.blocks["s"]?.props == page.blocks["s"]?.props)
+    }
+
+    @Test("each property in a menu has a name of its own")
+    func propertyNames() {
+        for type in SchemaVocabulary.menuTypes {
+            let names = SchemaVocabulary.properties(of: [SchemaVocabulary.base + type]).map { MicrodataWords.property($0.name) }
+            #expect(names.count == Set(names).count, "\(type)")
+        }
+    }
 }
 
 /// A page that refuses each change of one attribute.
@@ -158,24 +213,25 @@ private actor RefusingTransport: WYSIWYGHostTransport {
     func onModelUpdate(_ listener: @escaping @Sendable (BlockModel) -> Void) async -> @Sendable () -> Void {
         await page.onModelUpdate(listener)
     }
+}
 
-    @Test("a difference from the page's JSON-LD shows after the page is read")
-    func differences() async {
-        let controller = Self.controller(Self.page(
-            section: ["itemscope": "", "itemtype": Self.business], title: ["itemprop": "name"]))
-        let business = #"{"@type":"LocalBusiness","name":"Old Quad Bikes"}"#
-        func model(_ block: BlockId, name: String) -> MicrodataModel {
-            MicrodataModel(controller: controller, blockId: block) { PageFacts(scripts: [business], values: ["h": name]) }
-        }
+/// A page whose server gives a reversal with each change, and then refuses it because the page is another one.
+private actor StaleInverseTransport: WYSIWYGServerInvertibleTransport {
+    private let page: StubWYSIWYGHostTransport
 
-        let other = model("h", name: "Old Quad Cycles")
-        #expect(other.differences == nil)
-        await other.readSource()
-        #expect(other.value == .text("Old Quad Cycles"))
-        #expect(other.differences?.map(MicrodataWords.text(for:)).first?.contains("Old Quad Bikes") == true)
+    init(_ model: BlockModel) { page = StubWYSIWYGHostTransport(model: model) }
 
-        let same = model("s", name: "Old Quad Bikes")
-        await same.readSource()
-        #expect(same.differences == [])
+    func sendOp(_ envelope: OpEnvelope) async -> OpResult { await page.sendOp(envelope) }
+
+    func sendOpReportingServerInverse(_ envelope: OpEnvelope) async -> (result: OpResult, serverInverse: WireInverse?) {
+        (await page.sendOp(envelope), WireInverse(op: "setProp", component: .object([:])))
+    }
+
+    func applyServerInverse(_ inverse: WireInverse, requestId: String) async -> (result: OpResult, serverInverse: WireInverse?) {
+        (.rejected(reason: .versionMismatch, message: nil, freshModel: nil), nil)
+    }
+
+    func onModelUpdate(_ listener: @escaping @Sendable (BlockModel) -> Void) async -> @Sendable () -> Void {
+        await page.onModelUpdate(listener)
     }
 }

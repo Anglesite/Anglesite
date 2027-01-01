@@ -14,6 +14,10 @@ public struct PageFacts: Equatable, Sendable {
 
     let things: [Thing]
     private let values: [BlockId: String]
+    /// The IDs that an item refers to and that are on the page. `nil` when the page wasn't read.
+    let ids: Set<String>?
+    /// The elements that are in an item, also in one of the layout or of a block.
+    let held: Set<BlockId>
 
     /// A fact that the microdata and the JSON-LD of a page give differently.
     public struct Difference: Equatable, Hashable, Sendable {
@@ -30,8 +34,12 @@ public struct PageFacts: Equatable, Sendable {
     /// - Parameters:
     ///   - scripts: The text of each `<script type="application/ld+json">`, in any order.
     ///   - values: What the elements that are on the page one time give as the value of a property.
-    public init(scripts: [String] = [], values: [BlockId: String] = [:]) {
-        self.values = values
+    ///   - ids: The IDs that an item refers to and that are on the page. `nil` when the page wasn't read.
+    ///   - held: The elements that are in an item, also in one that the page's own source doesn't have.
+    public init(
+        scripts: [String] = [], values: [BlockId: String] = [:], ids: Set<String>? = nil, held: Set<BlockId> = []
+    ) {
+        (self.values, self.ids, self.held) = (values, ids, held)
         things = scripts.flatMap { script -> [Thing] in
             (try? JSONSerialization.jsonObject(with: Data(script.utf8))).map(Self.things) ?? []
         }

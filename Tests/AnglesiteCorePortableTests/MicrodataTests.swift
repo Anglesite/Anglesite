@@ -91,13 +91,16 @@ struct MicrodataTests {
 
     // MARK: - Problems
 
-    private func problems(_ props: [String: String], tag: String = "p", text: String = "Words", in type: String? = nil) -> [MicrodataProblem] {
+    private func problems(
+        _ props: [String: String], tag: String = "p", text: String = "Words", in type: String? = nil,
+        facts: PageFacts = PageFacts(), code: Set<MicrodataAttribute> = []
+    ) -> [MicrodataProblem] {
         var item = ["itemscope": ""]
         item["itemtype"] = type.map { SchemaVocabulary.base + $0 }
         let page = Self.page(["o"], [
             Self.block("o", "section", type == nil ? [:] : item, children: ["x"]), Self.block("x", tag, props, text: text),
         ])
-        return page.microdataProblems(of: "x")
+        return page.microdataProblems(of: "x", facts: facts, code: code)
     }
 
     @Test("correct microdata has no problems")
@@ -109,7 +112,7 @@ struct MicrodataTests {
     @Test("an attribute that only an item can have needs an item")
     func needsItem() {
         #expect(problems(["itemtype": Self.business, "itemid": "urn:x:1", "itemref": "o"])
-            == [.needsItem(.itemtype), .needsItem(.itemid), .needsItem(.itemref), .missingReference("o")])
+            == [.needsItem(.itemtype), .needsItem(.itemid), .needsItem(.itemref)])
         #expect(problems(["itemscope": "", "itemid": "urn:x:1"]) == [.idNeedsType])
     }
 
@@ -140,6 +143,20 @@ struct MicrodataTests {
         #expect(problems(["itemprop": "totalTime", "datetime": "PT1H30M"], tag: "time", in: "Recipe").isEmpty)
     }
 
+    @Test("what the page's code, its layout or its blocks give is not a problem")
+    func fromElsewhere() {
+        #expect(problems(["itemscope": "", "itemtype": "type"], code: [.itemtype]).isEmpty)
+        #expect(problems(["itemtype": Self.business], code: Set(MicrodataAttribute.allCases)).isEmpty)
+        #expect(problems(["itemprop": "a.b"], in: "Event", code: [.itemprop]).isEmpty)
+        #expect(problems(["itemprop": "startDate"], text: "", in: "Event", facts: PageFacts(values: ["x": "2027-02-06"])).isEmpty)
+        #expect(problems(["itemprop": "name"], facts: PageFacts(held: ["x"])).isEmpty)
+
+        let item = ["itemscope": "", "itemref": "main gone"]
+        #expect(problems(item).isEmpty, "the page wasn't read")
+        #expect(problems(item, facts: PageFacts(ids: ["main"])) == [.missingReference("gone")])
+        #expect(problems(item, facts: PageFacts(ids: ["main"]), code: [.itemref]).isEmpty)
+    }
+
     // MARK: - Edits
 
     private func edits(_ props: [String: String], _ change: (inout Microdata) -> Void) -> [String] {
@@ -151,15 +168,15 @@ struct MicrodataTests {
 
     @Test("a new item gets its start before its type")
     func startItem() {
-        #expect(edits([:]) { ($0.isItem, $0.types) = (true, [Self.business]) } == ["itemscope=", "itemtype=\(Self.business)"])
+        #expect(edits([:]) { $0.startItem(of: [Self.business]) } == ["itemscope=", "itemtype=\(Self.business)"])
     }
 
     @Test("an item ends with all that only an item can have, and stays a property")
     func endItem() {
         let item = ["itemscope": "", "itemtype": Self.business, "itemid": "urn:x:1", "itemref": "a", "itemprop": "address"]
-        #expect(edits(item) { $0.isItem = false } == ["itemid=-", "itemtype=-", "itemref=-", "itemscope=-"])
-        #expect(edits(item) { $0.types = [] } == ["itemid=-", "itemtype=-"])
-        #expect(edits(item) { $0.types = ["https://schema.org/Person"] } == ["itemtype=https://schema.org/Person"])
+        #expect(edits(item) { $0.endItem() } == ["itemid=-", "itemtype=-", "itemref=-", "itemscope=-"])
+        #expect(edits(item) { $0.startItem(of: []) } == ["itemid=-", "itemtype=-"])
+        #expect(edits(item) { $0.startItem(of: ["https://schema.org/Person"]) } == ["itemtype=https://schema.org/Person"])
     }
 
     @Test("what stays the same is not written again")
@@ -167,7 +184,15 @@ struct MicrodataTests {
         #expect(edits(["itemprop": " name  url"]) { _ in }.isEmpty)
         #expect(edits(["itemprop": "name"]) { $0.properties.append("url") } == ["itemprop=name url"])
         #expect(edits(["itemprop": "name"]) { $0.properties = [] } == ["itemprop=-"])
-        #expect(edits(["itemprop": ""]) { _ in } == ["itemprop=-"], "an empty list isn't valid")
+        #expect(edits(["itemprop": ""]) { _ in }.isEmpty)
+    }
+
+    @Test("a change of one thing leaves the rest as the owner wrote it, also when it isn't correct")
+    func onlyWhatChanged() {
+        let person = ["itemtype": "https://schema.org/Person", "itemref": "a", "itemprop": "author"]
+        #expect(edits(person) { $0.properties = ["editor"] } == ["itemprop=editor"])
+        #expect(edits(["itemscope": "", "itemid": "urn:x:1"]) { $0.references = ["a"] } == ["itemref=a"])
+        #expect(edits(person) { $0.endItem() } == ["itemtype=-", "itemref=-"])
     }
 
     // MARK: - The vocabulary
@@ -204,7 +229,7 @@ struct MicrodataTests {
 
     @Test("the page's code locks an attribute, and so does one that the site's tools measure wrong")
     func locked() {
-        func locked(_ markup: String) -> Set<MicrodataAttribute>? { AstroMarkup.lockedMicrodata(onTagOf: markup) }
+        func locked(_ markup: String) -> Set<MicrodataAttribute>? { AstroMarkup.microdataSource(onTagOf: markup)?.locked }
         #expect(locked(#"<section itemscope itemtype="https://schema.org/Person">"#) == [])
         #expect(locked("<p>") == [])
         #expect(locked("<section itemscope itemtype={type}>") == [.itemtype])
@@ -216,5 +241,9 @@ struct MicrodataTests {
         #expect(locked("<a itemprop=url>") == Set(MicrodataAttribute.allCases))
         #expect(locked(#"<a class = "x">"#) == Set(MicrodataAttribute.allCases))
         #expect(locked("<a {title}>") == Set(MicrodataAttribute.allCases))
+
+        func code(_ markup: String) -> Set<MicrodataAttribute>? { AstroMarkup.microdataSource(onTagOf: markup)?.code }
+        #expect(code("<section itemscope itemtype={type} itemprop=name>") == [.itemtype])
+        #expect(code("<section {...rest}>") == Set(MicrodataAttribute.allCases))
     }
 }

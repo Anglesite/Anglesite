@@ -72,35 +72,39 @@ public struct MicrodataEdit: Equatable, Sendable {
 }
 
 extension Microdata {
+    /// Ends the item, and takes away what only an item can have.
+    public mutating func endItem() {
+        (isItem, types, id, references) = (false, [], nil, [])
+    }
+
+    /// Makes the element an item of `types`. An address that identifies the thing goes away with its type.
+    public mutating func startItem(of types: [String]) {
+        if types.isEmpty, !self.types.isEmpty { id = nil }
+        (isItem, self.types) = (true, types)
+    }
+
     /// The edits that make `self` of `current`, and none for what stays the same. After each of them the
     /// element still follows the standard: an item starts before its type, and ends after it.
-    ///
-    /// What only an item can have goes away with the item, and an address that identifies the thing goes
-    /// away with its type.
     ///
     /// - Parameter current: The element as it is on the page now.
     /// - Returns: The edits in the order to make them.
     public func edits(from current: BlockNode) -> [MicrodataEdit] {
-        var wanted = self
-        if !wanted.isItem { (wanted.types, wanted.references) = ([], []) }
-        if wanted.types.isEmpty { wanted.id = nil }
         let before = Microdata(of: current)
 
         func edit(_ attribute: MicrodataAttribute, _ new: [String], _ old: [String]) -> MicrodataEdit? {
-            let isThere = current.props[attribute.rawValue] != nil
-            if new.isEmpty { return isThere ? MicrodataEdit(attribute, nil) : nil }
-            return new == old ? nil : MicrodataEdit(attribute, new.joined(separator: " "))
+            if new == old { return nil }
+            return MicrodataEdit(attribute, new.isEmpty ? nil : new.joined(separator: " "))
         }
         // An attribute with no value has no form of its own in an edit, and an empty value means the same.
-        let scope: MicrodataEdit? = wanted.isItem == before.isItem ? nil : MicrodataEdit(.itemscope, wanted.isItem ? "" : nil)
-        let type = edit(.itemtype, wanted.types, before.types)
-        let id = edit(.itemid, [wanted.id ?? ""].filter { !$0.isEmpty }, [before.id ?? ""])
-        let references = edit(.itemref, wanted.references, before.references)
-        let properties = edit(.itemprop, wanted.properties, before.properties)
-        let inOrder = wanted.isItem ? [scope, type, id, references, properties] : [id, type, references, scope, properties]
+        let scope: MicrodataEdit? = isItem == before.isItem ? nil : MicrodataEdit(.itemscope, isItem ? "" : nil)
+        let type = edit(.itemtype, types, before.types)
+        let id = edit(.itemid, id.map { [$0] } ?? [], before.id.map { [$0] } ?? [])
+        let references = edit(.itemref, references, before.references)
+        let properties = edit(.itemprop, properties, before.properties)
+        let inOrder = isItem ? [scope, type, id, references, properties] : [id, type, references, scope, properties]
         // The type ends after the address that needs it.
         let typeEnds = type != nil && type?.value == nil
-        return (wanted.isItem && typeEnds ? [scope, id, type, references, properties] : inOrder).compactMap { $0 }
+        return (isItem && typeEnds ? [scope, id, type, references, properties] : inOrder).compactMap { $0 }
     }
 }
 
@@ -211,38 +215,47 @@ public enum MicrodataProblem: Equatable, Hashable, Sendable {
 
 extension BlockModel {
     /// What is wrong with the microdata of the element `id`, with the rules of the HTML standard.
-    public func microdataProblems(of id: BlockId) -> [MicrodataProblem] {
-        microdataProblems(of: id, value: microdataValue(of: id))
-    }
-
-    /// What is wrong with the microdata of the element `id`, which gives `value` on the page. With `nil`,
-    /// nothing is said about the value.
-    public func microdataProblems(of id: BlockId, value: MicrodataValue?) -> [MicrodataProblem] {
+    ///
+    /// - Parameters:
+    ///   - id: The element.
+    ///   - facts: The page as a browser shows it. Its layout and its blocks can hold an item or an ID that the
+    ///     page's own source doesn't have.
+    ///   - code: The attributes that the page's code sets. The model has the code and not its value, so nothing
+    ///     is said about them.
+    public func microdataProblems(
+        of id: BlockId, facts: PageFacts = PageFacts(), code: Set<MicrodataAttribute> = []
+    ) -> [MicrodataProblem] {
         guard let block = blocks[id] else { return [] }
         let microdata = Microdata(of: block)
         var problems: [MicrodataProblem] = []
         if !microdata.isItem {
-            problems += [MicrodataAttribute.itemtype, .itemid, .itemref]
-                .filter { block.props[$0.rawValue] != nil }.map(MicrodataProblem.needsItem)
-        } else if microdata.id != nil, microdata.types.isEmpty {
+            if !code.contains(.itemscope) {
+                if !microdata.types.isEmpty { problems.append(.needsItem(.itemtype)) }
+                if microdata.id != nil { problems.append(.needsItem(.itemid)) }
+                if !microdata.references.isEmpty { problems.append(.needsItem(.itemref)) }
+            }
+        } else if microdata.id != nil, microdata.types.isEmpty, !code.contains(.itemtype) {
             problems.append(.idNeedsType)
         }
-        let relative = microdata.types.filter { !Self.isWholeAddress($0) }
-        problems += relative.map(MicrodataProblem.typeIsNotAnAddress)
-        if relative.isEmpty, Set(microdata.types.map(Self.vocabulary)).count > 1 { problems.append(.typesDoNotMatch) }
-        if !microdata.references.isEmpty {
+        if !code.contains(.itemtype) {
+            let relative = microdata.types.filter { !Self.isWholeAddress($0) }
+            problems += relative.map(MicrodataProblem.typeIsNotAnAddress)
+            if relative.isEmpty, Set(microdata.types.map(Self.vocabulary)).count > 1 { problems.append(.typesDoNotMatch) }
+        }
+        if !code.contains(.itemref), !microdata.references.isEmpty, let shown = facts.ids {
             let ids = Set(blocks.values.compactMap { block -> String? in
                 if case .string(let value)? = block.props["id"] { value } else { nil }
-            })
+            }).union(shown)
             problems += microdata.references.filter { !ids.contains($0) }.map(MicrodataProblem.missingReference)
         }
         guard !microdata.properties.isEmpty else { return problems }
 
+        let items = microdataItems(holding: id)
+        if items.isEmpty, !facts.held.contains(id) { problems.append(.belongsToNoItem) }
+        guard !code.contains(.itemprop) else { return problems }
         problems += microdata.properties.filter { ($0.contains(".") || $0.contains(":")) && !Self.isWholeAddress($0) }
             .map(MicrodataProblem.invalidProperty)
-        let items = microdataItems(holding: id)
-        if items.isEmpty { problems.append(.belongsToNoItem) }
-        guard let value else { return problems }
+        guard let value = facts.value(of: id, on: self) else { return problems }
         if case .attribute(let name, let text) = value, (text ?? "").isEmpty { problems.append(.noValue(attribute: name)) }
 
         let types = items.compactMap { blocks[$0] }.flatMap { Microdata(of: $0).types }

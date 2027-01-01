@@ -26,14 +26,14 @@ final class MicrodataModel {
     @ObservationIgnored private let controller: WYSIWYGCanvasController
     @ObservationIgnored private let blockId: BlockId
 
-    /// The attributes that only the page's own code can change. `nil` until the page's source is read.
-    private(set) var locked: Set<MicrodataAttribute>?
+    /// How the element's microdata is written. `nil` until the page's source is read.
+    private(set) var source: MicrodataSource?
     /// Whether the source of the element couldn't be read.
     private(set) var isUnreadable = false
     /// Why the last change didn't land, in owner terms.
     private(set) var failure: String?
-    /// What the page says when the browser shows it.
-    private var facts = PageFacts()
+    /// What the page says when the browser shows it. `nil` until it is read.
+    private var facts: PageFacts?
     @ObservationIgnored private let readFacts: () async -> PageFacts
 
     /// - Parameter readFacts: Reads the page. `nil` reads the one in the canvas.
@@ -45,8 +45,8 @@ final class MicrodataModel {
 
     private var node: BlockNode? { controller.model.blocks[blockId] }
 
-    /// Changes with each edit of the page, so that the section reads the page's source again.
-    var pageVersion: String { controller.model.version }
+    /// Changes with each edit of the page and each time that the page loads, so that the section reads it again.
+    var pageVersion: String { "\(controller.model.version) \(controller.mountCount)" }
 
     var availability: Availability {
         guard let node, let first = node.componentName.first else { return .words }
@@ -61,11 +61,15 @@ final class MicrodataModel {
     /// What the items that the element belongs to are.
     var itemTypes: [String] { items.flatMap { types(of: $0) } }
 
-    var value: MicrodataValue? { facts.value(of: blockId, on: controller.model) }
-    var problems: [MicrodataProblem] { controller.model.microdataProblems(of: blockId, value: value) }
+    var value: MicrodataValue? { (facts ?? PageFacts()).value(of: blockId, on: controller.model) }
+    /// What is wrong. Empty until the page is read, because its source alone doesn't tell.
+    var problems: [MicrodataProblem] {
+        guard let facts, let source else { return [] }
+        return controller.model.microdataProblems(of: blockId, facts: facts, code: source.code)
+    }
     /// Where the page's JSON-LD says something else. Empty when the page already says the same about this item,
     /// and `nil` when it says nothing about it.
-    var differences: [PageFacts.Difference]? { facts.differences(for: blockId, on: controller.model) }
+    var differences: [PageFacts.Difference]? { facts?.differences(for: blockId, on: controller.model) }
     var isRepeated: Bool { controller.model.isRepeated(blockId) }
 
     /// The names of the properties that the item has on the page, each one once.
@@ -92,14 +96,14 @@ final class MicrodataModel {
     }
 
     /// Whether the owner can change all of `attributes` now.
-    func canChange(_ attributes: Set<MicrodataAttribute>) -> Bool { locked.map { $0.isDisjoint(with: attributes) } ?? false }
+    func canChange(_ attributes: Set<MicrodataAttribute>) -> Bool { source?.locked.isDisjoint(with: attributes) ?? false }
 
     /// Reads what the page says, and which attributes its own code sets. Until then no control is on.
     func readSource() async {
         guard availability == .element else { return }
-        let read = await controller.lockedMicrodata(of: blockId)
+        let read = await controller.microdataSource(of: blockId)
         guard !Task.isCancelled else { return }
-        locked = read
+        source = read
         isUnreadable = read == nil
         let facts = await readFacts()
         guard !Task.isCancelled else { return }
@@ -112,8 +116,7 @@ final class MicrodataModel {
     /// item for `nil`.
     func setType(_ type: String?) async {
         await change {
-            $0.isItem = type != nil
-            $0.types = [type ?? ""].filter { !$0.isEmpty }
+            if let type { $0.startItem(of: [type].filter { !$0.isEmpty }) } else { $0.endItem() }
         }
     }
 
@@ -143,7 +146,7 @@ final class MicrodataModel {
     }
 
     /// Takes away what only an item can have, from an element that isn't one.
-    func removeItemParts() async { await change { $0.isItem = false } }
+    func removeItemParts() async { await change { $0.endItem() } }
 
     private func change(_ edit: (inout Microdata) -> Void) async {
         var wanted = microdata

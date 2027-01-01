@@ -81,7 +81,7 @@ struct MicrodataSection: View {
             ForEach(menu, id: \.self) { Text(MicrodataWords.type($0)).tag($0) }
             if microdata.isItem, !menu.contains(current) {
                 Divider()
-                Text(MicrodataWords.item(microdata.types)).tag(current)
+                (isCode(.itemtype) ? Text("Set by the page's code") : Text(MicrodataWords.item(microdata.types))).tag(current)
             }
             Divider()
             Text("Other Type…").tag(Self.otherType)
@@ -125,7 +125,8 @@ struct MicrodataSection: View {
                 Button("None") { Task { await model.removeProperties() } }
                     .disabled(microdata.properties.isEmpty)
             } label: {
-                let names = microdata.properties.map(MicrodataWords.property)
+                let names = isCode(.itemprop)
+                    ? [String(localized: "Set by the page's code")] : microdata.properties.map(MicrodataWords.property)
                 Text(names.isEmpty ? String(localized: "None") : names.formatted(.list(type: .and, width: .narrow)))
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -241,7 +242,7 @@ struct MicrodataSection: View {
         }
         if model.isUnreadable {
             note("Anglesite can't read this part of the page now, so you can't change it here.")
-        } else if model.locked?.isEmpty == false {
+        } else if model.source?.locked.isEmpty == false {
             note("Anglesite can't change all of this element without a risk to the page's own code.")
         }
     }
@@ -258,6 +259,8 @@ struct MicrodataSection: View {
     private func note(_ text: LocalizedStringKey) -> some View {
         Text(text).font(.callout).foregroundStyle(.secondary)
     }
+
+    private func isCode(_ attribute: MicrodataAttribute) -> Bool { model.source?.code.contains(attribute) == true }
 
     // MARK: - Labels
 
