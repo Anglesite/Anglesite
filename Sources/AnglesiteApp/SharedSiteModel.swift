@@ -52,8 +52,8 @@ final class SharedSiteModel {
         let generation = generation
         let schedule = SharedSiteSchedule(check: {
             // A window can be open for days, and a sign-in can end after some hours.
-            await GitHubOAuthTokenSource.shared.refreshIfNeeded(for: GitHubAppRegistration.anglesite, in: KeychainStore())
-            return try await updater.update { await isEditing() }
+            await GitHubOAuthTokenSource.shared.refreshIfNeeded(for: GitHubAppRegistration.anglesite, in: KeychainStore().withoutUserInteraction)
+            return try await updater.update(unless: { await isEditing() }, ownerIsPresent: false)
         }, onChange: { [weak self] status, update in
             guard let self, await self.show(status, generation: generation), let update else { return }
             await didChange(update)
@@ -67,7 +67,7 @@ final class SharedSiteModel {
             }), didChange: didChange, watch: {
                 // Cloudflare writes its result on GitHub, so a shared copy in another place has none.
                 guard let repository = await RepoBootstrap.live().remote(of: site.sourceDirectory), repository.host == .github else { return nil }
-                let builds = SharedSiteBuilds(repository: repository, token: { try? KeychainStore().readGitHubToken() })
+                let builds = SharedSiteBuilds(repository: repository, token: { try? KeychainStore().withoutUserInteraction.readGitHubToken() })
                 return SharedSiteLiveWatch(
                     sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory, result: { try await builds.result(of: $0) })
             })
