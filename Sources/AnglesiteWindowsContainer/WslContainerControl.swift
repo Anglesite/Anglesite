@@ -54,8 +54,10 @@ public actor WslContainerControl: LocalContainerControl {
         static let site = "/workspace/site"
         static let previewPort = UInt16(DevServer.defaultPort)
         static let mcpPort: UInt16 = 4399
-        /// The image has no `/etc/hosts`, and without it `localhost` is a question for the DNS server.
-        static let hosts = #"printf '127.0.0.1\tlocalhost\n::1\tlocalhost\n' > /etc/hosts"#
+        /// The image has no `/etc/hosts`, and without it `localhost` is a question for the DNS server. So
+        /// is the container's own name, which git wants each time that it writes down a change of a
+        /// branch. The DNS server of a WSL container doesn't answer that, and git waits ten seconds.
+        static let hosts = #"printf '127.0.0.1\tlocalhost %s\n::1\tlocalhost\n' "$(cat /proc/sys/kernel/hostname)" > /etc/hosts"#
         /// `0.0.0.0` is the container's own network. On the PC the ports are on 127.0.0.1 only.
         static let mcpCommand = "ANGLESITE_MCP_TRANSPORT=http ANGLESITE_MCP_HOST=0.0.0.0 "
             + "ANGLESITE_MCP_PORT=\(mcpPort) ANGLESITE_PROJECT_ROOT=\(site) "

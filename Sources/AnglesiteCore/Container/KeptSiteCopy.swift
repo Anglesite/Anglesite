@@ -26,6 +26,11 @@ public enum KeptSiteCopy {
     /// answer to a fetch comes from a second git, which reads this setting from the user's file only.
     ///
     /// A guest that stops in the middle of a git command leaves that command's lock.
+    ///
+    /// The clone is `--shared`: it reads the site's history from the host's repository, and doesn't
+    /// copy it. The photos of a large site are then on the disk one time less, and git has nothing to
+    /// pack in the guest. When the host's repository no longer has something that the copy needs, the
+    /// update fails, and the next clone is right again.
     private static let prepareScript = """
         share=$1 site=$2 ref=$3 publish=$4
         export HOME="${HOME:-/root}"
@@ -39,7 +44,7 @@ public enum KeptSiteCopy {
         }
         if update; then echo "brought the copy of the site up to date"
         else
-          cd / && rm -rf "$site" && git clone -q "$share" "$site" && cd "$site" || exit 1
+          cd / && rm -rf "$site" && git clone -q --shared "$share" "$site" && cd "$site" || exit 1
           echo "copied the site"
         fi
         [ "$ref" = HEAD ] || git checkout -q -f "$ref"
