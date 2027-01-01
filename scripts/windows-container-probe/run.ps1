@@ -32,7 +32,7 @@ if (-not (Test-Path $site)) {
 }
 Remove-Item -Recurse -Force "$Work\storage" -ErrorAction SilentlyContinue
 
-# One close of a site in about 77 never came to its end, and nobody knows why yet (#569). So when the
+# One close of a site in 81 never came to its end, and nobody knows why yet (#569). So when the
 # probe writes nothing for four minutes, this shows where each of its threads is, and stops it.
 $result = "$Work\result.txt"
 $process = Start-Process -PassThru -NoNewWindow -FilePath $probe -ArgumentList 'open', $site, "$Work\storage" `
@@ -48,19 +48,12 @@ do {
     $shown = $lines.Count
     $quiet.Restart()
   }
-  if (-not $ended -and $quiet.Elapsed.TotalSeconds -gt 20) {
+  if (-not $ended -and $quiet.Elapsed.TotalMinutes -gt 4) {
     'FAILED: the probe hangs. Its threads:'
-    Set-Content "$Work\cmds.txt" "thread backtrace all`ndetach`nquit"
-    '=== A'
     $lldb = Start-Process -PassThru -NoNewWindow -FilePath lldb.exe -RedirectStandardOutput "$Work\threads.txt" `
       -ArgumentList '-p', $process.Id, '-o', '"thread backtrace all"', '-o', 'detach', '-o', 'quit'
-    if (-not $lldb.WaitForExit(120000)) { 'A did not end'; $lldb.Kill() }
+    if (-not $lldb.WaitForExit(300000)) { $lldb.Kill() }
     Get-Content "$Work\threads.txt"
-    '=== B'
-    $lldb = Start-Process -PassThru -NoNewWindow -FilePath lldb.exe -RedirectStandardOutput "$Work\threads2.txt" -RedirectStandardInput "$Work\cmds.txt" -ArgumentList '-p', $process.Id
-    if (-not $lldb.WaitForExit(120000)) { 'B did not end'; $lldb.Kill() }
-    Get-Content "$Work\threads2.txt"
-    '=== end'
     $process.Kill()
     exit 1
   }
