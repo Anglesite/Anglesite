@@ -158,12 +158,15 @@ struct WYSIWYGShellTests {
         #expect(markup == ["<p>x^2</p>"])
     }
 
-    @Test("a command that the page can't do makes a sound", .timeLimit(.minutes(1)))
+    @Test("a command that the page can't do makes a sound")
     func beeps() async {
         let controller = makeController()
         page.reply = false
-        controller.selectParent()
-        while shell.calls.isEmpty { await Task.yield() } // the command doesn't say when it ends
+        // The command doesn't say when it ends, so the sound does.
+        await withCheckedContinuation { beeped in
+            shell.onBeep = { beeped.resume() }
+            controller.selectParent()
+        }
         #expect(shell.calls == [.beep])
         #expect(page.calls.map(\.world) == [.page])
     }

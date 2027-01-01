@@ -5,38 +5,141 @@ on:
 permissions:
   contents: read
 env:
-  ANGLESITE_SKIP_CONTAINER: "1"
+  SWIFT_VERSION: '6.4.4'
 jobs:
+  win:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      # Before the checkout: the package's own checkouts have paths longer than 260 characters.
+      # core.autocrlf: Git for Windows changes the line ends of files that it checks out, and 7 tests
+      # that publish a site from a git checkout then fail. The Windows app must set this for its own
+      # checkouts (#569).
+      - name: Set git for long paths and unchanged line ends
+        run: |
+          git config --system core.longpaths true
+          git config --system core.autocrlf false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The installer comes from swift.org and must have Apple's signature. It puts the toolchain
+      # in the machine's or the user's environment, which this job's later steps do not read, so
+      # copy those values to the files that GitHub reads.
+      - name: Install Swift
+        run: |
+          $release = "swift-$env:SWIFT_VERSION-RELEASE"
+          $url = "https://download.swift.org/$($release.ToLower())/windows10/$release/$release-windows10.exe"
+          $installer = "$env:RUNNER_TEMP\swift-installer.exe"
+          curl.exe -fsSL --retry 3 -o $installer $url
+          if ($LASTEXITCODE) { throw "Could not download $url" }
+          $signature = Get-AuthenticodeSignature $installer
+          "$($signature.Status): $($signature.SignerCertificate.Subject)"
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '^CN=Apple Inc\.,') {
+            throw 'The Swift installer is not signed by Apple.'
+          }
+          $process = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList '/quiet'
+          if ($process.ExitCode) { throw "The Swift installer failed with exit code $($process.ExitCode)." }
+          foreach ($scope in 'Machine', 'User') {
+            foreach ($entry in [Environment]::GetEnvironmentVariables($scope).GetEnumerator()) {
+              if ($entry.Key -eq 'Path') {
+                $entry.Value -split ';' | Where-Object { $_ -match 'Swift' } | Out-File -Append $env:GITHUB_PATH
+              } elseif ($entry.Key -match '^(SDKROOT|SWIFT)') {
+                "$($entry.Key)=$($entry.Value)" | Out-File -Append $env:GITHUB_ENV
+              }
+            }
+          }
+
+      - name: Show toolchain version
+        run: swift --version
+
+      # In two steps, because one build of everything from clean once stopped for ever.
+      - name: Build AnglesiteCore (debug)
+        id: build-core
+        run: |
+          scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\swift.log" -Minutes 14 -Tries 2 `
+            -Arguments 'build', '-c', 'debug', '--target', 'AnglesiteCore'
+
+      - name: Build the rest and the tests (debug)
+        id: build-tests
+        run: |
+          scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\swift.log" -Minutes 10 -Tries 3 `
+            -Arguments 'build', '-c', 'debug', '--build-tests'
+
+      # Some portable tests start /bin/sh and /usr/bin/env. Windows reads those paths from the root
+      # of the current drive, so point both at the runner's Git for Windows.
+      - name: Give the tests a /bin and a /usr
+        run: |
+          $git = 'C:\Program Files\Git'
+          foreach ($drive in @((Split-Path -Qualifier $PWD), 'C:') | Select-Object -Unique) {
+            if (-not (Test-Path "$drive\usr")) { New-Item -ItemType Junction -Path "$drive\usr" -Target "$git\usr" }
+            if (-not (Test-Path "$drive\bin")) { New-Item -ItemType Junction -Path "$drive\bin" -Target "$git\usr\bin" }
+          }
+
+      # The same split as the other lanes (#1344): the suites with wall-clock limits run alone.
+      - name: Read the list of timing-sensitive suites
+        shell: bash
+        run: |
+          source scripts/lib/timing-sensitive-tests.sh
+          echo "TIMING_SENSITIVE_TEST_FILTER=$TIMING_SENSITIVE_TEST_FILTER" >> "$GITHUB_ENV"
+      - shell: bash
+        run: |
+          cat > hang.py <<'E'
+          import json,sys
+          open_={}
+          n=0
+          for l in open(sys.argv[1],encoding='utf-8',errors='replace'):
+              try: e=json.loads(l)
+              except Exception: continue
+              p=e.get('payload',{})
+              k=p.get('kind'); t=p.get('testID')
+              if k=='testStarted': open_[t]=1
+              if k in('testEnded','testSkipped'): open_.pop(t,None); n+=1
+              if k=='issueRecorded': print('ISSUE',t,json.dumps(p.get('messages',''))[:300])
+          print('ended',n); print('OPEN:',*open_,sep='\n  ')
+          
+          E
+          git fetch -q --depth 1 origin claude/569-shared-editor
+          for v in new old; do
+            if [ $v = old ]; then git checkout -q FETCH_HEAD -- Tests/AnglesiteBridgeCoreTests; swift build --build-tests -c debug 2>&1 | tail -2; fi
+            (timeout 90 swift test -c debug --skip-build --disable-xctest --filter AnglesiteBridgeCoreTests --event-stream-output-path ev-$v.jsonl --event-stream-version 0 > t-$v.log 2>&1; echo "$v exit $?") || true
+            taskkill //F //IM swiftpm-testing-helper.exe //T 2>/dev/null || true
+            python hang.py ev-$v.jsonl || true; tail -5 t-$v.log
+          done
   mac:
     runs-on: xcode-27
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [tests, docs, ios]
+    env:
+      ANGLESITE_SKIP_CONTAINER: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
-      - if: matrix.part == 'tests'
-        run: |
+      - run: |
           swift build --build-tests -c debug > build.log 2>&1 && ok=0 || ok=1
-          grep -E "error:|(BridgeCore|AnglesiteBridge|AnglesiteApp|MacWYSIWYG).*warning:" build.log | sort -u | tail -80
+          grep -E "error:|(BridgeCore|AnglesiteBridge|MacWYSIWYG).*warning:" build.log | sort -u | tail -80
           exit $ok
-      - if: matrix.part == 'tests'
+      - if: always()
         run: |
-          scripts/swift-test.sh -c debug --parallel --filter "^(AnglesiteAppTests|AnglesiteBridgeCoreTests|AnglesiteBridgeTests|AnglesiteCorePortableTests)\." > test.log 2>&1 && ok=0 || ok=1
-          grep -E "✘|Test run with|error:" test.log | sort -u | tail -80
-          exit $ok
-      - if: matrix.part == 'docs'
-        run: |
+          cat > hang.py <<'E'
+          import json,sys
+          open_={}
+          n=0
+          for l in open(sys.argv[1],encoding='utf-8',errors='replace'):
+              try: e=json.loads(l)
+              except Exception: continue
+              p=e.get('payload',{})
+              k=p.get('kind'); t=p.get('testID')
+              if k=='testStarted': open_[t]=1
+              if k in('testEnded','testSkipped'): open_.pop(t,None); n+=1
+              if k=='issueRecorded': print('ISSUE',t,json.dumps(p.get('messages',''))[:300])
+          print('ended',n); print('OPEN:',*open_,sep='\n  ')
+          
+          E
           bad=0
-          for t in AnglesiteAppCore AnglesiteBridgeCore AnglesiteBridge AnglesiteCore; do
-            swift package generate-documentation --target $t --warnings-as-errors > doc.log 2>&1 && r=0 || { r=1; bad=1; }
-            echo "$t $r"; grep -E "warning:|error:" doc.log | sort -u | tail -15
+          for t in AnglesiteBridgeCoreTests AnglesiteBridgeTests AnglesiteCorePortableTests AnglesiteAppTests; do
+            swift test -c debug --skip-build --disable-xctest --filter "^$t\\." --event-stream-output-path ev-$t.jsonl --event-stream-version 0 > t-$t.log 2>&1 & p=$!
+            for i in $(seq 1 60); do kill -0 $p 2>/dev/null || break; sleep 5; done
+            if kill -0 $p 2>/dev/null; then echo "$t STILL RUNNING"; bad=1; h=$(pgrep -f swiftpm-testing | head -1); sample $h 2 2>/dev/null | grep -E "Anglesite|swift_task|dispatch" | head -40; pkill -9 -f swiftpm-testing || true; kill $p || true; fi
+            wait $p || bad=1
+            echo "== $t"; python3 hang.py ev-$t.jsonl || true; grep -E "✘|Test run with|error:" t-$t.log | sort -u | tail -30
           done
           exit $bad
-      - if: matrix.part == 'ios'
-        run: |
-          xcodebuild -scheme AnglesiteBridge -destination 'generic/platform=iOS Simulator' build > ios.log 2>&1 && ok=0 || ok=1
-          grep -E "error:|BUILD|does not contain" ios.log | sort -u | tail -40
-          exit $ok

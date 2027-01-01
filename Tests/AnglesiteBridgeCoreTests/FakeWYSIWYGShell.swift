@@ -25,7 +25,12 @@ final class FakeWYSIWYGShell: WYSIWYGShell {
         engine: ["selectionToolbar.accept": "Use"])
     let cssProperties = try? CSSPropertyCatalog.bundled()
 
-    func beep() { calls.append(.beep) }
+    var onBeep: (() -> Void)?
+
+    func beep() {
+        calls.append(.beep)
+        onBeep?()
+    }
     func announce(_ news: WYSIWYGNews) { self.news.append(news) }
     func refusedBlock(reason: OpRejectionReason, message: String?) -> OwnerFailure {
         OwnerFailure(summary: "refused: \(reason.rawValue)", detail: message)
