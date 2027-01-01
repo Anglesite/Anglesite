@@ -83,6 +83,18 @@ extension [MathNode] {
         }
     }
 
+    /// How many elements are in each other where it is deepest, as the MathML has them.
+    var elementDepth: Int {
+        lazy.map { node in
+            let around = switch node {
+            case .table: 4 // the brackets, the table, the row and the cell
+            case .fence: 1
+            default: 2 // the element and the `<mrow>` of its place
+            }
+            return around + (node.places.lazy.map(\.elementDepth).max() ?? 0)
+        }.max() ?? 0
+    }
+
     var emptyPlaces: Int {
         reduce(0) { total, node in
             node.places.reduce(total) { $0 + ($1.isEmpty ? 1 : $1.emptyPlaces) }
@@ -140,10 +152,13 @@ enum MathSymbols {
         "lim", "limsup", "liminf", "max", "min", "sup", "inf", "det", "gcd", "dim", "ker", "deg", "arg", "hom", "Pr",
     ]
 
+    /// Functions that LaTeX has no command for, but writes with `\operatorname*`, because they have limits.
+    static let functionsWithLimits: Set = ["argmax", "argmin", "arg max", "arg min", "ess sup", "ess inf", "colim"]
+
     /// What has its limits below and above it, on a line of its own.
-    static let withLimits: Set = [
+    static let withLimits = functionsWithLimits.union([
         "∑", "∏", "∐", "⋃", "⋂", "lim", "limsup", "liminf", "max", "min", "sup", "inf", "det", "gcd", "Pr",
-    ]
+    ])
 
     /// The mark of each accent command.
     static let accents: [String: Character] = [
@@ -173,6 +188,16 @@ enum MathSymbols {
         letterSymbols.contains(character) || character.first?.isLetter == true
     }
     private static let letterSymbols = Set(letters.values)
+
+    /// Whether the character can be an operator. LaTeX says something else with the last four.
+    static func isOperator(_ character: Character) -> Bool {
+        !isLetter(String(character)) && !character.isNumber && !character.isWhitespace && !"^~.@".contains(character)
+    }
+
+    /// Small digits that have a character of their own, which a paste from a text often has.
+    static let raisedDigits: [Character: Character] = [
+        "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9",
+    ]
 
     /// Whether `width` is a number with a unit that a space can have.
     static func isWidth(_ width: String) -> Bool {

@@ -27,8 +27,14 @@ extension MathFormula {
     /// - Throws: ``MathLaTeXProblem`` for the first thing in it that isn't right.
     public init(latex: String, isBlock: Bool) throws(MathLaTeXProblem) {
         var reader = LaTeXReader(Self.withoutDelimiters(latex))
-        self.init(row: try reader.formula(), isBlock: isBlock)
+        let row = try reader.formula()
+        // Deeper than this, and the formula couldn't be read from the page again.
+        guard row.elementDepth <= Self.maxElementDepth else { throw .tooDeep }
+        self.init(row: row, isBlock: isBlock)
     }
+
+    /// What ``init(mathML:)`` can read, without the elements that are around each formula.
+    private static let maxElementDepth = 90
 
     private static func withoutDelimiters(_ latex: String) -> String {
         let trimmed = latex.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -45,11 +51,15 @@ extension MathFormula {
     }
 
     private static func latex(_ row: [MathNode]) -> String {
-        row.reduce(into: "") { latex, node in
-            let next = Self.latex(node)
+        var previous: MathNode?
+        return row.reduce(into: "") { latex, node in
+            var next = Self.latex(node)
+            // `5{0}^2`, because the power of `50^2` is on both digits.
+            if case .script(let base, _, _) = node, base.isNumber, case .digit? = previous { next = group(base) + next.dropFirst(Self.latex(base).count) }
             // `\pi r`, because `\pir` is another command.
             if next.first?.isASCIILetter == true, latex.contains(#/\\[A-Za-z]+$/#) { latex += " " }
             latex += next
+            previous = node
         }
     }
 
@@ -68,6 +78,13 @@ extension MathFormula {
         return MathSymbols.names[symbol].map { "\\\($0)" } ?? symbol
     }
 
+    /// An upright name. `\mathrm` reads letters as one; anything else in a name needs `\operatorname`.
+    private static func name(_ name: String) -> String {
+        if MathSymbols.functions.contains(name) { return "\\\(name)" }
+        if MathSymbols.functionsWithLimits.contains(name) { return "\\operatorname*{\(name.replacing(" ", with: "\\,"))}" }
+        return name.allSatisfy(\.isLetter) ? "\\mathrm{\(name)}" : "\\operatorname{\(words(name).replacing(" ", with: "\\,"))}"
+    }
+
     private static func words(_ words: String) -> String {
         words.reduce(into: "") { $0 += "{}%$#_&".contains($1) ? "\\\($1)" : $1 == "\\" ? "\\backslash " : String($1) }
     }
@@ -75,7 +92,7 @@ extension MathFormula {
     private static func latex(_ node: MathNode) -> String {
         switch node {
         case .letter(let letter): return symbol(letter)
-        case .name(let name): return MathSymbols.functions.contains(name) ? "\\\(name)" : "\\mathrm{\(words(name))}"
+        case .name(let name): return Self.name(name)
         case .digit(","): return "{,}"
         case .digit(let digit): return String(digit)
         case .op("\u{2212}"): return "-"
@@ -92,7 +109,7 @@ extension MathFormula {
         case .accent(let mark, let body):
             return "\\\(MathSymbols.accents.first { $0.value == mark }?.key ?? "hat")\(group(body))"
         case .script(let base, let lower, let upper):
-            var isShort = base.count == 1
+            var isShort = base.count == 1 || base.isNumber
             if case .script? = base.first { isShort = false }
             let start = (isShort ? latex(base) : group(base)) + (lower.map { "_\(short($0))" } ?? "")
             guard let upper else { return start }
@@ -116,6 +133,13 @@ extension MathFormula {
     }
 }
 
+extension [MathNode] {
+    /// Whether this is digits and nothing else.
+    fileprivate var isNumber: Bool {
+        !isEmpty && allSatisfy { if case .digit = $0 { true } else { false } }
+    }
+}
+
 extension Character {
     fileprivate var isASCIILetter: Bool { isASCII && isLetter }
 }
@@ -125,13 +149,12 @@ private struct LaTeXReader {
     private var tokens: [Substring]
     private var index = 0
     private var depth = 0
-    /// Each level is a level of the call stack too. ``MathFormula/init(mathML:)`` has the same limit, and
-    /// one part can be two elements deep.
-    private static let maxDepth = 40
+    /// Each level is a level of the call stack too.
+    private static let maxDepth = 100
 
     init(_ latex: String) {
-        // A comment goes to the end of its line.
-        tokens = latex.replacing(#/(?<escaped>\\[\s\S])|%[^\n]*/#) { $0.output.escaped.map(String.init) ?? "" }
+        // A comment goes to the end of its line. Swift has the two characters of a Windows line end as one.
+        tokens = latex.replacing("\r\n", with: "\n").replacing("\r", with: "\n").replacing(#/(?<escaped>\\[\s\S])|%[^\n]*/#) { $0.output.escaped.map(String.init) ?? "" }
             .matches(of: #/\\(?:operatorname|hspace)\*|\\[A-Za-z]+|\\[\s\S]|\s+|[\s\S]/#).map(\.output)
     }
 
@@ -166,13 +189,13 @@ private struct LaTeXReader {
         while let token = peek(), !isEnd(token) {
             index += 1
             switch token {
-            case "^", "_": try script(isUpper: token == "^", on: &row)
+            case "^", "_": try script(isUpper: token == "^", argument(), on: &row)
             case "'":
                 // `f''` has one upper part with two marks.
                 if case .script(let base, let lower, let upper)? = row.last, upper?.allSatisfy({ $0 == .op("′") }) ?? true {
                     row[row.count - 1] = .script(base: base, lower: lower, upper: (upper ?? []) + [.op("′")])
                 } else {
-                    row = row.dropLast() + [.script(base: row.suffix(1), lower: nil, upper: [.op("′")])]
+                    row.append(.script(base: takeBase(from: &row), lower: nil, upper: [.op("′")]))
                 }
             case "{":
                 index -= 1
@@ -184,7 +207,17 @@ private struct LaTeXReader {
                 else { row += group }
             case "\\limits", "\\nolimits", "\\displaystyle", "\\textstyle": break
             case "\\big", "\\Big", "\\bigg", "\\Bigg", "\\bigl", "\\bigr", "\\Bigl", "\\Bigr", "\\biggl", "\\biggr": break
-            default: row += try part(token)
+            default:
+                if let first = token.first.flatMap({ MathSymbols.raisedDigits[$0] }) {
+                    var digits = [MathNode.digit(first)]
+                    while let digit = peek()?.first.flatMap({ MathSymbols.raisedDigits[$0] }) {
+                        digits.append(.digit(digit))
+                        index += 1
+                    }
+                    try script(isUpper: true, digits, on: &row)
+                } else {
+                    row += try part(token)
+                }
             }
         }
         return row
@@ -199,22 +232,31 @@ private struct LaTeXReader {
         return .script(base: group, lower: isUpper ? nil : part, upper: isUpper ? part : nil)
     }
 
-    private mutating func script(isUpper: Bool, on row: inout [MathNode]) throws(MathLaTeXProblem) {
-        let part = try argument()
+    /// The part that an index or a power is on: the last one, or all of a number.
+    private func takeBase(from row: inout [MathNode]) -> [MathNode] {
+        let digits = row.reversed().prefix { if case .digit = $0 { true } else { false } }.count
+        let base = Array(row.suffix(max(digits, 1)))
+        row.removeLast(base.count)
+        return base
+    }
+
+    private func script(isUpper: Bool, _ part: [MathNode], on row: inout [MathNode]) throws(MathLaTeXProblem) {
         if case .script(let base, let lower, let upper)? = row.last, isUpper ? upper == nil : lower == nil {
             row[row.count - 1] = .script(base: base, lower: isUpper ? lower : part, upper: isUpper ? part : upper)
         } else if case .script(let base, let lower, let upper?)? = row.last, isUpper, upper.allSatisfy({ $0 == .op("′") }) {
             row[row.count - 1] = .script(base: base, lower: lower, upper: upper + part) // f'^2
         } else {
             if case .script? = row.last { throw .misplaced(isUpper ? "^" : "_") }
-            let base = Array(row.suffix(1))
-            row.removeLast(base.count)
+            let base = takeBase(from: &row)
             row.append(.script(base: base, lower: isUpper ? nil : part, upper: isUpper ? part : nil))
         }
     }
 
     /// What a command is used on: a group, or the one thing after it.
     private mutating func argument() throws(MathLaTeXProblem) -> [MathNode] {
+        depth += 1
+        defer { depth -= 1 }
+        guard depth <= Self.maxDepth else { throw .tooDeep }
         guard let token = next() else { throw .incomplete }
         guard token == "{" else { return try part(token) }
         let row = try row { $0 == "}" }
@@ -222,8 +264,9 @@ private struct LaTeXReader {
         return row
     }
 
-    /// The plain text of a group, such as the words of `\text{…}`.
-    private mutating func text() throws(MathLaTeXProblem) -> String {
+    /// The plain text of a group, such as the words of `\text{…}`. `keepsSpaces` is `false` for a name, where
+    /// LaTeX shows only the spaces that are commands.
+    private mutating func text(keepsSpaces: Bool = true) throws(MathLaTeXProblem) -> String {
         try expect("{")
         var text = ""
         var open = 0
@@ -237,10 +280,12 @@ private struct LaTeXReader {
             case "\\backslash", "\\textbackslash":
                 text += "\\"
                 if index < tokens.count, tokens[index] == " " { index += 1 }
-            case "~": text += " "
+            case "~", "\\ ", "\\,", "\\:", "\\;": text += " "
+            case "\\!": break
+            case "\\{", "\\}", "\\%", "\\$", "\\#", "\\_", "\\&": text.append(token.last!)
+            case "_", "^", "&", "$", "#": throw .misplaced(String(token))
             default:
-                if token.first?.isWhitespace == true { text += " " }
-                else if token.count == 2, token.first == "\\", token.last?.isASCIILetter == false { text.append(token.last!) }
+                if token.first?.isWhitespace == true { text += keepsSpaces ? " " : "" }
                 else if token.first == "\\" { throw .unknownCommand(String(token)) }
                 else { text += token }
             }
@@ -262,7 +307,7 @@ private struct LaTeXReader {
             if character.isASCII, character.isNumber || character == "." { return [.digit(character)] }
             if MathSymbols.isLetter(String(character)) { return [.letter(String(character))] }
             if character == "~" { return [.space("0.25em")] }
-            if "}&^_#$\\".contains(character) { throw .misplaced(String(character)) }
+            if "}&_#$\\".contains(character) || !MathSymbols.isOperator(character) { throw .misplaced(String(character)) }
             return [.op(MathSymbols.typed[character] ?? character)]
         }
         let command = String(token.dropFirst())
@@ -290,7 +335,12 @@ private struct LaTeXReader {
             try expect("]")
             return [.root(try argument(), degree: degree)]
         case "text", "textrm", "mbox": return [.words(try text())]
-        case "mathrm", "operatorname", "operatorname*": return [.name(try text())]
+        case "mathrm": return Self.upright(try argument())
+        case "operatorname": return [.name(try text(keepsSpaces: false))]
+        case "operatorname*":
+            let name = try text(keepsSpaces: false)
+            guard MathSymbols.functionsWithLimits.contains(name) else { throw .unknownCommand("\\operatorname*{\(name)}") }
+            return [.name(name)]
         case "hspace", "hspace*":
             let width = try text()
             guard MathSymbols.isWidth(width) else { throw .misplaced(width) }
@@ -306,6 +356,26 @@ private struct LaTeXReader {
         }
     }
 
+    /// `row` with its letters as upright names: `H` and `O` of `\mathrm{H_2O}`.
+    private static func upright(_ row: [MathNode]) -> [MathNode] {
+        row.reduce(into: []) { upright, node in
+            switch node {
+            case .letter(let letter):
+                if case .name(let name)? = upright.last { upright[upright.count - 1] = .name(name + letter) } else { upright.append(.name(letter)) }
+            case .script(let base, let lower, let upper):
+                upright.append(.script(base: Self.upright(base), lower: lower.map(Self.upright), upper: upper.map(Self.upright)))
+            default: upright.append(node)
+            }
+        }
+    }
+
+    /// Goes past the space after a row, as in `\\[4pt]`.
+    private mutating func skipRowGap() {
+        guard peek() == "[", let end = tokens[index...].firstIndex(of: "]") else { return }
+        let gap = tokens[(index + 1)..<end].joined().trimmingCharacters(in: .whitespaces)
+        if MathSymbols.isWidth(gap) { index = end + 1 }
+    }
+
     private mutating func table() throws(MathLaTeXProblem) -> MathNode {
         let name = try text()
         guard let kind = MathSymbols.tables.first(where: { $0.name == name }) else { throw .unknownEnvironment(name) }
@@ -315,6 +385,7 @@ private struct LaTeXReader {
             switch next() {
             case "&": continue
             case "\\\\":
+                skipRowGap()
                 // The last row can have a `\\` too.
                 if peek() == "\\end" { index += 1; break cells }
                 rows.append([])

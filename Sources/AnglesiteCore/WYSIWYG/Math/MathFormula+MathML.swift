@@ -7,12 +7,11 @@ extension MathFormula {
     ///
     /// Its LaTeX goes in an annotation, which a browser doesn't show and other programs read: a Fediverse
     /// server that can't draw MathML shows it instead (FEP-dc88). A formula with a sealed part has none,
-    /// because LaTeX can't say what that part is. Annotations that the formula had before are left out:
-    /// they describe the old one.
+    /// because LaTeX can't say what that part is. Annotations and the `alttext` that the formula had before
+    /// are left out: they describe the old one.
     public var mathML: String {
         let start = (["math"] + (isBlock ? ["display=\"block\""] : []) + attributes).joined(separator: " ")
-        let parts = Self.markup(of: row)
-        let body = parts.count == 1 && parts[0].hasPrefix("<mrow>") ? parts[0] : "<mrow>\(parts.joined())</mrow>"
+        let body = "<mrow>\(Self.markup(of: row).joined())</mrow>"
         guard let latex else { return "<\(start)>\(body)</math>" }
         return "<\(start)><semantics>\(body)<annotation encoding=\"application/x-tex\">\(Self.escaped(latex))</annotation></semantics></math>"
     }
@@ -63,10 +62,11 @@ extension MathFormula {
     fileprivate static let functionApplication = "<mo>&#x2061;</mo>"
     fileprivate static let thinSpace = "<mspace width=\"0.17em\"></mspace>"
 
-    /// A place as one element, for the elements that count their children.
+    /// A place as one element, for the elements that count their children. A pair of brackets gets an
+    /// `<mrow>` around its own one, because the first `<mrow>` in a place only holds its parts together.
     private static func one(_ row: [MathNode]) -> String {
         let parts = markup(of: row)
-        return parts.count == 1 ? parts[0] : "<mrow>\(parts.joined())</mrow>"
+        return parts.count == 1 && !row[0].isBracketed ? parts[0] : "<mrow>\(parts.joined())</mrow>"
     }
 
     private static func markup(of node: MathNode) -> String {
@@ -113,8 +113,17 @@ extension MathNode {
     /// Whether this is a name that is used on what comes after it.
     fileprivate var isFunction: Bool {
         switch self {
-        case .name(let name): MathSymbols.functions.contains(name)
+        case .name(let name): MathSymbols.functions.contains(name) || MathSymbols.functionsWithLimits.contains(name)
         case .script(let base, _, _): base.count == 1 && base[0].isFunction
+        default: false
+        }
+    }
+
+    /// Whether the brackets of this part are in an `<mrow>` with it.
+    fileprivate var isBracketed: Bool {
+        switch self {
+        case .fence: true
+        case .table(let open, _, _, let close): !(open.isEmpty && close.isEmpty)
         default: false
         }
     }
@@ -135,7 +144,7 @@ extension MathFormula {
     ///
     /// Each part that ``MathNode`` can't hold without a loss becomes a ``MathNode/sealed(_:)`` one: an
     /// element that the editor doesn't know, and an element with an attribute that it can't show, such as
-    /// an author's color.
+    /// an author's color, and one with an Astro `{expression}` in it.
     /// An `<mrow>` that only holds parts together isn't a part, so a changed formula goes back without it.
     /// - Parameter source: The element as the file has it, from `<math` to `</math>`.
     /// - Returns: `nil` when the source isn't one complete `<math>` element, or holds a comment. The
@@ -153,7 +162,7 @@ extension MathFormula {
         guard !math.hasOwnText else { return nil }
         row = content.count == 1 ? content[0].asRow : content.asRow
         isBlock = math.attributes.contains { $0.name == "display" && $0.value == "block" }
-        attributes = math.attributes.filter { $0.name != "display" }.map(\.source)
+        attributes = math.attributes.filter { $0.name != "display" && $0.name != "alttext" }.map(\.source)
     }
 }
 
@@ -169,7 +178,7 @@ private struct MathElement {
     var attributes: [Attribute]
     var children: [MathElement]
     /// The text right in this element, with no spaces at its ends, or `nil` when it has a character
-    /// reference that the reader doesn't know.
+    /// reference that the reader doesn't know, or a brace, which starts an expression in an Astro page.
     var text: String?
     /// All of the element, as it is in the source.
     var source: Substring
@@ -181,13 +190,10 @@ private struct MathElement {
         attributes.count == 1 && attributes[0].name == name && attributes[0].value == value
     }
 
-    /// The parts in a place. An `<mrow>` is only what holds them together, unless it is a pair of brackets.
+    /// The parts in a place that is one element. An `<mrow>` is only what holds them together there.
     var asRow: [MathNode] {
-        tag == "mrow" && attributes.isEmpty && !hasOwnText && fence == nil ? children.asRow : [asNode].flatMap(\.self)
+        tag == "mrow" && attributes.isEmpty && !hasOwnText ? children.asRow : asNode
     }
-
-    /// The parts in an element that can have any number of children.
-    var content: [MathNode] { children.count == 1 ? children[0].asRow : children.asRow }
 
     private var sealed: [MathNode] { [.sealed(String(source))] }
 
@@ -204,8 +210,7 @@ private struct MathElement {
             return text.map(MathNode.digit)
         case "mo" where children.isEmpty && attributes.isEmpty:
             if MathSymbols.functions.contains(text) { return [.name(text)] }
-            // LaTeX says something else with the last four.
-            guard text.count == 1, let op = text.first, !MathSymbols.isLetter(text), !op.isNumber, !"^~.@".contains(op) else { return sealed }
+            guard text.count == 1, let op = text.first, MathSymbols.isOperator(op) else { return sealed }
             return [.op(MathSymbols.typed[op] ?? op)]
         case "mtext" where children.isEmpty && attributes.isEmpty:
             return [.words(text.replacing("\u{A0}", with: " "))]
@@ -222,10 +227,10 @@ private struct MathElement {
         switch (tag, children.count) {
         case ("mrow", _):
             guard let fence else { return children.asRow }
-            if fence.inside.count == 1, let table = fence.inside[0].table(open: fence.open, close: fence.close) { return [table] }
-            return [.fence(open: fence.open, fence.inside.asRow, close: fence.close)]
+            if fence.inside.count == 1, let table = fence.inside.first?.table(open: fence.open, close: fence.close) { return [table] }
+            return [.fence(open: fence.open, Array(fence.inside).asRow, close: fence.close)]
         case ("mfrac", 2): return [.fraction(top: children[0].asRow, bottom: children[1].asRow)]
-        case ("msqrt", _): return [.root(content, degree: nil)]
+        case ("msqrt", _): return [.root(children.asRow, degree: nil)]
         case ("mroot", 2): return [.root(children[0].asRow, degree: children[1].asRow)]
         case ("msub", 2), ("munder", 2): return script(lower: children[1], upper: nil)
         case ("msup", 2), ("mover", 2): return script(lower: nil, upper: children[1])
@@ -244,38 +249,57 @@ private struct MathElement {
         return [.script(base: base, lower: lower?.asRow, upper: upper?.asRow)]
     }
 
-    /// The brackets at the two ends of an `<mrow>`, when the first belongs to the last: not in `(a)+(b)`.
-    /// One of them is an empty string when the other has no partner, as in `\left\{ a \right.`.
-    var fence: (open: String, inside: [MathElement], close: String)? {
-        func bracket(_ element: MathElement?) -> String? {
-            guard let element, element.tag == "mo", element.attributes.isEmpty, element.children.isEmpty else { return nil }
-            return element.text
+    /// The brackets at the two ends of an `<mrow>`, when they belong to each other: not in `(a)+(b)`. One of
+    /// them is an empty string when the other has no partner, as in `\left\{ a \right.`.
+    var fence: (open: String, inside: ArraySlice<MathElement>, close: String)? {
+        guard let first = children.first, let last = children.last else { return nil }
+        let open = first.bracket ?? "", close = children.count > 1 ? last.bracket ?? "" : ""
+        let hasPartner = bracketPartners
+        let inside = children.dropFirst(open.isEmpty ? 0 : 1).dropLast(close.isEmpty ? 0 : 1)
+        let isFence = switch (open.isEmpty, close.isEmpty) {
+        case (true, true): false
+        case (false, true): hasPartner[0] == nil
+        case (true, false): hasPartner[children.count - 1] == nil
+        case (false, false):
+            hasPartner[0] == children.count - 1 || (hasPartner[0] == nil && hasPartner[children.count - 1] == nil)
+                // With a bracket too many inside, as in `(a])`, the two ends are still the best pair.
+                || (MathSymbols.brackets[open] == close && hasPartner.count < children.count(where: { $0.outerBracket != nil }))
         }
-        guard !children.isEmpty else { return nil }
-        // What each bracket does to the depth. The same mark opens and closes an absolute value.
-        let marks = children.map { child in bracket(child).flatMap { MathSymbols.bracketKind($0) } }
-        let isBar = { (kind: MathSymbols.BracketKind?) in kind == .both }
-        if isBar(marks.first!) || isBar(marks.last!) {
-            let bars = children.compactMap { bracket($0) }.filter { $0 == "|" || $0 == "‖" }
-            if bars.count == 1 {
-                return isBar(marks.first!) ? (bars[0], Array(children.dropFirst()), "") : ("", Array(children.dropLast()), bars[0])
-            }
-            guard bars.count == 2, bars[0] == bars[1], isBar(marks.first!), isBar(marks.last!) else { return nil }
-            return (bars[0], Array(children.dropFirst().dropLast()), bars[1])
-        }
+        return isFence ? (open, inside, close) : nil
+    }
+
+    /// The bracket that this is.
+    private var bracket: String? {
+        guard tag == "mo", attributes.isEmpty, children.isEmpty, let text, MathSymbols.bracketKind(text) != nil else { return nil }
+        return text
+    }
+
+    /// The bracket that this is, or that it has an index or a power on: in `(a+b)^2`, the power is on the
+    /// last bracket.
+    private var outerBracket: String? {
+        ["msub", "msup", "msubsup"].contains(tag) ? children.first?.outerBracket : bracket
+    }
+
+    /// For each child that is a bracket with a partner, where that one is. Mathematicians also pair two
+    /// kinds, as in `[0,1)`. The same mark opens and closes an absolute value.
+    private var bracketPartners: [Int: Int] {
+        var partners: [Int: Int] = [:]
         var open: [Int] = []
-        var pairs: [Int: Int] = [:]
-        var alone: [Int] = []
-        for (index, kind) in marks.enumerated() {
-            if kind == .opens { open.append(index) }
-            if kind == .closes { if let start = open.popLast() { pairs[start] = index } else { alone.append(index) } }
+        var bars: [String: Int] = [:]
+        for (index, child) in children.enumerated() {
+            guard let bracket = child.outerBracket else { continue }
+            var start: Int?
+            switch MathSymbols.bracketKind(bracket) {
+            case .opens: open.append(index)
+            case .closes: start = open.popLast()
+            case .both:
+                start = bars.removeValue(forKey: bracket)
+                if start == nil { bars[bracket] = index }
+            case nil: break
+            }
+            if let start { (partners[start], partners[index]) = (index, start) }
         }
-        alone += open
-        let last = children.count - 1
-        if pairs[0] == last { return (bracket(children[0])!, Array(children.dropFirst().dropLast()), bracket(children[last])!) }
-        if alone == [0], marks[0] == .opens { return (bracket(children[0])!, Array(children.dropFirst()), "") }
-        if alone == [last], marks[last] == .closes { return ("", Array(children.dropLast()), bracket(children[last])!) }
-        return nil
+        return partners
     }
 
     func table(open: String, close: String) -> MathNode? {
@@ -286,7 +310,7 @@ private struct MathElement {
                       && row.children.allSatisfy { $0.tag == "mtd" && $0.attributes.isEmpty && !$0.hasOwnText }
               })
         else { return nil }
-        return .table(open: open, columns: columns, cells: children.flatMap(\.children).map(\.content), close: close)
+        return .table(open: open, columns: columns, cells: children.flatMap(\.children).map(\.children.asRow), close: close)
     }
 }
 
@@ -408,9 +432,11 @@ private struct MathElementReader {
         "ApplyFunction": "\u{2061}", "af": "\u{2061}", "InvisibleTimes": "\u{2062}", "it": "\u{2062}", "hellip": "…", "prime": "′",
     ]
 
-    /// `text` with its references as characters and no spaces at its ends, or `nil` when one isn't known.
+    /// `text` with its references as characters and no spaces at its ends, or `nil` when one isn't known or
+    /// it has a brace.
     private static func decoded(_ text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: CharacterSet(charactersIn: " \t\n\r\u{C}"))
+        guard !trimmed.contains(where: { $0 == "{" || $0 == "}" }) else { return nil }
         guard trimmed.contains("&") else { return trimmed }
         var decoded = ""
         var rest = Substring(trimmed)

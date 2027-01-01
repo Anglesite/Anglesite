@@ -42,13 +42,31 @@ struct MathFormulaTests {
         #"\mathbf{v}\in\mathcal{L}"#,
         #"\left\lfloor x\right\rfloor"#,
         #"\sqrt[{\left[2\right]}]{x}"#,
+        "(a+b)^2",
+        "(a+b)^2=c",
+        #"\frac{(x+1)^2}{2}"#,
+        "(a,b)",
+        "|x|",
+        "|x|^2",
+        #"\frac{|x|}{\left|x\right|}"#,
+        #"\sqrt{\left(a,b\right)}"#,
+        #"\left|\psi\right\rangle"#,
+        #"\left\langle\phi|\psi\right\rangle"#,
+        #"x\in\left]0,1\right["#,
+        #"\left[0,1\right)\cup[2,3)"#,
+        #"\left(a]\right)"#,
+        "10^2+3.14_1",
+        "5{0}^2",
+        #"\mathrm{H}_2\mathrm{O}"#,
+        #"\operatorname*{arg\,max}_x"#,
+        #"\operatorname{log10}"#,
     ])
     func roundTrip(_ text: String) throws {
         let formula = try latex(text)
         #expect(formula.latex == text)
         let read = try #require(MathFormula(mathML: formula.mathML))
+        #expect(read == formula)
         #expect(read.mathML == formula.mathML)
-        #expect(!read.hasSealedPart)
     }
 
     @Test("A formula is written as one line, with its LaTeX beside it")
@@ -73,6 +91,9 @@ struct MathFormulaTests {
         (#"\text{ or }"#, "<mtext>&nbsp;or&nbsp;</mtext>"),
         (#"\sum_i"#, "<munder><mo>∑</mo><mi>i</mi></munder>"),
         (#"\int_0^1"#, "<msubsup><mo>∫</mo><mn>0</mn><mn>1</mn></msubsup>"),
+        ("10^2", "<msup><mn>10</mn><mn>2</mn></msup>"),
+        (#"\operatorname*{argmax}_x"#, "<munder><mi>argmax</mi><mi>x</mi></munder>"),
+        (#"\frac{\left(a\right)}{(a)}"#, "<mfrac><mrow><mrow><mo>(</mo><mi>a</mi><mo>)</mo></mrow></mrow><mrow><mo>(</mo><mi>a</mi><mo>)</mo></mrow></mfrac>"),
         (#"\begin{matrix}a&b\\c\end{matrix}"#, "<mtable><mtr><mtd><mi>a</mi></mtd><mtd><mi>b</mi></mtd></mtr><mtr><mtd><mi>c</mi></mtd><mtd></mtd></mtr></mtable>"),
     ])
     func elements(_ text: String, _ markup: String) throws {
@@ -83,6 +104,8 @@ struct MathFormulaTests {
         (#"$x^2$"#, "x^2"), (#"\[ x ^ {2} \]"#, "x^2"), ("$$x$$", "x"), ("x % a note\n+1", "x+1"),
         (#"\dfrac12"#, #"\frac{1}{2}"#), (#"\leq\geq\neq"#, #"\le\ge\ne"#), (#"\bigl(a\bigr)"#, "(a)"), ("x_1^2", "x_1^2"), ("x^2_1", "x_1^2"),
         (#"f^{\prime\prime}"#, "f''"), (#"f'^2"#, #"f^{\prime2}"#), (#"\begin{bmatrix}1\\2\\\end{bmatrix}"#, #"\begin{bmatrix}1 \\ 2\end{bmatrix}"#), ("{a+b}", "a+b"),
+        ("x % a note\r\n+1", "x+1"), ("x²+y¹⁰", "x^2+y^{10}"), (#"\mathrm{H_2O}"#, #"\mathrm{H}_2\mathrm{O}"#), (#"\operatorname{arg\,max}"#, #"\operatorname*{arg\,max}"#),
+        (#"\text{a\;b}"#, #"\text{a b}"#), (#"\begin{matrix}a\\[4pt]b\\ [c]\end{matrix}"#, #"\begin{matrix}a \\ b \\ [c]\end{matrix}"#),
     ])
     func otherLaTeX(_ text: String, _ wanted: String) throws {
         #expect(try latex(text).latex == wanted)
@@ -93,7 +116,9 @@ struct MathFormulaTests {
         (#"\left(a"#, .missing(#"\right"#)), ("a}", .misplaced("}")), ("a&b", .misplaced("&")), ("x^1^2", .misplaced("^")),
         (#"\begin{align}a\end{align}"#, .unknownEnvironment("align")), (#"\begin{matrix}a"#, .missing(#"\end{matrix}"#)),
         (#"\left a\right)"#, .misplaced("a")), (#"\right)"#, .misplaced(#"\right"#)), (#"\"#, .misplaced(#"\"#)),
-        (String(repeating: "{", count: 5000), .tooDeep),
+        (String(repeating: "{", count: 5000), .tooDeep), (String(repeating: #"\sqrt"#, count: 5000), .tooDeep),
+        (String(repeating: #"\begin{pmatrix}"#, count: 30) + "x" + String(repeating: #"\end{pmatrix}"#, count: 30), .tooDeep),
+        ("a@b", .misplaced("@")), ("½", .misplaced("½")), (#"\text{a_b}"#, .misplaced("_")), (#"\operatorname*{foo}"#, .unknownCommand(#"\operatorname*{foo}"#)),
     ] as [(String, MathLaTeXProblem)])
     func problems(_ text: String, _ problem: MathLaTeXProblem) {
         #expect(throws: problem) { try latex(text) }
@@ -109,6 +134,8 @@ struct MathFormulaTests {
         "<munder><mi>x</mi><mi>y</mi></munder>",
         "<mo>∂</mo>",
         "<mo>:=</mo>",
+        "<mi>{name}</mi>",
+        "<mtext>{label}</mtext>",
         "<mrow>loose<mi>x</mi></mrow>",
         "<mtable><mtr><mtd><mi>a</mi></mtd><mtd></mtd></mtr><mtr><mtd></mtd></mtr></mtable>",
     ])
@@ -140,6 +167,24 @@ struct MathFormulaTests {
             .root([.digit("2"), .op("\u{2062}"), .letter("x")], degree: nil),
         ])
         #expect(formula.mathML.hasPrefix(#"<math display="block" xmlns="http://www.w3.org/1998/Math/MathML" id="eq1"><semantics>"#))
+    }
+
+    @Test("The deepest formula that can be typed can be read again", arguments: [#"\sqrt{"#, #"\left("#, "x^{", #"\begin{pmatrix}"#])
+    func deepest(_ start: String) throws {
+        let end = [#"\left("#: #"\right)"#, #"\begin{pmatrix}"#: #"\end{pmatrix}"#][start] ?? "}"
+        var deepest: MathFormula?
+        for count in 1...60 {
+            guard let formula = try? latex(String(repeating: start, count: count) + "x" + String(repeating: end, count: count)) else { break }
+            deepest = formula
+        }
+        let formula = try #require(deepest)
+        #expect(MathFormula(mathML: formula.mathML) == formula)
+    }
+
+    @Test("A description of the formula that it was goes with the old formula, but the author's own label stays")
+    func descriptions() throws {
+        let formula = try #require(MathFormula(mathML: #"<math alttext="{x}" aria-label="Area"><mi>x</mi></math>"#))
+        #expect(formula.attributes == [#"aria-label="Area""#])
     }
 
     @Test("The MathML counts, and not an annotation that says something else")
