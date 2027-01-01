@@ -10,6 +10,7 @@ import Foundation
 /// `ProfileLinksLayoutMigration` (#2695: the home page links to the owner's profiles),
 /// `StandardSiteLayoutMigration` (#2819: each page names the right Standard.site record),
 /// `EffectComponentsRefresh` (#2753: the site's unchanged copies of the effects get the template's repairs),
+/// `PopUpPartsRepair` (#2994: the cookie banner and the install prompt close),
 /// and `SecurityTxtMigrationChecker`/`Applier`. It runs when a site's window opens
 /// (`SiteWindowModel.loadAndStart()`). One set of decisions (#1962, owner decision D1, 2026-09-08):
 ///
@@ -64,6 +65,11 @@ public enum ExistingSiteMigration {
         /// `true` when this pass made the home page link to the owner's profiles (#2695,
         /// `ProfileLinksLayoutMigration`). The layout's path is in `otherTouchedPaths` too.
         public var profileLinksAdded = false
+        /// The cookie banner or the install prompt, when this pass made it close (`PopUpPartsRepair`).
+        /// The paths are in `otherTouchedPaths` too.
+        public var popUpsThatClose: [PopUpPartsRepair.Part] = []
+        /// Those of `popUpsThatClose` that keep changes of the owner's.
+        public var popUpsWithOwnersChanges: [PopUpPartsRepair.Part] = []
         /// `true` when the owner was asked about `security.txt` (or the headless default answered
         /// for them) and chose/was defaulted to Preserve — the one item left as theirs.
         public var securityTxtPreserved = false
@@ -337,6 +343,25 @@ public enum ExistingSiteMigration {
         report.otherTouchedPaths += effects.replaced
         report.failedPaths += effects.failed
         for path in effects.failed {
+            await logCenter.append(
+                source: source, level: .warn,
+                text: "Existing-site migration couldn't update \(path) — it will be retried on the next open."
+            )
+        }
+
+        // #2994: a part that its owner changed keeps the changes and gets only the rule that closes it.
+        let popUps = PopUpPartsRepair.apply(sourceDirectory: sourceDirectory, templateDirectory: templateDirectory)
+        report.otherTouchedPaths += popUps.changed
+        report.popUpsThatClose = popUps.closes
+        report.popUpsWithOwnersChanges = popUps.keptChanges
+        report.failedPaths += popUps.failed
+        if !popUps.left.isEmpty {
+            await logCenter.append(
+                source: source, level: .info,
+                text: "Existing-site migration left \(popUps.left.joined(separator: ", ")) as written, because it isn't laid out as the template's. If it doesn't close, give it a style with `display: none` for `[hidden]`, and load its script from /scripts/."
+            )
+        }
+        for path in popUps.failed {
             await logCenter.append(
                 source: source, level: .warn,
                 text: "Existing-site migration couldn't update \(path) — it will be retried on the next open."

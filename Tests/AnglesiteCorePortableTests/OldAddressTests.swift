@@ -296,18 +296,9 @@ struct OldAddressTests {
             let argv = OldAddressPublisher.argv(
                 host: AddressFixture.host, worker: "amy-old-posts", home: URL(string: "https://amy.example/")!, hasPosts: true,
                 files: ["_redirects": "/a /b 301\n", ".well-known/webfinger": "{}"], published: published)
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            process.arguments = argv
-            process.currentDirectoryURL = fixture.source
-            process.environment = ProcessInfo.processInfo.environment.merging(["ANGLESITE_HOME": home.path]) { $1 }
-            let out = Pipe()
-            process.standardOutput = out
-            try process.run()
-            let data = out.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            #expect(process.terminationStatus == 0)
-            return String(decoding: data, as: UTF8.self)
+            let result = try TestProgram.run(argv, in: fixture.source, environment: ["ANGLESITE_HOME": home.path])
+            #expect(result.exitCode == 0, "\(result.stderr)")
+            return result.stdout
         }
         let first = try run(published: nil)
         #expect(first.contains("cf deploy files --no-provision --force\ndelegation:1\n"))

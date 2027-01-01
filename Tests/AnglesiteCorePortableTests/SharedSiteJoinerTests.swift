@@ -69,11 +69,17 @@ struct SharedSiteJoinerTests {
 
     @Test("a site with names that Windows can't have, or with a link, makes no site and says which files")
     func refusedFiles() async throws {
-        let site = try await SharedSiteUpdaterTests.Site(Self.files.merging(["public/a:b.txt": "x"]) { $1 })
+        let site = try await SharedSiteUpdaterTests.Site(Self.files)
         defer { site.remove() }
         try FileManager.default.createSymbolicLink(
             atPath: site.teammate.appendingPathComponent("link").path, withDestinationPath: "package.json")
         try site.publish([:])
+        // Straight into Git's list of files, because Windows can't make a file with this name.
+        let git = SharedSiteUpdaterTests.Site.git
+        let blob = try git(["rev-parse", "HEAD:package.json"], site.teammate)
+        _ = try git(["-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", "100644,\(blob),public/a:b.txt"], site.teammate)
+        _ = try git(["-c", "core.protectNTFS=false", "commit", "-q", "-m", "name"], site.teammate)
+        _ = try git(["push", "-q", "origin", "main"], site.teammate)
         await #expect(throws: SharedSiteJoiner.Problem.files(["link", "public/a:b.txt"])) { try await join(site) }
         #expect(joined(site) == [])
     }

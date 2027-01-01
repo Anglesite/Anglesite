@@ -66,6 +66,8 @@ public enum MediaUploadFailure: Equatable, Sendable {
     case tooLarge(formattedSize: String)
     /// Not a web-servable image format; carries the offending MIME type.
     case unsupportedFormat(mimeType: String)
+    /// Not a picture, or not of the kind that its name says.
+    case notAnImage
     /// A zero-byte payload.
     case empty
     /// The site rejected the token — route to sign-in.
@@ -86,6 +88,8 @@ public enum MediaUploadPresentation {
             return .tooLarge(formattedSize: ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))
         case .rejected(.unsupportedFormat(let mimeType)):
             return .unsupportedFormat(mimeType: mimeType)
+        case .rejected(.notAnImage):
+            return .notAnImage
         case .rejected(.empty):
             return .empty
         case .transport(let micropubError) where micropubError.requiresReauthorization:

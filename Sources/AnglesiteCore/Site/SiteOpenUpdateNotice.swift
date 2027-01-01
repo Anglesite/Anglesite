@@ -23,6 +23,10 @@ public enum AppOwnedFileDescription {
         case ProfileLinksLayoutMigration.layoutPath, "src/layouts/BlogPost.astro", "src/layouts/Hentry.astro",
              "src/layouts/Hreview.astro": return "Page layout"
         case EntrySettingsMigration.configPath: return "Settings for your entries"
+        case PopUpPartsRepair.Part.consentBanner.componentPath, PopUpPartsRepair.Part.consentBanner.scriptPath:
+            return "Cookie banner"
+        case PopUpPartsRepair.Part.installPrompt.componentPath, PopUpPartsRepair.Part.installPrompt.scriptPath:
+            return "Install prompt"
         default:
             if relativePath.hasPrefix("worker/") { return "Server code" }
             // Their motion stops by itself now (#2753).
@@ -168,6 +172,15 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
         }
         if migration.profileLinksAdded {
             details.append("Your home page now links to the profiles in your Fediverse profile. Publish your site to bring this online.")
+        }
+        for part in migration.popUpsThatClose {
+            let closes = switch part {
+            case .consentBanner: "Your cookie banner now closes when a visitor answers it."
+            case .installPrompt: "Your install prompt now closes when a visitor answers it."
+            }
+            details.append(closes
+                + (migration.popUpsWithOwnersChanges.contains(part) ? " Your own changes to it are still there." : "")
+                + " Publish your site to bring this online.")
         }
         if !migration.committed {
             details.append("The changes are on disk but couldn't be recorded in the site's history yet — Anglesite will retry the next time this site opens.")

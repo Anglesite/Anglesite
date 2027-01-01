@@ -409,16 +409,18 @@ public final class PostComposerModel {
     /// - Parameters:
     ///   - data: The image bytes (the picker layer transcodes Photos exports to JPEG first).
     ///   - filename: The upload's filename.
-    ///   - mimeType: The image's MIME type.
+    ///   - mimeType: The MIME type that the image's name gives. The bytes decide what it uploads as.
     /// - Returns: The stored media's URL, ready to set as an image field's value.
     /// - Throws: ``MediaUploadError`` wrapping either the local rejection or the transport
     ///   failure — media failures stay inline in the form; they never change ``phase``.
     public func uploadImage(data: Data, filename: String, mimeType: String) async throws -> URL {
-        if let rejection = MediaUploadGuard.rejection(for: data, mimeType: mimeType) {
-            throw MediaUploadError.rejected(rejection)
+        let type: String
+        switch MediaUploadGuard.uploadType(of: data, claimedType: mimeType) {
+        case .success(let found): type = found
+        case .failure(let rejection): throw MediaUploadError.rejected(rejection)
         }
         do {
-            return try await client.uploadMedia(data, filename: filename, mimeType: mimeType)
+            return try await client.uploadMedia(data, filename: filename, mimeType: type)
         } catch let error as MicropubError {
             throw MediaUploadError.transport(error)
         }

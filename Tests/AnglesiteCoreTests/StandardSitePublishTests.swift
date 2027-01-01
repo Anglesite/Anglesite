@@ -453,13 +453,13 @@ struct StandardSitePublishCommandTests {
         // Site icon, at the fixed path `StandardSitePublishCommand` looks for.
         let publicDir = site.source.appendingPathComponent("public", isDirectory: true)
         try FileManager.default.createDirectory(at: publicDir, withIntermediateDirectories: true)
-        try Data([0x89, 0x50, 0x4E, 0x47]).write(to: publicDir.appendingPathComponent("icon-512.png"))
+        try MediaFixture.png.write(to: publicDir.appendingPathComponent("icon-512.png"))
 
         // Post cover image, referenced by frontmatter `image` (root-relative, like
         // `OutboxBackfillPlan`'s photo collections).
         let uploadsDir = publicDir.appendingPathComponent("uploads", isDirectory: true)
         try FileManager.default.createDirectory(at: uploadsDir, withIntermediateDirectories: true)
-        try Data([0xFF, 0xD8, 0xFF]).write(to: uploadsDir.appendingPathComponent("hero.jpg"))
+        try MediaFixture.jpeg.write(to: uploadsDir.appendingPathComponent("hero.jpg"))
         let postURL = site.source.appendingPathComponent("src/content/notes/hello.md")
         var post = try String(contentsOf: postURL, encoding: .utf8)
         post = post.replacingOccurrences(of: "publishDate: 2026-01-01", with: "publishDate: 2026-01-01\nimage: /uploads/hero.jpg")
@@ -476,7 +476,7 @@ struct StandardSitePublishCommandTests {
         let uploadRequests = await stub.requests(path: "/xrpc/com.atproto.repo.uploadBlob")
         #expect(uploadRequests.count == 2)
         // The icon (.png) and cover image (.jpg) each carry their own real Content-Type, not a
-        // canned/shared one — confirms `StandardSiteImageBlob.mimeType(for:)` is per-file.
+        // canned/shared one — confirms `StandardSiteImageBlob.prepare(fileURL:)` looks at each file.
         let contentTypes = Set(uploadRequests.map { $0.value(forHTTPHeaderField: "Content-Type") })
         #expect(contentTypes == ["image/png", "image/jpeg"])
 
@@ -521,15 +521,15 @@ struct StandardSitePublishCommandTests {
         #expect(lines.contains { $0.text.contains("exceeds the 1 MB limit") })
     }
 
-    @Test("a cover image with an unrecognized extension is skipped and logged, unlike a simply-unset one")
-    func unsupportedCoverImageExtensionIsLoggedButMissingIconIsSilent() async throws {
+    @Test("a cover image in another format is skipped and logged, unlike a simply-unset one")
+    func unsupportedCoverImageFormatIsLoggedButMissingIconIsSilent() async throws {
         let site = try makeSite()
         defer { try? FileManager.default.removeItem(at: site.root) }
         // Deliberately no icon-512.png — the common "no icon configured" case must stay silent.
         let publicDir = site.source.appendingPathComponent("public", isDirectory: true)
         let uploadsDir = publicDir.appendingPathComponent("uploads", isDirectory: true)
         try FileManager.default.createDirectory(at: uploadsDir, withIntermediateDirectories: true)
-        try Data([0x00]).write(to: uploadsDir.appendingPathComponent("hero.avif"))
+        try MediaFixture.avif.write(to: uploadsDir.appendingPathComponent("hero.avif"))
         let postURL = site.source.appendingPathComponent("src/content/notes/hello.md")
         var post = try String(contentsOf: postURL, encoding: .utf8)
         post = post.replacingOccurrences(of: "publishDate: 2026-01-01", with: "publishDate: 2026-01-01\nimage: /uploads/hero.avif")
@@ -551,7 +551,7 @@ struct StandardSitePublishCommandTests {
         #expect(documentRecord["coverImage"] == nil)
 
         let lines = await logCenter.snapshot()
-        #expect(lines.contains { $0.text.contains("unrecognized image extension \"avif\"") })
+        #expect(lines.contains { $0.text.contains("hero.avif isn't a PNG, JPEG, GIF or WebP image") })
         // The missing site icon is a plain "nothing configured" case — no matching log line for it.
         #expect(!lines.contains { $0.text.contains("site icon") })
     }

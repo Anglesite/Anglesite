@@ -315,6 +315,9 @@ public enum IntegrationCatalog {
         operations: [
             .copyFile(from: TemplateRef("integrations/components/ConsentBanner.astro"),
                       to: "src/components/ConsentBanner.astro", when: .always),
+            // A new site has this file. One from an older Anglesite doesn't.
+            .copyFile(from: TemplateRef("public/scripts/consent-banner.js"),
+                      to: "public/scripts/consent-banner.js", when: .always),
             // No readConfig re-import here: BaseLayout.astro already imports it unconditionally
             // at the top of the file (added for WEBMENTION_RECEIVE_ENABLED), and astro check
             // rejects a duplicate identifier — see the co2Badge fix (#686).
@@ -353,6 +356,9 @@ public enum IntegrationCatalog {
                       to: "src/pages/offline.astro", when: .always),
             .copyFile(from: TemplateRef("integrations/components/InstallPrompt.astro"),
                       to: "src/components/InstallPrompt.astro", when: .always),
+            // A new site has this file. One from an older Anglesite doesn't.
+            .copyFile(from: TemplateRef("public/scripts/install-prompt.js"),
+                      to: "public/scripts/install-prompt.js", when: .always),
             .copyFile(from: TemplateRef("integrations/docs/pwa-setup.md"),
                       to: "docs/pwa-setup.md", when: .always),
             // theme-color itself is BaseLayout.astro's job now (#1525) — it already reads

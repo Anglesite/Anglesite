@@ -44,4 +44,14 @@ import AnglesiteCore
 
         #expect(failure.detail == "ambiguous: no reason given")
     }
+
+    @Test("an image with the extension of another kind is sent with its own, and any other name stays")
+    func fileName() {
+        let photo = URL(fileURLWithPath: "/tmp/My photo.png")
+
+        #expect(InsertCommands.fileName(of: photo, claimedType: "image/png", type: "image/jpeg") == "My photo.jpeg")
+        #expect(InsertCommands.fileName(of: photo, claimedType: "image/png", type: "image/png") == "My photo.png")
+        #expect(InsertCommands.fileName(
+            of: URL(fileURLWithPath: "/tmp/photo"), claimedType: nil, type: "image/webp") == "photo.webp")
+    }
 }
