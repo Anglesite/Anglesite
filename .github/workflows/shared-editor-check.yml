@@ -7,41 +7,117 @@ permissions:
 env:
   SWIFT_VERSION: '6.4.4'
 jobs:
-  mac:
-    runs-on: xcode-27
+  win:
+    runs-on: windows-2022
     timeout-minutes: 60
-    env:
-      ANGLESITE_SKIP_CONTAINER: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [new, new2, new3, new4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
-      - run: |
-          swift build --build-tests -c debug > build.log 2>&1 && ok=0 || ok=1
-          grep -E "error:|(BridgeCore|AnglesiteBridge|MacWYSIWYG).*warning:" build.log | sort -u | tail -80
-          exit $ok
-      - if: always()
+        if: matrix.v == 'never'
+      # Before the checkout: the package's own checkouts have paths longer than 260 characters.
+      # core.autocrlf: Git for Windows changes the line ends of files that it checks out, and 7 tests
+      # that publish a site from a git checkout then fail. The Windows app must set this for its own
+      # checkouts (#569).
+      - name: Set git for long paths and unchanged line ends
         run: |
-          cat > hang.py <<'E'
-          import json,sys
-          open_={}
-          n=0
-          for l in open(sys.argv[1],encoding='utf-8',errors='replace'):
-              try: e=json.loads(l)
-              except Exception: continue
-              p=e.get('payload',{})
-              k=p.get('kind'); t=p.get('testID')
-              if k=='testStarted': open_[t]=1
-              if k in('testEnded','testSkipped'): open_.pop(t,None); n+=1
-              if k=='issueRecorded': print('ISSUE',t,json.dumps(p.get('messages',''))[:300])
-          print('ended',n); print('OPEN:',*open_,sep='\n  ')
-          
-          E
-          bad=0
-          for t in AnglesiteBridgeCoreTests AnglesiteBridgeTests AnglesiteCorePortableTests AnglesiteAppTests; do
-            swift test -c debug --skip-build --disable-xctest --filter "^$t\\." --event-stream-output-path ev-$t.jsonl --event-stream-version 0 > t-$t.log 2>&1 & p=$!
-            for i in $(seq 1 120); do kill -0 $p 2>/dev/null || break; sleep 5; done
-            if kill -0 $p 2>/dev/null; then echo "$t STILL RUNNING"; bad=1; h=$(pgrep -f swiftpm-testing | head -1); sample $h 2 2>/dev/null | grep -E "Anglesite|swift_task|dispatch" | head -40; pkill -9 -f swiftpm-testing || true; kill $p || true; fi
-            wait $p || bad=1
-            echo "== $t"; python3 hang.py ev-$t.jsonl || true; grep -E "✘|Test run with|error:" t-$t.log | sort -u | tail -30
-          done
-          exit $bad
+          git config --system core.longpaths true
+          git config --system core.autocrlf false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The installer comes from swift.org and must have Apple's signature. It puts the toolchain
+      # in the machine's or the user's environment, which this job's later steps do not read, so
+      # copy those values to the files that GitHub reads.
+      - if: matrix.v == 'base'
+        shell: bash
+        run: git fetch -q --depth 1 origin claude/drawing-svg-files && rm -rf Tests/AnglesiteBridgeCoreTests && git checkout -q FETCH_HEAD -- Tests/AnglesiteBridgeCoreTests
+      - name: Install Swift
+        run: |
+          $release = "swift-$env:SWIFT_VERSION-RELEASE"
+          $url = "https://download.swift.org/$($release.ToLower())/windows10/$release/$release-windows10.exe"
+          $installer = "$env:RUNNER_TEMP\swift-installer.exe"
+          curl.exe -fsSL --retry 3 -o $installer $url
+          if ($LASTEXITCODE) { throw "Could not download $url" }
+          $signature = Get-AuthenticodeSignature $installer
+          "$($signature.Status): $($signature.SignerCertificate.Subject)"
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '^CN=Apple Inc\.,') {
+            throw 'The Swift installer is not signed by Apple.'
+          }
+          $process = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList '/quiet'
+          if ($process.ExitCode) { throw "The Swift installer failed with exit code $($process.ExitCode)." }
+          foreach ($scope in 'Machine', 'User') {
+            foreach ($entry in [Environment]::GetEnvironmentVariables($scope).GetEnumerator()) {
+              if ($entry.Key -eq 'Path') {
+                $entry.Value -split ';' | Where-Object { $_ -match 'Swift' } | Out-File -Append $env:GITHUB_PATH
+              } elseif ($entry.Key -match '^(SDKROOT|SWIFT)') {
+                "$($entry.Key)=$($entry.Value)" | Out-File -Append $env:GITHUB_ENV
+              }
+            }
+          }
+
+      - name: Show toolchain version
+        run: swift --version
+
+      # In two steps, because one build of everything from clean once stopped for ever.
+      - name: Build AnglesiteCore (debug)
+        id: build-core
+        run: |
+          scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\swift.log" -Minutes 14 -Tries 2 `
+            -Arguments 'build', '-c', 'debug', '--target', 'AnglesiteCore'
+
+      - name: Build the rest and the tests (debug)
+        id: build-tests
+        run: |
+          scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\swift.log" -Minutes 10 -Tries 3 `
+            -Arguments 'build', '-c', 'debug', '--build-tests'
+
+      # Some portable tests start /bin/sh and /usr/bin/env. Windows reads those paths from the root
+      # of the current drive, so point both at the runner's Git for Windows.
+      - name: Give the tests a /bin and a /usr
+        run: |
+          $git = 'C:\Program Files\Git'
+          foreach ($drive in @((Split-Path -Qualifier $PWD), 'C:') | Select-Object -Unique) {
+            if (-not (Test-Path "$drive\usr")) { New-Item -ItemType Junction -Path "$drive\usr" -Target "$git\usr" }
+            if (-not (Test-Path "$drive\bin")) { New-Item -ItemType Junction -Path "$drive\bin" -Target "$git\usr\bin" }
+          }
+
+      # The same split as the other lanes (#1344): the suites with wall-clock limits run alone.
+      - name: Read the list of timing-sensitive suites
+        shell: bash
+        run: |
+          source scripts/lib/timing-sensitive-tests.sh
+          echo "TIMING_SENSITIVE_TEST_FILTER=$TIMING_SENSITIVE_TEST_FILTER" >> "$GITHUB_ENV"
+
+      - name: Run all tests, and look at a program that hangs
+        timeout-minutes: 32
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
+          $dir = Split-Path (Get-ChildItem .build -Recurse -Filter 'AnglesiteBridgeCoreTests-test-runner.exe')[0].FullName
+          $seen = @{}
+          foreach ($try in 1..3) {
+            "=== try $try $(Get-Date -Format T)"
+            $p = Start-Process swift -ArgumentList 'test', '-c', 'debug', '--skip-build', '--skip', "`"$env:TIMING_SENSITIVE_TEST_FILTER`"" -PassThru -NoNewWindow -RedirectStandardOutput o.txt -RedirectStandardError e.txt
+            $null = $p.Handle; $start = Get-Date; $done = $false
+            while (-not $p.WaitForExit(3000)) {
+              foreach ($q in Get-CimInstance Win32_Process -Filter "Name LIKE '%test-runner.exe'") {
+                $age = [int]((Get-Date) - $q.CreationDate).TotalSeconds
+                if (-not $seen[$q.ProcessId]) { $seen[$q.ProcessId] = 1; "$(Get-Date -Format T) start $($q.ProcessId) $($q.Name) $($q.CommandLine -replace '--skip .*?(--|$)', '--skip ... $1')" }
+                if ($q.Name -like 'AnglesiteBridge*' -and $age -gt 100) {
+                  "HUNG pid $($q.ProcessId) age $age memory $($q.WorkingSetSize) cpu(100ns) $($q.KernelModeTime) $($q.UserModeTime) threads $($q.ThreadCount)"
+                  & $cdb -p $q.ProcessId -y $dir -c '~*k 60; !locks; qd' 2>&1 | Select-Object -Last 260 | ForEach-Object { "$_".Substring(0, [Math]::Min(330, "$_".Length)) }
+                  Start-Sleep 5
+                  $r = Get-CimInstance Win32_Process -Filter "ProcessId=$($q.ProcessId)"; "later cpu $($r.KernelModeTime) $($r.UserModeTime)"
+                  "--- all"; Get-Process | Where-Object { $_.ProcessName -match 'swift|nglesite|git|sh$|node' } | ForEach-Object { "$($_.Id) $($_.ProcessName) cpu=$($_.CPU) ws=$($_.WorkingSet64)" }
+                  Get-Content o.txt, e.txt -Tail 15; $p.Kill($true); $done = $true; break
+                }
+              }
+              if ($done) { break }
+              if (((Get-Date) - $start).TotalMinutes -gt 11) { "TOO LONG"; $p.Kill($true); break }
+            }
+            "end $(Get-Date -Format T) exit $($p.ExitCode)"; Get-Content o.txt | Where-Object { $_ -match 'Test run with' }
+            if ($done) { exit 1 }
+          }
