@@ -138,6 +138,16 @@ struct WebAddressTests {
         #expect(LicenseRef.isSafeLicenseURL(text) == isSafe)
     }
 
+    @Test("an empty feed link isn't a feed")
+    func emptyFeedLink() throws {
+        let page = try #require(URL(string: "https://example.com/blog/"))
+        let html = """
+            <link rel="alternate" type="application/rss+xml" href=""><link rel="alternate" type="application/rss+xml" href="feed.xml">
+            """
+        #expect(FeedEndpointDiscovery.feedURLs(in: html, base: page, types: ["application/rss+xml"]).map(\.absoluteString)
+            == ["https://example.com/blog/feed.xml"])
+    }
+
     @Test("an import sees one page behind the ways to write its address")
     func importKeys() {
         for same in ["https://bücher.example/%7Eme/a b/", "HTTPS://XN--bcher-kva.example:443/%7Eme/x/../a%20b#top", "https:\\\\bücher.example\\%7Eme\\a b"] {
