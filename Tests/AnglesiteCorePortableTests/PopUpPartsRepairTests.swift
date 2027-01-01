@@ -79,6 +79,18 @@ struct PopUpPartsRepairTests {
         #expect(try Self.repair(after).outcome == PopUpPartsRepair.Outcome(), "a second pass does nothing")
     }
 
+    /// The template's preferences are a dialog, which an older script doesn't open.
+    @Test("an unchanged banner whose script is its owner's own gets only the rule")
+    func keepsPartOfOwnersScript() throws {
+        let banner = try Self.earlier("ConsentBanner.astro")
+        let ownScript = try Self.earlier("consent-banner.js.txt") + "// my own\n"
+        let (outcome, after) = try Self.repair([Self.banner: banner, Self.bannerScript: ownScript])
+        #expect(outcome == PopUpPartsRepair.Outcome(
+            changed: [Self.banner], closes: [.consentBanner], keptChanges: [.consentBanner]))
+        #expect(after[Self.bannerScript] == ownScript)
+        #expect(after[Self.banner]?.replacingOccurrences(of: Part.consentBanner.closingRule, with: "") == banner)
+    }
+
     @Test("a copy that closes already, or that is too different, stays as it is")
     func leavesTheRest() throws {
         let edited = try Self.earlier("ConsentBanner.astro").replacingOccurrences(of: "Accept all", with: "OK")
@@ -94,6 +106,9 @@ struct PopUpPartsRepairTests {
             let (outcome, after) = try Self.repair([Self.banner: copy, Self.bannerScript: script])
             #expect(outcome == PopUpPartsRepair.Outcome(left: [Self.banner]))
             #expect(after[Self.banner] == copy)
+            // The notice mustn't say that it closes now, also when its script comes.
+            let without = try Self.repair([Self.banner: copy]).outcome
+            #expect(without.closes.isEmpty && without.left == [Self.banner])
         }
     }
 

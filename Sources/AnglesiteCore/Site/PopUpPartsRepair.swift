@@ -10,7 +10,9 @@ import Foundation
 /// copy that its owner changed stays, and gets only the rule that closes it. One that already has a
 /// rule for `[hidden]`, or that is too different to change safely, is left alone. The script that each
 /// part loads comes first: a site from before August 17, 2026 doesn't have it, and without it no
-/// button works. Best-effort, like every step of ``ExistingSiteMigration``.
+/// button works. Where the owner changed the script, the part gets only the rule too, because the
+/// template's part needs the template's script: another one doesn't open the preferences.
+/// Best-effort, like every step of ``ExistingSiteMigration``.
 public enum PopUpPartsRepair {
     /// The two parts.
     public enum Part: String, Sendable, CaseIterable {
@@ -45,7 +47,6 @@ public enum PopUpPartsRepair {
                 "5558effe549cbe76d9accfa0593fb57737109870bf6a63f238ab88cedd836489",
                 "73430efad7f954ea1af11d3e85b4b099175eb84ad10dba48a83015b8a4197a0d",
                 "e51700e845ea0680e1801af4292fdfc2c5af536eb1a04439ce7afb6131f1fefd",
-                "0a70004c52c7a1aeb3c26b63f9b289813a754a8bdd7675a3ac893a758b3a18b2",
             ]
             case .installPrompt: [
                 "7dee6d6ae4f550f6fdc8a62cce1d76a61054d85155bdb9f77d59133b578aaa21",
@@ -83,7 +84,7 @@ public enum PopUpPartsRepair {
         var changed: [String] = []
         /// The parts that close now and didn't before.
         var closes: [Part] = []
-        /// Those of `closes` whose file has its owner's changes, which are still there.
+        /// Those of `closes` whose part or script has its owner's changes, which are still there.
         var keptChanges: [Part] = []
         /// The files that are too different to change.
         var left: [String] = []
@@ -110,26 +111,30 @@ public enum PopUpPartsRepair {
                 outcome.left.append(part.componentPath)
                 continue
             }
-            let hadScript: Bool
+            let scriptBefore: ScriptBefore
             do {
-                hadScript = try updateScript(of: part, to: script, in: sourceDirectory, outcome: &outcome)
+                scriptBefore = try updateScript(of: part, to: script, in: sourceDirectory, outcome: &outcome)
             } catch {
                 outcome.failed.append(part.scriptPath)
                 continue
             }
 
-            let repaired = isShipped ? current : closing(copy, part)
-            guard let repaired, repaired != copy else {
-                if repaired == nil { outcome.left.append(part.componentPath) }
-                if !hadScript { outcome.closes.append(part) }
+            let replaces = isShipped && scriptBefore != .ownersOwn
+            // Without the script nothing shows a part again, so the rule alone would hide it for good.
+            let corrected = copy.contains(part.loadsScript) ? closing(copy, part) : nil
+            guard let repaired = replaces ? current : corrected else {
+                outcome.left.append(part.componentPath)
+                continue
+            }
+            guard repaired != copy else {
+                if scriptBefore == .missing { outcome.closes.append(part) }
                 continue
             }
             do {
                 try repaired.write(to: file, atomically: true, encoding: .utf8)
                 outcome.changed.append(part.componentPath)
-                // The copy of January 1, 2027 closes already; its successor is only better.
-                if !copy.contains("[hidden]") || !hadScript { outcome.closes.append(part) }
-                if !isShipped { outcome.keptChanges.append(part) }
+                outcome.closes.append(part)
+                if !replaces { outcome.keptChanges.append(part) }
             } catch {
                 outcome.failed.append(part.componentPath)
             }
@@ -147,21 +152,25 @@ public enum PopUpPartsRepair {
         return pieces[0] + "<style" + pieces[1][...end] + part.closingRule + pieces[1][pieces[1].index(after: end)...]
     }
 
+    /// The site's copy of a part's script before the repair.
+    private enum ScriptBefore { case missing, shipped, ownersOwn }
+
     /// Writes the script when the site doesn't have it, or has an earlier one that its owner didn't
-    /// change. Returns whether the site had one.
+    /// change.
     private static func updateScript(
         of part: Part, to current: String, in sourceDirectory: URL, outcome: inout Outcome
-    ) throws -> Bool {
+    ) throws -> ScriptBefore {
         let url = sourceDirectory.appendingPathComponent(part.scriptPath)
         let exists = FileManager.default.fileExists(atPath: url.path)
         if exists {
-            guard let copy = try? String(contentsOf: url, encoding: .utf8), part.earlierScripts.contains(hash(copy))
-            else { return true }
+            guard let copy = try? String(contentsOf: url, encoding: .utf8) else { return .ownersOwn }
+            if copy == current { return .shipped }
+            guard part.earlierScripts.contains(hash(copy)) else { return .ownersOwn }
         }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try current.write(to: url, atomically: true, encoding: .utf8)
         outcome.changed.append(part.scriptPath)
-        return exists
+        return exists ? .shipped : .missing
     }
 
     private static func hash(_ contents: String) -> String { PortableSHA256.hexDigest(of: Array(contents.utf8)) }

@@ -144,14 +144,6 @@ const categoryKeys = categories.map((c) => c.key);
   .consent-modal::backdrop {
     background: rgba(0, 0, 0, 0.4);
   }
-  /* A site can have its owner's own script, which shows the preferences but doesn't open the dialog. */
-  .consent-modal:not([hidden]):not([open]) {
-    display: block;
-    position: fixed;
-    inset: 0;
-    z-index: 1001;
-    height: fit-content;
-  }
   .consent-modal-content {
     padding: calc(var(--spacing-unit, 1rem) * 1.5);
     border-radius: var(--radius-lg, 0.5rem);
