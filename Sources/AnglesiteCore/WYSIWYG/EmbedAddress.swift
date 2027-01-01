@@ -120,19 +120,3 @@ public struct EmbedAddress: Equatable, Sendable {
         }
     }
 }
-
-/// What the owner pasted in an Embed block (#2944) and the page doesn't have yet.
-public enum PendingEmbed: Equatable, Sendable {
-    /// The app asks the service whether other sites can show the page. Holds the pasted text.
-    case checking(String)
-    /// The owner is asked whether the site may show the service.
-    case question(EmbedAddress)
-
-    /// What the address field shows meanwhile.
-    public var text: String {
-        switch self {
-        case .checking(let text): text
-        case .question(let address): address.url.absoluteString
-        }
-    }
-}

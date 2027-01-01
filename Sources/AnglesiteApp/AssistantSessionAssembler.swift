@@ -1,5 +1,4 @@
 import Foundation
-import AnglesiteBridgeCore
 import AnglesiteCore
 
 /// Assembles the per-site `SiteAssistantSession`: the MCP-client and container-control closures

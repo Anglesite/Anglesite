@@ -2,7 +2,6 @@ import AnglesiteCore
 import AppKit
 import Testing
 @testable import AnglesiteAppCore
-@testable import AnglesiteBridgeCore
 
 /// #2831: the `/` menu in the Markdown editor, on a plain text view. The rules for the text are in
 /// `MarkdownSlashCommandTests`.
@@ -175,7 +174,7 @@ struct MarkdownSlashMenuTests {
     func hasEveryTextBlock() throws {
         let command = try #require(MarkdownSlashCommand(in: "/", caret: 1, isWholeFile: false))
         // The Equation sheet makes the formula, which is HTML.
-        for item in WYSIWYGSlashMenuItems.textItems where item.id != WYSIWYGTextType.equation {
+        for item in WYSIWYGSlashMenuItems.textItems where item.id != WYSIWYGSlashMenuItems.equationID {
             #expect(command.edit(choosing: item.id, in: "/") != nil, "\(item.title)")
         }
     }

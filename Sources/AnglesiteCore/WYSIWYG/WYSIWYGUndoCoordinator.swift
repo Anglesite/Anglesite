@@ -1,3 +1,6 @@
+// UndoManager is a Darwin-only Foundation type — see UndoBridge.swift's header for the same
+// rationale; this coordinator compiles out on non-Darwin for the identical reason.
+#if canImport(Darwin)
 import Foundation
 
 /// What a `WYSIWYGUndoCoordinator.Performer` reports back after replaying one `WYSIWYGReversal`.
@@ -122,3 +125,4 @@ public final class WYSIWYGUndoCoordinator {
     /// conditional-registration-rollback/-correction behavior deterministically.
     var pendingPerform: Task<Void, Never>? { bridge.pendingPerform }
 }
+#endif

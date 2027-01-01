@@ -1,5 +1,4 @@
 import Foundation
-import AnglesiteBridgeCore
 import AnglesiteCore
 
 /// What the owner looks at when they send a chat message.

@@ -1,52 +1,52 @@
+import AnglesiteBridgeCore
 import AnglesiteCore
-import Foundation
+import AppKit
 import Observation
+import WebKit
 
 /// The style that Format ▸ Font ▸ Copy Style copied last. It is the same in each window, and a post can
 /// take the style of a page. It isn't on the pasteboard, so Copy and Paste still have their own content.
 @MainActor @Observable
-public final class TextStyleClipboard {
-    public static let shared = TextStyleClipboard()
-    public var style: CopiedTextStyle?
-
-    public init() {}
+final class TextStyleClipboard {
+    static let shared = TextStyleClipboard()
+    var style: CopiedTextStyle?
 }
 
 /// Format ▸ Text, Copy Style and Paste Style on a page. The page makes each change (`text-layout.ts`), so
 /// the caret stays where it is, and the change comes back as an op of the engine, which is a ⌘Z step.
 extension WYSIWYGCanvasController {
     /// Whether the selected text can give or take a style. One with a component in it can't be edited here.
-    public var canStyleSelection: Bool {
+    var canStyleSelection: Bool {
         guard let textLayout else { return false }
         return model.blocks[textLayout.blockId]?.textLocked != true
     }
 
-    public func align(_ alignment: WYSIWYGTextLayout.Alignment) {
+    func align(_ alignment: WYSIWYGTextLayout.Alignment) {
         changeLayout(of: "class") { controller, blockId in
             await controller.changesPage(WYSIWYGTextLayout.alignScript, ["align": alignment.rawValue, "id": blockId])
         }
     }
 
-    public func setDirection(_ direction: WYSIWYGTextLayout.Direction) {
+    func setDirection(_ direction: WYSIWYGTextLayout.Direction) {
         changeLayout(of: "dir") { controller, blockId in
             await controller.changesPage(WYSIWYGTextLayout.directScript, ["direction": direction.rawValue, "id": blockId])
         }
     }
 
-    public func copyStyle() {
-        guard let page, canStyleSelection else { return }
+    func copyStyle() {
+        guard let webView, canStyleSelection else { return }
         Task {
-            let reply = try? await page.call(
-                WYSIWYGTextLayout.copyStyleScript, arguments: [:], in: .page)
+            let reply = try? await webView.callAsyncJavaScript(
+                WYSIWYGTextLayout.copyStyleScript, arguments: [:], in: nil, contentWorld: .page)
             guard let json = reply as? String,
                   let style = try? JSONDecoder().decode(CopiedTextStyle?.self, from: Data(json.utf8)) else {
-                return shell.beep()
+                return NSSound.beep()
             }
             TextStyleClipboard.shared.style = style
         }
     }
 
-    public func pasteStyle(_ style: CopiedTextStyle) {
+    func pasteStyle(_ style: CopiedTextStyle) {
         guard canStyleSelection, let json = try? String(decoding: JSONEncoder().encode(style), as: UTF8.self) else { return }
         // A post's style has no alignment, so the block's tag stays as it is.
         changeLayout(of: style.align == nil ? nil : "class") { controller, _ in
@@ -65,16 +65,16 @@ extension WYSIWYGCanvasController {
         layoutChange = Task { [previous = layoutChange, weak self] in
             await previous?.value
             guard let self else { return }
-            _ = try? await page?.call(
-                WYSIWYGTextLayout.settleScript, arguments: [:], in: .page)
-            if let attribute, await !canSetAttribute(blockId: blockId, name: attribute) { return shell.beep() }
-            guard await change(self, blockId) else { return shell.beep() }
+            _ = try? await webView?.callAsyncJavaScript(
+                WYSIWYGTextLayout.settleScript, arguments: [:], in: nil, contentWorld: .page)
+            if let attribute, await !canSetAttribute(blockId: blockId, name: attribute) { return NSSound.beep() }
+            guard await change(self, blockId) else { return NSSound.beep() }
             await addAlignmentRules(for: blockId)
         }
     }
 
     private func changesPage(_ script: String, _ arguments: [String: Any]) async -> Bool {
-        let reply = try? await page?.call(script, arguments: arguments, in: .page)
+        let reply = try? await webView?.callAsyncJavaScript(script, arguments: arguments, in: nil, contentWorld: .page)
         return reply as? Bool == true
     }
 
@@ -92,7 +92,7 @@ extension WYSIWYGCanvasController {
             await LogCenter.shared.append(
                 source: "wysiwyg", stream: .stderr,
                 text: "couldn't add the text alignment styles: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
-            shell.beep()
+            NSSound.beep()
         }
     }
 }

@@ -1,5 +1,4 @@
 import WebKit
-import AnglesiteBridgeCore
 import AnglesiteCore
 
 /// What the Style tab asks the browser that shows the page or the component.

@@ -4,7 +4,6 @@ import WebKit
 import AnglesiteCore
 import AnglesiteTestSupport
 @testable import AnglesiteAppCore
-@testable import AnglesiteBridgeCore
 
 /// `PreviewModel`'s convenience init constructs its runtime eagerly via `makeRuntime` (not lazily
 /// on `startDevServer()`), so this factory must hand back a real, safe-to-construct `SiteRuntime`

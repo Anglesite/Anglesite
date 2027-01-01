@@ -1,6 +1,5 @@
 import Foundation
 import SwiftUI
-import AnglesiteBridgeCore
 import AnglesiteCore
 
 /// Owner copy for a drop onto the edit preview that didn't work (#2334): a palette block, a
@@ -114,6 +113,22 @@ enum WYSIWYGDropFailure {
         case .sound: String(localized: "Anglesite couldn't add the sound here.")
         case .video: String(localized: "Anglesite couldn't add the video here.")
         }
+    }
+}
+
+extension WYSIWYGCanvasController {
+    /// Shows `failure` on the canvas's drop-failure banner and reads it out with VoiceOver
+    /// (#2334). The banner is not a modal alert: a drag that didn't land shouldn't stop the
+    /// owner's work (`docs/mac-assed-app-spec.md`).
+    func reportDropFailure(_ failure: OwnerFacingCopy.Failure) {
+        dropFailure = failure
+        AccessibilityNotification.Announcement(failure.summary).post()
+    }
+
+    /// Clears the drop-failure banner: the owner dismissed it, or a later drop worked. Any other
+    /// edit that applies clears it too (`absorb(_:)`).
+    func dismissDropFailure() {
+        dropFailure = nil
     }
 }
 

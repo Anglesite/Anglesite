@@ -1,5 +1,4 @@
 import Foundation
-import AnglesiteBridgeCore
 import AnglesiteCore
 
 /// A picture drop that landed: the new image block, its `src`, and the page model right after the

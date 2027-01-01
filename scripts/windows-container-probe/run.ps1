@@ -34,7 +34,7 @@ Remove-Item -Recurse -Force "$Work\storage" -ErrorAction SilentlyContinue
 # One close of a site in 81 never came to its end, and nobody knows why yet (#569). So when the
 # probe writes nothing for four minutes, this shows where each of its threads is, and stops it.
 $result = "$Work\result.txt"
-$process = Start-Process -PassThru -NoNewWindow -FilePath $probe -ArgumentList 'open', $site, "$Work\storage" `
+$process = Start-Process -PassThru -NoNewWindow -FilePath $probe -ArgumentList 'loop', $site, "$Work\storage" `
   -RedirectStandardOutput $result -RedirectStandardError "$Work\errors.txt"
 $null = $process.Handle # without this, there is no exit code at the end
 $shown = 0

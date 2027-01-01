@@ -1,5 +1,4 @@
 import AppKit
-import AnglesiteBridgeCore
 import AnglesiteCore
 
 /// A real `NSMenu` for a right-clicked block, built from the engine's hit-test result — never a
@@ -55,7 +54,7 @@ enum WYSIWYGBlockContextMenu {
         if let current = controller.textType(of: blockId) {
             let submenu = NSMenu()
             submenu.autoenablesItems = false
-            for group in [WYSIWYGTextType.text, WYSIWYGTextType.lists] {
+            for group in [WYSIWYGSlashMenuItems.textTypes, WYSIWYGSlashMenuItems.listTypes] {
                 let choices = group.filter { $0 == current || controller.canTurn(blockId, into: $0) }
                 if !choices.isEmpty, submenu.numberOfItems > 0 { submenu.addItem(.separator()) }
                 for tag in choices {

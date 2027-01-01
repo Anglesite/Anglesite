@@ -1,4 +1,3 @@
-import AnglesiteBridgeCore
 import SwiftUI
 
 /// The WYSIWYG canvas's native find bar (#1588 Task 19, design doc §4: "native ⌘F find bar").

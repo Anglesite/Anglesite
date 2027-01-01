@@ -1,7 +1,6 @@
 import Foundation
 import Testing
 @testable import AnglesiteAppCore
-@testable import AnglesiteBridgeCore
 @testable import AnglesiteCore
 
 /// The Microdata section of the inspector: what it shows, and what an owner's choice does to the page.

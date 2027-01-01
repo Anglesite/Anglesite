@@ -1,81 +1,77 @@
-name: Windows editor (TEMPORARY)
+name: Close loop 2 (TEMPORARY)
+
+# Opens a large site in our container on Windows, as the app does (#569), and measures it:
+# scripts/windows-container-probe/README.md. A run takes about 25 minutes, so it starts only when the
+# container's own code changes, and by hand.
+
+on:
+  push:
+    branches: [claude/windows-proof-spike]
+
 permissions:
   contents: read
+
 concurrency:
-  group: temporary-editor
+  group: temporary-close-loop-2
   cancel-in-progress: true
+
 env:
-  SWIFT_VERSION: 6.4.4
-  ANGLESITE_WINDOWS_SHELL: '1'
+  SWIFT_VERSION: '6.4.4'
+
 jobs:
-  windows-window:
-    name: Windows (app, ${{ matrix.arch }})
+  probe:
+    name: Container probe
+    # The only standard Windows runner that has the WSL app and can run a virtual machine.
+    runs-on: windows-2025
     strategy:
       fail-fast: false
       matrix:
-        include:
-        - arch: x64
-          os: windows-2025
-          platform: windows10
-    runs-on: ${{ matrix.os }}
+        part: [1, 2, 3]
     timeout-minutes: 75
     defaults:
       run:
         shell: pwsh
     steps:
-    - name: Set git for long paths and unchanged line ends
-      run: 'git config --system core.longpaths true
+      - name: Set git for long paths and unchanged line ends
+        run: |
+          git config --system core.longpaths true
+          git config --system core.autocrlf false
 
-        git config --system core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-        '
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-    - name: Install Swift
-      run: "$release = \"swift-$env:SWIFT_VERSION-RELEASE\"\n$url = \"https://download.swift.org/$($release.ToLower())/${{ matrix.platform }}/$release/$release-${{ matrix.platform }}.exe\"\n$installer = \"$env:RUNNER_TEMP\\swift-installer.exe\"\ncurl.exe -fsSL --retry 3 -o $installer $url\nif ($LASTEXITCODE) { throw \"Could not download $url\" }\n$signature = Get-AuthenticodeSignature $installer\n\"$($signature.Status): $($signature.SignerCertificate.Subject)\"\nif ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '^CN=Apple Inc\\.,') {\n  throw 'The Swift installer is not signed by Apple.'\n}\n$process = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList '/quiet'\nif ($process.ExitCode) { throw \"The Swift installer failed with exit code $($process.ExitCode).\" }\nforeach ($scope in 'Machine', 'User') {\n  foreach ($entry in [Environment]::GetEnvironmentVariables($scope).GetEnumerator()) {\n    if ($entry.Key -eq 'Path') {\n      $entry.Value\
-        \ -split ';' | Where-Object { $_ -match 'Swift' } | Out-File -Append $env:GITHUB_PATH\n    } elseif ($entry.Key -match '^(SDKROOT|SWIFT)') {\n      \"$($entry.Key)=$($entry.Value)\" | Out-File -Append $env:GITHUB_ENV\n    }\n  }\n}\n"
-    - name: Make the Swift code for the window parts
-      run: packaging/windows/WindowsUI/generate.ps1
-    - name: Get Microsoft's API for WSL containers
-      run: packaging/windows/get-wslc-sdk.ps1
-    - name: Build the window (debug)
-      run: "scripts/windows-swift.ps1 -Log \"$env:RUNNER_TEMP\\swift.log\" -Minutes 25 -Tries 2 `\n  -Arguments 'build', '-c', 'debug', '--product', 'anglesite-windows', `\n  '-Xcxx', '-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH'\n"
-    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-      with:
-        node-version-file: scripts/node-version.txt
-        package-manager-cache: false
-    - name: Build the block editor's script
-      shell: bash
-      run: scripts/build-wysiwyg-engine.sh && test -s Resources/wysiwyg-engine/engine.js
-    - name: Install the window parts
-      run: 'packaging/windows/install-runtime.ps1
+      # The same as in windows.yml, which has the reasons.
+      - name: Install Swift
+        run: |
+          $release = "swift-$env:SWIFT_VERSION-RELEASE"
+          $url = "https://download.swift.org/$($release.ToLower())/windows10/$release/$release-windows10.exe"
+          $installer = "$env:RUNNER_TEMP\swift-installer.exe"
+          curl.exe -fsSL --retry 3 -o $installer $url
+          if ($LASTEXITCODE) { throw "Could not download $url" }
+          $signature = Get-AuthenticodeSignature $installer
+          "$($signature.Status): $($signature.SignerCertificate.Subject)"
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '^CN=Apple Inc\.,') {
+            throw 'The Swift installer is not signed by Apple.'
+          }
+          $process = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList '/quiet'
+          if ($process.ExitCode) { throw "The Swift installer failed with exit code $($process.ExitCode)." }
+          foreach ($scope in 'Machine', 'User') {
+            foreach ($entry in [Environment]::GetEnvironmentVariables($scope).GetEnumerator()) {
+              if ($entry.Key -eq 'Path') {
+                $entry.Value -split ';' | Where-Object { $_ -match 'Swift' } | Out-File -Append $env:GITHUB_PATH
+              } elseif ($entry.Key -match '^(SDKROOT|SWIFT)') {
+                "$($entry.Key)=$($entry.Value)" | Out-File -Append $env:GITHUB_ENV
+              }
+            }
+          }
 
-        packaging/windows/add-parts.ps1 -Output .build\debug
+      # Drive D has 220 GB free, and drive C only 25.
+      - name: Open a large site two times
+        run: scripts/windows-container-probe/run.ps1 -Work D:\probe -Posts 60 -Photos 40 -PhotoBytes 200000
 
-        '
-    - name: Make two sites
-      run: 'packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Garden.anglesite" -Name ''Garden Club''
-
-        packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Books.anglesite" -Name ''Book Shop''
-
-        '
-    - name: Open a site on a PC that isn't ready
-      if: matrix.arch == 'arm64'
-      run: "packaging/windows/window-test.ps1 -Arguments \"$env:RUNNER_TEMP\\Garden.anglesite\" -Steps {\n  Wait-Line 'status: Get This PC Ready for Previews' 60\n  Wait-Line 'the list has'\n  Save-Picture \"$env:RUNNER_TEMP\\2-first-start.png\"\n}\n"
-    - name: Edit a page
-      if: matrix.arch == 'x64'
-      run: "packaging/windows/window-test.ps1 -Arguments \"$env:RUNNER_TEMP\\Garden.anglesite\" -Steps {\n  $page = \"$env:RUNNER_TEMP\\Garden.anglesite\\Source\\src\\pages\\about.astro\"\n  Wait-Line 'preview ready' 300\n  Focus-Item 'About'\n  Press-Keys '{ENTER}'\n  Wait-Line 'the editor is on src/pages/about.astro' 60\n\n  # The arrow keys choose a block, and Enter starts to type in it.\n  Press-Keys '{F6}'\n  Press-Keys '{DOWN}{DOWN}'\n  Press-Keys '{ENTER}'\n  Press-Keys '^{END}'\n  Press-Keys ' Typed by a test.'\n  Wait-File $page 'Typed by a test\\.'\n  Press-Keys '^+{LEFT}^+{LEFT}'\n  Save-Picture \"$env:RUNNER_TEMP\\5-text-bar.png\"\n  Press-Keys '^b'\n  Wait-File $page '<strong>'\n  Press-Keys '^z'\n  Wait-File $page '<strong>' 0\n\n  # Commands for the whole block: its keys, the clipboard, and Undo.\n  Press-Keys '{ESC}'\n  Press-Keys '^d'\n  Wait-File $page 'Typed by a' 2\n  Press-Keys '^x'\n  Wait-File $page 'Typed by a' 1\n  Press-Keys '^v'\n  Wait-File $page 'Typed by a'\
-        \ 2\n  Press-Keys '^z'\n  Wait-File $page 'Typed by a' 1\n  Press-Keys '^y'\n  Wait-File $page 'Typed by a' 2\n\n  # The Insert menu, and the list for \"/\".\n  Press-Keys '%i'\n  Save-Picture \"$env:RUNNER_TEMP\\6-insert-menu.png\"\n  Press-Keys 't'\n  Wait-File $page '<table'\n  Press-Keys '{ESC}^z'\n  Wait-File $page '<table' 0\n  Press-Keys '{DOWN}{ENTER}'\n  Press-Keys '^{END}{ENTER}'\n  Press-Keys '/quo'\n  Save-Picture \"$env:RUNNER_TEMP\\7-slash-list.png\"\n  Press-Keys '{ENTER}'\n  Press-Keys 'A quote.'\n  Wait-File $page '<blockquote'\n  Press-Keys '^f'\n  Press-Keys 'person{ENTER}'\n  Save-Picture \"$env:RUNNER_TEMP\\8-find.png\"\n}\n"
-    - name: Print the pictures
-      if: always()
-      run: "Add-Type -AssemblyName System.Drawing\nforeach ($f in Get-ChildItem $env:RUNNER_TEMP\\*.png) {\n  $p = [Drawing.Image]::FromFile($f.FullName); $j = \"$($f.FullName).jpg\"\n  $c = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'\n  $e = [Drawing.Imaging.EncoderParameters]::new(1); $e.Param[0] = [Drawing.Imaging.EncoderParameter]::new([Drawing.Imaging.Encoder]::Quality, [long]60)\n  $p.Save($j, $c, $e)\n  $t = [Convert]::ToBase64String([IO.File]::ReadAllBytes($j))\n  for ($i = 0; $i -lt $t.Length; $i += 4000) { \"P|$($f.BaseName)|\" + $t.Substring($i, [Math]::Min(4000, $t.Length - $i)) }\n}\n"
-    - name: Keep the pictures
-      if: always()
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-      with:
-        name: windows-window-pictures-${{ matrix.arch }}
-        path: ${{ runner.temp }}/*.png
-        if-no-files-found: warn
-'on':
-  push:
-    branches:
-    - claude/windows-proof-spike
+      - name: Show the results
+        if: always()
+        run: |
+          if (-not (Test-Path D:\probe\result.txt)) { exit 0 }
+          '| Step | Result |', '| --- | --- |' | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          Select-String -Path D:\probe\result.txt -Pattern '^RESULT (.*)$' |
+            ForEach-Object { $_.Matches[0].Groups[1].Value } | Out-File -Append $env:GITHUB_STEP_SUMMARY

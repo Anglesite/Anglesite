@@ -271,7 +271,7 @@ public actor WslContainerControl: LocalContainerControl {
         while ContinuousClock.now < deadline {
             try Task.checkCancellation()
             if let code = astro.exitCode { throw LocalContainerError.bootFailed("Astro ended with exit code \(code)") }
-            if (try? await URLSession.shared.data(for: request)) != nil { return }
+            if (try? await LocalHTTP.answer(to: request, until: { _ in true })) != nil { return }
             try await Task.sleep(for: .milliseconds(200))
         }
         throw LocalContainerError.bootFailed("the preview did not answer in \(options.readyTimeout)")
