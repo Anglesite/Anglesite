@@ -5865,6 +5865,9 @@
     "%lld months after they arrive" : {
 
     },
+    "%lld more" : {
+
+    },
     "^[%lld message](inflect: true) from this form arrived more than %lld months ago. There is no other copy, so you can't get them back." : {
       "localizations" : {
         "en" : {
@@ -9225,6 +9228,9 @@
     "These features stop until you turn them on for this site: %@." : {
 
     },
+    "These had a password on your old site and aren't in the new one, because here anyone could open them: %@. If everyone may read one, add it as a new page." : {
+
+    },
     "These rules aren't a simple list, so you can change them only in DESIGN.md." : {
 
     },
@@ -9658,6 +9664,9 @@
 
     },
     "These plugins will stop working: %@." : {
+
+    },
+    "These posts had a password on your old site. They are drafts now, so visitors can't open them: %@. Their pictures stay on your old site, because anyone can open a picture that is in your new one." : {
 
     },
     "They are still a member of your community." : {

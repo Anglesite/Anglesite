@@ -89,6 +89,28 @@ struct ImportSummaryCopyTests {
         #expect(alert.detail == nil)
     }
 
+    @Test("items that had a password are named, and the import is still complete")
+    func passwordItems() {
+        var report = Self.report(writeProblems: [])
+        report.passwordDrafts = ["Private party", "Plan"]
+        report.passwordItemsLeftOut = ["Board papers"]
+        let alert = ImportSummaryCopy.alert(for: report)
+        #expect(alert.title == String(localized: "Import complete"))
+        #expect(alert.text.contains("They are drafts now, so visitors can't open them: Private party and Plan."))
+        #expect(alert.text.contains("aren't in the new one, because here anyone could open them: Board papers."))
+        #expect(alert.detail == nil)
+    }
+
+    @Test("a long list of names is short in the alert and complete under Show Details")
+    func manyPasswordItems() {
+        var report = Self.report(writeProblems: [])
+        report.passwordDrafts = (1...12).map { "Gallery \($0)." }
+        let alert = ImportSummaryCopy.alert(for: report)
+        #expect(alert.text.contains("Gallery 10., and 2 more"))
+        #expect(!alert.text.contains("Gallery 11."))
+        #expect(alert.detail?.contains("Gallery 12.") == true)
+    }
+
     @Test("a menu that wasn't saved is a problem")
     func menuNotSaved() {
         let problem = ImportProblem(sourceURL: SiteMenuStore.path, message: "Could not write the menu: x", kind: .menuNotSaved)

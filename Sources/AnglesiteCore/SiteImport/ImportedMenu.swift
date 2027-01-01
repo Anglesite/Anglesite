@@ -152,13 +152,14 @@ public struct ImportedMenu: Sendable, Equatable {
     ///
     /// A link with other links under it becomes a folder. A folder opens and has no page of its own, so its
     /// first link opens the page that the title opened before. Deeper levels go into the same folder.
+    /// An item that had a password is a draft or isn't in the new site, so no link opens it.
     ///
     /// - Parameters:
     ///   - classified: The posts and pages of the import, with their places in the new site.
     ///   - routes: The other pages of the new site.
     public func resolved(for classified: [ClassifiedItem], routes: Set<String> = []) -> Result {
         let served = Dictionary(
-            classified.map { (Self.key($0.item.sourceURL), RedirectsEmitter.servedPath(for: $0.destination)) },
+            classified.filter { !$0.item.hadPassword }.map { (Self.key($0.item.sourceURL), RedirectsEmitter.servedPath(for: $0.destination)) },
             uniquingKeysWith: { first, _ in first })
         var leftOut: [String] = []
 

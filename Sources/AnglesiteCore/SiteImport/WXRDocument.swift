@@ -35,6 +35,9 @@ public struct WXREntry: Sendable, Equatable {
     public var id: String?
     /// The place in a menu, for a `nav_menu_item`.
     public var menuItem: MenuItem?
+    /// Whether WordPress asks visitors for a password (`<wp:post_password>`). Such an item has the
+    /// status `"publish"` like an open one. The password itself is never kept.
+    public var hasPassword: Bool
 
     /// What a `nav_menu_item` says about its link (#2945), from its `nav_menu` category, its
     /// `<wp:menu_order>` and its `_menu_item_` values.
@@ -70,7 +73,7 @@ public struct WXREntry: Sendable, Equatable {
 
     public init(title: String?, link: String, postType: String, status: String,
                 published: Date?, contentEncoded: String, excerptEncoded: String?,
-                id: String? = nil, menuItem: MenuItem? = nil) {
+                id: String? = nil, menuItem: MenuItem? = nil, hasPassword: Bool = false) {
         self.title = title
         self.link = link
         self.postType = postType
@@ -80,6 +83,7 @@ public struct WXREntry: Sendable, Equatable {
         self.excerptEncoded = excerptEncoded
         self.id = id
         self.menuItem = menuItem
+        self.hasPassword = hasPassword
     }
 }
 
@@ -176,6 +180,7 @@ public enum WXRParser {
         private var current: (title: String?, link: String?, postType: String?, status: String?,
                               gmt: String?, pubDate: String?, content: String, excerpt: String)?
         private var id: String?
+        private var hasPassword = false
         private var menu: String?
         private var menuOrder: String?
         /// The item's `_menu_item_` values, without that start of their names.
@@ -192,6 +197,7 @@ public enum WXRParser {
             if elementName == "item" {
                 current = (nil, nil, nil, nil, nil, nil, "", "")
                 id = nil
+                hasPassword = false
                 menu = nil
                 menuOrder = nil
                 menuValues = [:]
@@ -223,6 +229,7 @@ public enum WXRParser {
             case ("content:encoded", "item"): current?.content = buffer
             case ("excerpt:encoded", "item"): current?.excerpt = buffer
             case ("wp:post_id", "item"): id = buffer
+            case ("wp:post_password", "item"): hasPassword = !buffer.isEmpty
             case ("wp:menu_order", "item"): menuOrder = buffer
             case ("category", "item"): if categoryDomain == "nav_menu" { menu = decodeHTMLEntities(buffer) }
             case ("wp:meta_key", "wp:postmeta"): metaKey = buffer
@@ -248,7 +255,7 @@ public enum WXRParser {
                         published: WXRParser.published(gmtText: c.gmt, pubDateText: c.pubDate),
                         contentEncoded: c.content,
                         excerptEncoded: (c.excerpt.isEmpty ? nil : c.excerpt),
-                        id: id, menuItem: menuItem))
+                        id: id, menuItem: menuItem, hasPassword: hasPassword))
                 }
                 current = nil
             default: break
