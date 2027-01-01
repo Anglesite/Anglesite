@@ -694,30 +694,22 @@ if ProcessInfo.processInfo.environment["ANGLESITE_LINUX_SHELL"] == "1" {
 #if os(Windows)
 // Cross-platform port phase 3 (#568): a test window, not a product yet. It shows that WinUI 3 and
 // WebView2 work from Swift and that a page can talk to AnglesiteBridgeCore; the Windows MVP (#569)
-// builds the real shell. Opt-in like the Linux shell above: swift-winui is large, and the portable
-// targets need none of it.
+// builds the real shell. Opt-in like the Linux shell above, because the Swift code for the window
+// parts is large and is not in git: packaging/windows/WindowsUI/generate.ps1 makes it first.
 if ProcessInfo.processInfo.environment["ANGLESITE_WINDOWS_SHELL"] == "1" {
-    // Generated Swift bindings for the Windows App SDK and WebView2 (dependency approved by the
-    // owner for this window, #568). Pinned to tag v0.2.2's commit, matching the revision-pin policy
-    // above. It targets Windows App SDK 1.5-preview1, whose runtime must be installed to run.
-    packageDependencies.append(
-        .package(url: "https://github.com/moreSwift/swift-winui.git", revision: "c4f1cb75c02f4a4fdefcef2e5c5c4388c7cf9389")
-    )
+    packageDependencies.append(.package(path: "packaging/windows/WindowsUI"))
     packageTargets.append(
         .executableTarget(
             name: "AnglesiteWindows",
             dependencies: [
                 "AnglesiteCore",
                 "AnglesiteBridgeCore",
-                .product(name: "WinUI", package: "swift-winui"),
-                .product(name: "WebView2Core", package: "swift-winui"),
-                .product(name: "WinAppSDK", package: "swift-winui"),
-                .product(name: "UWP", package: "swift-winui"),
+                .product(name: "WindowsUI", package: "WindowsUI"),
             ],
             path: "Sources/AnglesiteWindows",
-            // Still Swift 5: no CI lane compiles this window, so nothing can show that it is
-            // ready for Swift 6 (#1825). Move it when the Windows shell (#569) starts. Until then,
-            // the warnings of a local build list what is left to fix.
+            // Still Swift 5. Move it to Swift 6 (#1825) with the Windows shell (#569): the made code
+            // for the window parts has no Sendable types, so this needs a design. The warnings of a
+            // build list what is left to fix.
             swiftSettings: [.swiftLanguageMode(.v5), .enableUpcomingFeature("StrictConcurrency")]
         )
     )

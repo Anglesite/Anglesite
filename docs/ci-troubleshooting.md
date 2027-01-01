@@ -749,6 +749,27 @@ What a red usually means:
 The test window (`ANGLESITE_WINDOWS_SHELL=1`) is not built here. To run the
 tests on your own Windows PC, see "Developing on Windows" in the README.
 
+## `windows-window` — the Windows test window (non-required, own workflow)
+
+`.github/workflows/windows-window.yml` builds the test window in
+`Sources/AnglesiteWindows` (#568, #569) and opens it two times: with its own test
+page, and with the template from our container image in the place of a Mac. It
+keeps a picture of each in the run's `windows-window` artifact. It runs only for
+a change to the window or to `packaging/windows/`, so a change to the shared code
+can break the window unseen: start it by hand for such a change.
+
+What a red usually means:
+
+- **"has a different checksum" or "Could not download".** Microsoft's package or
+  the tool on NuGet. The versions and checksums are in
+  `packaging/windows/WindowsUI/generate.ps1` and
+  `packaging/windows/install-runtime.ps1`.
+- **A compiler error in `Sources/Generated`.** The tool made code that Swift does
+  not accept, usually after a change to `types.txt` or to a version. Put the type
+  in `excluded-types.txt`, or repair the code in `generate.ps1`.
+- **"The window stopped with exit code …" or "did not write".** Look at the
+  picture and at the lines that start with `W|`.
+
 ## `windows-container` — a large site in our container on Windows (non-required, own workflow)
 
 `.github/workflows/windows-container.yml` opens a large made-up site on Windows
