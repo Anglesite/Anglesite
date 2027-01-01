@@ -27,6 +27,8 @@ protocol SitePublishingHost: AnyObject {
     func syncContentFromHost() async
     /// Shows the site's files again after they were put back to an earlier version.
     func showRestoredFiles(of siteID: String) async
+    /// Opens Publish for a site that several people edit. `false` when the site has one editor.
+    func opensTeamPublish() -> Bool
 }
 
 /// Everything about putting an open site's changes online: Publish Site, automatic publishing with
@@ -94,6 +96,7 @@ final class SitePublishing {
     /// click can't replace the version the owner went back to (#2486).
     func deploySite() {
         guard let host, let site = host.site, host.canRunDeploy else { return }
+        if host.opensTeamPublish() { return }
         guard isPublishingPaused else {
             startPublish(askingForSetup: !hasBeenPublished)
             return
@@ -181,6 +184,8 @@ final class SitePublishing {
     /// Starts automatic publishing for the site the window opened.
     func start(for site: CurrentSite) {
         isGoneBack = nil
+        // With several people, half-finished work of each one would go public. They press Publish.
+        guard !SharedSiteUpdater.isShared(configDirectory: site.configDirectory) else { return stop() }
         invisiblePublish.start(
             for: site,
             publisher: { [weak self] in

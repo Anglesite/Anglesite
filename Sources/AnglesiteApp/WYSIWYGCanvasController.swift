@@ -377,7 +377,110 @@ final class WYSIWYGCanvasController {
             return await sendAndApply(envelope)
         case .wire(let inverse):
             return await sendAndApplyServerInverse(inverse)
+        case .steps(let steps):
+            return await applyAll(steps)
         }
+    }
+
+    /// Applies `steps` one after the other, all or none: when one is refused, the ones before it are taken
+    /// back. The reversal undoes them in the opposite order.
+    private func applyAll(_ steps: [WYSIWYGReversal]) async -> (result: OpResult, freshInverse: WYSIWYGReversal?) {
+        var result = OpResult.applied(model: model)
+        var inverses: [WYSIWYGReversal] = []
+        for step in steps {
+            let applied = await apply(step)
+            result = applied.result
+            guard case .applied = result else {
+                for inverse in inverses { _ = await apply(inverse) }
+                return (result, nil)
+            }
+            if case .op(let op) = step, case .setProp = op {
+                // The server's inverse fits only the page as it was right after this step. The inverse of the
+                // step after it doesn't bring back each byte of that, such as the place of an attribute in the
+                // tag. An attribute doesn't renumber the blocks, so this one fits the page at any time.
+                inverses.insert(.op(WYSIWYGOpInverter.invert(op)), at: 0)
+            } else if let inverse = applied.freshInverse {
+                inverses.insert(inverse, at: 0)
+            } else if case .op(let op) = step {
+                inverses.insert(.op(WYSIWYGOpInverter.invert(op)), at: 0)
+            }
+        }
+        return (result, .steps(inverses))
+    }
+
+    /// Changes the microdata of the element `blockId` to `microdata`, as one undo step. Returns whether it
+    /// landed; when it didn't, the page is as it was.
+    func setMicrodata(_ microdata: Microdata, of blockId: BlockId) async -> Bool {
+        guard let node = model.blocks[blockId], let source = await microdataSource(of: blockId),
+              model.blocks[blockId] == node
+        else { return false }
+        let edits = microdata.edits(from: node)
+        guard !edits.isEmpty else { return true }
+        guard source.locked.isDisjoint(with: edits.map(\.attribute)) else { return false }
+        let steps = edits.map { edit in
+            WYSIWYGReversal.op(.setProp(
+                blockId: blockId, propName: edit.attribute.rawValue, value: edit.value.map(PropValue.string) ?? .null,
+                previousValue: node.props[edit.attribute.rawValue].map(Self.writable) ?? .null))
+        }
+        let (result, inverse) = await applyAll(steps)
+        guard case .applied = result, let inverse else { return false }
+        hasUncommittedOps = true
+        undoCoordinator.registerApplied(
+            steps: inverse, redo: .steps(steps), actionName: String(localized: "Change Microdata"))
+        return true
+    }
+
+    /// An attribute with no value, such as `itemscope`, as an edit can write it: `null` would remove it.
+    private static func writable(_ value: PropValue) -> PropValue { value == .null ? .string("") : value }
+
+    /// How the microdata of the element is written. `nil` when the page's source can't be read now.
+    func microdataSource(of blockId: BlockId) async -> MicrodataSource? {
+        guard let markup = await openingMarkup(of: blockId) else { return nil }
+        return AstroMarkup.microdataSource(onTagOf: markup)
+    }
+
+    /// Reads what the page says to search engines, as the browser shows it: the JSON-LD, the values of the
+    /// elements that have a property, and what its layout and its blocks add.
+    func readPageFacts() async -> PageFacts {
+        guard let webView else { return PageFacts() }
+        var attributes: [BlockId: String] = [:]
+        var references: Set<String> = []
+        for (id, block) in model.blocks {
+            let microdata = Microdata(of: block)
+            references.formUnion(microdata.references)
+            guard !microdata.properties.isEmpty else { continue }
+            if case .attribute(let name, _) = model.microdataValue(of: id) { attributes[id] = name } else { attributes[id] = "" }
+        }
+        let reply = try? await webView.callAsyncJavaScript(
+            """
+            const isHeld = (element) => {
+              for (let at = element; at; at = at.parentElement) {
+                if (at !== element && at.hasAttribute("itemscope")) return true;
+                if (at.id && document.querySelector(`[itemscope][itemref~="${CSS.escape(at.id)}"]`)) return true;
+              }
+              return false;
+            };
+            const values = {};
+            const held = [];
+            for (const [id, attribute] of Object.entries(attributes)) {
+              const found = Array.from(document.querySelectorAll(`[data-anglesite-block-id="${CSS.escape(id)}"]`));
+              if (found.length === 1) values[id] = attribute ? found[0].getAttribute(attribute) : found[0].textContent;
+              // An element that isn't there can't be said to be in no item.
+              if (found.every(isHeld)) held.push(id);
+            }
+            const scripts = document.querySelectorAll('script[type="application/ld+json"]');
+            return {
+              values, held, ids: references.filter((id) => document.getElementById(id)),
+              scripts: Array.from(scripts, (script) => script.textContent),
+            };
+            """,
+            arguments: ["attributes": attributes, "references": Array(references)], in: nil,
+            contentWorld: .defaultClient) as? [String: Any]
+        guard let reply else { return PageFacts() }
+        return PageFacts(
+            scripts: reply["scripts"] as? [String] ?? [],
+            values: (reply["values"] as? [String: Any] ?? [:]).compactMapValues { $0 as? String },
+            ids: (reply["ids"] as? [String]).map(Set.init), held: Set(reply["held"] as? [String] ?? []))
     }
 
     /// Sends `envelope` to the transport verbatim and applies the result to `model` — the shared
@@ -812,7 +915,7 @@ final class WYSIWYGCanvasController {
     }
 
     /// Ends the edit of a text, and waits until what was typed is saved.
-    private func saveText() async {
+    func saveText() async {
         _ = try? await webView?.callAsyncJavaScript(
             "await window.__anglesiteWysiwygBlockTyping?.save()", arguments: [:], in: nil, contentWorld: .page)
     }
@@ -904,6 +1007,12 @@ final class WYSIWYGCanvasController {
     /// `applyFormat`: a `nil` `webView` or an unmounted engine (`?.`) no-ops harmlessly.
     private func pushSelectionToEngine(_ blockId: BlockId) {
         webView?.evaluateJavaScript("window.__anglesiteWysiwygEngine?.selection.select(\(Self.jsStringLiteral(blockId)))")
+    }
+
+    /// Selects `blockId` on the page and in the inspector.
+    func select(_ blockId: BlockId) {
+        selectedBlockId = blockId
+        pushSelectionToEngine(blockId)
     }
 
     /// The Format menu's entry point for each format and for Remove Link (#1225 Task 10, #2216) — posts into the
@@ -1244,8 +1353,7 @@ final class WYSIWYGCanvasController {
     }
 
     /// Lets an op see that the page was loaded again while it was in flight.
-    @ObservationIgnored
-    private var mountCount = 0
+    private(set) var mountCount = 0
 
     /// The `unmount()` counterpart — disposes the mounted engine/rich-text-editor and clears their
     /// globals so a stale reference can't answer a hit-test or accept an op after the native side
@@ -1447,13 +1555,19 @@ extension WYSIWYGCanvasController: WYSIWYGBlockTextAccess {
     func element(_ id: String) async -> SelectedElement? { model.selectedElement(id) }
 
     func canSetAttribute(blockId: String, name: String) async -> Bool {
+        guard let markup = await openingMarkup(of: blockId) else { return false }
+        return AstroMarkup.canSetAttribute(name, onTagOf: markup)
+    }
+
+    /// The source of the element `blockId`, or `nil` when it can't be read or the page changed meanwhile.
+    private func openingMarkup(of blockId: BlockId) async -> String? {
         let version = model.version
         guard let nodeSourceClient,
               let source = try? await nodeSourceClient.fetchNodeSource(
                 path: model.path, nodeId: blockId, baseVersion: version),
               model.version == version
-        else { return false }
-        return AstroMarkup.canSetAttribute(name, onTagOf: source.markup)
+        else { return nil }
+        return source.markup
     }
 
     func submitAttribute(blockId: String, name: String, value: String) async -> Bool {

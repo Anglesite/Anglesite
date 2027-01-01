@@ -87,6 +87,24 @@ import AnglesiteSiteModel
         #expect(second.dependencyOffers == nil)
     }
 
+    @Test("a site that a teammate's newer app maintains stays as it is, and a refresh says which app made it")
+    func sharedSite() async throws {
+        let site = try Fixture(stamp: "0.2.0")
+        try SharedSiteState().save(to: site.config)
+        try site.write(Self.package(micropub: "1.0.0-beta.20"), to: "package.json", in: site.source)
+        try site.write(Self.package(micropub: "1.0.0-beta.18"), to: "package.json", in: site.template)
+        try site.write("newer", to: "scripts/a.ts", in: site.source)
+        try site.write("older", to: "scripts/a.ts", in: site.template)
+        #expect(await site.migrate().isEmpty)
+        #expect(site.read("scripts/a.ts", in: site.source) == "newer")
+
+        try site.write("SECURITY_TXT_MODE=disabled\nANGLESITE_VERSION=0.0.9\n", to: ".site-config", in: site.source)
+        try site.write(Self.package(micropub: "1.0.0-beta.18"), to: "package.json", in: site.source)
+        let report = await site.migrate()
+        #expect(Set(report.touchedPaths) == ["scripts/a.ts", ".site-config"])
+        #expect(site.read(".site-config", in: site.source)?.contains("ANGLESITE_VERSION=0.1.0") == true)
+    }
+
     /// The template's lockfile doesn't cover a package that only the site has.
     @Test func aSiteWithItsOwnPackageLosesTheStaleLockfile() async throws {
         let site = try Fixture()

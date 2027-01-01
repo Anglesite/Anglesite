@@ -180,6 +180,10 @@ public struct PublishSequence: Sendable {
         guard target is CloudflareDeployTarget else {
             return await refuse(Self.otherHostReason, siteID: site.id)
         }
+        // Before the steps below make anything in the owner's Cloudflare account.
+        if let reason = SharedSiteUpdater.refusalOfOwnPublish(configDirectory: site.configDirectory) {
+            return await refuse(reason, siteID: site.id)
+        }
         let configStore = SiteConfigStore(configDirectory: site.configDirectory)
         let settings = (try? await configStore.load()) ?? SiteSettings()
         let catalog = await workerCatalog()

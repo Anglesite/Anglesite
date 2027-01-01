@@ -10,10 +10,19 @@ struct OpeningTag: Equatable {
     private(set) var dynamic: Set<String> = []
     /// Whether the tag takes attributes from an object: `{...props}`. They can have any name.
     private(set) var hasSpread = false
+    /// The names of the attributes that the site's tools measure wrong: they count the characters of
+    /// `name="value"` with the value as a browser reads it. An attribute with `&amp;` in it, with no quotes
+    /// or with spaces around the `=` is longer or shorter in the source, and an edit there would write into
+    /// the middle of it. Anglesite/anglesite-skills#509 corrects the tools: this can go when each site has
+    /// them.
+    private var mismeasured: Set<String> = []
+    /// The name of the last attribute. A new one is written after it.
+    private var last: String?
 
     /// Whether an edit can set `name` and lose none of the owner's code.
     func canSet(_ name: String) -> Bool {
         if hasSpread || dynamic.contains(name) { return false }
+        if let place = literal.contains(name) ? name : last, mismeasured.contains(place) { return false }
         return name != "class" || !(literal.contains("class:list") || dynamic.contains("class:list"))
     }
 
@@ -31,15 +40,20 @@ struct OpeningTag: Equatable {
                 guard let code = Self.takeBraces(&rest) else { return nil }
                 let name = code.filter { !$0.isWhitespace }
                 if name.hasPrefix("...") { hasSpread = true } else { dynamic.insert(name) }
+                mismeasured.insert(name)
+                last = name
             default:
                 let name = String(Self.take(&rest) { !$0.isWhitespace && !"=>/".contains($0) })
                 guard !name.isEmpty else { return nil }
+                last = name
                 let after = rest.drop { $0.isWhitespace }
                 guard after.first == "=" else {
                     literal.insert(name)
                     continue
                 }
+                let start = rest.startIndex
                 rest = after.dropFirst().drop { $0.isWhitespace }
+                if rest.startIndex != markup.index(after: start) { mismeasured.insert(name) }
                 switch rest.first {
                 case "{":
                     guard Self.takeBraces(&rest) != nil else { return nil }
@@ -48,11 +62,14 @@ struct OpeningTag: Equatable {
                     guard Self.takeQuoted(&rest) else { return nil }
                     dynamic.insert(name)
                 case "\"", "'":
+                    let value = rest
                     guard Self.takeQuoted(&rest) else { return nil }
+                    if value[..<rest.startIndex].contains(where: { $0 == "&" || $0 == "\r\n" }) { mismeasured.insert(name) }
                     literal.insert(name)
                 default:
                     _ = Self.take(&rest) { !$0.isWhitespace && $0 != ">" }
                     literal.insert(name)
+                    mismeasured.insert(name)
                 }
             }
         }
@@ -110,4 +127,21 @@ public enum AstroMarkup {
     public static func canSetAttribute(_ name: String, onTagOf markup: String) -> Bool {
         OpeningTag(markup: markup)?.canSet(name) ?? false
     }
+
+    /// How the microdata is written on the element that `markup` starts with. `nil` when the tag can't be read.
+    public static func microdataSource(onTagOf markup: String) -> MicrodataSource? {
+        OpeningTag(markup: markup).map { tag in
+            MicrodataSource(
+                locked: Set(MicrodataAttribute.allCases.filter { !tag.canSet($0.rawValue) }),
+                code: Set(MicrodataAttribute.allCases.filter { tag.hasSpread || tag.dynamic.contains($0.rawValue) }))
+        }
+    }
+}
+
+/// Where the microdata of an element comes from in the page's source.
+public struct MicrodataSource: Equatable, Sendable {
+    /// The attributes that an edit must not change, because it would lose some of the owner's code.
+    public let locked: Set<MicrodataAttribute>
+    /// The attributes that the page's code sets, or can set. The page model has the code and not its value.
+    public let code: Set<MicrodataAttribute>
 }

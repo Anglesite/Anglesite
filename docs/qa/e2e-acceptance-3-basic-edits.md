@@ -37,6 +37,8 @@ Verify the app's editing surfaces write to `Source/`, the preview hot-reloads, u
 | 12 | Git ledger matches the surface rules |  |  |
 | 13 | (Device-gated) Chat edit + unavailable copy |  |  |
 | 14 | Connect a page to its translation (#2947) |  |  |
+| 15 | Draft a translation and check it (#2947) |  |  |
+| 16 | Microdata in the inspector |  |  |
 
 ## Test Cases
 
@@ -162,6 +164,38 @@ Expected:
 - Delete "Acerca de": its link goes from About, and the inspector says that the page is no longer in the site. The **×** beside it takes the row away.
 - With the Y2K Futurism theme and a wide window, the links are above the page, beside the menu, and the menu's column is as high as the page. Old Web and Silicon Dreams have the same page plan.
 - After a publish, view the source of the About page and of `/sitemap.xml`: each has an `hreflang` link for `en`, `es` and `x-default`.
+
+### 15. Draft a translation and check it (#2947)
+
+Needs a Mac that can translate (System Settings ▸ General ▸ Language & Region ▸ Translation Languages). Give **About** a paragraph with a link, a bold word and a price. Then choose **Page ▸ Draft a Translation…**, choose French and click **Make Draft**.
+
+Expected:
+
+- The list of languages has no English, and no Spanish while case 14's page is connected. If macOS asks to download French, **Cancel** there brings the sheet back with no error, and **Make Draft** works again.
+- Each text is beside its original. In the paragraph, the link and the bold word have marks such as `⟦1 …⟧`, around the right French words.
+- Change the price: a warning says that the numbers aren't the same. Delete a mark: the text has a warning, and **Add Page** stays off.
+- **Add Page** is also off until **I read the whole translation and checked it** is on.
+- A post with tags has a notice that names them, because they stay as they are.
+- **Check Later**, then quit Anglesite and open the site again: the inspector has a French row with **Check…**, which has the corrections. Until now `git status` in `Source/` shows nothing, a publish has no `/fr/about/`, and only `Config/translation-drafts.json` has the text.
+- **Add Page** selects the new page, and the preview shows it with its layout, picture and links. One commit has the page and `src/data/translations.json`. ⌘Z takes both away.
+- With a post: **Add Draft Post** makes a draft. It's in the preview, and after a publish it isn't on the site, in `/blog/`, in `/blog/rss.xml` or in `/sitemap.xml`, and no follower gets it. **Publish Post** makes it public.
+- With Arabic, the fields go from right to left, and so does the new page.
+
+### 16. Microdata in the inspector
+
+On the About page, turn on **Edit Page** and select a section, or a group, that has a heading and a paragraph in it. Open **Metadata** in the inspector.
+
+Expected:
+
+- In **Microdata**, choose **Item ▸ Local Business**. In the page's file, the element has `itemscope=""` and `itemtype="https://schema.org/LocalBusiness"`, and nothing else changed.
+- Select the heading and choose **Property ▸ Name**. **Part of** says Local Business, and a click on it selects the section. **Value** is the words of the heading. The section's **Properties** then says Name.
+- ⌘Z takes the name away, and the next ⌘Z takes the type and the item away together. ⇧⌘Z puts them back.
+- On a paragraph with the words "next Friday", in an item of the type Event, choose **Property ▸ Start Date**: a note says that search engines can't read the date.
+- **Item ▸ Other Type…** with "bike store" gives `https://schema.org/BikeStore`, and the properties are those of a business.
+- In the file, change the type to `itemtype={type}` and add `const type = "https://schema.org/Person";` to the code at the top. **Item** is then dimmed, and a note says why.
+- A block of the site, such as the contact form, says that microdata can't be added to it here.
+- Fill in the business details in Website Settings, and open the page that shows them. Select the section around a heading with the name of the business, and choose **Item ▸ Local Business**. Give the heading the property **Name**. With the same name, a note on the section says that it doesn't need microdata. With another name, a note on the section and on the heading gives the name in Website Settings.
+- VoiceOver reads each row with its name and its value.
 
 ## Exit state for Part 4
 

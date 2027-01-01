@@ -25,9 +25,12 @@ struct WYSIWYGInspectorView: View {
         Form {
             suggestionSection()
             elementSection()
+            // Words that are typed for one element must not stay in the field for the next one.
+            MicrodataSection(model: model.microdata).id(model.blockId)
             licenseSection()
         }
         .formStyle(.grouped)
+        .task(id: "\(model.blockId) \(model.microdata.pageVersion)") { await model.microdata.readSource() }
         .fileImporter(
             isPresented: $isChoosingFile,
             allowedContentTypes: pendingFileDescriptor?.fileKind?.contentTypes ?? []
