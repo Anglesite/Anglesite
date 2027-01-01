@@ -3,7 +3,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: temporary-keys
+  group: temporary-keys-2
   cancel-in-progress: true
 env:
   SWIFT_VERSION: 6.4.4
