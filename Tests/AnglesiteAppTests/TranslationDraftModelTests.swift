@@ -234,7 +234,7 @@ struct TranslationDraftModelTests {
 
     @Test("An answer that comes after the sheet has another page is left out")
     func lateAnswer() async throws {
-        try await withSite { window in
+        try await withWindow { window in
             await window.model.open(about)
             window.model.language = "es"
             await window.model.translate { texts in
