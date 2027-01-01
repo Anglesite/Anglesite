@@ -894,11 +894,21 @@ but GitHub can start it hours late. The code is `scripts/merge-dependabot-prs.py
 - "CI required checks" passed on the newest commit, and CodeQL is complete and
   found nothing. No other check failed, such as Windows. The Flatpak lane is the
   exception, because it is non-blocking by design. After regenerated manifests,
-  GitHub holds back CodeQL and Windows until a person approves them. Then their
-  results on Dependabot's own commit count.
+  GitHub holds back CodeQL until a person approves it. Then its result on
+  Dependabot's own commit counts.
 - There is no conflict, no open review thread, and no label "🚫 Blocked". Add
   that label to hold a PR.
 - CI on `main` did not fail in its last complete run.
+
+**After regenerated manifests the nightly reports CI itself.** GitHub holds back
+the `pull_request` run of a commit that a workflow pushed, so
+`dependabot-attributions.yml` starts `ci.yml` and `windows.yml` with
+`workflow_dispatch`. GitHub
+[does not count](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)
+the checks of such a run for the ruleset: the PR shows "CI required checks" as
+"expected" although it passed. So when all the rules above are true, the nightly
+adds a commit status with that name, which links to the passed run, and then
+merges. To merge such a PR sooner, approve its waiting workflows on the PR's page.
 
 No person reads these updates before they are on `main`, and the license
 overrides that `dependabot-attributions.yml` carries forward are merged in the
