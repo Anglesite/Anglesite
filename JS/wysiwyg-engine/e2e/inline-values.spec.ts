@@ -32,6 +32,23 @@ test("a reading is over the text, and typing goes on after it", async ({ page })
   await expect.poll(() => saved(page)).toEqual([{ kind: "ruby", text: "Tea", value: "tee" }, { kind: "text", text: " time" }]);
 });
 
+test("each character has its own reading, and a format goes around all of them", async ({ page }) => {
+  await page.keyboard.type("東京は");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Shift+ArrowLeft");
+  await page.keyboard.press("Shift+ArrowLeft");
+  expect(await page.evaluate(() => {
+    const parts = window.__richText.beginValueEdit("ruby")?.characters ?? [];
+    return window.__richText.commitValueEdit("ruby", parts.map((text, i) => ({ text, value: ["とう", "きょう"][i]! })));
+  })).toBe("applied");
+  await expect(page.locator("#canvas ruby > rt")).toHaveText(["とう", "きょう"]);
+  await page.locator("#canvas ruby").click();
+  await page.evaluate(() => window.__richText.toggleFormat("strong"));
+  await expect(page.locator("#canvas strong > ruby > rt")).toHaveText(["とう", "きょう"]);
+  const ruby = [{ kind: "ruby", text: "東", value: "とう" }, { kind: "ruby", text: "京", value: "きょう", start: "pair" }];
+  await expect.poll(() => saved(page)).toEqual([{ kind: "strong", text: "東京", children: ruby }, { kind: "text", text: "は" }]);
+});
+
 test("a date goes on the selected text, which stays selected", async ({ page }) => {
   expect(await page.evaluate(() => {
     window.__richText.beginValueEdit("time");

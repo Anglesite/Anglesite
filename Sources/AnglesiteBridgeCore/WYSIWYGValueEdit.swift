@@ -1,3 +1,4 @@
+import AnglesiteCore
 import Foundation
 
 /// The webview-agnostic half of Format ▸ Phrase ▸ Date or Time… and Ruby Annotation… (#2831): elements with
@@ -8,6 +9,64 @@ public enum WYSIWYGValueEdit {
         case time, ruby
     }
 
+    public typealias Reading = RubyReading
+
+    /// What a window gives the text.
+    public enum Value: Equatable, Sendable {
+        case text(String)
+        /// A `<ruby>` with a reading over each part of its text.
+        case readings([Reading])
+
+        /// The `value` argument of `commitScript`.
+        public var jsValue: Any {
+            switch self {
+            case .text(let text): text
+            case .readings(let readings): readings.map { ["text": $0.text, "value": $0.value] }
+            }
+        }
+    }
+
+    /// The fields of Format ▸ Phrase ▸ Ruby Annotation…: one reading over all of the text, or one over each
+    /// character.
+    public struct RubyFields: Equatable, Sendable {
+        public private(set) var isSplit: Bool
+        public var whole: String
+        public var parts: [Reading]
+
+        public init(_ context: Context) {
+            isSplit = context.readings.count > 1
+            whole = isSplit ? "" : context.value ?? ""
+            parts = isSplit ? context.readings : context.characters.map { Reading(text: $0, value: "") }
+        }
+
+        /// One character has only one way.
+        public var canSplit: Bool { parts.count > 1 }
+
+        /// Keeps what was typed where the other way can show it: readings with a space between them are
+        /// one for each character when there are as many.
+        public mutating func split(_ isSplit: Bool) {
+            guard isSplit != self.isSplit else { return }
+            self.isSplit = isSplit
+            if isSplit, parts.allSatisfy(\.value.isEmpty) {
+                let words = whole.split(whereSeparator: \.isWhitespace)
+                if words.count == parts.count { for i in parts.indices { parts[i].value = String(words[i]) } }
+            } else if !isSplit, whole.isEmpty {
+                whole = parts.map(\.value).joined()
+            }
+        }
+
+        /// `nil` with nothing in the fields: then the text has no reading.
+        public var value: Value? {
+            func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+            guard isSplit else {
+                let reading = trimmed(whole)
+                return reading.isEmpty ? nil : .text(reading)
+            }
+            let readings = parts.map { Reading(text: $0.text, value: trimmed($0.value)) }
+            return readings.allSatisfy(\.value.isEmpty) ? nil : .readings(readings)
+        }
+    }
+
     /// `beginValueEdit`'s reply.
     public struct Context: Equatable, Sendable {
         /// The value that the text has now. `nil` when the text isn't such an element yet.
@@ -15,11 +74,19 @@ public enum WYSIWYGValueEdit {
         /// The selected text, without a reading.
         public var text: String
         public var rect: WYSIWYGLinkEdit.ViewportRect
+        /// The readings of a `<ruby>` that has more than one.
+        public var readings: [Reading]
+        /// The parts of the text for a reading over each character.
+        public var characters: [String]
 
-        public init(value: String?, text: String, rect: WYSIWYGLinkEdit.ViewportRect) {
+        public init(
+            value: String?, text: String, rect: WYSIWYGLinkEdit.ViewportRect, readings: [Reading] = [], characters: [String] = []
+        ) {
             self.value = value
             self.text = text
             self.rect = rect
+            self.readings = readings
+            self.characters = characters
         }
 
         public init?(jsReply: Any?) {
@@ -27,13 +94,18 @@ public enum WYSIWYGValueEdit {
                   let text = object["text"] as? String,
                   let rect = WYSIWYGLinkEdit.ViewportRect(jsObject: object["rect"])
             else { return nil }
-            self.init(value: object["value"] as? String, text: text, rect: rect)
+            let readings = (object["readings"] as? [[String: String]] ?? []).compactMap { reading in
+                reading["text"].map { Reading(text: $0, value: reading["value"] ?? "") }
+            }
+            self.init(
+                value: object["value"] as? String, text: text, rect: rect, readings: readings,
+                characters: object["characters"] as? [String] ?? [])
         }
     }
 
     public static let beginScript = "return window.__anglesiteWysiwygRichTextEditor?.beginValueEdit(kind) ?? null"
 
-    /// Pass the value as the `value` argument, or null to take the element off. Its reply is a
+    /// Pass the value as the `value` argument (`Value.jsValue`), or null to take the element off. Its reply is a
     /// `WYSIWYGLinkEdit.CommitResult`.
     public static let commitScript =
         "return window.__anglesiteWysiwygRichTextEditor?.commitValueEdit(kind, value) ?? \"stale\""
