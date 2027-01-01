@@ -1298,10 +1298,6 @@ export class RichTextEditor {
     el.contentEditable = "true";
     this.#attach(el);
     el.focus(focusOptions);
-    // A text that had the focus as the selected block gets no caret from `focus()` in Chromium, and then
-    // it takes no typing.
-    const selection = el.ownerDocument.getSelection();
-    if (selection && !el.contains(selection.anchorNode)) selection.collapse(el, 0);
     this.#onEditingChange?.(true);
 
     // Design doc §7a's known limitation: any applied op makes the host re-render the whole block

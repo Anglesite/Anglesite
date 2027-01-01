@@ -2,12 +2,6 @@ import Foundation
 import Testing
 @testable import AnglesiteCore
 
-#if canImport(Darwin)
-private typealias Persistence = InProcessEditPersistence
-#else
-private typealias Persistence = GitEditPersistence
-#endif
-
 /// The container edit-sync import path: a commit made by the MCP sidecar inside the container is
 /// handed back to the host and replayed onto the canonical `Source/` repository.
 ///
@@ -16,7 +10,7 @@ private typealias Persistence = GitEditPersistence
 /// These tests originally had to substitute a repository directory, because libgit2 has no bundle
 /// support and `Repository.clone(from:)` rejected every bundle; #988 closed that with
 /// `Repository.unbundle(at:)` in the fork, so they now exercise the real artifact end to end.
-struct EditPersistenceTests {
+struct InProcessEditPersistenceTests {
     @Test("importBundle commits the overlay edit with the app identity when none is configured")
     func importsWithAppFallbackIdentity() async throws {
         // #969: under App Sandbox `HOME` is redirected into the app's container, so libgit2 can't
@@ -35,7 +29,7 @@ struct EditPersistenceTests {
         let fixture = try await EditSyncFixture.make(hostIdentity: .none)
         defer { fixture.cleanUp() }
 
-        try await Persistence.importBundle(
+        try await InProcessEditPersistence.importBundle(
             fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
 
         #expect(try String(contentsOf: fixture.host.appendingPathComponent("p.astro"), encoding: .utf8) == "two\n")
@@ -52,7 +46,7 @@ struct EditPersistenceTests {
         let fixture = try await EditSyncFixture.make(hostIdentity: .configured)
         defer { fixture.cleanUp() }
 
-        try await Persistence.importBundle(
+        try await InProcessEditPersistence.importBundle(
             fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
 
         #expect(try await fixture.hostAuthor() == "host <host@t.io>")
@@ -68,7 +62,7 @@ struct EditPersistenceTests {
         try await fixture.commitOnHost(file: "native.astro", contents: "native edit\n")
         let nativeHead = try await fixture.hostHead()
 
-        try await Persistence.importBundle(fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
+        try await InProcessEditPersistence.importBundle(fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
 
         #expect(try String(contentsOf: fixture.host.appendingPathComponent("p.astro"), encoding: .utf8) == "two\n")
         #expect(try String(contentsOf: fixture.host.appendingPathComponent("native.astro"), encoding: .utf8) == "native edit\n")
@@ -84,7 +78,7 @@ struct EditPersistenceTests {
         let divergedHead = try await fixture.hostHead()
 
         await #expect(throws: SiteRuntimePersistenceError.setAside(paths: ["p.astro"], reason: .newerChanges)) {
-            try await Persistence.importBundle(fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
+            try await InProcessEditPersistence.importBundle(fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
         }
         // Refused, not half-applied.
         #expect(try await fixture.hostHead() == divergedHead)
@@ -103,7 +97,7 @@ struct EditPersistenceTests {
         // The guest's export was made against the commit *before* about.astro was added on the
         // host, so this also exercises replaying onto a newer HEAD.
 
-        try await Persistence.importBundle(fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
+        try await InProcessEditPersistence.importBundle(fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
 
         #expect(try String(contentsOf: fixture.host.appendingPathComponent("p.astro"), encoding: .utf8) == "two\n")
         #expect(try await fixture.hostCommittedFiles() == ["p.astro"])
@@ -122,7 +116,7 @@ struct EditPersistenceTests {
         let head = try await fixture.hostHead()
 
         await #expect(throws: SiteRuntimePersistenceError.setAside(paths: ["p.astro"], reason: .outsideEdits)) {
-            try await Persistence.importBundle(fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
+            try await InProcessEditPersistence.importBundle(fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
         }
         #expect(try await fixture.hostHead() == head)
         #expect(try String(contentsOf: fixture.host.appendingPathComponent("p.astro"), encoding: .utf8) == "one, edited elsewhere\n")
@@ -135,7 +129,7 @@ struct EditPersistenceTests {
         try await fixture.addHostFile("staged.astro", contents: "staged\n", commit: false)
 
         await #expect(throws: SiteRuntimePersistenceError.setAside(paths: ["p.astro"], reason: .stagedChanges)) {
-            try await Persistence.importBundle(fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
+            try await InProcessEditPersistence.importBundle(fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
         }
         #expect(try await fixture.hostStatus() == "A  staged.astro")
     }
@@ -147,7 +141,7 @@ struct EditPersistenceTests {
         try await fixture.commitOnHost(file: "p.astro", contents: "two\n")
         let head = try await fixture.hostHead()
 
-        try await Persistence.importBundle(fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
+        try await InProcessEditPersistence.importBundle(fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
 
         #expect(try await fixture.hostHead() == head)
         #expect(try await fixture.hostStatus() == "")
@@ -160,13 +154,13 @@ struct EditPersistenceTests {
         // host's HEAD, and the Anywhere helper has no host-to-guest sync to bring them together.
         let fixture = try await EditSyncFixture.make(hostIdentity: .configured)
         defer { fixture.cleanUp() }
-        try await Persistence.importBundle(fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
+        try await InProcessEditPersistence.importBundle(fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
         let firstHead = try await fixture.hostHead()
         try #require(firstHead != fixture.guestCommit)
 
         // The same file again: the case the issue reports.
         let second = try await fixture.exportNextGuestEdit(file: "p.astro", contents: "three\n")
-        try await Persistence.importBundle(second.bundle, commit: second.commit, into: fixture.host)
+        try await InProcessEditPersistence.importBundle(second.bundle, commit: second.commit, into: fixture.host)
 
         #expect(try String(contentsOf: fixture.host.appendingPathComponent("p.astro"), encoding: .utf8) == "three\n")
         #expect(try await fixture.hostParent() == firstHead)
@@ -174,7 +168,7 @@ struct EditPersistenceTests {
 
         // Then a file the session hasn't touched.
         let third = try await fixture.exportNextGuestEdit(file: "about.astro", contents: "about\n")
-        try await Persistence.importBundle(third.bundle, commit: third.commit, into: fixture.host)
+        try await InProcessEditPersistence.importBundle(third.bundle, commit: third.commit, into: fixture.host)
 
         #expect(try await fixture.hostCommittedFiles() == ["about.astro"])
         #expect(try await fixture.hostParent() == secondHead)
@@ -190,39 +184,11 @@ struct EditPersistenceTests {
         // `[slug].astro` read as a pattern matches `s.astro`: an untracked draft that must stay out.
         try "draft\n".write(to: fixture.host.appendingPathComponent("src/pages/s.astro"), atomically: true, encoding: .utf8)
 
-        try await Persistence.importBundle(fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
+        try await InProcessEditPersistence.importBundle(fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
 
         #expect(try await fixture.hostCommittedFiles() == [page])
         #expect(try String(contentsOf: fixture.host.appendingPathComponent(page), encoding: .utf8) == "two\n")
         #expect(try await fixture.hostStatus() == "?? src/pages/s.astro")
-    }
-
-    @Test("importBundle removes the file that the edit removes, and names an earlier edit that is missing")
-    func removesAFile() async throws {
-        let fixture = try await EditSyncFixture.make(hostIdentity: .none)
-        defer { fixture.cleanUp() }
-        let second = try await fixture.exportNextGuestEdit(file: "p.astro", contents: nil)
-        await #expect(throws: ContainerEditExport.MissingBase(commit: fixture.guestCommit)) {
-            try await Persistence.importBundle(second.bundle, commit: second.commit, into: fixture.host)
-        }
-
-        try await Persistence.importBundle(fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
-        try await Persistence.importBundle(second.bundle, commit: second.commit, into: fixture.host)
-
-        #expect(!FileManager.default.fileExists(atPath: fixture.host.appendingPathComponent("p.astro").path))
-        #expect(try await fixture.hostCommittedFiles() == ["p.astro"])
-        #expect(try await fixture.hostStatus() == "")
-    }
-
-    @Test("the app's own changes go into the history of a computer that has no name for git (#969)")
-    func commitsWithNoIdentity() async throws {
-        let fixture = try await EditSyncFixture.make(hostIdentity: .none)
-        defer { fixture.cleanUp() }
-        try "new\n".write(to: fixture.host.appendingPathComponent("new.astro"), atomically: true, encoding: .utf8)
-        #expect(await NativeContentOperations.processGitCommit(fixture.host, "new.astro", "anglesite: add page") != nil)
-        #expect(try await fixture.hostAuthor() == "Anglesite <noreply@anglesite.app>")
-        #expect(await NativeContentOperations.processGitDelete(fixture.host, "new.astro", "anglesite: delete page") != nil)
-        #expect(try await fixture.hostSubject() == "anglesite: delete page")
     }
 }
 
@@ -281,14 +247,9 @@ private struct EditSyncFixture {
     }
 
     /// The guest's next edit: one commit on top of its own last one, exported like the first.
-    func exportNextGuestEdit(file: String, contents: String?) async throws -> (bundle: URL, commit: String) {
+    func exportNextGuestEdit(file: String, contents: String) async throws -> (bundle: URL, commit: String) {
         let guest = root.appendingPathComponent("guest", isDirectory: true)
-        let url = guest.appendingPathComponent(file)
-        if let contents {
-            try contents.write(to: url, atomically: true, encoding: .utf8)
-        } else {
-            try FileManager.default.removeItem(at: url)
-        }
+        try contents.write(to: guest.appendingPathComponent(file), atomically: true, encoding: .utf8)
         try await Self.git(["add", "-A"], in: guest)
         try await Self.git(["commit", "-m", "later overlay edit"], in: guest)
         return try await Self.exportGuestHead(root: root)

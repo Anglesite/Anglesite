@@ -34,11 +34,7 @@ final class Windows {
                 try? FileHandle.standardError.write(contentsOf: Data("[\(line.source)/\(line.level.rawValue)] \(line.text)\n".utf8))
             }
         }
-        do {
-            try SingleInstance.onLaterStart { [weak self] url in self?.open(url, from: nil) }
-        } catch {
-            log("A later start can't open a site here: \(error)", level: .warn)
-        }
+        SingleInstance.takeLaterStarts()
         let path = CommandLine.arguments.dropFirst().first
         open(path.map { URL(filePath: $0) }, from: nil)
         Task {

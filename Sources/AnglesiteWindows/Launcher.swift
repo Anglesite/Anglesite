@@ -15,7 +15,7 @@ enum Launcher {
         while CoInitializeEx(nil, DWORD(COINIT_APARTMENTTHREADED.rawValue)) == changedMode { CoUninitialize() }
         try WindowsAppRuntime.load()
         // All windows are in one process, because the sites share one virtual machine.
-        if try SingleInstance.handOver() { return }
+        if SingleInstance.handOver() { return }
 
         var app: AnglesiteWindowsApp?
         try Application.start { _ in
