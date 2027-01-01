@@ -1,3 +1,8 @@
+// UndoManager is a Darwin-only Foundation type, so this bridge — used only by the app target's
+// undo coordinators — compiles out elsewhere. No non-Darwin consumer exists yet (see the
+// cross-platform port design doc §5); a portable in-memory undo stack can slot in behind the
+// same API if/when a Linux/Windows GUI shell needs one.
+#if canImport(Darwin)
 import Foundation
 
 /// The shared machinery behind ``ContentUndoCoordinator`` and ``WYSIWYGUndoCoordinator``
@@ -162,3 +167,4 @@ final class UndoBridge<Op: Sendable> {
         undoManager?.removeAllActions(withTarget: token)
     }
 }
+#endif

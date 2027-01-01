@@ -48,11 +48,7 @@ final class MainWindow {
         }
     }
     private var showsPages = true {
-        didSet {
-            listColumn.width = GridLength(value: showsPages && site != nil ? 280 : 0, gridUnitType: .pixel)
-            list.view.visibility = showsPages && site != nil ? .visible : .collapsed
-            menu.setChecked(.showPages, showsPages)
-        }
+        didSet { placeList() }
     }
 
     init(app: Windows, others: [WindowPlacement.Frame]) {
@@ -80,7 +76,7 @@ final class MainWindow {
         for area in [list.view, preview.view, status.view] as [UIElement] {
             area.gotFocus.addHandler { [weak self] _, _ in ui { self?.focusedArea = area } }
         }
-        showsPages = true
+        placeList()
         showNoSite()
     }
 
@@ -102,6 +98,13 @@ final class MainWindow {
         browser.isEnabled = false
         buttons[.openInBrowser] = browser
         bar.primaryCommands.append(browser)
+        let light = AppBarButton()
+        light.label = "Appearance"
+        let icon = FontIcon()
+        icon.glyph = "\u{E793}"
+        light.icon = icon
+        light.flyout = menu.flyout(.appearance)
+        bar.primaryCommands.append(light)
         try? AutomationProperties.setName(bar, "Commands")
 
         messages.isOpen = false
@@ -136,6 +139,14 @@ final class MainWindow {
         // The menus show the keys. Without this, Windows shows all of them at the pointer.
         rows.keyboardAcceleratorPlacementMode = .hidden
         return rows
+    }
+
+    /// The list of pages is there only with a site.
+    private func placeList() {
+        let isThere = showsPages && site != nil
+        listColumn.width = GridLength(value: isThere ? 280 : 0, gridUnitType: .pixel)
+        list.view.visibility = isThere ? .visible : .collapsed
+        menu.setChecked(.showPages, showsPages)
     }
 
     private func button(_ label: String, _ symbol: Symbol) -> AppBarButton {
@@ -173,10 +184,27 @@ final class MainWindow {
         try? window.appWindow.hide()
         end()
         Task {
-            await model.stopCurrent()
+            if await !stopsSite(within: .seconds(20)) {
+                app.log("the container did not stop in 20 seconds, so the window closes without it", level: .error)
+            }
             app.didClose(self)
             try? window.close()
         }
+    }
+
+    /// One stop in many did not come to its end in tests, and a hidden window must not stay for ever (#569).
+    private func stopsSite(within limit: Duration) async -> Bool {
+        let (ends, end) = AsyncStream<Bool>.makeStream()
+        Task {
+            await model.stopCurrent()
+            end.yield(true)
+        }
+        Task {
+            try? await Task.sleep(for: limit)
+            end.yield(false)
+        }
+        for await stopped in ends { return stopped }
+        return false
     }
 
     private var id: WindowId { window.appWindow.id }
@@ -346,7 +374,7 @@ final class MainWindow {
             end()
             site = nil
             state.hasSite = false
-            showsPages = { showsPages }()
+            placeList()
         }
     }
 

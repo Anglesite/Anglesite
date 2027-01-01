@@ -2,7 +2,6 @@ import AppKit
 import Foundation
 import Observation
 import OSLog
-import AnglesiteBridgeCore
 import AnglesiteCore
 import AnglesiteIntents
 import AnglesiteIOS

@@ -1,7 +1,6 @@
 import Foundation
 import Testing
 @testable import AnglesiteAppCore
-@testable import AnglesiteBridgeCore
 @testable import AnglesiteCore
 
 /// #2944: the Embed block's address field, and the question before the site may show a new service.

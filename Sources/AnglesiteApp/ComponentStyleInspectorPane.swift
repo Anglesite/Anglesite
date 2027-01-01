@@ -1,6 +1,5 @@
 import SwiftUI
 import WebKit
-import AnglesiteBridgeCore
 import AnglesiteCore
 
 /// Style tab of the unified inspector while a component is open (#714 slice 3): the values of one

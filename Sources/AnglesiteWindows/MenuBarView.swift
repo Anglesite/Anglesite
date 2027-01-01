@@ -2,7 +2,7 @@ import AnglesiteCore
 import AnglesiteShellCore
 import WinUI
 
-/// The menu bar of a window, made from ``ShellMenu/bar``.
+/// The menu bar of a window, made from ``ShellMenu/bar``, and the same menus in the command bar.
 @MainActor
 final class MenuBarView {
     let view = MenuBar()
@@ -12,7 +12,7 @@ final class MenuBarView {
     /// Opens a site of the list of recent ones.
     var openRecent: (SiteStore.Site) -> Void = { _ in }
 
-    private var items: [ShellCommand: MenuFlyoutItem] = [:]
+    private var items: [ShellCommand: [MenuFlyoutItem]] = [:]
     private var recent: MenuFlyoutSubItem?
 
     init() {
@@ -27,15 +27,24 @@ final class MenuBarView {
 
     /// Makes the items that can do nothing now gray.
     func update(_ state: ShellState) {
-        for (command, item) in items { item.isEnabled = command.isEnabled(in: state) }
+        for (command, all) in items { for item in all { item.isEnabled = command.isEnabled(in: state) } }
+    }
+
+    /// A menu for a button. It does the same as the one of the menu bar.
+    func flyout(_ menu: ShellMenu) -> MenuFlyout {
+        let flyout = MenuFlyout()
+        for item in make(menu) { flyout.items.append(item) }
+        return flyout
     }
 
     /// Puts the mark of a choice, or of an item that is on or off.
     func setChecked(_ command: ShellCommand, _ isChecked: Bool) {
-        switch items[command] {
-        case let item as ToggleMenuFlyoutItem: item.isChecked = isChecked
-        case let item as RadioMenuFlyoutItem: item.isChecked = isChecked
-        default: break
+        for item in items[command] ?? [] {
+            switch item {
+            case let item as ToggleMenuFlyoutItem: item.isChecked = isChecked
+            case let item as RadioMenuFlyoutItem: item.isChecked = isChecked
+            default: break
+            }
         }
     }
 
@@ -58,9 +67,11 @@ final class MenuBarView {
             case .command(let command):
                 return [make(command, as: command == .showPages ? ToggleMenuFlyoutItem() : MenuFlyoutItem())]
             case .choice(let commands):
+                // The same choice in another menu is a group of its own.
+                let group = "\(menu.title) \(items[commands[0]]?.count ?? 0)"
                 return commands.map { command in
                     let item = RadioMenuFlyoutItem()
-                    item.groupName = menu.title
+                    item.groupName = group
                     return make(command, as: item)
                 }
             case .submenu(let menu):
@@ -83,7 +94,7 @@ final class MenuBarView {
         item.accessKey = String(command.accessKey)
         item.onClick { [weak self] in self?.perform(command) }
         if let first = command.shortcuts.first { item.keyboardAcceleratorTextOverride = first.text }
-        items[command] = item
+        items[command, default: []].append(item)
         return item
     }
 }

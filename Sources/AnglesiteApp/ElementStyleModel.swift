@@ -1,7 +1,6 @@
 import Foundation
 import Observation
 import WebKit
-import AnglesiteBridgeCore
 import AnglesiteCore
 
 /// What the Style tab shows and changes for one element of a page: the style that only this element has.

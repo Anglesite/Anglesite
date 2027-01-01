@@ -1,4 +1,3 @@
-import AnglesiteBridgeCore
 import SwiftUI
 
 /// Weak reference box, used to hold class-typed associated values in `EditorFocusRegistry.Focus`

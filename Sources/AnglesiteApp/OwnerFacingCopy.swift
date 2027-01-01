@@ -18,7 +18,10 @@ enum OwnerFacingCopy {
     /// A failure as the owner should see it: `summary` on the primary surface, `detail` behind
     /// the Show Details disclosure. `detail` is `nil` when the summary already says everything
     /// (e.g. a cancellation).
-    typealias Failure = OwnerFailure
+    struct Failure: Equatable {
+        let summary: String
+        let detail: String?
+    }
 
     // MARK: Any thrown error (#2292)
 

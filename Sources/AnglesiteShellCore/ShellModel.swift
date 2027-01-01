@@ -31,20 +31,8 @@ public actor ShellModel {
         public let siteID: String
         /// The site's runtime; the shell watches `observe()` for `.starting` → `.ready`/`.failed`.
         public let runtime: any SiteRuntime
-        /// Routes the preview's apply-edit messages through the runtime's MCP client, and hands each edit
-        /// back to the owner's files.
+        /// Routes the preview's apply-edit messages through the runtime's MCP client.
         public let router: MCPApplyEditRouter
-        /// The folder with the site's source files. `nil` for a site on another computer.
-        public let sourceDirectory: URL?
-
-        /// A site that runs in `runtime`.
-        public init(displayName: String, siteID: String, runtime: any SiteRuntime, sourceDirectory: URL?) {
-            (self.displayName, self.siteID, self.runtime) = (displayName, siteID, runtime)
-            self.sourceDirectory = sourceDirectory
-            router = MCPApplyEditRouter(
-                mcpClient: { [weak runtime] in await runtime?.mcpClient },
-                persistEdit: MCPApplyEditRouter.persister(for: runtime))
-        }
     }
 
     /// Builds the runtime each opened site runs in. Production on Linux is ``makePodmanRuntime(onImageDownload:)``; tests inject a recording fake so the open/switch/stop ordering
@@ -55,8 +43,7 @@ public actor ShellModel {
 
     private let makeRuntime: RuntimeFactory
     private let logCenter: LogCenter
-    /// The site that is open now.
-    public private(set) var current: OpenedSite?
+    private var current: OpenedSite?
     /// The task booting `current`. ``retireCurrent()`` cancels it, which also stops an image
     /// download it is waiting for (#1291).
     private var startTask: Task<Void, Never>?
@@ -219,7 +206,7 @@ public actor ShellModel {
             displayName: marker.displayName,
             siteID: marker.siteID.uuidString,
             runtime: runtime,
-            sourceDirectory: package.sourceURL
+            router: MCPApplyEditRouter(mcpClient: { await runtime.mcpClient })
         )
         current = site
 
@@ -287,16 +274,10 @@ public actor ShellModel {
     /// ordering/gating itself lives in `engineCandidates(environment:)`, a pure function kept
     /// separate from this one's file I/O so `Tests/AnglesiteShellCoreTests` can exercise it directly.
     ///
-    /// On Windows it is in the program's own folder, which the app passes.
-    ///
-    /// - Parameters:
-    ///   - environment: The process environment to consult (injectable for tests).
-    ///   - programFolder: The folder with the program and its parts.
+    /// - Parameter environment: The process environment to consult (injectable for tests).
     /// - Returns: The engine source, or `nil` when no candidate file is readable.
-    public static func engineSource(
-        environment: [String: String] = ProcessInfo.processInfo.environment, programFolder: URL? = nil
-    ) -> String? {
-        for path in engineCandidates(environment: environment, programFolder: programFolder) {
+    public static func engineSource(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
+        for path in engineCandidates(environment: environment) {
             if let source = try? String(contentsOf: URL(fileURLWithPath: path), encoding: .utf8) {
                 return source
             }
@@ -309,15 +290,12 @@ public actor ShellModel {
     /// I/O) specifically so the ordering/gating logic is unit-testable without needing real files
     /// on disk at absolute paths like `/app/share/...`.
     ///
-    /// - Parameters:
-    ///   - environment: The process environment to consult.
-    ///   - programFolder: The folder with the program and its parts.
+    /// - Parameter environment: The process environment to consult.
     /// - Returns: Candidate paths, most specific first.
-    public static func engineCandidates(environment: [String: String], programFolder: URL? = nil) -> [String] {
+    public static func engineCandidates(environment: [String: String]) -> [String] {
         [
             environment["ANGLESITE_WYSIWYG_ENGINE_JS"],
             environment["FLATPAK_ID"] != nil ? "/app/share/anglesite/wysiwyg-engine/engine.js" : nil,
-            programFolder?.appending(path: "wysiwyg-engine/engine.js").path(percentEncoded: false),
             "Resources/wysiwyg-engine/engine.js",
         ].compactMap { $0 }
     }

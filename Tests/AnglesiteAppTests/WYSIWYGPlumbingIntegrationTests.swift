@@ -1,7 +1,6 @@
 import Foundation
 import Testing
 @testable import AnglesiteAppCore
-@testable import AnglesiteBridgeCore
 @testable import AnglesiteCore
 
 /// Proves the full vertical slice this PR (#1225 PR1 "Plumbing") exists to deliver: a

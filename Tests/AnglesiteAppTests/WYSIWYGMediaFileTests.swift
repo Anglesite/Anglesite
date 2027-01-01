@@ -2,7 +2,6 @@ import AnglesiteTestSupport
 import Foundation
 import Testing
 @testable import AnglesiteAppCore
-@testable import AnglesiteBridgeCore
 @testable import AnglesiteCore
 
 /// #2366: choosing and dropping files for the Audio Player and Video Player blocks.
