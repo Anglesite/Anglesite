@@ -1673,7 +1673,7 @@ final class PlistEditorModel {
     /// show the Cloudflare-managed option," never a failure state worth reporting in this tab.
     private func resolvedBotPreferenceSyncZoneID() async -> String? {
         guard let siteURLString = DeployCoordinator.resolveSiteURL(siteDirectory: sourceDirectory),
-              let domain = URL(string: siteURLString)?.host else { return nil }
+              let domain = WebAddress(siteURLString)?.host else { return nil }
         guard let token = try? await cloudflareTokenForBotPreferenceSync(), !token.isEmpty else { return nil }
         return try? await reader.resolveZoneID(domain: domain, apiToken: token)
     }

@@ -418,7 +418,7 @@ public enum DeployCoordinator {
     /// before any deploy has ever run and no custom domain is configured, same as
     /// ``DeployCoordinator/resolveSiteURL(siteDirectory:)``.
     public static func defaultActivityPubUsername(siteDirectory: URL) -> String? {
-        guard let siteURL = resolveSiteURL(siteDirectory: siteDirectory), let host = URL(string: siteURL)?.host else {
+        guard let siteURL = resolveSiteURL(siteDirectory: siteDirectory), let host = WebAddress(siteURL)?.host else {
             return nil
         }
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host

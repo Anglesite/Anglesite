@@ -1426,6 +1426,7 @@ export class RichTextEditor {
   applyStyle(kinds: readonly FormatKind[]): "all" | "part" {
     const el = this.#activeElement;
     if (!el) return "all";
+    this.#growSelectionOverRuby();
     const selection = el.ownerDocument.getSelection();
     const live = selection?.rangeCount ? selection.getRangeAt(0) : null;
     const caret = live?.collapsed && el.contains(live.startContainer) ? textOffset(el, live.startContainer, live.startOffset) : null;
