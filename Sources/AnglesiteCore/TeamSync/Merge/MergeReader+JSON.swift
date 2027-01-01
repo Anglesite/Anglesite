@@ -6,10 +6,14 @@ extension MergeReader {
     static func json(_ text: String) -> MergeNode? {
         var cursor = Cursor(text)
         let open = cursor.takeSpace()
-        guard let value = jsonValue(&cursor, prefix: "", key: nil, depth: 0) else { return nil }
+        guard let value = jsonValue(&cursor, prefix: "", key: wholeValueKey, depth: 0) else { return nil }
         let close = cursor.takeSpace()
-        return cursor.isAtEnd ? MergeNode(open: open, children: [value], close: close, rule: .members) : nil
+        return cursor.isAtEnd ? MergeNode(open: open, children: [value], close: close, rule: .array) : nil
     }
+
+    /// The name of a file's only value, so that it is never there twice. It isn't in
+    /// ``SharedTextMerge/Question/place``.
+    static let wholeValueKey = "{}"
 
     /// - Parameter prefix: The name and the colon before the value, for a value in an object.
     private static func jsonValue(_ cursor: inout Cursor, prefix: String, key: String?, depth: Int) -> MergeNode? {
@@ -18,6 +22,7 @@ extension MergeReader {
         case UInt8(ascii: "{"), UInt8(ascii: "["):
             guard depth < maximumDepth else { return nil }
             let isObject = cursor.current == UInt8(ascii: "{")
+            let rule = isObject ? MergeGroupRule.object : .array
             let end = isObject ? UInt8(ascii: "}") : UInt8(ascii: "]")
             cursor.index += 1
             _ = cursor.takeSpace()
@@ -25,7 +30,7 @@ extension MergeReader {
             var children: [MergeNode] = []
             if cursor.current == end {
                 cursor.index += 1
-                return MergeNode(open: open, children: [], close: isObject ? "}" : "]", rule: .members, key: key)
+                return MergeNode(open: open, children: [], close: isObject ? "}" : "]", rule: rule, key: key)
             }
             while true {
                 var name: String?
@@ -47,7 +52,7 @@ extension MergeReader {
                 if cursor.current == end {
                     cursor.index += 1
                     return MergeNode(
-                        open: open, children: MergeNode.numberingKeys(children), close: cursor.text(from: gapStart), rule: .members, key: key)
+                        open: open, children: children, close: cursor.text(from: gapStart), rule: rule, key: key)
                 }
                 guard cursor.current == UInt8(ascii: ",") else { return nil }
                 cursor.index += 1

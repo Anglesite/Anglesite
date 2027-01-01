@@ -19,6 +19,9 @@ public enum SharedFileMerge {
         case wholeFile
         /// The app writes this file, so the newest app version decides and nobody is asked. Take
         /// the shared copy's file, then bring it up to date again.
+        ///
+        /// For `package.json` that isn't enough: a package that only this person added, for example
+        /// with an integration, isn't in the shared copy's file. The caller adds it again.
         case appOwned
     }
 
@@ -141,6 +144,15 @@ enum MergeImports {
             }
         }
         return text
+    }
+
+    /// The names that an `import` gives to the file: `A`, `b` and `C` for
+    /// `import A, { a as b, type C } from "…"`.
+    static func names(in line: String) -> [String] {
+        guard let match = line.prefixMatch(of: #/import\s([^"']*?)\sfrom\s*["']/#.dotMatchesNewlines()) else { return [] }
+        return match.1
+            .split { ",{}".contains($0) || $0.isNewline }
+            .compactMap { $0.split(whereSeparator: \.isWhitespace).last.map(String.init) }
     }
 
     /// The imports of one default name, each on one line: `import Card from "…"`.

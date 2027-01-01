@@ -25,7 +25,7 @@ struct MergeNode: Sendable {
     }
 
     /// The part's name among its siblings, such as a field's or a color's. `nil` for a part that is
-    /// known only by its text.
+    /// known only by its text. Two siblings can have the same name, such as two `@media print`.
     var key: String?
     var kind: Kind
     var content: Content
@@ -52,19 +52,6 @@ struct MergeNode: Sendable {
         self.text = open + children.map { $0.text + $0.gap }.joined() + close
         self.gap = gap
     }
-
-    /// Gives parts with the same key a number each, so that a key names one part.
-    static func numberingKeys(_ nodes: [MergeNode]) -> [MergeNode] {
-        var counts: [String: Int] = [:]
-        return nodes.map { node in
-            guard let key = node.key else { return node }
-            let count = counts[key, default: 0] + 1
-            counts[key] = count
-            var node = node
-            if count > 1 { node.key = "\(key)#\(count)" }
-            return node
-        }
-    }
 }
 
 /// How the parts of one group go together.
@@ -78,8 +65,10 @@ enum MergeGroupRule: Sendable, Equatable {
     /// Lines of code. Changes to lines that touch are one question, because lines of code depend on
     /// each other.
     case lines
-    /// Values of a JSON object or array, with a comma between them.
-    case members
+    /// Values of a JSON object, with a comma between them.
+    case object
+    /// Values of a JSON array. It isn't ``object``, so a value that became the other one is a question.
+    case array
     /// CSS rules and declarations.
     case style
 
@@ -89,7 +78,7 @@ enum MergeGroupRule: Sendable, Equatable {
         case .markdown: gap.utf8.count { $0 == UInt8(ascii: "\n") } >= (first == .listItem && second == .listItem ? 1 : 2)
         case .markup: !gap.isEmpty
         case .fields, .lines: gap.contains("\n")
-        case .members: gap.contains(",")
+        case .object, .array: gap.contains(",")
         case .style: first == .declaration ? gap.contains(";") : !gap.isEmpty
         }
     }
@@ -99,7 +88,7 @@ enum MergeGroupRule: Sendable, Equatable {
         switch self {
         case .markdown: first == .listItem && second == .listItem ? "\n" : "\n\n"
         case .markup, .fields, .lines: "\n"
-        case .members: ", "
+        case .object, .array: ", "
         case .style: first == .declaration ? ";\n" : "\n"
         }
     }

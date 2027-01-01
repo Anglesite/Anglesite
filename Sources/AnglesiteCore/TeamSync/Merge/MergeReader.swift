@@ -147,6 +147,6 @@ enum MergeReader {
         }
         let tail = nodes[nodes.count - 1].gap.dropLast()
         nodes[nodes.count - 1].gap = ""
-        return MergeNode(open: start, children: MergeNode.numberingKeys(nodes), close: tail + close, rule: .fields)
+        return MergeNode(open: start, children: nodes, close: tail + close, rule: .fields)
     }
 }

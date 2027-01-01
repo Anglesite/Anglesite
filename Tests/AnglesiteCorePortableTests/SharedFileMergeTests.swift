@@ -212,6 +212,71 @@ struct SharedFileMergeTests {
         #expect(!text.contains("<Card />"))
     }
 
+    @Test("when both add a block that ends the same way, each keeps its end tag", arguments: [
+        ("a.md", "<details>\n<summary>Refunds</summary>\n\nIn thirty days.\n\n</details>", "<details>\n<summary>Parking</summary>\n\nBehind the shop.\n\n</details>"),
+        ("a.mdx", "<Note title=\"a\">\n\nOne.\n\n</Note>", "<Note title=\"b\">\n\nTwo.\n\n</Note>"),
+        ("a.md", "***\n\nOne more.", "Before it.\n\n***"),
+    ])
+    func equalEnds(path: String, mine: String, yours: String) {
+        let base = "Intro text.\n"
+        #expect(Self.merge(path, base, base + "\n" + mine + "\n", base + "\n" + yours + "\n").mergedText
+            == base + "\n" + yours + "\n\n" + mine + "\n")
+        // The same block from both is there once.
+        #expect(Self.merge(path, base, base + "\n" + mine + "\n", "New.\n\n" + base + "\n" + mine + "\n").mergedText
+            == "New.\n\n" + base + "\n" + mine + "\n")
+    }
+
+    @Test("a comment that both add above their own setting stays with each")
+    func equalComments() {
+        #expect(Self.merge(".env.schema", "A=\n", "A=\n# @public\nB=\n", "A=\n# @public\nC=\n").mergedText
+            == "A=\n# @public\nC=\n# @public\nB=\n")
+    }
+
+    @Test("an element with empty lines in it is changed and deleted as one")
+    func elementWithEmptyLines() {
+        let card = "<Card title=\"One\">\n\nText of it.\n\n<Card>\n\nInner.\n\n</Card>\n\n</Card>"
+        let base = "Before.\n\n\(card)\n\nAfter.\n"
+        let merge = Self.merge("a.mdx", base, "Before.\n\nAfter.\n", base.replacingOccurrences(of: "One", with: "Two"))
+        #expect(merge.questions.map(\.theirs) == [card.replacingOccurrences(of: "One", with: "Two")])
+        #expect(merge.text { _ in .theirs } == base.replacingOccurrences(of: "One", with: "Two"))
+        #expect(merge.text { _ in .ours } == "Before.\n\nAfter.\n")
+        Self.expectMerged("a.mdx", base, base.replacingOccurrences(of: "One", with: "Two"), base.replacingOccurrences(of: "Inner", with: "In"),
+                          base.replacingOccurrences(of: "One", with: "Two").replacingOccurrences(of: "Inner", with: "In"))
+    }
+
+    @Test("a page never imports one name twice", arguments: ["a.astro", "a.mdx"])
+    func importsOfOneName(path: String) {
+        func file(_ imports: String...) -> String {
+            let lines = imports.map { "import \($0).astro\";\n" }.joined()
+            return path == "a.astro" ? "---\n\(lines)---\n\n<L />\n" : "\(lines)\n<L />\n"
+        }
+        let base = file("L from \"./Base", "M from \"./M")
+        let ours = file("L from \"./Wide", "M from \"./M")
+        #expect(Self.merge(path, base, ours, file("L from \"./Base", "Map from \"./Map", "M from \"./M")).mergedText
+            .map { Set($0.split(separator: "\n")) } == Set(file("Map from \"./Map", "L from \"./Wide", "M from \"./M").split(separator: "\n")))
+        let merge = Self.merge(path, base, ours, file("L from \"./Slim", "M from \"./M"))
+        #expect(merge.questions.map(\.canKeepBoth) == [false])
+        #expect(merge.text { _ in .ours } == ours)
+        // Each removes another one.
+        #expect(Self.merge(path, base, file("L from \"./Base"), file("M from \"./M")).questions.isEmpty)
+        // Both add the same component at different places.
+        let both = Self.merge(path, base, file("N from \"./N", "L from \"./Base", "M from \"./M"), file("L from \"./Base", "M from \"./M", "N from \"./N"))
+        #expect(both.mergedText?.components(separatedBy: "import N").count == 2)
+        #expect(MergeImports.names(in: "import A, { a as b, type C } from \"./from/x.ts\"") == ["A", "b", "C"])
+        #expect(MergeImports.names(in: "import * as D from './x'") == ["D"])
+        #expect(MergeImports.names(in: "import \"./from.css\"").isEmpty)
+    }
+
+    @Test("when one person empties the part between the lines, the other one's new lines stay whole", arguments: [
+        ("a.md", "---\na: 1\n---\n\nText.\n", "---\na: 1\nb: 2\n---\n\nText.\n", "---\n---\n\nText.\n", "---\nb: 2\n---\n\nText.\n"),
+        ("a.astro", "---\nimport A from \"./A.astro\";\n---\n\n<A />\n",
+         "---\nimport A from \"./A.astro\";\nimport B from \"./B.astro\";\n---\n\n<A />\n<B />\n", "---\n---\n\n<p>A</p>\n",
+         "---\nimport B from \"./B.astro\";\n---\n\n<p>A</p>\n<B />\n"),
+    ])
+    func emptiedFront(path: String, base: String, ours: String, theirs: String, expected: String) {
+        Self.expectMerged(path, base, ours, theirs, expected)
+    }
+
     @Test("a page with a mistake in it is merged by lines")
     func brokenPage() {
         let base = "<div>\n  <p>One</p>\n\n  <p>Two</p>\n\n  <p>Three</p>\n"
@@ -253,6 +318,26 @@ struct SharedFileMergeTests {
             == "h1 {\n  color: red;\n  padding: 0;\n  margin: 0;\n}\n")
     }
 
+    @Test("of two rules with one name, each change goes into its own")
+    func repeatedRules() {
+        let base = "@media print {\n  a { color: red; margin: 0; }\n}\n"
+        let ours = "@media print {\n  a { color: red; }\n}\n" + base
+        Self.expectMerged("a.css", base, ours, base.replacingOccurrences(of: "red", with: "blue"),
+                          "@media print {\n  a { color: red; }\n}\n" + base.replacingOccurrences(of: "red", with: "blue"))
+    }
+
+    @Test("a JSON value that became another kind of value is a question", arguments: ["{\"x\": {}}", "{}"])
+    func jsonKinds(base: String) throws {
+        let merge = Self.merge("a.json", base, "{\"x\": [\"a\"]}", "{\"x\": {\"b\": 1}}")
+        #expect(merge.questions.map(\.place) == [["x"]])
+        for choice in SharedTextMerge.Choice.allCases {
+            #expect(throws: Never.self) { try JSONSerialization.jsonObject(with: Data(merge.text { _ in choice }.utf8)) }
+        }
+        let whole = Self.merge("a.json", base, "[1]", "{\"y\": 1}")
+        #expect(whole.questions.map(\.place) == [[]])
+        #expect(whole.text { _ in .both } == "{\"y\": 1}")
+    }
+
     @Test("JSON goes together value by value and stays JSON")
     func json() throws {
         let base = "{\n  \"name\": \"Us\",\n  \"hours\": {},\n  \"links\": [\n    { \"url\": \"https://a.example\", \"label\": \"First\" }\n  ]\n}\n"
@@ -275,6 +360,8 @@ struct SharedFileMergeTests {
                           "ANGLESITE_VERSION=1.10.0\nSITE_NAME=All\nSCRIPT_ALLOW=b.example,d.example,c.example\n# Note\nDOMAIN=b.example\nX=1\n")
         let merge = Self.merge(".site-config", base, base.replacingOccurrences(of: "=Us", with: "=A"), base.replacingOccurrences(of: "=Us", with: "=B"))
         #expect(merge.questions.map(\.place) == [["SITE_NAME"]])
+        #expect(Self.merge(".site-config", "SITE_NAME=Us\n", "SITE_NAME=Us\nSCRIPT_ALLOW=a.example\n", "SITE_NAME=Us\nSCRIPT_ALLOW=b.example\n").mergedText
+            == "SITE_NAME=Us\nSCRIPT_ALLOW=b.example,a.example\n")
     }
 
     @Test("lines of code that touch are one question; others go together")

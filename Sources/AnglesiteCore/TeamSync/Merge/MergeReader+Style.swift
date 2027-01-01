@@ -31,7 +31,7 @@ extension MergeReader {
         guard !parts.isEmpty else { return ([], "") }
         let tail = parts[parts.count - 1].gap
         parts[parts.count - 1].gap = ""
-        return (MergeNode.numberingKeys(parts), tail)
+        return (parts, tail)
     }
 
     /// One comment, rule or declaration.

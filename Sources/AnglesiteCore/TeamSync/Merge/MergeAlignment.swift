@@ -18,10 +18,17 @@ struct MergeAlignment {
         positions = Array(repeating: nil, count: base.count)
         origins = Array(repeating: nil, count: side.count)
 
+        // A name that is there twice doesn't tell which part is which, so its text counts too.
+        func repeated(_ nodes: [MergeNode]) -> Set<String> {
+            var seen: Set<String> = []
+            return Set(nodes.compactMap(\.key).filter { !seen.insert($0).inserted })
+        }
+        let repeated = repeated(base).union(repeated(side))
+
         // The parts that are the same and in the same order.
         var numbers: [String: Int] = [:]
         func number(_ node: MergeNode) -> Int {
-            let name = node.key.map { "k" + $0 } ?? "t" + node.text
+            let name = node.key.map { repeated.contains($0) ? "r" + $0 + "\n" + node.text : "k" + $0 } ?? "t" + node.text
             if let known = numbers[name] { return known }
             numbers[name] = numbers.count
             return numbers.count - 1
@@ -47,6 +54,21 @@ struct MergeAlignment {
             guard let s = free[baseNumbers[b]]?.popLast() else { continue }
             match(b, s)
             moved.insert(b)
+        }
+
+        // Of the parts with one name that are left, the first is the first, and so on.
+        for key in repeated {
+            let b = base.indices.filter { base[$0].key == key && positions[$0] == nil }
+            let s = side.indices.filter { side[$0].key == key && origins[$0] == nil }
+            for (b, s) in zip(b, s) {
+                match(b, s)
+                // At its place only if no part before it is now after it.
+                let isInOrder = positions.indices.allSatisfy { other in
+                    guard let position = positions[other], other != b, !moved.contains(other) else { return true }
+                    return (other < b) == (position < s)
+                }
+                if !isInOrder { moved.insert(b) }
+            }
         }
 
         // What is left after this is new or gone.

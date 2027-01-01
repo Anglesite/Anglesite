@@ -60,8 +60,9 @@ public struct SharedTextMerge: Sendable {
     /// Merges three versions of a file that are all read the same way.
     ///
     /// - Parameters:
-    ///   - combine: Settles a part that both people changed, by its name and the three texts, where
-    ///     the answer is known. `nil` makes it a question.
+    ///   - combine: Settles a part that both people changed or added, by its name and the three texts,
+    ///     where the answer is known. `base` is empty for a part that both added. `nil` makes it a
+    ///     question.
     ///   - finish: Changes the complete file, whatever the answers are.
     init(
         base: MergeNode, ours: MergeNode, theirs: MergeNode,
@@ -125,6 +126,8 @@ struct MergedGroup: Sendable {
                 result += gap(from: (part.kind, part.places), to: (next.kind, next.places))
             }
         }
+        // The line end before the closing `---` is a part of it only in a version with lines in it.
+        if close == "---", !written.isEmpty, !result.hasSuffix("\n") { result += "\n" }
         return result + close
     }
 
@@ -214,10 +217,15 @@ private struct MergeBuilder {
         }
         let ourAdditions = additions(ours, our), theirAdditions = additions(theirs, their)
 
-        // A new part that both added under one name is one part.
-        var ourNew: [String: Int] = [:]
-        for s in ours.indices where our.origins[s] == nil { if let key = ours[s].key { ourNew[key] = s } }
-        var addedTogether: Set<Int> = []
+        // A new part that both added under one name is one part, at the place where the other person
+        // added it.
+        var ourNew: [String: [Int]] = [:]
+        for s in ours.indices.reversed() where our.origins[s] == nil { if let key = ours[s].key { ourNew[key, default: []].append(s) } }
+        var addedTogether: [Int: Int] = [:]
+        for s in theirs.indices where their.origins[s] == nil {
+            if let key = theirs[s].key, let o = ourNew[key]?.popLast() { addedTogether[s] = o }
+        }
+        let addedByBoth = Set(addedTogether.values)
 
         var items: [MergedGroup.Item] = []
         for slot in 0...base.count {
@@ -229,30 +237,30 @@ private struct MergeBuilder {
                     items.append(item)
                 }
             }
-            var same: [String] = []
-            for s in theirAdditions[slot] {
+            // The same new text from both is there once. It must be all that one person added here: a
+            // single equal part can be the end of two different blocks.
+            func text(_ additions: [Int], _ nodes: [MergeNode]) -> [String] { additions.map { nodes[$0].text } }
+            let isOurs = { (s: Int) in our.origins[s] == nil && !addedByBoth.contains(s) }
+            let isTheirs = { (s: Int) in their.origins[s] == nil && addedTogether[s] == nil }
+            let ourRun = ourAdditions[slot].filter(isOurs), theirRun = theirAdditions[slot].filter(isTheirs)
+            let hasOurs = !ourRun.isEmpty && text(theirRun, theirs).contains(text(ourRun, ours))
+            let hasTheirs = !hasOurs && !theirRun.isEmpty && text(ourRun, ours).contains(text(theirRun, theirs))
+            for s in theirAdditions[slot] where !(hasTheirs && isTheirs(s)) {
                 if let b = their.origins[s] {
                     if let item = part(base[b], b, ours: (ours, our), theirs: (theirs, their), place: place) { items.append(item) }
-                } else if let key = theirs[s].key, let o = ourNew[key] {
-                    addedTogether.insert(o)
+                } else if let o = addedTogether[s] {
                     items.append(newPart(ours: ours[o], theirs: theirs[s], places: [nil, o, s], place: place))
                 } else {
-                    same.append(theirs[s].text)
                     items.append(.init(content: .text(theirs[s].text), kind: theirs[s].kind, places: [nil, nil, s]))
                 }
             }
-            for s in ourAdditions[slot] where !addedTogether.contains(s) {
+            for s in ourAdditions[slot] where !addedByBoth.contains(s) && !(hasOurs && isOurs(s)) {
                 if let b = our.origins[s] {
                     // Both moved it: the shared copy's place counts.
                     if !their.moved.contains(b),
                        let item = part(base[b], b, ours: (ours, our), theirs: (theirs, their), place: place) {
                         items.append(item)
                     }
-                } else if let key = ours[s].key, theirs.indices.contains(where: { their.origins[$0] == nil && theirs[$0].key == key }) {
-                    // Written at the place where the other person added it.
-                    continue
-                } else if let index = same.firstIndex(of: ours[s].text) {
-                    same.remove(at: index)
                 } else {
                     items.append(.init(content: .text(ours[s].text), kind: ours[s].kind, places: [nil, s, nil]))
                 }
@@ -303,12 +311,16 @@ private struct MergeBuilder {
                     kind: theirs.kind, places: places)
             }
         }
+        if let key = theirs.key, let text = combine(key, "", ours.text, theirs.text) {
+            return .init(content: .text(text), kind: theirs.kind, places: places)
+        }
         let id = ask(place + name(of: theirs), base: nil, ours: ours.text, theirs: theirs.text, canKeepBoth: false)
         return .init(content: .question(ours: ours.text, theirs: theirs.text, id: id), kind: theirs.kind, places: places)
     }
 
     private func name(of node: MergeNode) -> [String] {
-        node.key == MergeReader.frontMatterKey || node.kind == .importLine ? [] : node.key.map { [$0] } ?? []
+        guard let key = node.key, node.kind != .importLine, key != MergeReader.frontMatterKey, key != MergeReader.wholeValueKey else { return [] }
+        return [key]
     }
 
     private func sameRule(_ nodes: MergeNode...) -> Bool {
@@ -345,10 +357,12 @@ private struct MergeBuilder {
                 add(other, version: 2, from: start.t)
             } else if texts(other) == texts(old) {
                 add(mine, version: 1, from: start.o)
-            } else if (mine + other).allSatisfy({ $0.kind == .importLine }) {
-                // Each person's new block brought its own import.
-                add(other, version: 2, from: start.t)
-                for (offset, node) in mine.enumerated() where !texts(other).contains(node.text) {
+            } else if (old + mine + other).allSatisfy({ $0.kind == .importLine }) {
+                // The order of imports has no meaning: what one person removed goes, what one added stays.
+                for (offset, node) in other.enumerated() where texts(mine).contains(node.text) || !texts(old).contains(node.text) {
+                    items.append(.init(content: .text(node.text), kind: node.kind, places: [nil, nil, start.t + offset]))
+                }
+                for (offset, node) in mine.enumerated() where !texts(other).contains(node.text) && !texts(old).contains(node.text) {
                     items.append(.init(content: .text(node.text), kind: node.kind, places: [nil, start.o + offset, nil]))
                 }
             } else {
@@ -363,6 +377,30 @@ private struct MergeBuilder {
                 items.append(.init(content: .text(base[b].text), kind: base[b].kind, places: [end.b, end.o, end.t]))
             }
             start = (end.b + 1, end.o + 1, end.t + 1)
+        }
+        return withOneImportForEachName(items, place: place)
+    }
+
+    /// A page can't import one name twice. When each person has an own new import of a name, the same
+    /// line is there once, and two different lines are a question.
+    private mutating func withOneImportForEachName(_ items: [MergedGroup.Item], place: [String]) -> [MergedGroup.Item] {
+        func line(_ item: MergedGroup.Item) -> String? {
+            if item.kind == .importLine, case .text(let text) = item.content { text } else { nil }
+        }
+        var items = items
+        for index in items.indices.reversed() {
+            guard items[index].places[2] == nil, items[index].places[1] != nil, let our = line(items[index]) else { continue }
+            let names = Set(MergeImports.names(in: our))
+            guard let other = items.indices.first(where: { other in
+                guard items[other].places[1] == nil, items[other].places[2] != nil, let their = line(items[other]) else { return false }
+                return their == our || !names.isDisjoint(with: MergeImports.names(in: their))
+            }), let their = line(items[other]) else { continue }
+            if their != our {
+                let id = ask(place, base: nil, ours: our, theirs: their, canKeepBoth: false)
+                items[other].content = .question(ours: our, theirs: their, id: id)
+                items[other].places[1] = items[index].places[1]
+            }
+            items.remove(at: index)
         }
         return items
     }

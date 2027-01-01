@@ -69,8 +69,7 @@ private struct MarkdownBlocks {
         } else if let itemIndent = listItem(words, indent: indent), !(state == .paragraph && isNumberInText(words)) {
             start(line, .listItem(indent: itemIndent), kind: .listItem)
         } else if words.hasPrefix("import "), state == .none {
-            let isComplete = MergeReader.isImport(words)
-            start(line, isComplete ? .none : .code, key: isComplete ? words : nil, kind: .importLine)
+            start(line, MergeReader.isImport(words) ? .none : .code, kind: .importLine)
         } else if isHeading(words) || isRule(words) && state != .paragraph {
             start(line, .none)
         } else if state == .paragraph {
@@ -87,17 +86,81 @@ private struct MarkdownBlocks {
         }
         let close = String(nodes[nodes.count - 1].gap.dropLast())
         nodes[nodes.count - 1].gap = ""
-        return MergeNode(open: open, children: MergeNode.numberingKeys(nodes), close: close, rule: .markdown)
+        // An import is known by what it imports, so that a new path for it is a change.
+        for index in nodes.indices where nodes[index].kind == .importLine {
+            nodes[index].key = "import " + (MergeImports.names(in: nodes[index].text).first ?? nodes[index].text)
+        }
+        return MergeNode(open: open, children: Self.joiningElements(nodes[...]), close: close, rule: .markdown)
     }
 
-    private mutating func start(_ line: String, _ state: State, key: String? = nil, kind: MergeNode.Kind = .plain) {
-        nodes.append(MergeNode(line, key: key, kind: kind, gap: "\n"))
+    // MARK: Elements with empty lines in them
+
+    /// Puts a start tag, its end tag and the blocks between them together, so that the three are
+    /// never changed or deleted each on its own.
+    private static func joiningElements(_ nodes: ArraySlice<MergeNode>, depth: Int = 0) -> [MergeNode] {
+        var result: [MergeNode] = []
+        var index = nodes.startIndex
+        while index < nodes.endIndex {
+            let node = nodes[index]
+            if depth < MergeReader.maximumDepth, let name = openElement(in: node.text), let end = endTag(of: name, in: nodes[index...]) {
+                let inner = nodes[(index + 1)..<end]
+                var children = joiningElements(inner, depth: depth + 1)
+                let tail = children.last?.gap ?? ""
+                if !children.isEmpty { children[children.count - 1].gap = "" }
+                result.append(MergeNode(
+                    open: node.text + node.gap, children: children, close: tail + nodes[end].text, rule: .markdown, gap: nodes[end].gap))
+                index = end + 1
+            } else {
+                result.append(node)
+                index += 1
+            }
+        }
+        return result
+    }
+
+    /// The first element that starts in `text` and doesn't end in it.
+    private static func openElement(in text: String) -> String? {
+        guard text.hasPrefix("<") else { return nil }
+        let names = text.matches(of: #/<([A-Za-z][\w.\-]*)/#).map { String($0.1) }
+        return names.first { balance(of: $0, in: text) > 0 }
+    }
+
+    /// The block in `nodes` that is only the end tag of the element that the first one starts.
+    private static func endTag(of name: String, in nodes: ArraySlice<MergeNode>) -> Int? {
+        var open = 0
+        for index in nodes.indices {
+            let text = nodes[index].text
+            if text.hasPrefix("```") || text.hasPrefix("~~~") { continue }
+            open += balance(of: name, in: text)
+            if open <= 0 { return index > nodes.startIndex && text.hasPrefix("</" + name) ? index : nil }
+        }
+        return nil
+    }
+
+    /// How many more times an element starts than ends in `text`.
+    private static func balance(of name: String, in text: String) -> Int {
+        var count = 0
+        var rest = text[...]
+        while let tag = rest.firstIndex(of: "<") {
+            rest = rest[text.index(after: tag)...]
+            let isEnd = rest.hasPrefix("/")
+            let found = isEnd ? rest.dropFirst() : rest
+            guard found.hasPrefix(name) else { continue }
+            let next = found.dropFirst(name.count).first
+            guard next == nil || next == ">" || next == "/" || next?.isWhitespace == true else { continue }
+            if isEnd { count -= 1 } else if let end = found.firstIndex(of: ">"), text[text.index(before: end)] != "/" { count += 1 }
+        }
+        return count
+    }
+
+    private mutating func start(_ line: String, _ state: State, kind: MergeNode.Kind = .plain) {
+        nodes.append(MergeNode(line, kind: kind, gap: "\n"))
         self.state = state
     }
 
     private mutating func extend(_ line: String) {
         let last = nodes[nodes.count - 1]
-        nodes[nodes.count - 1] = MergeNode(last.text + last.gap + line, key: last.key, kind: last.kind, gap: "\n")
+        nodes[nodes.count - 1] = MergeNode(last.text + last.gap + line, kind: last.kind, gap: "\n")
     }
 
     private func startsBlock(_ words: String, indent: Int) -> Bool {
