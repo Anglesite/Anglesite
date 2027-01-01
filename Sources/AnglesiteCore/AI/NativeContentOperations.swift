@@ -919,8 +919,10 @@ public struct NativeContentOperations: ContentOperationsService {
     @Sendable private static func runGit(
         _ args: [String], git: URL, currentDirectoryURL: URL
     ) async -> ProcessSupervisor.RunResult? {
+        // An owner's PC can have no name and address for git, and a commit needs them (#969).
+        let identity = args.first == "commit" ? await HostGit.identity(in: currentDirectoryURL) : []
         let result = try? await ProcessSupervisor.shared.run(
-            source: "git:content", executable: git, arguments: args, currentDirectoryURL: currentDirectoryURL)
+            source: "git:content", executable: git, arguments: identity + args, currentDirectoryURL: currentDirectoryURL)
         guard let result, result.exitCode == 0 else { return nil }
         return result
     }

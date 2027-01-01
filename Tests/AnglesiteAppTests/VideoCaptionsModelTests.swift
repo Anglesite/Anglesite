@@ -2,6 +2,7 @@ import AnglesiteTestSupport
 import Foundation
 import Testing
 @testable import AnglesiteAppCore
+@testable import AnglesiteBridgeCore
 @testable import AnglesiteCore
 
 /// The captions of a Video Player: the Mac writes a draft, and the owner corrects it.

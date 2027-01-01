@@ -2,6 +2,7 @@ import Testing
 import Foundation
 import AnglesiteCore
 @testable import AnglesiteAppCore
+@testable import AnglesiteBridgeCore
 
 /// `PreviewModel`'s WYSIWYG edit-mode toggle (#1225 Task 8; real transport wired in #1222 Task 5).
 /// `enterEditMode` now fetches a real page model through `PageModelClient`/`get_page_model`, so

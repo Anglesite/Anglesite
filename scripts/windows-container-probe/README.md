@@ -33,7 +33,7 @@ The goal for an edit is less than 2 seconds, and this misses it by up to 0.7 sec
 
 ## Open fault
 
-On January 1, 2027, one close of a site never came to its end. All 84 other closes were good: 30 with the large site, 40 with a small one, and those of the other runs. The cause is not known. One more run had no end, and GitHub kept no log of it. If the probe writes nothing for four minutes, `run.ps1` now shows where each of its threads is, and fails.
+On January 1, 2027, one close of a site in 85 never came to its end, and one start in a test that did the same again and again. Each was a request of `URLSession` to the container that had no end, not even at its time limit, and no thread was waiting for it. So the app asks the container with a small client of its own on Windows (`LocalHTTP`). If the probe writes nothing for four minutes, `run.ps1` shows where each of its threads is, and fails.
 
 ## Run it
 
