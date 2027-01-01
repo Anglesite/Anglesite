@@ -9228,7 +9228,7 @@
     "These features stop until you turn them on for this site: %@." : {
 
     },
-    "These had a password on your old site and aren't in the new one, because here anyone could open them: %@. If everyone may read one, add it as a new page." : {
+    "These had a password on your old site and aren't in the new one: %@. You can copy what you need from your old site, but everyone can open a page that you add here." : {
 
     },
     "These rules aren't a simple list, so you can change them only in DESIGN.md." : {
@@ -9666,7 +9666,7 @@
     "These plugins will stop working: %@." : {
 
     },
-    "These posts had a password on your old site. They are drafts now, so visitors can't open them: %@. Their pictures stay on your old site, because anyone can open a picture that is in your new one." : {
+    "These posts had a password on your old site. They are drafts now, so visitors can't open them: %@. Their pictures stay on your old site, because anyone can open a picture that is in your new one. Copy them before your old site closes." : {
 
     },
     "They are still a member of your community." : {

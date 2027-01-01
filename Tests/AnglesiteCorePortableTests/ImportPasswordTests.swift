@@ -127,9 +127,26 @@ import Testing
         }
 
         let menu = try #require(ImportedMenu(channel: channel, entries: entries))
-            .resolved(for: ContentClassifier.classify(content, now: Self.now))
+            // The template has a page of its own at the address of one that stays out.
+            .resolved(for: ContentClassifier.classify(content, now: Self.now), routes: ["/board/"])
         #expect(menu.menu.items.map(\.path) == ["/blog/hello/", "/about/"])
         #expect(menu.leftOut == ["Party", "Board"])
+    }
+
+    @Test("a post whose text is lost stays out and is a problem, and an empty one only stays out")
+    func lostText() async {
+        struct Broken: ImportHTMLConverter {
+            func convert(html: String) async -> (markdown: String, images: [String]) { ("", []) }
+        }
+        let entries = ["<p>Bring cake.</p>", ""].enumerated().map { index, text in
+            WXREntry(
+                title: "Party", link: "https://old.example/party-\(index)/", postType: "post", status: "publish",
+                published: Self.now, contentEncoded: text, excerptEncoded: nil, hasPassword: true)
+        }
+        let (items, problems) = await WXRRung.items(from: entries, convert: Broken())
+        #expect(problems.map(\.sourceURL) == ["https://old.example/party-0/"])
+        let content = ResolvedContent(items: items, homepage: nil, skippedURLs: [], problems: problems)
+        #expect(ContentClassifier.classify(content, now: Self.now).map(\.isLeftOut) == [true, true])
     }
 
     @Test("WordPress's web data: the form that asks for the password never becomes a page")
