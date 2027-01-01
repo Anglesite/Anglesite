@@ -6,7 +6,8 @@
 $ErrorActionPreference = 'Stop'
 $version = '2.7.2'
 $hash = '635593bfb285050f72806e50fe2d0d29a2a4371bc89348c446df49dde91ad4a2'
-$folder = "$PSScriptRoot\WindowsUI\.packages\Microsoft.WindowsAppSDK.Runtime"
+$folder = "$env:TEMP\anglesite-windows-app-runtime-$version"
+if (Get-AppxPackage Microsoft.WindowsAppRuntime.2 | Where-Object { [version]$_.Version -ge [version]"$version.0" }) { return }
 if (-not (Test-Path $folder)) {
   New-Item -ItemType Directory -Force (Split-Path $folder) | Out-Null
   $zip = "$folder.zip"
