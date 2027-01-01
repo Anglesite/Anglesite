@@ -22,11 +22,6 @@ final class WindowEditor {
     private let findBar = FindBar()
     private let note = TextBlock()
     private let onFailure: (OwnerFailure) -> Void
-    /// Shows the fields of the selected block.
-    var showFields: (PageEditor?) -> Void = { _ in }
-    /// Asks the owner for a file of a kind.
-    var chooseFile: @MainActor (WYSIWYGMediaFileKind) async -> URL? = { _ in nil }
-    private var undoManager = UndoManager()
     private var editor: PageEditor?
     private var failure: OwnerFailure?
 
@@ -67,28 +62,15 @@ final class WindowEditor {
 
     /// Edits the pages of a site whose preview is there.
     func open(_ site: ShellModel.OpenedSite) {
-        stop()
-        let editor = PageEditor(site: site, page: page, shell: shell, pasteboard: clipboard, undoManager: undoManager)
-        editor.chooseFile = { [weak self] in await self?.chooseFile($0) }
-        editor.onFailure = { [weak self] in self?.onFailure($0) }
-        self.editor = editor
+        close()
+        editor = PageEditor(site: site, page: page, shell: shell, pasteboard: clipboard)
         if !isOn { setOn(false) }
         watch()
     }
 
-    /// Takes the editor off the page. The steps of Undo stay, because the site is the same.
-    func stop() {
+    func close() {
         editor?.stop()
         editor = nil
-        update()
-    }
-
-    /// Starts with no steps to undo, for another site.
-    ///
-    /// - Parameter undoManager: The steps of the window, also of its pages and posts.
-    func start(_ undoManager: UndoManager) {
-        stop()
-        self.undoManager = undoManager
         update()
     }
 
@@ -99,15 +81,7 @@ final class WindowEditor {
     }
 
     func perform(_ command: EditCommand) {
-        guard let editor else {
-            // Without a preview there can still be a page to bring back.
-            switch command {
-            case .undo where undoManager.canUndo: undoManager.undo()
-            case .redo where undoManager.canRedo: undoManager.redo()
-            default: shell.beep()
-            }
-            return update()
-        }
+        guard let editor else { return shell.beep() }
         Task {
             await LogCenter.shared.append(source: "window", level: .info, text: "command: \(command.id)")
             await editor.perform(command)
@@ -132,9 +106,8 @@ final class WindowEditor {
         }
     }
 
-    func update() {
-        menu.update(editor, undoManager)
-        showFields(editor)
+    private func update() {
+        menu.update(editor)
         let canvas = editor?.canvas
         note.visibility = editor?.status == .cannotEdit ? .visible : .collapsed
         findBar.update(isShown: canvas?.isFindBarPresented == true, foundNothing: canvas?.findFoundNothing == true)

@@ -1,7 +1,6 @@
 import AnglesiteCore
 import AnglesiteShellCore
 import WinUI
-import WindowsFoundation
 
 /// The tree of the site's pages.
 @MainActor
@@ -10,8 +9,6 @@ final class PageListView {
 
     /// Shows a page in the preview.
     var open: (_ route: String) -> Void = { _ in }
-    /// Shows the menu of a page, at a place of the list.
-    var showMenu: (_ page: URLTreeNode, _ place: Point?) -> Void = { _, _ in }
 
     /// The page of each node. A node's own `content` comes back from Windows as an object, not as the
     /// text that went in.
@@ -30,27 +27,6 @@ final class PageListView {
                       let row = self.rows.first(where: { $0.node == node }) else { return }
                 self.open(row.page.route)
             }
-        }
-        view.contextRequested.addHandler { [weak self] _, args in
-            ui {
-                guard let self, let args, let row = self.row(for: args) else { return }
-                args.handled = true
-                var place = Point()
-                // No place means that the owner used the keyboard.
-                let hasPlace = (try? args.tryGetPosition(self.view, &place)) ?? false
-                self.showMenu(row.page, hasPlace ? place : nil)
-            }
-        }
-    }
-
-    /// The row under the pointer, or the one with the keyboard.
-    private func row(for args: ContextRequestedEventArgs) -> (node: TreeViewNode, page: URLTreeNode)? {
-        rows.first { row in
-            // Rows that are out of sight have no view.
-            guard let item = (try? view.containerFromNode(row.node)) as? TreeViewItem else { return false }
-            var place = Point()
-            guard (try? args.tryGetPosition(item, &place)) == true else { return item.focusState != .unfocused }
-            return place.y >= 0 && Double(place.y) < item.actualHeight
         }
     }
 

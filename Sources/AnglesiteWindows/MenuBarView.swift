@@ -1,6 +1,5 @@
 import AnglesiteCore
 import AnglesiteShellCore
-import Foundation
 import WinUI
 
 /// The menu bar of a window, made from ``ShellMenu/bar``, and the same menus in the command bar.
@@ -40,9 +39,9 @@ final class MenuBarView {
     }
 
     /// Makes the items of the Edit, Insert and Format menus gray, and marks them, as the editor says.
-    func update(_ editor: PageEditor?, _ undoManager: UndoManager) {
+    func update(_ editor: PageEditor?) {
         for (command, item) in edits {
-            let isEnabled = editor?.isEnabled(command) ?? (command == .undo && undoManager.canUndo || command == .redo && undoManager.canRedo)
+            let isEnabled = editor?.isEnabled(command) ?? false
             if item.isEnabled != isEnabled { item.isEnabled = isEnabled }
             if let item = item as? ToggleMenuFlyoutItem { item.isChecked = isEnabled && editor?.isChecked(command) == true }
         }
@@ -100,7 +99,7 @@ final class MenuBarView {
         menu.items.flatMap { item -> [MenuFlyoutItemBase] in
             switch item {
             case .command(let command):
-                return [make(command, as: [.showPages, .showSettings, .editPage].contains(command) ? ToggleMenuFlyoutItem() : MenuFlyoutItem())]
+                return [make(command, as: command == .showPages || command == .editPage ? ToggleMenuFlyoutItem() : MenuFlyoutItem())]
             case .choice(let commands):
                 // The same choice in another menu is a group of its own.
                 let group = "\(menu.title) \(items[commands[0]]?.count ?? 0)"

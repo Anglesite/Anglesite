@@ -1,8 +1,9 @@
-name: Windows settings (TEMPORARY)
+name: Windows keys (TEMPORARY)
 permissions:
   contents: read
+  actions: read
 concurrency:
-  group: temporary-settings
+  group: temporary-keys
   cancel-in-progress: true
 env:
   SWIFT_VERSION: 6.4.4
@@ -28,175 +29,89 @@ jobs:
         git config --system core.longpaths true
         git config --system core.autocrlf false
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-    - name: Install Swift
-      run: |
-        $release = "swift-$env:SWIFT_VERSION-RELEASE"
-        $url = "https://download.swift.org/$($release.ToLower())/${{ matrix.platform }}/$release/$release-${{ matrix.platform }}.exe"
-        $installer = "$env:RUNNER_TEMP\swift-installer.exe"
-        curl.exe -fsSL --retry 3 -o $installer $url
-        if ($LASTEXITCODE) { throw "Could not download $url" }
-        $signature = Get-AuthenticodeSignature $installer
-        "$($signature.Status): $($signature.SignerCertificate.Subject)"
-        if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch '^CN=Apple Inc\.,') {
-          throw 'The Swift installer is not signed by Apple.'
-        }
-        $process = Start-Process -Wait -PassThru -FilePath $installer -ArgumentList '/quiet'
-        if ($process.ExitCode) { throw "The Swift installer failed with exit code $($process.ExitCode)." }
-        foreach ($scope in 'Machine', 'User') {
-          foreach ($entry in [Environment]::GetEnvironmentVariables($scope).GetEnumerator()) {
-            if ($entry.Key -eq 'Path') {
-              $entry.Value -split ';' | Where-Object { $_ -match 'Swift' } | Out-File -Append $env:GITHUB_PATH
-            } elseif ($entry.Key -match '^(SDKROOT|SWIFT)') {
-              "$($entry.Key)=$($entry.Value)" | Out-File -Append $env:GITHUB_ENV
-            }
-          }
-        }
-    - name: Make the Swift code for the window parts
-      run: packaging/windows/WindowsUI/generate.ps1
-    - name: Get Microsoft's API for WSL containers
-      run: packaging/windows/get-wslc-sdk.ps1
-    - name: Build the window (debug)
-      run: |
-        scripts/windows-swift.ps1 -Log "$env:RUNNER_TEMP\swift.log" -Minutes 25 -Tries 2 `
-          -Arguments 'build', '-c', 'debug', '--product', 'anglesite-windows', `
-          '-Xcxx', '-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH'
-    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-      with:
-        node-version-file: scripts/node-version.txt
-        package-manager-cache: false
-    - name: Build the block editor's script
-      shell: bash
-      run: scripts/build-wysiwyg-engine.sh && test -s Resources/wysiwyg-engine/engine.js
-    - name: Install the window parts
-      run: |
-        packaging/windows/install-runtime.ps1
-        packaging/windows/add-parts.ps1 -Output .build\debug
-    - name: Make two sites
-      run: |
-        packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Garden.anglesite" -Name 'Garden Club'
-        packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Books.anglesite" -Name 'Book Shop'
-    - name: Pack the program
-      run: packaging/windows/pack-test-window.ps1 -Output program
-    - name: Keep the program
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
       with:
         name: program
-        path: program
-        retention-days: 2
-        compression-level: 3
-    - name: Edit a page
-      if: matrix.arch == 'x64'
+        path: .build/program
+        run-id: '53207270140'
+        github-token: ${{ github.token }}
+    - name: Get ready
       run: |
-        packaging/windows/window-test.ps1 -Arguments "$env:RUNNER_TEMP\Garden.anglesite" -Steps {
-          $page = "$env:RUNNER_TEMP\Garden.anglesite\Source\src\pages\about.astro"
-          Wait-Line 'the editor is on src/pages/index.astro' 300
-          Focus-Item 'About'
-          Press-Keys '{ENTER}'
-          Wait-Line 'the editor is on src/pages/about.astro' 60
-
-          # The arrow keys choose a block, and Enter starts to type in it.
-          Press-Keys '{F6}'
-          Press-Keys '{DOWN}{DOWN}'
-          Press-Keys '{ENTER}'
-          Press-Keys '^{END}'
-          Press-Keys ' Typed by a test.'
-          Wait-File $page 'Typed by a test\.'
-          Press-Keys '^+{LEFT}^+{LEFT}'
-          Save-Picture "$env:RUNNER_TEMP\5-text-bar.png"
-          Press-Keys '^b'
-          Wait-File $page '<strong>'
-          Press-Keys '^z'
-          Wait-File $page '<strong>' 0
-
-          # Commands for the whole block: its keys, the clipboard, and Undo.
-          Press-Keys '{ESC}'
-          Press-Keys '^d'
-          Wait-File $page 'Typed by a' 2
-          Press-Keys '^x'
-          Wait-File $page 'Typed by a' 1
-          Press-Keys '^v'
-          Wait-File $page 'Typed by a' 2
-          Press-Keys '^z'
-          Wait-File $page 'Typed by a' 1
-          Press-Keys '^y'
-          Wait-File $page 'Typed by a' 2
-
-          # The Insert menu, and the list for "/".
-          Press-Keys '%i'
-          Save-Picture "$env:RUNNER_TEMP\6-insert-menu.png"
-          Press-Keys 't'
-          Wait-File $page '<table'
-          Press-Keys '{ESC}^z'
-          Wait-File $page '<table' 0
-          Press-Keys '{DOWN}{ENTER}'
-          Press-Keys '^{END}{ENTER}'
-          Press-Keys '/quo'
-          Save-Picture "$env:RUNNER_TEMP\7-slash-list.png"
-          Press-Keys '{ENTER}'
-          Press-Keys 'A quote.'
-          Wait-File $page '<blockquote'
-          Press-Keys '^f'
-          Press-Keys 'person{ENTER}'
-          Save-Picture "$env:RUNNER_TEMP\8-find.png"
-        }
-      continue-on-error: true
-      timeout-minutes: 12
-    - name: Add, change and delete a page
-      if: matrix.arch == 'x64'
+        .build/program/install-runtime.ps1
+        packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Garden.anglesite" -Name "Garden Club"
+    - name: Try
+      timeout-minutes: 25
       run: |
+        $site = "$env:RUNNER_TEMP\Garden.anglesite"
+        $pages = "$site\Source\src\pages"
+        $page = "$pages\about.astro"
         Add-Type -AssemblyName System.Drawing
         $picture = "$env:RUNNER_TEMP\square.png"
         [Drawing.Bitmap]::new(200, 200).Save($picture, [Drawing.Imaging.ImageFormat]::Png)
-        packaging/windows/window-test.ps1 -Arguments "$env:RUNNER_TEMP\Garden.anglesite" -Steps {
-          $pages = "$env:RUNNER_TEMP\Garden.anglesite\Source\src\pages"
+        $open = { Wait-Line 'the editor is on src/pages/index.astro' 300; Focus-Item 'About'; Press-Keys '{ENTER}'; Wait-Line 'the editor is on src/pages/about.astro' 60 }
+        function Try-Steps($name, $steps) {
+          "##### $name"
+          try { packaging/windows/window-test.ps1 -Arguments $site -Steps $steps } catch { "FAILED | $name | $_" }
+          if (Test-Path "$env:RUNNER_TEMP\9-failure.png") { Move-Item -Force "$env:RUNNER_TEMP\9-failure.png" "$env:RUNNER_TEMP\f-$name.png" }
+        }
+        Try-Steps 'block' {
+          . $open
+          Press-Keys '{F6}'; Press-Keys '{DOWN}{DOWN}'; Press-Keys '{ENTER}'; Press-Keys '^{END}'; Press-Keys ' Typed by a test.'
+          Wait-File $page 'Typed by a test\.'
+          Press-Keys '{ESC}'
+          Press-Keys '^d'; Wait-File $page 'Typed by a' 2
+          Press-Keys '^x'; Wait-File $page 'Typed by a' 1
+          Press-Keys '^v'; Wait-File $page 'Typed by a' 2
+          Press-Keys '^z'; Wait-File $page 'Typed by a' 1
+          Press-Keys '^y'; Wait-File $page 'Typed by a' 2
+          Get-Content $page
+        }
+        Try-Steps 'insert' {
+          . $open
+          Press-Keys '{F6}'; Press-Keys '{DOWN}{DOWN}'
+          Press-Keys '%i'; Save-Picture "$env:RUNNER_TEMP\6-insert-menu.png"
+          Press-Keys 't'; Wait-File $page '<table'
+          Press-Keys '{ESC}^z'; Wait-File $page '<table' 0
+        }
+        Try-Steps 'slash' {
+          . $open
+          Press-Keys '{F6}'; Press-Keys '{DOWN}{DOWN}{ENTER}'
+          Press-Keys '^{END}{ENTER}'; Press-Keys '/quo'; Save-Picture "$env:RUNNER_TEMP\7-slash-list.png"
+          Press-Keys '{ENTER}'; Press-Keys 'A quote.'; Wait-File $page '<blockquote'
+          Press-Keys '^f'; Press-Keys 'person{ENTER}'; Save-Picture "$env:RUNNER_TEMP\8-find.png"
+        }
+        Try-Steps 'settings' {
           Wait-Line 'the editor is on src/pages/index.astro' 300
-          Focus-Item 'About'
-          Press-Keys '^n'
-          Save-Picture "$env:RUNNER_TEMP\10-new-page.png"
-          Press-Keys 'Our Team{ENTER}'
+          Focus-Item 'About'; Press-Keys '^n'; Press-Keys 'Our Team{ENTER}'
           Wait-Line 'page action done: /our-team' 30
           Wait-Line 'the editor is on src/pages/our-team.astro' 30
-
-          # The settings are at the right, with Alt+Enter.
-          Focus-Item 'Our Team'
-          Press-Keys '%{ENTER}'
-          Focus-Item 'Title'
-          Press-Keys '^aThe Team{ENTER}'
-          Wait-File "$pages\our-team.astro" 'The Team'
-          Focus-Item 'Address'
-          Press-Keys '^ateam{ENTER}'
-          Wait-Line 'page action done: /team/' 30
+          Focus-Item 'Our Team'; Press-Keys '%{ENTER}'
+          Focus-Item 'Title'; Press-Keys '^aThe Team{ENTER}'; Wait-File "$pages\our-team.astro" 'The Team'
+          Focus-Item 'Address'; Press-Keys '^ateam{ENTER}'
+          Wait-Line 'page action done: /team/?' 30
           Wait-Line 'the editor is on src/pages/team.astro' 30
           Wait-Path "$pages\our-team.astro" $false
           Save-Picture "$env:RUNNER_TEMP\11-page-settings.png"
-
-          # A picture, from Windows' own list of files, and its description.
-          Press-Keys '%i'
-          Press-Keys 'i'
-          Start-Sleep 3
-          Press-Keys "$picture{ENTER}"
-          Wait-File "$pages\team.astro" '<img'
-          Focus-Item 'Description'
-          Press-Keys 'A black square{ENTER}'
-          Wait-File "$pages\team.astro" 'alt="A black square"'
-          Save-Picture "$env:RUNNER_TEMP\12-picture.png"
-
-          # Undo brings a deleted page back.
-          Focus-Item 'The Team'
-          Press-Keys '%s'
-          Press-Keys 'l'
-          Focus-Item 'Delete'
-          Press-Keys '{ENTER}'
-          Wait-Path "$pages\team.astro" $false
-          Focus-Item 'About'
-          Press-Keys '^z'
-          Wait-Path "$pages\team.astro" $true
-          Start-Sleep 3 # for its commit
         }
-        git -C "$env:RUNNER_TEMP\Garden.anglesite\Source" log --oneline -20
-        if (git -C "$env:RUNNER_TEMP\Garden.anglesite\Source" status --porcelain) { throw 'A change is not in the history of the site.' }
-      continue-on-error: true
-      timeout-minutes: 12
+        Try-Steps 'picture' {
+          . $open
+          Press-Keys '{F6}'; Press-Keys '{DOWN}{DOWN}'
+          Press-Keys '%i'; Press-Keys 'i'; Start-Sleep 3; Press-Keys "$picture{ENTER}"
+          Wait-File $page '<img'
+          Press-Keys '%{ENTER}'
+          Focus-Item 'Description'; Press-Keys 'A black square{ENTER}'
+          Wait-File $page 'alt="A black square"'
+          Save-Picture "$env:RUNNER_TEMP\12-picture.png"
+        }
+        Try-Steps 'delete' {
+          . $open
+          Press-Keys '%s'; Save-Picture "$env:RUNNER_TEMP\13-site-menu.png"; Press-Keys 'l'
+          Focus-Item 'Delete'; Press-Keys '{ENTER}'
+          Wait-Path $page $false
+          Start-Sleep 2; Press-Keys '^z'; Wait-Path $page $true; Start-Sleep 3
+        }
+        git -C "$site\Source" log --oneline -30
+        git -C "$site\Source" status --porcelain
     - name: Print the pictures
       if: always()
       run: |
@@ -209,13 +124,6 @@ jobs:
           $t = [Convert]::ToBase64String([IO.File]::ReadAllBytes($j))
           for ($i = 0; $i -lt $t.Length; $i += 4000) { "P|$($f.BaseName)|" + $t.Substring($i, [Math]::Min(4000, $t.Length - $i)) }
         }
-    - name: Keep the pictures
-      if: always()
-      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-      with:
-        name: windows-window-pictures-${{ matrix.arch }}
-        path: ${{ runner.temp }}/*.png
-        if-no-files-found: warn
 'on':
   push:
     branches:
