@@ -8,8 +8,7 @@ import { buildSearchIndex, searchEntries } from "./mcp-search-entries.ts";
 
 /** As the app writes it in a post: the marks of Markdown and the braces are character references. */
 const FORMULA =
-  '<math><semantics><mrow><msub><mi>x</mi><mn>1</mn></msub><mo>&lt;</mo><mfrac><mn>1</mn><mn>2</mn></mfrac></mrow><annotation encoding="application/x-tex">x&#95;1&lt;\\frac&#123;1&#125;&#123;2&#125;</annotation></semantics></math>'
-    .replace("\\", "&#92;");
+  '<math><semantics><mrow><msub><mi>x</mi><mn>1</mn></msub><mo>&lt;</mo><mfrac><mn>1</mn><mn>2</mn></mfrac></mrow><annotation encoding="application/x-tex">x&#95;1&lt;&#92;frac&#123;1&#125;&#123;2&#125;</annotation></semantics></math>';
 const LATEX = "$x_1<\\frac{1}{2}$";
 
 test("a formula is its LaTeX once, or its letters and numbers when it has none", () => {
