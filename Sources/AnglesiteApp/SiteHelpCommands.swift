@@ -38,6 +38,6 @@ extension SiteKindPickerModel {
                 else { return NSApp.showHelp(nil) }
                 NSHelpManager.shared.openHelpAnchor(anchor, inBook: book)
             },
-            log: { await LogCenter.shared.append(source: "help", stream: .stderr, text: $0) })
+            log: { await LogCenter.shared.append(source: "help", level: .warn, text: $0) })
     }
 }

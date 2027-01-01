@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import type { AdapterRequest } from "./adapters";
 import type { EmbedProvider, EmbedSnapshot } from "./types";
 import { assetFilename, mediaDir, MEDIA_DIR } from "./store";
+import { decodeHTML } from "./html-text";
 import { assertPublicURL, type HostLookup } from "./net-guard";
 import {
   hasOpenGraphMetadata,
@@ -89,7 +90,9 @@ export async function fetchSnapshot(
     wantsHTML ? "text/html,application/xhtml+xml" : "application/json",
     lookup,
   );
-  const raw: unknown = wantsHTML ? await response.text() : await response.json();
+  const raw: unknown = wantsHTML
+    ? decodeHTML(new Uint8Array(await response.arrayBuffer()), response.headers.get("content-type"))
+    : await response.json();
   // A 200 with no `og:*` tags at all (Instagram, reliably) never throws on its own, but
   // `normalizeOpenGraph`'s <title>-fallback would still turn it into a "successful" snapshot
   // with junk content. Treat "no Open Graph metadata published" as a failure here instead,

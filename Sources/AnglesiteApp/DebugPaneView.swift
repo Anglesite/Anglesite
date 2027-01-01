@@ -4,16 +4,18 @@ import AnglesiteCore
 
 /// Live tail of every subprocess line that lands in `LogCenter.shared`.
 ///
-/// Subscribes once per appearance, accumulates into local state, and offers source/stream filter
-/// chips plus a free-text search so a developer hunting a bug can isolate the lines that matter.
+/// Subscribes once per appearance, accumulates into local state, and offers a source filter, a
+/// filter for each severity of the console standard, and a free-text search so a developer hunting a bug can isolate the lines that matter.
 /// `Pause` freezes the displayed rows (the underlying buffer keeps filling, so nothing is lost);
-/// `Save…` and `Copy` export whatever's currently visible.
+/// `Save…` and `Copy` export every line that the filters keep, also the lines of a closed group.
 struct DebugPaneView: View {
     @State private var lines: [LogCenter.LogLine] = []
     @State private var frozenLines: [LogCenter.LogLine]?  // non-nil while paused: the snapshot to show
     @State private var knownSources: Set<String> = []
     @State private var sourceFilter: String = allSourcesTag
-    @State private var streamFilter: StreamFilter = .all
+    @State private var severities = Set(ConsoleLevel.Severity.allCases)
+    /// The ids of the groups that are closed. A group is open at first, so that it can't hide an error.
+    @State private var closedGroups: Set<UInt64> = []
     @State private var searchQuery: String = ""
     @State private var autoScroll: Bool = true
     @State private var subscriberTask: Task<Void, Never>?
@@ -36,10 +38,14 @@ struct DebugPaneView: View {
     private var isPaused: Bool { frozenLines != nil }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            toolbar
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+        let rows = rows
+        return VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                toolbar
+                severityFilters
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
             Divider()
             serverSection
                 .padding(.horizontal, 12)
@@ -48,15 +54,15 @@ struct DebugPaneView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
-                        ForEach(visibleLines) { line in
-                            row(for: line).id(line.id)
+                        ForEach(rows) { row in
+                            view(for: row).id(row.id)
                         }
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                 }
                 .background(Color(NSColor.textBackgroundColor))
-                .onChange(of: visibleLines.last?.id) { _, newID in
+                .onChange(of: rows.last?.id) { _, newID in
                     guard autoScroll, !isPaused, let newID else { return }
                     withAnimation(.linear(duration: 0.05)) {
                         proxy.scrollTo(newID, anchor: .bottom)
@@ -84,15 +90,6 @@ struct DebugPaneView: View {
             .frame(maxWidth: 200)
             .accessibilityIdentifier(AXID.debugSourceFilter)
 
-            Picker("Stream", selection: $streamFilter) {
-                ForEach(StreamFilter.allCases, id: \.self) { f in
-                    Text(f.label).tag(f)
-                }
-            }
-            .pickerStyle(.segmented)
-            .frame(maxWidth: 200)
-            .accessibilityIdentifier(AXID.debugStreamFilter)
-
             TextField("Search", text: $searchQuery)
                 .textFieldStyle(.roundedBorder)
                 .frame(minWidth: 140, maxWidth: 240)
@@ -115,12 +112,39 @@ struct DebugPaneView: View {
             Button("Clear") {
                 lines.removeAll()
                 frozenLines = nil
+                closedGroups.removeAll()
             }
             .accessibilityIdentifier(AXID.debugClearButton)
-            Button("Copy") { copyVisibleToClipboard() }
+            Button("Copy") { copyToClipboard() }
                 .accessibilityIdentifier(AXID.debugCopyButton)
-            Button("Save…") { saveVisibleToFile() }
+            Button("Save…") { saveToFile() }
                 .accessibilityIdentifier(AXID.debugSaveButton)
+        }
+    }
+
+    /// One switch for each severity, most severe first, with the number of lines that it shows or hides.
+    private var severityFilters: some View {
+        let counts = Dictionary(grouping: matchingLines, by: \.level.severity).mapValues(\.count)
+        return HStack(spacing: 8) {
+            ForEach(ConsoleLevel.Severity.allCases.reversed(), id: \.self) { severity in
+                Toggle(isOn: Binding(
+                    get: { severities.contains(severity) },
+                    set: { if $0 { severities.insert(severity) } else { severities.remove(severity) } }
+                )) {
+                    Label {
+                        HStack(spacing: 4) {
+                            Text(severity.filterTitle)
+                            Text(counts[severity, default: 0], format: .number)
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                        }
+                    } icon: {
+                        Image(systemName: severity.systemImage)
+                    }
+                }
+                .toggleStyle(.button)
+                .accessibilityIdentifier(AXID.debugSeverityFilter(severity.rawValue))
+            }
         }
     }
 
@@ -224,8 +248,9 @@ struct DebugPaneView: View {
         }
     }
 
-    private func row(for line: LogCenter.LogLine) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+    private func view(for row: LogRow) -> some View {
+        let line = row.line
+        return HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(Self.timeFormatter.string(from: line.timestamp))
                 .font(.system(.subheadline, design: .monospaced))
                 .foregroundStyle(.tertiary)
@@ -235,23 +260,65 @@ struct DebugPaneView: View {
                 .foregroundStyle(.secondary)
                 .frame(width: sourceColumnWidth, alignment: .leading)
                 .lineLimit(1)
-            Image(systemName: line.stream == .stderr ? "exclamationmark.bubble" : "text.bubble")
-                .foregroundStyle(line.stream == .stderr ? .orange : .secondary)
-                .imageScale(.small)
-                .accessibilityLabel(line.stream == .stderr ? "Standard error" : "Standard output")
-            Text(line.text)
-                .font(.system(.callout, design: .monospaced))
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if row.isGroup {
+                    groupName(line)
+                } else {
+                    Image(systemName: line.level.severity.systemImage)
+                        .foregroundStyle(line.level.severity.color)
+                        .imageScale(.small)
+                        .accessibilityLabel(line.level.severity.name)
+                    Text(line.text)
+                        .font(.system(.callout, design: .monospaced))
+                        .textSelection(.enabled)
+                    if row.count > 1 {
+                        Text("\(row.count) times")
+                            .font(.caption)
+                            .padding(.horizontal, 6)
+                            .background(.quaternary, in: .capsule)
+                    }
+                }
+            }
+            .padding(.leading, CGFloat(row.depth) * 16)
+            Spacer(minLength: 0)
         }
     }
 
-    private var visibleLines: [LogCenter.LogLine] {
+    /// The name of a group, which opens and closes it.
+    private func groupName(_ line: LogCenter.LogLine) -> some View {
+        let isOpen = !closedGroups.contains(line.id)
+        return Button {
+            if isOpen { closedGroups.insert(line.id) } else { closedGroups.remove(line.id) }
+        } label: {
+            Label {
+                Text(line.text)
+                    .font(.system(.callout, design: .monospaced, weight: .semibold))
+            } icon: {
+                Image(systemName: "chevron.right")
+                    .imageScale(.small)
+                    .rotationEffect(.degrees(isOpen ? 90 : 0))
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(isOpen ? Text("Expanded") : Text("Collapsed"))
+    }
+
+    /// The lines that the source and the search keep, of every severity.
+    private var matchingLines: [LogCenter.LogLine] {
         (frozenLines ?? lines).filtered(
             source: sourceFilter == Self.allSourcesTag ? nil : sourceFilter,
-            stream: streamFilter.logStream,
             query: searchQuery
         )
+    }
+
+    private var rows: [LogRow] {
+        let kept = Set(keptLines.map(\.id))
+        return (frozenLines ?? lines).rows(closed: closedGroups) { kept.contains($0.id) }
+    }
+
+    /// The lines that every filter keeps, which Copy and Save write.
+    private var keptLines: [LogCenter.LogLine] {
+        matchingLines.filter { severities.contains($0.level.severity) }
     }
 
     private func startStreaming() async {
@@ -288,12 +355,12 @@ struct DebugPaneView: View {
         _ = await task.value
     }
 
-    private func copyVisibleToClipboard() {
+    private func copyToClipboard() {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(visibleLines.exportText(), forType: .string)
+        NSPasteboard.general.setString(keptLines.exportText(), forType: .string)
     }
 
-    private func saveVisibleToFile() {
+    private func saveToFile() {
         let panel = NSSavePanel()
         panel.title = "Save Process Log"
         panel.nameFieldStringValue = "anglesite-\(Self.fileStampFormatter.string(from: Date())).log"
@@ -301,25 +368,7 @@ struct DebugPaneView: View {
             panel.allowedContentTypes = [UTType(filenameExtension: "log") ?? .plainText, .plainText]
         }
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        try? visibleLines.exportText().write(to: url, atomically: true, encoding: .utf8)
-    }
-
-    enum StreamFilter: String, CaseIterable, Hashable {
-        case all, stdout, stderr
-        var label: String {
-            switch self {
-            case .all: return "Both"
-            case .stdout: return "Out"
-            case .stderr: return "Err"
-            }
-        }
-        var logStream: LogCenter.Stream? {
-            switch self {
-            case .all: return nil
-            case .stdout: return .stdout
-            case .stderr: return .stderr
-            }
-        }
+        try? keptLines.exportText().write(to: url, atomically: true, encoding: .utf8)
     }
 
     private static let timeFormatter: DateFormatter = {

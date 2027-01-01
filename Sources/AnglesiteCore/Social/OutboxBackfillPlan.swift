@@ -27,12 +27,16 @@ public enum OutboxBackfillPlan {
         public let url: String
         /// MIME type when known; `nil` lets the consumer omit `mediaType` rather than guess.
         public let mediaType: String?
+        /// What the picture shows, which a Fediverse server reads as its alt text. `nil` when the
+        /// entry doesn't say.
+        public let name: String?
 
         /// Creates an attachment; `mediaType` defaults to `nil` because frontmatter image
         /// fields carry no type information.
-        public init(url: String, mediaType: String? = nil) {
+        public init(url: String, mediaType: String? = nil, name: String? = nil) {
             self.url = url
             self.mediaType = mediaType
+            self.name = name
         }
     }
 
@@ -226,7 +230,7 @@ public enum OutboxBackfillPlan {
                 if publishDate == .unreadable { filesWithUnreadableDate.append(relPath) }
                 guard let publishedAt = publishDate.date, publishedAt <= referenceDate else { continue }
 
-                let body = Frontmatter.body(source)
+                let body = MarkdownRuby.withBrackets(Frontmatter.body(source)) // followers get no `<ruby>`
                 let name = spec.titleKey.flatMap { SocialPublishPlan.string(frontmatter[$0]) }
 
                 var summary: String?
@@ -267,9 +271,14 @@ public enum OutboxBackfillPlan {
                 var attachments: [Attachment] = []
                 if let imageKey = spec.imageKey {
                     if spec.imageIsArray, case let .array(images)? = frontmatter[imageKey] {
-                        attachments = images.compactMap { attachmentURL($0, siteBase: siteBase) }
+                        var descriptions: [String] = []
+                        if case let .array(texts)? = frontmatter["imageAlts"] { descriptions = texts }
+                        attachments = images.enumerated().compactMap { index, image in
+                            attachment(image, name: descriptions.indices.contains(index) ? descriptions[index] : nil, siteBase: siteBase)
+                        }
                     } else if let image = SocialPublishPlan.string(frontmatter[imageKey]) {
-                        attachments = [attachmentURL(image, siteBase: siteBase)].compactMap { $0 }
+                        let description = SocialPublishPlan.string(frontmatter["imageAlt"])
+                        attachments = [attachment(image, name: description, siteBase: siteBase)].compactMap { $0 }
                     }
                 }
 
@@ -300,9 +309,10 @@ public enum OutboxBackfillPlan {
         }
     }
 
-    private static func attachmentURL(_ raw: String, siteBase: URL) -> Attachment? {
+    private static func attachment(_ raw: String, name: String?, siteBase: URL) -> Attachment? {
         guard let url = URL(string: raw, relativeTo: siteBase)?.absoluteURL else { return nil }
-        return Attachment(url: url.absoluteString)
+        let name = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return Attachment(url: url.absoluteString, name: name.isEmpty ? nil : name)
     }
 
     /// Formats a rating without a trailing ".0" for whole numbers (`5` not `5.0`), but keeps a

@@ -146,12 +146,12 @@ public struct PageWeights: Sendable, Equatable {
             problem = "scripts/page-weight.ts printed something other than a page list"
             printed = result.stdout
         }
-        await logCenter.append(source: source, stream: .stderr, text: "page weights not updated: \(problem)")
+        await logCenter.append(source: source, level: .warn, text: "page weights not updated: \(problem)")
         for line in printed.prefix(maximumLoggedOutput).split(whereSeparator: \.isNewline) {
             await logCenter.append(source: source, stream: .stdout, text: String(line))
         }
         if printed.count > maximumLoggedOutput {
-            await logCenter.append(source: source, stream: .stderr, text: "the rest of the script's output was left out")
+            await logCenter.append(source: source, level: .warn, text: "the rest of the script's output was left out")
         }
         return nil
     }

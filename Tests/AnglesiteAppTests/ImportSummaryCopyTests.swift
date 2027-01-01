@@ -75,6 +75,18 @@ struct ImportSummaryCopyTests {
         #expect(alert.detail?.contains("status 404") == true)
     }
 
+    @Test("pages that the owner left on the old site are named, and a check that wasn't possible is said")
+    func switchedOffPages() {
+        var report = Self.report(writeProblems: [])
+        report.switchedOffPagesLeftOut = ["Old prices", "Test"]
+        #expect(ImportSummaryCopy.alert(for: report).text.hasSuffix("You left these on your old site: Old prices and Test."))
+        report.switchedOffPagesLeftOut = nil
+        report.switchedOffPagesUnknown = true
+        let alert = ImportSummaryCopy.alert(for: report)
+        #expect(alert.title == String(localized: "Import complete"))
+        #expect(alert.text.contains("look for them before you publish"))
+    }
+
     @Test("with no counts the text has no empty first line")
     func noCountsNoEmptyLine() {
         let problem = ImportProblem(sourceURL: "u", message: "m", kind: .postNotSaved)

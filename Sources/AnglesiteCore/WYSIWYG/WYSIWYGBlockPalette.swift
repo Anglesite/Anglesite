@@ -128,7 +128,7 @@ public enum WYSIWYGBlockPalette {
 
     private static let imageProps: [WYSIWYGPropDescriptor] = [
         .init(name: "src", label: "Source", kind: .text),
-        .init(name: "alt", label: "Alt Text", kind: .text),
+        .init(name: "alt", label: "Alt Text", kind: .imageDescription),
     ]
 
     /// The manifest's fields, or better ones for the template's own blocks: the manifest has no default
@@ -172,6 +172,7 @@ public enum WYSIWYGBlockPalette {
             .init(name: "title", label: "Title", kind: .text),
             .file(name: "poster", label: "Poster Picture", fileKind: .image),
             .file(name: "captions", label: "Captions File", fileKind: .captions),
+            .init(name: "captionsLanguage", label: "Captions Language", kind: .language),
         ],
         // #2944. The defaults are the ones of `Embed.astro` and `embed-frame.ts`.
         "Embed": [

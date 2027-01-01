@@ -23,6 +23,10 @@ public enum WYSIWYGPropEditorKind: String, Codable, Equatable, Sendable {
     case embedAddress
     /// When that service loads: as the visitor scrolls to it, or after they press a button.
     case embedLoading
+    /// A language, as its tag. Not set, it is the site's own.
+    case language
+    /// What an image shows, or that it is decoration (``ImageDescription``).
+    case imageDescription
 }
 
 /// One editable prop on a block kind, and how to render/commit it. `enumOptions` is only

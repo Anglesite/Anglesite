@@ -240,7 +240,7 @@ final class PreviewModel {
             pageModel = try await pageModelClient.fetch(path: path)
         } catch {
             await LogCenter.shared.append(
-                source: "wysiwyg", stream: .stderr,
+                source: "wysiwyg", level: .error,
                 text: "enterEditMode: get_page_model failed for \(path): \(error)")
             return // canvas stays nil — the Edit Page toggle simply doesn't turn on (see plan's design decision 4)
         }
@@ -319,7 +319,7 @@ final class PreviewModel {
             }.value
         } catch {
             await LogCenter.shared.append(
-                source: "wysiwyg", stream: .stderr, text: "couldn't read \(BlockManifest.fileName): \(error)")
+                source: "wysiwyg", level: .warn, text: "couldn't read \(BlockManifest.fileName): \(error)")
             return BlockManifest(blocks: [])
         }
     }

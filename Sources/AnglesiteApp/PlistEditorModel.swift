@@ -886,7 +886,7 @@ final class PlistEditorModel {
     private func logLoadFailure(file: String, error: any Error) {
         Task {
             await LogCenter.shared.append(
-                source: "settings", stream: .stderr,
+                source: "settings", level: .error,
                 text: "\(file) failed to load: \(error)")
         }
     }
@@ -1541,7 +1541,7 @@ final class PlistEditorModel {
                     domain: domain, recordID: old.id, type: old.type, name: old.name, content: old.content,
                     sourceDirectory: sourceDirectory) {
                     await LogCenter.shared.append(
-                        source: "mta-sts", stream: .stderr,
+                        source: "mta-sts", level: .warn,
                         text: "added \(change.record.name) but couldn't remove record \(old.id) (\(old.content)): \(error)")
                     mtaStsFailure = OwnerFacingCopy.failure(String(localized: "Anglesite added the new setting at \(change.record.name) but couldn't remove the old one. Mail servers ignore this setting while both are there. Click Publish DNS Records to try again."))
                     return
@@ -1673,7 +1673,7 @@ final class PlistEditorModel {
     /// show the Cloudflare-managed option," never a failure state worth reporting in this tab.
     private func resolvedBotPreferenceSyncZoneID() async -> String? {
         guard let siteURLString = DeployCoordinator.resolveSiteURL(siteDirectory: sourceDirectory),
-              let domain = URL(string: siteURLString)?.host else { return nil }
+              let domain = WebAddress(siteURLString)?.host else { return nil }
         guard let token = try? await cloudflareTokenForBotPreferenceSync(), !token.isEmpty else { return nil }
         return try? await reader.resolveZoneID(domain: domain, apiToken: token)
     }

@@ -66,7 +66,7 @@ public enum MicropubContentImport {
                 try? MicropubContentCommitter.writeSyncState(syncState, to: configDirectory)
             } catch {
                 await LogCenter.shared.append(
-                    source: "MicropubContentImport", stream: .stderr,
+                    source: "MicropubContentImport", level: .warn,
                     text: "Skipping \(relPath): \(error.localizedDescription)")
             }
         }
@@ -145,7 +145,7 @@ public enum MicropubContentImport {
         let dropped = unmappedFieldsWithValues(descriptor: descriptor, values: values)
         guard !dropped.isEmpty else { return }
         await LogCenter.shared.append(
-            source: "MicropubContentImport", stream: .stderr,
+            source: "MicropubContentImport", level: .warn,
             text:
                 "\(relPath): field(s) \(dropped.joined(separator: ", ")) have no Micropub wire "
                 + "mapping and will be dropped from the imported post")
@@ -166,7 +166,8 @@ public enum MicropubContentImport {
                 // `.objectArray` has no wire form at all, mapped or not.
                 return field.name
             }
-            guard descriptor.projections.rawMf2Property(forField: field.name) == nil else { return nil }
+            // A description goes out with its picture.
+            guard descriptor.projections.rawMf2Property(forField: field.kind.describedImageField ?? field.name) == nil else { return nil }
             guard MicropubComposerProjection.mf2Values(for: value, kind: field.kind) != nil else { return nil }
             return field.name
         }

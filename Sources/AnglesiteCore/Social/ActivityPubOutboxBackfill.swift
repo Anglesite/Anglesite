@@ -80,7 +80,7 @@ public struct ActivityPubOutboxBackfill: Sendable {
         let plan = OutboxBackfillPlan.build(projectRoot: siteDirectory, siteBase: siteBase, referenceDate: referenceDate)
         for file in plan.filesWithUnreadableDate {
             await LogCenter.shared.append(
-                source: "activitypub-backfill:\(siteID)", stream: .stderr,
+                source: "activitypub-backfill:\(siteID)", level: .warn,
                 text: "\(file) isn't in the outbox, because its date can't be read. Write the date like 2026-07-08"
             )
         }
@@ -110,7 +110,7 @@ public struct ActivityPubOutboxBackfill: Sendable {
             mayBeMoved: { renamedInFolders.contains(Self.folder(of: $0.sourceFile)) })
         for entry in possiblyMoved {
             await LogCenter.shared.append(
-                source: "activitypub-backfill:\(siteID)", stream: .stderr,
+                source: "activitypub-backfill:\(siteID)", level: .warn,
                 text: "\(entry.sourceFile) isn't sent to followers, because it can be an earlier post with a new name: the file of a post from around its date is gone"
             )
         }
@@ -121,7 +121,7 @@ public struct ActivityPubOutboxBackfill: Sendable {
             // Without the record, the next publish could send the same posts again.
             canSendToFollowers = false
             await LogCenter.shared.append(
-                source: "activitypub-backfill:\(siteID)", stream: .stderr,
+                source: "activitypub-backfill:\(siteID)", level: .warn,
                 text: "couldn't save the record of the outbox, so no new post goes to followers now: \(error)"
             )
         }
@@ -132,7 +132,7 @@ public struct ActivityPubOutboxBackfill: Sendable {
         // returns "no token provisioned yet", which is exactly the one "skip silently" case here.
         guard let token = try? secretStore.read(account: SecretAccounts.activityPubPublishToken(siteID: siteID)) else {
             await LogCenter.shared.append(
-                source: "activitypub-backfill:\(siteID)", stream: .stderr,
+                source: "activitypub-backfill:\(siteID)", level: .warn,
                 text: "skipped outbox backfill: no publish token provisioned"
             )
             return []
@@ -146,7 +146,7 @@ public struct ActivityPubOutboxBackfill: Sendable {
         guard !pending.isEmpty else { return [] }
         guard await confirmAddress() else {
             await LogCenter.shared.append(
-                source: "activitypub-backfill:\(siteID)", stream: .stderr,
+                source: "activitypub-backfill:\(siteID)", level: .warn,
                 text: "skipped outbox backfill: couldn't confirm that \(siteBase.absoluteString) still leads to this site — the next publish tries again"
             )
             return []
@@ -183,7 +183,7 @@ public struct ActivityPubOutboxBackfill: Sendable {
             } catch {
                 pending.removeAll(where: canBeStored)
                 await LogCenter.shared.append(
-                    source: "activitypub-backfill:\(siteID)", stream: .stderr,
+                    source: "activitypub-backfill:\(siteID)", level: .warn,
                     text: "couldn't check which new posts the outbox already has: \(error) — the next publish tries again"
                 )
             }
@@ -193,7 +193,7 @@ public struct ActivityPubOutboxBackfill: Sendable {
             let isNew = newPosts.contains(entry.canonicalURL.absoluteString)
             if isNew, await !isOnSite(entry.canonicalURL) {
                 await LogCenter.shared.append(
-                    source: "activitypub-backfill:\(siteID)", stream: .stderr,
+                    source: "activitypub-backfill:\(siteID)", level: .warn,
                     text: "\(entry.canonicalURL.absoluteString) isn't sent to followers yet, because its page isn't on the site — the next publish tries again"
                 )
                 continue
@@ -222,7 +222,7 @@ public struct ActivityPubOutboxBackfill: Sendable {
                         outcome = Outcome(canonicalURL: canonical, accepted: true, detail: nil)
                     } catch {
                         await LogCenter.shared.append(
-                            source: "activitypub-backfill:\(siteID)", stream: .stderr,
+                            source: "activitypub-backfill:\(siteID)", level: .warn,
                             text: "outbox accepted \(canonical) but the local ledger write failed: \(error) — this entry may be re-posted on the next run"
                         )
                         outcomes.append(Outcome(canonicalURL: canonical, accepted: true, detail: "ledger write failed: \(error)"))
@@ -242,7 +242,7 @@ public struct ActivityPubOutboxBackfill: Sendable {
             outcomes.append(outcome)
             await LogCenter.shared.append(
                 source: "activitypub-backfill:\(siteID)",
-                stream: outcome.accepted ? .stdout : .stderr,
+                level: outcome.accepted ? .info : .warn,
                 text: outcome.accepted
                     ? (isNew ? "sent to followers: \(canonical)" : "backfilled outbox entry: \(canonical)")
                     : "outbox backfill failed for \(canonical): \(outcome.detail ?? "unknown error")"
@@ -350,6 +350,7 @@ public struct ActivityPubOutboxBackfill: Sendable {
                 // Pixelfed refuses a post with a picture that has none.
                 let fileType = isNew ? URL(string: attachment.url).flatMap(StandardSiteImageBlob.mimeType) : nil
                 if let mediaType = attachment.mediaType ?? fileType { dict["mediaType"] = mediaType }
+                if let name = attachment.name { dict["name"] = name }
                 return dict
             }
         }

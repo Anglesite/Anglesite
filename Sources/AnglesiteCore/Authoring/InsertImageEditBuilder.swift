@@ -13,14 +13,19 @@ public enum InsertImageEditBuilder {
 
     /// Builds the `insert-image` message. No `selector` — the op always targets the page's
     /// content root, resolved server-side (see `EditMessage.Op.insertImage`'s doc comment).
+    ///
+    /// An image with no description is sent as `alt: null`. A sidecar from before it knew that value
+    /// writes `alt=""` for it, as it did for every image.
     public static func message(
         id: String = UUID().uuidString,
         path: String,
         filename: String,
         mimeType: String,
-        dataURL: String
+        dataURL: String,
+        description: ImageDescription = .notWritten
     ) -> EditMessage {
-        EditMessage(
+        let alt: JSONValue = if case .string(let text) = description.alt { .string(text) } else { .null }
+        return EditMessage(
             id: id,
             path: path,
             op: EditMessage.Op.insertImage,
@@ -28,6 +33,7 @@ public enum InsertImageEditBuilder {
                 "filename": .string(filename),
                 "mimeType": .string(mimeType),
                 "dataURL": .string(dataURL),
+                "alt": alt,
             ])
         )
     }

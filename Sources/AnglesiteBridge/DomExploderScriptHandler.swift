@@ -45,9 +45,9 @@ public final class DomExploderScriptHandler: NSObject, WKScriptMessageHandler {
         case .state(let open):
             onStateChange(open)
         case .pick(let line):
-            await logCenter.append(source: Self.logSource, stream: .stdout, text: line)
+            await logCenter.append(source: Self.logSource, level: .info, text: line)
         case nil:
-            await logCenter.append(source: Self.logSource, stream: .stderr, text: "dropped a message the app could not read")
+            await logCenter.append(source: Self.logSource, level: .warn, text: "dropped a message the app could not read")
         }
     }
 }

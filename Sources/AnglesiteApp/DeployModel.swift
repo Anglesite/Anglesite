@@ -674,7 +674,7 @@ final class DeployModel {
             return .notReady(.signInMissing)
         case .needsUserInteraction:
             await logCenter.append(
-                source: "deploy:\(siteID)", stream: .stderr,
+                source: "deploy:\(siteID)", level: .warn,
                 text: "Background publish skipped: reading the Cloudflare sign-in from the keychain would need your permission. Choose Publish to grant it once.")
             return .notReady(.keychainNeedsPermission)
         }
@@ -723,7 +723,7 @@ final class DeployModel {
         // A deploy parked on a prompt (a Worker rename, a handle change, domain drift)
         // would run when the owner answers it and replace the version gone back to (#1076).
         guard !awaitingUserAction else {
-            await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: a publish is waiting for an answer to its question")
+            await logCenter.append(source: source, level: .error, text: "couldn't go back: a publish is waiting for an answer to its question")
             return .failed
         }
         isGoingBack = true
@@ -733,27 +733,27 @@ final class DeployModel {
         let deadline = ContinuousClock.now + .seconds(15 * 60)
         while isPublishRunning || isSharingDraft {
             guard ContinuousClock.now < deadline, !Task.isCancelled else {
-                await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: the publish already running didn't finish")
+                await logCenter.append(source: source, level: .error, text: "couldn't go back: the publish already running didn't finish")
                 return .failed
             }
             try? await Task.sleep(for: .milliseconds(500))
         }
         guard !awaitingUserAction else {
-            await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: a publish is waiting for an answer to its question")
+            await logCenter.append(source: source, level: .error, text: "couldn't go back: a publish is waiting for an answer to its question")
             return .failed
         }
         guard let target = command.target(for: siteDirectory) as? CloudflareDeployTarget else {
-            await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: this site doesn't publish to Cloudflare")
+            await logCenter.append(source: source, level: .error, text: "couldn't go back: this site doesn't publish to Cloudflare")
             return .notRestorable
         }
         let token: String?
         do {
             token = try await target.tokenSource()
         } catch CloudflareOAuthError.refreshUnavailable(let why) {
-            await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: renewing the Cloudflare sign-in failed: \(why)")
+            await logCenter.append(source: source, level: .error, text: "couldn't go back: renewing the Cloudflare sign-in failed: \(why)")
             return .offline
         } catch {
-            await logCenter.append(source: source, stream: .stderr, text: "couldn't go back: reading the Cloudflare sign-in failed: \(error)")
+            await logCenter.append(source: source, level: .error, text: "couldn't go back: reading the Cloudflare sign-in failed: \(error)")
             token = nil
         }
         guard let token else { return .signInNeeded }
@@ -791,7 +791,7 @@ final class DeployModel {
                 settings: try await SiteConfigStore(configDirectory: configDirectory).load(),
                 catalog: await workerCatalog(), issuesEnabled: AppSettings.shared.tracksWorkerIssues)
         } catch {
-            await logCenter.append(source: source, stream: .stderr, text: "couldn't read which routes the site's Worker serves: \(error)")
+            await logCenter.append(source: source, level: .warn, text: "couldn't read which routes the site's Worker serves: \(error)")
             return nil
         }
     }
@@ -994,7 +994,7 @@ final class DeployModel {
             try LicensingStore(sourceDirectory: pending.siteDirectory).choose(license)
         } catch {
             await logCenter.append(
-                source: "license-gate:\(pending.siteID)", stream: .stderr,
+                source: "license-gate:\(pending.siteID)", level: .error,
                 text: "Saving the content license failed: \(error)")
             licenseGateError = LicenseGateSheetView.saveFailure(error)
             return
@@ -1021,7 +1021,7 @@ final class DeployModel {
             try await EmDashDeployTarget.recordWorkersPlan(paid: paid, configDirectory: pending.configDirectory)
         } catch {
             await logCenter.append(
-                source: "deploy:\(pending.siteID)", stream: .stderr,
+                source: "deploy:\(pending.siteID)", level: .error,
                 text: "Saving the Cloudflare plan answer failed: \(error)")
             workersPlanQuestionError = OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't save your answer."),
@@ -1147,7 +1147,7 @@ final class DeployModel {
             return .offer(offer)
         } catch {
             await logCenter.append(
-                source: "deploy:\(siteID)", stream: .stderr, text: "Reading the Worker \(name) failed: \(error)")
+                source: "deploy:\(siteID)", level: .warn, text: "Reading the Worker \(name) failed: \(error)")
             return .unreadable(name: name)
         }
     }
