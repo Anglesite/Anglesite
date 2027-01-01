@@ -62,14 +62,9 @@ struct TranslationDraftSheet: View {
             supported = await Self.supportedLanguages()
         }
         .translationTask(configuration) { session in
-            // The session belongs to this view and is used only here, on the main actor.
+            // The session belongs to this view, and this is its only use.
             nonisolated(unsafe) let session = session
-            await model.translate { texts in
-                let requests = texts.map { TranslationSession.Request(sourceText: Self.withKeptWords($0)) }
-                return try await session.translations(from: requests).map {
-                    $0.attributedTargetText ?? AttributedString($0.targetText)
-                }
-            }
+            await model.translate { try await Self.translations(of: $0, with: session) }
         }
         .onChange(of: model.rows) { model.textDidChange() }
         .confirmationDialog("Discard this draft?", isPresented: $isConfirmingDiscard) {
@@ -85,8 +80,19 @@ struct TranslationDraftSheet: View {
         await LanguageAvailability(preferredStrategy: .highFidelity).supportedLanguages.map(\.minimalIdentifier)
     }
 
+    /// The translations of `texts`. The requests and answers of the system aren't sendable, so both are
+    /// made and read here, away from the main actor.
+    @concurrent private nonisolated static func translations(
+        of texts: [AttributedString], with session: TranslationSession
+    ) async throws -> [AttributedString] {
+        let requests = texts.map { TranslationSession.Request(sourceText: withKeptWords($0)) }
+        return try await session.translations(from: requests).map {
+            $0.attributedTargetText ?? AttributedString($0.targetText)
+        }
+    }
+
     /// `text` with the words that stay as they are, such as code, marked for the translator.
-    private static func withKeptWords(_ text: AttributedString) -> AttributedString {
+    private nonisolated static func withKeptWords(_ text: AttributedString) -> AttributedString {
         var text = text
         for (link, range) in text.runs[\.link] where link?.scheme == PageTranslator.keptScheme {
             text[range].skipsTranslation = true
