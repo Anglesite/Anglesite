@@ -54,7 +54,7 @@ jobs:
           Set-Content text.txt 'text'
           New-Item -ItemType Directory photos | Out-Null
           $random = [Random]::new(1)
-          foreach ($n in 1..2000) { $bytes = [byte[]]::new(100000); $random.NextBytes($bytes); [IO.File]::WriteAllBytes("$PWD\photos\$n.jpg", $bytes) }
+          foreach ($n in 1..2000) { $bytes = [byte[]]::new(1073741); $random.NextBytes($bytes); [IO.File]::WriteAllBytes("$PWD\photos\$n.jpg", $bytes) }
           foreach ($n in 1..2000) { Set-Content "photos\$n.txt" "text $n" }
           git add -A; git commit -qm site
           Set-Location $env:GITHUB_WORKSPACE

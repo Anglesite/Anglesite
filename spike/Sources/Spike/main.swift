@@ -16,22 +16,9 @@ let clock = ContinuousClock()
 }
 print("missing", try WslMachine.missingParts())
 let machine = try timed("machine") { try WslMachine(name: "Spike", storage: work.appending(path: "storage"), processors: 4, memoryMB: 4096) }
-// An old image, and its deletion.
-print("images", try machine.images())
-do { try timed("small image") { try machine.pull("public.ecr.aws/docker/library/busybox:1.37") { _, _ in true } } } catch { print("busybox:", error) }
-let old = try machine.images()
-print("images", old)
-for id in old { do { try machine.deleteImage(id); print("deleted", id) } catch { print("delete:", error) } }
-print("images", try machine.images())
-do { _ = try timed("cancelled pull") { try machine.pull(image) { _, _ in false } } } catch { print("cancelled pull:", error) }
 try timed("pull") { try machine.pull(image) { _, _ in true } }
-
 try machine.createDisk("site", gigabytes: 64)
-do { try machine.createDisk("site", gigabytes: 64) } catch { print("second disk:", error) }
-do { try machine.deleteContainer(named: "nope") } catch { print("no container:", error) }
 let settings = WslMachine.ContainerSettings(name: "site", image: image, share: (work.appending(path: "site"), "/run/source"), disk: ("site", "/workspace"), ports: [(45321, 4321)])
-var wrong = settings; wrong.disk.name = "nope"; wrong.name = "wrong"
-do { try machine.startContainer(wrong).stopAndDelete(); print("a missing disk is no failure") } catch { print("missing disk:", error) }
 let container = try machine.startContainer(settings)
 
 func wait(_ process: GuestProcess, seconds: Double) -> Int32? {
@@ -43,41 +30,39 @@ func wait(_ process: GuestProcess, seconds: Double) -> Int32? {
     let process = try container.start(["sh", "-c", command], keepsOutput: false) { line, _ in print("  | \(line)") }
     return wait(process, seconds: seconds)
 }
-for (name, signal) in [("TERM", WSLC_SIGNAL_SIGTERM), ("KILL", WSLC_SIGNAL_SIGKILL)] {
-    for argv in [["sleep", "30"], ["sh", "-c", "sleep 30; echo end"]] {
-        let process = try container.start(argv, keepsOutput: false) { line, _ in print("  > \(line)") }
-        Thread.sleep(forTimeInterval: 1)
-        var pid: UInt32 = 0
-        let gotPid = WslcGetProcessPid(process.handle!, &pid)
-        try run("ps -eo pid,ppid,pgid,sid,args 2>/dev/null | grep -v ps || for p in /proc/[0-9]*; do echo $p $(tr '\\0' ' ' < $p/cmdline); done")
-        let result = WslcSignalProcess(process.handle!, signal)
-        print("\(name) \(argv): pid \(pid) (\(gotPid)), result 0x\(String(UInt32(bitPattern: result), radix: 16)), exit \(String(describing: wait(process, seconds: 3)))")
-        var state = WSLC_PROCESS_STATE_UNKNOWN
-        _ = WslcGetProcessState(process.handle!, &state)
-        print("state", state.rawValue)
-    }
-}
-// Input through pipes.
-let input = try container.start(["sh", "-c", "while read l; do echo got $l; done; echo over"], keepsOutput: false, takesInput: true) { line, _ in print("  < \(line)") }
-try input.write(Data("one\ntwo\n".utf8)); Thread.sleep(forTimeInterval: 1)
-print("input kill 0x\(String(UInt32(bitPattern: WslcSignalProcess(input.handle!, WSLC_SIGNAL_SIGKILL)), radix: 16)) exit \(String(describing: wait(input, seconds: 3)))")
-
 // Why a fetch from the share takes ten seconds.
-let git = "export HOME=/root; cd /workspace/site; git config --global --add safe.directory '*'; "
-try timed("clone") { try run("git config --global --add safe.directory '*'; git clone -q /run/source /workspace/site") }
-try timed("fetch, nothing new") { try run(git + "GIT_TRACE2_PERF=1 git fetch -q origin 2>&1 | grep -E 'region_leave|child_exit|atexit|data' | cut -c40-220") }
-func commit(_ n: Int) throws {
+
+func host(_ command: String) throws {
+    print("host: \(command)")
     let process = Process()
     process.executableURL = URL(filePath: #"C:\Program Files\Git\bin\sh.exe"#)
-    process.arguments = ["-c", "echo \(n) >> text.txt && git commit -qam change"]
+    process.arguments = ["-c", command]
     process.currentDirectoryURL = work.appending(path: "site")
-    try process.run(); process.waitUntilExit()
+    try timed("host") { try process.run(); process.waitUntilExit() }
 }
-try commit(1)
-try timed("fetch, one commit") { try run(git + "GIT_TRACE2_PERF=1 git fetch -q origin 2>&1 | grep -E 'region_leave|child_exit|atexit|data' | cut -c40-220") }
-try commit(2)
-try timed("pull") { try run(git + "GIT_TRACE2_PERF=1 git pull -q --ff-only 2>&1 | grep -E 'region_leave|child_exit|atexit' | cut -c40-220") }
-try timed("ls of the objects") { try run("find /run/source/.git/objects -type f | wc -l") }
-try timed("status") { try run(git + "git status --porcelain | head -3") }
+let git = "export HOME=/root; cd /workspace/site; "
+let trace = "GIT_TRACE2_PERF=1 git fetch -q origin 2>&1 | grep -E 'region_leave|child_exit|atexit|data|start' | cut -c25-220"
+func fetches(_ name: String) throws {
+    try timed("\(name): fetch 1") { try run(git + trace) }
+    try timed("\(name): fetch 2") { try run(git + "git fetch -q origin") }
+    try timed("\(name): merge") { try run(git + "git merge -q --ff-only @{u}") }
+}
+try host("git count-objects -v")
+try timed("clone") { try run("export HOME=/root; git config --global --add safe.directory '*'; git clone -q /run/source /workspace/site") }
+try run(git + "git --version; git count-objects -v; df -h /workspace; mount | grep -E 'source|workspace'; nproc; cat /proc/meminfo | head -3")
+try fetches("loose")
+try host("echo 1 >> text.txt && GIT_TRACE=1 git commit -qam change; git count-objects -v")
+try fetches("after a commit")
+try run(git + "git count-objects -v")
+try host("git clone -q --shared --no-checkout . ../other; cd ../other; git config user.name t; git config user.email t@example.invalid; git reset -q; git checkout -q -- text.txt; echo 2 >> text.txt; git commit -q -m more -- text.txt; cd ../site; GIT_TRACE=1 git pull -q --ff-only ../other main; git count-objects -v")
+try fetches("after a pull")
+try host("git gc -q; git count-objects -v; ls -l .git/objects/pack; echo 3 >> text.txt; git commit -qam change")
+try fetches("one pack")
+try run("git config --global core.packedGitWindowSize 1m")
+try fetches("one pack, small window")
+try timed("read the pack") { try run("cat /run/source/.git/objects/pack/*.pack | wc -c") }
+try fetches("one pack in memory")
+try run("git config --global --unset core.packedGitWindowSize")
+try fetches("one pack in memory, big window")
 try container.stopAndDelete()
 try machine.stop()

@@ -1,4 +1,5 @@
 #if os(Windows)
+import AnglesiteCore
 import CWslc
 import Foundation
 import Synchronization
@@ -29,14 +30,15 @@ final class WslContainer: @unchecked Sendable {
         try wslc("describe the process") { WslcInitProcessSettings(settings) }
         try wslc("set the command") { WslcSetProcessSettingsCmdLine(settings, arena.list(argv), argv.count) }
         try wslc("set the folder") { WslcSetProcessSettingsWorkingDirectory(settings, arena.ansi(workingDirectory)) }
-        if !environment.isEmpty {
-            let variables = environment.map { "\($0.key)=\($0.value)" }.sorted()
-            try wslc("set the environment") {
-                WslcSetProcessSettingsEnvVariables(settings, arena.list(variables), variables.count)
-            }
+        let mark = "ANGLESITE_PROCESS=\(UUID().uuidString)"
+        let variables = environment.map { "\($0.key)=\($0.value)" }.sorted() + [mark]
+        try wslc("set the environment") {
+            WslcSetProcessSettingsEnvVariables(settings, arena.list(variables), variables.count)
         }
 
-        let process = GuestProcess(keepsOutput: keepsOutput, onLine: onLine)
+        let process = GuestProcess(keepsOutput: keepsOutput, onLine: onLine) { [weak self] in
+            _ = try? self?.start(["sh", "-c", Self.killScript, "kill", mark], keepsOutput: false) { _, _ in }
+        }
         var new: WslcProcess?
         if takesInput {
             // With callbacks for the output, the API keeps the input too. So read and write its pipes here.
@@ -53,6 +55,19 @@ final class WslContainer: @unchecked Sendable {
         process.whenEnded { [weak self] in _ = self?.running.withLock { $0.removeValue(forKey: ObjectIdentifier(process)) } }
         return process
     }
+
+    /// Kills each process that has the mark `$1` in its environment. The API can signal a container, but
+    /// not a process in it (`WslcSignalProcess` answers "not supported"). A process gives its
+    /// environment to the ones that it starts, so this finds these too. It looks again until there are
+    /// none, because one can start while it looks.
+    private static let killScript = """
+        for try in 1 2 3 4 5 6 7 8 9 10; do
+          found=$(grep -lsxzF "$1" /proc/[0-9]*/environ | cut -d/ -f3)
+          [ -n "$found" ] || break
+          kill -KILL $found 2>/dev/null
+          sleep 0.1
+        done
+        """
 
     /// Stops the container with everything in it. What is on the site's disk stays.
     func stopAndDelete() throws {
@@ -83,12 +98,16 @@ final class GuestProcess: @unchecked Sendable {
     private let inputOrder = Mutex(())
     private let keepsOutput: Bool
     private let onLine: @Sendable (String, LogCenter.Stream) -> Void
+    private let killAll: @Sendable () -> Void
     /// Set once, before anyone else has this process.
-    var handle: WslcProcess?
+    private var handle: WslcProcess?
     private var input: HANDLE?
 
-    init(keepsOutput: Bool, onLine: @escaping @Sendable (String, LogCenter.Stream) -> Void) {
-        (self.keepsOutput, self.onLine) = (keepsOutput, onLine)
+    init(
+        keepsOutput: Bool, onLine: @escaping @Sendable (String, LogCenter.Stream) -> Void,
+        killAll: @escaping @Sendable () -> Void
+    ) {
+        (self.keepsOutput, self.onLine, self.killAll) = (keepsOutput, onLine, killAll)
     }
 
     deinit {
@@ -195,8 +214,9 @@ final class GuestProcess: @unchecked Sendable {
         }
     }
 
+    /// Kills the process and what it started. It doesn't wait for the end.
     func kill() {
-        if exitCode == nil, let handle { _ = WslcSignalProcess(handle, WSLC_SIGNAL_SIGKILL) }
+        if exitCode == nil { DispatchQueue.global().async(execute: killAll) }
     }
 
     /// Calls `action` after the end, at once when the process has ended already.

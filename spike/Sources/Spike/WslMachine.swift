@@ -1,4 +1,5 @@
 #if os(Windows)
+import AnglesiteCore
 import CWslc
 import Foundation
 import Synchronization
@@ -100,14 +101,17 @@ final class WslMachine: @unchecked Sendable {
         try wslc("delete an old image") { message in id.withCString { WslcDeleteSessionImage(session, $0, message) } }
     }
 
-    /// Makes a disk with the name `name`, which grows with what is on it.
+    /// Makes a disk with the name `name`, which grows with what is on it. When it is there already, this
+    /// does nothing.
     func createDisk(_ name: String, gigabytes: UInt64) throws {
         let arena = WslcArena()
         var options = WslcVhdRequirements()
         options.name = arena.ansi(name)
         options.sizeBytes = gigabytes << 30
         options.type = WSLC_VHD_TYPE_DYNAMIC
-        try wslc("make the site's disk") { WslcCreateSessionVhdVolume(session, &options, $0) }
+        do {
+            try wslc("make the site's disk") { WslcCreateSessionVhdVolume(session, &options, $0) }
+        } catch let failure as WslcFailure where failure.code == WslcFailure.alreadyExists {}
     }
 
     // MARK: Containers
