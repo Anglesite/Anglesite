@@ -19,7 +19,12 @@ struct ElementStyleModelTests {
                    {"selector":".ang-1a2b3c","media":null,"span":[10,19],"declarations":[{"property":"top","value":"1px","span":[0,1]}]}],
          "clientScript":null}
         """
-        controller.nodeSourceClient = ComponentModelClient(toolCaller: { name, _ in
+        var change: Op?
+        controller.nodeSourceClient = ComponentModelClient(toolCaller: { @MainActor name, _ in
+            if let op = change {
+                change = nil
+                _ = await controller.submit(op)
+            }
             let markup = try JSONEncoder().encode(["markup": #"<h1 class="ang-1a2b3c">Hello</h1>"#])
             let text = name == "get_node_source" ? String(decoding: markup, as: UTF8.self) : source
             return MCPClient.ToolCallResult(content: [.init(type: "text", text: text)], isError: false)
@@ -35,6 +40,12 @@ struct ElementStyleModelTests {
         await model.load()
         #expect(model.canStyle == true)
         #expect(model.sections?.sections(usual: []).flatMap(\.rows).map(\.id) == ["top"])
+
+        // The page changes while the model reads it, and until the next load the tab stays as it is.
+        change = .setProp(blockId: "n1", propName: "title", value: .string("Hi"), previousValue: .null)
+        await model.load()
+        #expect(model.pageVersion != "v0")
+        #expect(model.canStyle == true)
 
         // The page's browser says what CSS it has, and a value that it refuses does not go to the page.
         browser.reply = ["top"]
