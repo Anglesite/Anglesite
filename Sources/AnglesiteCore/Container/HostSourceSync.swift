@@ -37,12 +37,15 @@ public enum HostSourceSync {
         public var committed: String?
         /// The site's `.gitignore` excludes it.
         public var ignored: Bool
+        /// The editor has newer work in it than the host got.
+        public var isBusy: Bool
 
-        public init(path: String, current: String?, committed: String?, ignored: Bool = false) {
+        public init(path: String, current: String?, committed: String?, ignored: Bool = false, isBusy: Bool = false) {
             self.path = path
             self.current = current
             self.committed = committed
             self.ignored = ignored
+            self.isBusy = isBusy
         }
     }
 
@@ -166,14 +169,40 @@ public enum HostSourceSync {
         return resolved == resolvedRoot || resolved.hasPrefix(resolvedRoot.hasSuffix("/") ? resolvedRoot : resolvedRoot + "/")
     }
 
+    // MARK: - The editor's work
+
+    /// A shell function that says whether the editor has newer work in a file than the host got: an edit
+    /// that the host doesn't have yet, or a version that no edit has recorded yet. The second is usual
+    /// for a moment after Undo, whose version can be one that the host had before.
+    ///
+    /// The editor records each edit on `anglesite/edits`. `$saved` is the last one that the host got, and
+    /// `refs/anglesite/shown` the last one when the guest took the host's commits.
+    private static let isBusy = """
+    edits=$(git rev-parse -q --verify refs/heads/anglesite/edits)
+    shown=$(git rev-parse -q --verify refs/anglesite/shown)
+    edited() { [ -n "$(git --literal-pathspecs log -1 --format=%H "$edits" ^HEAD ${2:+"^$2"} -- "$1" 2>/dev/null)" ]; }
+    busy() {
+      [ -n "$edits" ] || return 1
+      edited "$1" "$saved" && return 0
+      edited "$1" "$shown" && [ "$(git hash-object -- "$1" 2>/dev/null)" != "$(git rev-parse -q --verify "$edits:$1")" ]
+    }
+    """
+
     // MARK: - Probe
 
     /// `argv` for the probe. Prints NUL-terminated records: first `ahead <n> behind <m>` — the
     /// guest's commits not on the host's branch (`origin`, the read-only host share) and the host's
-    /// commits not in the guest — then one per path: `<current|->\t<committed|->\t<0|1 ignored>\t<path>`.
+    /// commits not in the guest — then one per path: `<current|->\t<committed|->\t<state>\t<path>`, whose
+    /// state is 1 for an ignored file, 2 for one with newer work of the editor, and 0 for others.
     /// A failed `git fetch` still reports on stderr.
-    public static func probeArgv(paths: [String]) -> [String] {
+    ///
+    /// - Parameters:
+    ///   - paths: The files to report.
+    ///   - lastSaved: The editor's last commit that the host got.
+    public static func probeArgv(paths: [String], lastSaved: String? = nil) -> [String] {
         let script = """
+        saved=$1; shift
+        \(isBusy)
         git fetch -q origin || true
         upstream=$(git rev-parse -q --verify '@{u}' 2>/dev/null)
         ahead=0; behind=0
@@ -185,11 +214,11 @@ public enum HostSourceSync {
         for p in "$@"; do
           if [ -f "$p" ] && [ ! -L "$p" ]; then c=$(sha256sum < "$p" | cut -d' ' -f1); else c=-; fi
           if git cat-file -e "HEAD:$p" 2>/dev/null; then h=$(git show "HEAD:$p" | sha256sum | cut -d' ' -f1); else h=-; fi
-          if git check-ignore -q -- "$p" 2>/dev/null; then i=1; else i=0; fi
+          if git check-ignore -q -- "$p" 2>/dev/null; then i=1; elif busy "$p"; then i=2; else i=0; fi
           printf '%s\\t%s\\t%s\\t%s\\0' "$c" "$h" "$i" "$p"
         done
         """
-        return ["sh", "-c", script, "anglesite-sync-probe"] + paths
+        return ["sh", "-c", script, "anglesite-sync-probe", lastSaved ?? ""] + paths
     }
 
     /// Parses the probe's stdout. `nil` if it isn't the probe's output at all.
@@ -209,7 +238,7 @@ public enum HostSourceSync {
                 path: fields[3],
                 current: fields[0] == "-" ? nil : fields[0],
                 committed: fields[1] == "-" ? nil : fields[1],
-                ignored: fields[2] == "1"))
+                ignored: fields[2] == "1", isBusy: fields[2] == "2"))
         }
         return (ahead, behind, files)
     }
@@ -228,10 +257,17 @@ public enum HostSourceSync {
     ///   file is restored from `HEAD`; one that can't be fails the whole step rather than being deleted.
     ///
     /// Prints the path of each of these files, NUL-terminated, even when the fast-forward then fails. It
-    /// changes no file when git would refuse the fast-forward over other files.
-    public static func catchUpArgv(lastSynced: [String: String]) -> [String] {
+    /// changes no file when git would refuse the fast-forward over other files, or when the editor has newer
+    /// work in one of them.
+    ///
+    /// - Parameters:
+    ///   - lastSynced: What this sync last wrote in the guest, by path.
+    ///   - lastSaved: The editor's last commit that the host got.
+    public static func catchUpArgv(lastSynced: [String: String], lastSaved: String? = nil) -> [String] {
         let script = """
+        export saved=$1; shift
         git fetch -q origin || exit 1
+        edits=$(git rev-parse -q --verify refs/heads/anglesite/edits)
         own=$(git rev-parse --git-dir)/anglesite-sync-own
         hosts=$(git rev-parse --git-dir)/anglesite-sync-hosts
         trap 'rm -f "$own" "$hosts"' EXIT
@@ -246,16 +282,22 @@ public enum HostSourceSync {
           s=
         done > "$own"
         git log -m --format= --name-only --no-renames -z 'HEAD..@{u}' | sort -zu | xargs -0 -r sh -c '
+          \(isBusy)
           own=$1; hosts=$2; shift 2
           for p in "$@"; do
             [ -n "$p" ] || continue
+            now=$(git hash-object -- "$p" 2>/dev/null)
+            if [ "$now" != "$(git rev-parse -q --verify "@{u}:$p")" ] && busy "$p"; then
+              echo "the editor still works on $p" >&2
+              exit 1
+            fi
             if git cat-file -e "HEAD:$p" 2>/dev/null; then
               git --literal-pathspecs diff --quiet HEAD -- "$p" && continue
             else
               [ -e "$p" ] || continue
             fi
-            if [ -f "$p" ] && git --literal-pathspecs log -m --format= --raw --no-abbrev --no-renames "HEAD..@{u}" -- "$p" \
-              | cut -d" " -f4 | grep -Fxq -e "$(git hash-object -- "$p")"; then
+            if [ -n "$now" ] && git --literal-pathspecs log -m --format= --raw --no-abbrev --no-renames "HEAD..@{u}" -- "$p" \
+              | cut -d" " -f4 | grep -Fxq -e "$now"; then
               printf "%s\\0" "$p" >> "$hosts"
               continue
             fi
@@ -289,9 +331,10 @@ public enum HostSourceSync {
           printf '%s\\0' "$p"
         done
         git merge --ff-only -q '@{u}' || { git reset -q; exit 1; }
+        [ -z "$edits" ] || git update-ref refs/anglesite/shown "$edits"
         """
         let pairs = lastSynced.sorted { $0.key < $1.key }.flatMap { [$0.value, $0.key] }
-        return ["sh", "-c", script, "anglesite-sync-catch-up"] + pairs
+        return ["sh", "-c", script, "anglesite-sync-catch-up", lastSaved ?? ""] + pairs
     }
 
     /// The restored paths a catch-up printed, whether or not it then succeeded.
@@ -320,6 +363,7 @@ public enum HostSourceSync {
             if let contents, contents.count > maxFileBytes { return .tooLarge(path: path) }
             let hostHash = contents.map(sha256)
             if hostHash == state.current { return .unchanged(path: path) }
+            if state.isBusy { return .conflict(path: path) }
             let synced = lastSynced[path]
             let untouched = state.current == state.committed
                 || (state.current != nil && state.current == synced)
@@ -406,10 +450,12 @@ public enum HostSourceSync {
     /// Runs one sync for `paths` (from ``relevantPaths(in:sourceDirectory:)``). `exec` runs an
     /// `argv` in the guest working copy, as `LocalContainerControl.exec` does. A failure of the
     /// probe itself throws; a failure writing one file is recorded and the rest still go ahead.
+    /// `lastSaved` is the editor's last commit that the host got.
     public static func run(
         paths: [String],
         sourceDirectory: URL,
         lastSynced: [String: String],
+        lastSaved: String? = nil,
         exec: ([String]) async throws -> ContainerExecResult
     ) async throws -> Outcome {
         var outcome = Outcome()
@@ -417,7 +463,7 @@ public enum HostSourceSync {
         guard !paths.isEmpty else { return outcome }
 
         var paths = paths
-        var parsed = try await probe(paths, exec: exec)
+        var parsed = try await probe(paths, lastSaved: lastSaved, exec: exec)
         guard parsed.ahead == 0 else {
             outcome.skippedUnsavedGuestWork = true
             return outcome
@@ -426,7 +472,7 @@ public enum HostSourceSync {
             // The host has commits the guest doesn't (a `git pull`, a commit made in VS Code).
             let result: ContainerExecResult
             do {
-                result = try await exec(catchUpArgv(lastSynced: outcome.lastSynced))
+                result = try await exec(catchUpArgv(lastSynced: outcome.lastSynced, lastSaved: lastSaved))
             } catch {
                 result = ContainerExecResult(exitCode: -1, stdout: "", stderr: "\(error)")
             }
@@ -441,7 +487,7 @@ public enum HostSourceSync {
                 outcome.catchUpFailure = detail.isEmpty ? "exit \(result.exitCode)" : detail
             }
             paths = Array(Set(paths).union(restored)).sorted()
-            parsed = try await probe(paths, exec: exec)
+            parsed = try await probe(paths, lastSaved: lastSaved, exec: exec)
         }
 
         let host = paths.map { readHostFile($0, sourceDirectory: sourceDirectory) }
@@ -486,9 +532,9 @@ public enum HostSourceSync {
     }
 
     private static func probe(
-        _ paths: [String], exec: ([String]) async throws -> ContainerExecResult
+        _ paths: [String], lastSaved: String?, exec: ([String]) async throws -> ContainerExecResult
     ) async throws -> (ahead: Int, behind: Int, files: [GuestFileState]) {
-        let result = try await exec(probeArgv(paths: paths))
+        let result = try await exec(probeArgv(paths: paths, lastSaved: lastSaved))
         guard result.exitCode == 0, let parsed = parseProbe(result.stdout) else {
             throw ProbeError(exitCode: result.exitCode, detail: result.stderr)
         }

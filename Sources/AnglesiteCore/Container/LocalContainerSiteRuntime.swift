@@ -38,6 +38,8 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
     /// differs from its `HEAD` only because of an earlier sync still counts as untouched. Reset on
     /// every boot, when the guest is cloned fresh.
     private var hostSyncHashes: [String: String] = [:]
+    /// The editor's last commit in the guest that the host got, or set aside.
+    private var lastSavedEdit: String?
     /// Paths a host sync skipped because the guest had editor work not yet saved back (#2242).
     /// Retried with every later batch, and after `persistEdit`/`syncFromHost` succeed.
     private var pendingHostPaths: Set<String> = []
@@ -330,6 +332,8 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
                 onLog: { line, stream in Task { await logCenter.append(source: source, stream: stream, text: line) } },
                 importBundle: importBundle
             )
+            guard stateMachine.isCurrent(expectedGeneration) else { return }
+            lastSavedEdit = commit
             // Outside edits held back while this editor work was unsaved can go through now.
             if !pendingHostPaths.isEmpty {
                 await copyHostPaths(Array(pendingHostPaths), siteID: siteID, sourceDirectory: siteDirectory)
@@ -340,6 +344,7 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
             }
             let error = SiteRuntimePersistenceError.setAside(paths: paths, reason: reason)
             await logCenter.append(source: source, level: .error, text: "edit \(commit) set aside: \(error.localizedDescription)")
+            lastSavedEdit = commit
             // The guest's copies are back at its HEAD; show the host's versions of them now.
             let toCopy = Set(paths).union(pendingHostPaths)
             if !toCopy.isEmpty {
@@ -389,7 +394,7 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
             // them as local changes, and this sync gates publishing (#1959).
             result = try await control.exec(
                 siteID: siteID,
-                argv: HostSourceSync.catchUpArgv(lastSynced: hostSyncHashes),
+                argv: HostSourceSync.catchUpArgv(lastSynced: hostSyncHashes, lastSaved: lastSavedEdit),
                 environment: [:],
                 workingDirectory: HostSourceSync.guestWorkingDirectory,
                 onOutput: { line, stream in
@@ -657,6 +662,7 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
         // guest so the preview shows them (#2242).
         stopFileWatcher()  // defensive: never orphan a running watcher if called while one is active
         hostSyncHashes = [:]
+        lastSavedEdit = nil
         pendingHostPaths = []
         let watcher = makeFileWatcher()
         do {
@@ -744,7 +750,7 @@ public actor LocalContainerSiteRuntime: SiteRuntime, SiteRuntimeContainerCapabil
         let outcome: HostSourceSync.Outcome
         do {
             outcome = try await HostSourceSync.run(
-                paths: paths.sorted(), sourceDirectory: sourceDirectory, lastSynced: hostSyncHashes
+                paths: paths.sorted(), sourceDirectory: sourceDirectory, lastSynced: hostSyncHashes, lastSaved: lastSavedEdit
             ) { argv in
                 try await control.exec(
                     siteID: siteID, argv: argv, environment: [:],

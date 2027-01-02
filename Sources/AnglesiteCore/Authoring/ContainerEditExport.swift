@@ -426,6 +426,8 @@ public enum ContainerEditExport {
             rm -f -- "$p"
           fi
         done
+        # HostSourceSync reads this: what the files have now is not the editor's newer work.
+        [ "$2" != restore ] || git update-ref refs/anglesite/shown "$(git rev-parse "$commit")"
         """#
         return ["sh", "-c", script, "anglesite-set-aside", commit, restoringGuest ? "restore" : "keep"]
     }
