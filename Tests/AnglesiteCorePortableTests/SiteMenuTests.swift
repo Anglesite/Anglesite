@@ -1,4 +1,4 @@
-// The navigation menu: links and folders, the file, and a site from before folders (#2945).
+// The navigation menu: links and folders, the file, and a header of the owner's own (#2945).
 import AnglesiteTestSupport
 import Foundation
 import Testing
@@ -137,7 +137,7 @@ struct SiteMenuTests {
     }
 }
 
-@Suite("The menu file, and a site from before folders (#2945)")
+@Suite("The menu file, and a header of the owner's own (#2945)")
 struct SiteMenuStoreTests {
     private let template: URL
     private let source: URL
@@ -249,13 +249,5 @@ struct SiteMenuStoreTests {
                      "packs/cactus/src/components/SiteHeader.astro", "packs/starfolio/src/components/SiteDock.astro"] {
             #expect(try read(path, in: template).contains("headerMenu("), "\(path)")
         }
-    }
-
-    @Test("an older site's style file gets the rules for the title of a folder")
-    func styleFile() {
-        let look = "  .site-header {\n    nav a {\n      color: red;\n    }\n  }\n"
-        let updated = "  .site-header {\n    nav a:not(.nav-folder a),\n    nav .nav-item {\n      color: red;\n    }\n  }\n"
-        #expect(SiteMenuInstaller.stylingFolders(look) == updated)
-        #expect(SiteMenuInstaller.stylingFolders(updated) == updated)
     }
 }

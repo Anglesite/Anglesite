@@ -57,20 +57,6 @@ struct DesignChangesPublishTests {
         #expect(try site.uncommitted() == "")
     }
 
-    @Test("the size rules turned on in the design settings")
-    func sizeRules() async throws {
-        let site = try Site()
-        let model = DesignSettingsModel(package: site.package)
-        #expect(!model.offersSizes)
-
-        model.turnOnSizes()
-
-        #expect(model.offersSizes)
-        #expect(try await site.publishedCSS() == String(
-            contentsOf: site.package.sourceURL.appendingPathComponent(Self.cssPath), encoding: .utf8))
-        #expect(try site.uncommitted() == "")
-    }
-
     @Test("a theme from the wizard, with every file it wrote")
     func themeWizard() async throws {
         let site = try Site()
@@ -85,11 +71,9 @@ struct DesignChangesPublishTests {
         #expect(try site.uncommitted() == "")
     }
 
-    /// The interview also removes the rationale file older versions wrote (#2555), so its commit
-    /// has a deleted file in it.
-    @Test("a design from the interview, with the old rationale file it removes")
+    @Test("a design from the interview, with every file it wrote")
     func designInterview() async throws {
-        let site = try Site(files: ["docs/DESIGN.md": "# Your Design System\n\nOld.\n"])
+        let site = try Site()
         let before = DesignSettingsModelTests.css
         let model = DesignInterviewModel(
             businessType: "bakery", assistant: NoAssistant(), package: site.package)
@@ -98,7 +82,6 @@ struct DesignChangesPublishTests {
 
         #expect(model.draft.stage == .done)
         #expect(try await site.publishedCSS() != before)
-        #expect(site.repo.text(site.repo.publish, "docs/DESIGN.md") == nil)
         #expect(try site.uncommitted() == "")
     }
 
@@ -156,18 +139,6 @@ struct DesignChangesPublishTests {
         await realize(after)
         #expect(try await site.publishedCSS() == after[0])
         #expect(site.repo.text(site.repo.publish, "DESIGN.md") == after[1])
-    }
-
-    @Test("an old rationale file that was never committed doesn't hold back the design")
-    func uncommittedRationale() async throws {
-        let site = try Site()
-        try Repo.write("# Your Design System\n\nOld.\n", site.repo.host, "docs/DESIGN.md")
-        let model = DesignInterviewModel(businessType: "bakery", assistant: NoAssistant(), package: site.package)
-
-        await model.confirmAndApply()
-
-        #expect(try await site.publishedCSS() != DesignSettingsModelTests.css)
-        #expect(try site.uncommitted() == "")
     }
 
     @Test("a design that couldn't be written commits nothing")

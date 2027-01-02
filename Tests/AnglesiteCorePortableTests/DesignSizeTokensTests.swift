@@ -165,6 +165,82 @@ struct DesignSizeTokensTests {
         #expect(md.contains("| `--content-width` | `60rem` |"))
     }
 
+    // MARK: - The template and the theme packs
+
+    /// The repository root.
+    static let repoRoot = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+
+    /// Each theme pack's `global.css`, by pack name.
+    static func packStylesheets() throws -> [(name: String, css: String)] {
+        let packs = repoRoot.appendingPathComponent("Resources/Template/packs", isDirectory: true)
+        let names = try FileManager.default.contentsOfDirectory(atPath: packs.path).sorted()
+        return try names.compactMap { name in
+            let url = packs.appendingPathComponent(name).appendingPathComponent("src/styles/global.css")
+            guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+            return (name, try String(contentsOf: url, encoding: .utf8))
+        }
+    }
+
+    /// Every `var(--<token>, <fallback>)` fallback in `css`.
+    static func fallbacks(of token: String, in css: String) -> [String] {
+        let pattern = #"var\(--\#(NSRegularExpression.escapedPattern(for: token)),\s*([^)]+)\)"#
+        guard let re = try? NSRegularExpression(pattern: pattern) else { return [] }
+        return re.matches(in: css, range: NSRange(css.startIndex..., in: css)).compactMap { match in
+            Range(match.range(at: 1), in: css).map { css[$0].trimmingCharacters(in: .whitespaces) }
+        }
+    }
+
+    @Test("the template and every theme pack declare the size tokens and read them")
+    func packsReadTokens() throws {
+        let template = try String(
+            contentsOf: Self.repoRoot.appendingPathComponent("Resources/Template/src/styles/global.css"), encoding: .utf8)
+        let packs = try Self.packStylesheets()
+        #expect(packs.count >= 5)
+        for (name, css) in [("template", template)] + packs {
+            let vars = DesignApplyService.rootVars(in: css)
+            for slot in DesignDocumentTokenMapping.sizeSlots {
+                let declared = vars[slot.cssVar]
+                #expect(declared != nil, "\(name) declares --\(slot.cssVar)")
+                #expect(css.contains("var(--\(slot.cssVar)"), "\(name) reads --\(slot.cssVar)")
+                // Each fallback is the declared default, so a site whose :root lacks the token
+                // looks the same.
+                for fallback in Self.fallbacks(of: slot.cssVar, in: css) {
+                    #expect(fallback == declared, "\(name): --\(slot.cssVar) falls back to \(fallback), declares \(declared ?? "nothing")")
+                }
+            }
+            #expect(DesignSettingsModel.readsSizeTokens(css), "\(name) shows the size fields")
+        }
+    }
+
+    @Test("each pack's defaults are its own look")
+    func packDefaults() throws {
+        let stylesheets = try Self.packStylesheets()
+        let packs = Dictionary(uniqueKeysWithValues: stylesheets.map { ($0.name, DesignApplyService.rootVars(in: $0.css)) })
+        #expect(packs["astrowind"]?["content-width"] == "72rem")
+        #expect(packs["astroplate"]?["content-width"] == "68rem")
+        #expect(packs["astropaper"]?["content-width"] == "48rem")
+        #expect(packs["astropaper"]?["line-height-body"] == "1.75")
+        #expect(packs["cactus"]?["content-width"] == "48rem")
+        #expect(packs["cactus"]?["line-height-body"] == "1.75")
+        #expect(packs["starfolio"]?["content-width"] == "44rem")
+        #expect(packs["starfolio"]?["font-size-h2"] == "1.25rem")
+        for (name, vars) in packs {
+            #expect(vars["shadow-md"] == "none", "\(name) stays flat")
+        }
+    }
+
+    @Test("a size that points at another token is read as the value it stands for")
+    func resolved() {
+        let css = ":root {\n  --measure: 48rem;\n  --content-width: var(--measure);\n  --loop: var(--loop);\n}\n"
+        #expect(DesignSizeTokens.resolved("var(--content-width)", in: css) == "48rem")
+        #expect(DesignSizeTokens.resolved("var(--content-width, 72rem)", in: css) == "48rem")
+        #expect(DesignSizeTokens.resolved("var(--unknown, 30rem)", in: css) == "30rem")
+        #expect(DesignSizeTokens.resolved("var(--unknown)", in: css) == "var(--unknown)")
+        #expect(DesignSizeTokens.resolved("calc(var(--measure) * 2)", in: css) == "calc(var(--measure) * 2)")
+        #expect(DesignSizeTokens.resolved("var(--loop)", in: css) == "var(--loop)")
+    }
+
     // MARK: - Design Settings
 
     static let cssWithRules = DesignSettingsModelTests.css + """
@@ -223,8 +299,8 @@ struct DesignSizeTokensTests {
         #expect(!model.hasChanges)
     }
 
-    @Test("a site made before the tokens has no fields, and saving writes none") @MainActor
-    func olderSite() throws {
+    @Test("an imported site whose stylesheet reads no size tokens has no fields, and saving writes none") @MainActor
+    func importedSite() throws {
         let package = try DesignSettingsModelTests.package(designMD: nil)
         let model = DesignSettingsModel(package: package)
         #expect(!model.offersSizes)

@@ -35,7 +35,7 @@ struct DesignSettingsView: View {
                 Section("Fonts") {
                     TextField("Headings", text: $model.headingFont)
                     TextField("Body text", text: $model.bodyFont)
-                    if model.offersSizes, !model.heldBackSizeTokens.contains("font-size-body") {
+                    if model.offersSizes {
                         Picker("Text size", selection: $model.textSize) {
                             Text("Small").tag(DesignSettingsModel.TextSize.small)
                             Text("Standard").tag(DesignSettingsModel.TextSize.standard)
@@ -57,7 +57,7 @@ struct DesignSettingsView: View {
                             Text("As in your design file").tag(DesignSettingsModel.Corners.custom)
                         }
                     }
-                    if model.offersSizes, model.heldBackSizeTokens.isDisjoint(with: ["shadow-sm", "shadow-md"]) {
+                    if model.offersSizes {
                         Picker("Shadows", selection: $model.shadows) {
                             Text("None").tag(DesignSettingsModel.Shadows.flat)
                             Text("Soft").tag(DesignSettingsModel.Shadows.soft)
@@ -78,21 +78,17 @@ struct DesignSettingsView: View {
                     }
                 }
                 if model.offersSizes {
-                    if !model.heldBackSizeTokens.contains("content-width") {
-                        Section("Layout") {
-                            Picker("Page width", selection: $model.pageWidth) {
-                                Text("Narrow").tag(DesignSettingsModel.PageWidth.narrow)
-                                Text("Standard").tag(DesignSettingsModel.PageWidth.standard)
-                                Text("Wide").tag(DesignSettingsModel.PageWidth.wide)
-                                Text("Full window").tag(DesignSettingsModel.PageWidth.full)
-                                if model.offersCustomPageWidth {
-                                    Text("As in your design file").tag(DesignSettingsModel.PageWidth.custom)
-                                }
+                    Section("Layout") {
+                        Picker("Page width", selection: $model.pageWidth) {
+                            Text("Narrow").tag(DesignSettingsModel.PageWidth.narrow)
+                            Text("Standard").tag(DesignSettingsModel.PageWidth.standard)
+                            Text("Wide").tag(DesignSettingsModel.PageWidth.wide)
+                            Text("Full window").tag(DesignSettingsModel.PageWidth.full)
+                            if model.offersCustomPageWidth {
+                                Text("As in your design file").tag(DesignSettingsModel.PageWidth.custom)
                             }
                         }
                     }
-                } else {
-                    olderSiteSizes
                 }
                 Section {
                     LabeledContent("Always") {
@@ -191,23 +187,6 @@ struct DesignSettingsView: View {
             }
         } catch {
             tokensNote = String(localized: "Anglesite couldn't save the file. Try again.")
-        }
-    }
-
-    /// Shown in place of the text size, shadows and page width fields on a site made before the
-    /// template read them: a note and a button that adds the rules (`DesignSettingsModel.turnOnSizes()`).
-    private var olderSiteSizes: some View {
-        Section("Layout") {
-            Text("Your website was made before Anglesite could set text size, shadows and page width. To turn them on, Anglesite adds a short, marked block to the end of your website's style sheet.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            if case .writeFailed(let message)? = model.sizesFailure {
-                Label("Anglesite couldn't change your style sheet: \(message)", systemImage: "exclamationmark.triangle")
-                    .font(.callout)
-            }
-            Button("Turn On Text Size, Shadows and Page Width") {
-                model.turnOnSizes()
-            }
         }
     }
 

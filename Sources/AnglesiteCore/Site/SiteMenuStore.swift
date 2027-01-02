@@ -58,7 +58,6 @@ public struct SiteMenuStore: Sendable {
     public var showsBesideOwnHeader: Bool {
         SiteMenuInstaller.hasHeader(in: sourceDirectory)
             && !SiteMenuInstaller.headerShowsMenu(in: sourceDirectory)
-            && SiteMenuInstaller.earlierHeader(in: sourceDirectory) == nil
     }
 
     private func settingsLinks() -> [SiteMenu.Item] {
@@ -79,10 +78,7 @@ public struct SiteMenuStore: Sendable {
             let label: String
             let needs: String?
         }
-        // A site of a theme pack from before the pack had this file shows the pack's own links.
-        let pack = SiteMenuInstaller.earlierHeader(in: sourceDirectory)?.pack
-        let folder = pack.flatMap { name in templateDirectory?.appendingPathComponent("packs/\(name)") } ?? sourceDirectory
-        guard let data = try? Data(contentsOf: folder.appendingPathComponent(Self.firstLinksPath)),
+        guard let data = try? Data(contentsOf: sourceDirectory.appendingPathComponent(Self.firstLinksPath)),
               let links = try? JSONDecoder().decode([FirstLink].self, from: data) else { return [] }
         let routes = Set(SiteMenuPages.pages(in: sourceDirectory).map(\.path))
         return links.compactMap { link in
