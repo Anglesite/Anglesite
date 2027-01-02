@@ -93,6 +93,18 @@ struct JoinSiteModelTests {
         #expect(model.step == .sites)
     }
 
+    @Test("a window that closes while GitHub checks a token keeps no token")
+    func closeInCheck() async throws {
+        let record = Record(), model = makeModel(record)
+        model.start()
+        try await waitUntil("the sign-in") { model.step == .signIn }
+        model.token = "good"
+        let check = Task { await model.submitToken() }
+        model.close()
+        await check.value
+        #expect(record.token == nil && model.step == .signIn)
+    }
+
     @Test("a cancel goes back to the list with no failure, and a failed download says why")
     func cancelAndFailure() async throws {
         let record = Record()

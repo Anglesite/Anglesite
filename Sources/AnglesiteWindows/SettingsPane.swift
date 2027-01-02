@@ -83,6 +83,9 @@ final class SettingsPane {
         await stylePane.save()
     }
 
+    /// Whether a field has words that the site doesn't have yet.
+    var hasUnsentText: Bool { page.hasUnsentText || block.hasUnsentText }
+
     // MARK: The page
 
     /// Shows the settings of a page, or that there are none.
@@ -275,6 +278,7 @@ private final class Section {
 
     func update() { for row in rows { row.update() } }
     func save() { for row in rows { row.save() } }
+    var hasUnsentText: Bool { rows.contains { $0.hasUnsentText() } }
 
     func focus(last: Bool) {
         let fields = rows.filter { $0.field != nil }
@@ -292,6 +296,8 @@ private struct Row {
     let update: @MainActor () -> Void
     /// Sends what the owner has typed and not yet left.
     var save: @MainActor () -> Void = {}
+    /// Whether the owner has typed words and not yet left.
+    var hasUnsentText: @MainActor () -> Bool = { false }
 
     /// A line of text, or a larger field. It sends its text when the owner leaves it or presses Enter.
     static func text(
@@ -337,7 +343,7 @@ private struct Row {
             guard now != known, plain(box.text) == known else { return }
             known = now
             box.text = now
-        }, save: save)
+        }, save: save, hasUnsentText: { plain(box.text) != known })
     }
 
     static func number(

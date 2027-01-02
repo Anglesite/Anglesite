@@ -117,8 +117,12 @@ public final class JoinSiteModel {
 
     // MARK: The list
 
+    /// The window closed while GitHub checked a token.
+    @ObservationIgnored private var isClosed = false
+
     /// Shows the sites, or the sign-in when there is none.
     public func start() {
+        isClosed = false
         task?.cancel()
         failure = nil
         step = .loading
@@ -157,7 +161,12 @@ public final class JoinSiteModel {
         defer { isCheckingToken = false }
         failure = nil
         let outcome = await GitHubTokenOnboarding(verifier: verifier).run(
-            token: token, persist: storeToken, onConnected: onConnected, delay: {}, isCancelled: { step != .signIn })
+            token: token,
+            persist: {
+                if isClosed { throw CancellationError() }
+                try storeToken($0)
+            }, onConnected: onConnected, delay: {}, isCancelled: { step != .signIn || isClosed })
+        guard !isClosed else { return }
         switch outcome {
         case .proceed:
             token = ""
@@ -197,11 +206,13 @@ public final class JoinSiteModel {
         task = Task { [folder] in
             do {
                 let package = try await join(site, author, folder) { [weak self] step in await self?.show(step) }
-                // The site is complete now, so a late Cancel doesn't take it away.
-                step = .sites
+                // The site is complete now, so a late Cancel doesn't take it away, and doesn't reach this task.
                 do {
-                    onJoined(try await register(package))
+                    let site = try await Task { try await register(package) }.value
+                    step = .sites
+                    onJoined(site)
                 } catch {
+                    step = .sites
                     failure = .notOpened(packageName: package.url.lastPathComponent, OwnerPhrasing.technicalDetail(for: error))
                 }
             } catch {
@@ -217,7 +228,10 @@ public final class JoinSiteModel {
     public func cancelJoin() { task?.cancel() }
 
     /// The window closes.
-    public func close() { task?.cancel() }
+    public func close() {
+        isClosed = true
+        task?.cancel()
+    }
 
     private func show(_ step: SharedSiteJoiner.Step) {
         switch step {

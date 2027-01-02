@@ -46,6 +46,9 @@ public final class SharedSitePublishModel {
     /// The sheet that says that the last publish isn't live.
     public var liveFailurePresented = false
 
+    /// Whether the window's site can be published. A team's site in a cloud folder can't.
+    public var canPublish: Bool { publisher != nil }
+
     public var isRunning: Bool { if case .running = phase { true } else { false } }
 
     private let fallbackMessage: (SharedSitePublisher.Review) -> String

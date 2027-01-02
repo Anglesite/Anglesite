@@ -265,6 +265,9 @@ final class MainWindow {
         savePlacement()
         try? appWindow.hide()
         closing = Task {
+            // Both end as they should, also without the window.
+            _ = await finishes(within: .seconds(20)) { await self.join?.end() }
+            _ = await finishes(within: .seconds(300), team.finishPublish)
             // A hidden window must not stay for ever, whatever the container does.
             let isDown = await finishes(within: .seconds(20)) {
                 await self.saveChanges()
@@ -436,14 +439,31 @@ final class MainWindow {
     /// Gets what teammates publish, when several people edit the site.
     private func startTeam(_ id: String, _ package: AnglesitePackage) {
         team.start(
-            siteID: id, package: package, shell: model, isEditing: { [weak self] in self?.editor.isEditingText ?? true },
+            siteID: id, package: package, shell: model, isEditing: { [weak self] in self?.hasUnsavedChanges ?? true },
             didChange: { [weak self] update in
                 guard let self else { return }
                 app.log("the team changed \(update.paths.count) files")
+                actions?.forgetSteps(changing: update.paths)
+                editor.update()
                 showPageSettings()
                 // The container has the packages of before.
-                if update.packagesChanged, state.isReady { startPreview() }
+                if update.packagesChanged { needsNewContainer = true }
+                startNewContainer()
             })
+    }
+
+    /// Whether the person types, or has a change that isn't in the site's files yet.
+    private var hasUnsavedChanges: Bool {
+        editor.isEditingText || settings.hasUnsentText || actionCount > 0 || editor.hasRunningChanges
+    }
+
+    /// Whether the site has other packages than its container.
+    private var needsNewContainer = false
+
+    /// Starts the preview again for other packages. A publish needs its container until it ends.
+    private func startNewContainer() {
+        guard needsNewContainer, state.isReady, !team.model.publish.isRunning else { return }
+        startPreview()
     }
 
     private func restore(_ placement: WindowPlacement?) {
@@ -474,6 +494,7 @@ final class MainWindow {
         // The installer can end after the window is closed.
         guard let package = site?.package, closing == nil else { return }
         starting?.cancel()
+        needsNewContainer = false
         let wasReady = state.isReady
         state.isReady = false
         starting = Task {
@@ -513,6 +534,7 @@ final class MainWindow {
             }
             state.isReady = true
             app.log("preview ready")
+            startNewContainer()
         }
     }
 
@@ -710,8 +732,12 @@ final class MainWindow {
         case .designSettings: Task { await showDesign() }
         case .publish:
             Task {
-                await saveChanges()
-                await team.showPublish()
+                await team.showPublish(after: {
+                    if await finishes(within: .seconds(10), saveChanges) { return true }
+                    say("Your last changes aren't saved yet", "Nothing was published. Wait a moment, then publish again.", .warning)
+                    return false
+                })
+                startNewContainer()
             }
         case .openSite: Task { await chooseSite() }
         case .joinSite: Task { await joinSite() }
@@ -771,8 +797,16 @@ final class MainWindow {
         }
     }
 
+    /// The dialog that downloads a team's site.
+    private var join: JoinDialog?
+
     private func joinSite() async {
-        if let new = await JoinDialog.show(in: window, id: id, register: { [app] in try await app.record($0) }) { app.open(new.packageURL, from: self) }
+        guard join == nil else { return }
+        let dialog = JoinDialog(id: id, register: { [app] in try await app.record($0) })
+        join = dialog
+        let new = await dialog.show(in: window)
+        join = nil
+        if let new, closing == nil { app.open(new.packageURL, from: self) }
     }
 
     private func showDesign() async {

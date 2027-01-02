@@ -49,6 +49,7 @@ public enum TeamWords {
     static let newerAppStatus = "A teammate has a newer version of Anglesite. You can go on with your pages. Update Anglesite to get its new functions for this site."
     static let waiting = "Your team has changes for this site. They come in when you stop typing."
     static let problem = "Your work is saved on this PC. Anglesite tries again each minute and gets your team's changes when it can."
+    public static let inCloud = "A site that a team edits can't be in OneDrive."
     static let upToDate = "Your copy has everything that your team published."
     /// Below the explanation, when two people changed the same text.
     public static let sameText = "You and a teammate changed the same text. Yours stays in your copy, and Anglesite asks which one to keep when you publish."

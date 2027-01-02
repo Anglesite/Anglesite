@@ -194,7 +194,19 @@ public final class SiteActions {
 
     // MARK: Undo
 
+    /// The files that the steps of Undo write.
+    private var stepFiles: Set<String> = []
+
+    /// Forgets the steps when a teammate's change is in one of these files. A step writes the whole file as it
+    /// was, which would take the teammate's text away again.
+    public func forgetSteps(changing paths: some Sequence<String>) {
+        guard !stepFiles.isDisjoint(with: paths) else { return }
+        undo.invalidateAll()
+        stepFiles = []
+    }
+
     private func register(_ changes: [PageMover.FileChange], _ name: String) {
+        stepFiles.formUnion(changes.map(\.path))
         undo.register(group: changes.filter { $0.before != nil || $0.after != nil }.map {
             .init(relativePath: $0.path, before: $0.before, after: $0.after, actionName: name)
         })

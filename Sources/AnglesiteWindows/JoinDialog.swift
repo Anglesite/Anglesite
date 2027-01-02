@@ -34,7 +34,10 @@ final class JoinDialog {
     private let bar = ProgressBar()
     private let received = TextBlock()
 
-    private init(id: WindowId, register: @escaping @MainActor @Sendable (AnglesitePackage) async throws -> SiteStore.Site) {
+    /// - Parameters:
+    ///   - id: The window of the dialog.
+    ///   - register: Puts the new site on the list of sites.
+    init(id: WindowId, register: @escaping @MainActor @Sendable (AnglesitePackage) async throws -> SiteStore.Site) {
         self.id = id
         model = JoinSiteModel(
             folder: AppSettings.shared.sitesRoot, onConnected: { AppSettings.shared.gitHubAccount = $0 }, register: register)
@@ -60,19 +63,10 @@ final class JoinDialog {
         try? AutomationProperties.setName(bar, "Progress")
     }
 
-    /// - Parameters:
-    ///   - window: Where to show it.
-    ///   - id: The same window for Windows itself.
-    ///   - register: Puts the new site on the list of sites.
+    /// Shows the dialog until the person is done with it.
+    ///
     /// - Returns: The site to open, or `nil` for none.
-    static func show(
-        in window: Window, id: WindowId, register: @escaping @MainActor @Sendable (AnglesitePackage) async throws -> SiteStore.Site
-    ) async -> SiteStore.Site? {
-        let all = JoinDialog(id: id, register: register)
-        return await all.show(in: window)
-    }
-
-    private func show(in window: Window) async -> SiteStore.Site? {
+    func show(in window: Window) async -> SiteStore.Site? {
         dialog.xamlRoot = window.content.xamlRoot
         dialog.title = TeamWords.joinTitle
         dialog.content = all
@@ -100,6 +94,12 @@ final class JoinDialog {
         watch.stop()
         model.close()
         return joined
+    }
+
+    /// The window closes: ends a download, and waits until nothing of it is left.
+    func end() async {
+        model.close()
+        while model.isJoining { try? await Task.sleep(for: .milliseconds(100)) }
     }
 
     private var canSignIn: Bool { !model.isCheckingToken && !model.token.allSatisfy(\.isWhitespace) }

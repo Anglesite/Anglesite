@@ -7,6 +7,9 @@ public final class RunningChanges {
 
     public init() {}
 
+    /// Whether a change runs now.
+    public var isRunning: Bool { count > 0 }
+
     /// Starts a change. Call ``end()`` once, when Undo has its step.
     public func begin() { count += 1 }
 

@@ -77,7 +77,7 @@ final class WindowTeam {
             siteID: siteID, package: package, templateDirectory: ShellModel.template(programFolder: WindowsShell.programFolder),
             appVersion: ShellModel.version(programFolder: WindowsShell.programFolder), isEditing: isEditing, didChange: didChange)
         watch = Watch { [weak self] in self?.update() }
-        teamChanged(true)
+        teamChanged(model.publish.canPublish)
     }
 
     func stop() {
@@ -92,8 +92,18 @@ final class WindowTeam {
         teamChanged(false)
     }
 
+    /// Whether the publish dialog is open, or opens now.
+    private var isPublishing = false
+
     /// Shows the publish dialog, and what follows from it.
-    func showPublish() async {
+    ///
+    /// - Parameter save: Saves what the person typed a moment ago, and says whether it could.
+    func showPublish(after save: () async -> Bool) async {
+        // A window can show only one dialog.
+        guard !isPublishing else { return }
+        isPublishing = true
+        defer { isPublishing = false }
+        guard await save() else { return }
         await model.publish.open()
         guard model.publish.sheetPresented else { return }
         let page = await PublishDialog.show(model.publish, in: window)
@@ -105,16 +115,22 @@ final class WindowTeam {
         if let route { open(route) }
     }
 
+    /// Waits for a publish that runs now.
+    func finishPublish() async {
+        while model.publish.isRunning { try? await Task.sleep(for: .milliseconds(100)) }
+    }
+
     private func update() {
         guard let now = model.status else { return view.visibility = .collapsed }
         view.visibility = .visible
         let title = TeamWords.title(of: now)
         status.show(
             title, glyph: now.needsNewerApp ? "\u{E896}" : now.isWaiting ? "\u{E823}" : now.problem == nil ? "\u{E716}" : "\u{E8F8}",
-            name: "Team status", help: TeamWords.explanation(of: now))
+            name: "Team status", help: explanation(of: now))
         showDetails(now)
 
         let publish = model.publish
+        own.view.visibility = publish.canPublish ? .visible : .collapsed
         let (hasChanges, live) = (!publish.review.isEmpty, publish.live)
         let isFailed = if case .failed = live { true } else { false }
         own.show(
@@ -129,10 +145,15 @@ final class WindowTeam {
         if publish.liveFailurePresented { showNotLive(publish) }
     }
 
+    /// Without Publish, the site is in a folder that OneDrive also changes, and nothing tries again.
+    private func explanation(of now: SharedSiteSchedule.Status) -> String {
+        model.publish.canPublish ? TeamWords.explanation(of: now) : TeamWords.inCloud
+    }
+
     private func showDetails(_ now: SharedSiteSchedule.Status) {
         details.children.clear()
         details.children.append(wrapped(TeamWords.title(of: now), style: "BodyStrongTextBlockStyle"))
-        details.children.append(wrapped(TeamWords.explanation(of: now)))
+        details.children.append(wrapped(explanation(of: now)))
         if !now.openPaths.isEmpty { details.children.append(wrapped(TeamWords.sameText)) }
         if let problem = now.problem { details.children.append(TeamDetails.expander(problem)) }
         if let checkedAt = now.checkedAt { details.children.append(wrapped(TeamWords.checked(checkedAt), style: "CaptionTextBlockStyle")) }
