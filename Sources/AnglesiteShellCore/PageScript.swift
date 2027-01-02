@@ -97,6 +97,13 @@ public enum PageScript {
     /// What ``keys(send:)`` sends for a menu starts with this. The menu's title comes after it.
     public static let menuPrefix = "menu:"
 
+    /// Whether a page that isn't the site's can send this command. With these, the keyboard gets the owner
+    /// away from such a page, and they do no harm when the page itself sends them.
+    public static func isForAnyPage(_ name: String) -> Bool {
+        let all: [ShellCommand] = [.nextArea, .zoomIn, .zoomOut, .actualSize, .back, .forward, .reload]
+        return name.hasPrefix(menuPrefix) || ShellCommand(rawValue: name).map(all.contains) == true
+    }
+
     /// Sends the keys of the app's commands to the app, because a web view keeps all keys while the focus
     /// is in it. While a text is being edited, the browser keeps the keys that it knows itself.
     ///

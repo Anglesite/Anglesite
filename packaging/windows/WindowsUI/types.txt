@@ -13,7 +13,6 @@ Microsoft.UI.Xaml.Automation.Peers.MenuFlyoutItemAutomationPeer
 Microsoft.UI.Xaml.Controls.AppBarButton
 Microsoft.UI.Xaml.Controls.AppBarSeparator
 Microsoft.UI.Xaml.Controls.AppBarToggleButton
-Microsoft.UI.Xaml.Controls.AutoSuggestBox
 Microsoft.UI.Xaml.Controls.Border
 Microsoft.UI.Xaml.Controls.Button
 Microsoft.UI.Xaml.Controls.CalendarDatePicker
@@ -23,14 +22,10 @@ Microsoft.UI.Xaml.Controls.ComboBox
 Microsoft.UI.Xaml.Controls.ComboBoxItem
 Microsoft.UI.Xaml.Controls.CommandBar
 Microsoft.UI.Xaml.Controls.ContentDialog
-Microsoft.UI.Xaml.Controls.DropDownButton
-Microsoft.UI.Xaml.Controls.Expander
 Microsoft.UI.Xaml.Controls.Flyout
-Microsoft.UI.Xaml.Controls.FlyoutPresenter
 Microsoft.UI.Xaml.Controls.FontIcon
 Microsoft.UI.Xaml.Controls.Grid
 Microsoft.UI.Xaml.Controls.HyperlinkButton
-Microsoft.UI.Xaml.Controls.Image
 Microsoft.UI.Xaml.Controls.InfoBar
 Microsoft.UI.Xaml.Controls.ListView
 Microsoft.UI.Xaml.Controls.ListViewItem
@@ -66,7 +61,6 @@ Microsoft.UI.Xaml.Controls.WebView2
 Microsoft.UI.Xaml.Controls.XamlControlsResources
 Microsoft.UI.Xaml.Input.FocusManager
 Microsoft.UI.Xaml.Input.KeyboardAccelerator
-Microsoft.UI.Xaml.Media.Imaging.BitmapImage
 Microsoft.UI.Xaml.Media.MicaBackdrop
 Microsoft.UI.Xaml.Window
 Microsoft.UI.Xaml.XamlTypeInfo.XamlControlsXamlMetaDataProvider

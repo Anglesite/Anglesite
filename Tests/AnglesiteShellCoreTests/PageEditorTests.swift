@@ -35,16 +35,16 @@ struct PageEditorTests {
         let clipboard = FakeClipboard()
         let editor: PageEditor
 
-        init(answers: @escaping PageModelClient.ToolCaller) {
+        init(source: URL? = nil, answers: @escaping PageModelClient.ToolCaller) {
             editor = PageEditor(
-                site: .init(displayName: "Garden", siteID: "1", runtime: NoRuntime(), sourceDirectory: nil),
+                site: .init(displayName: "Garden", siteID: "1", runtime: NoRuntime(), sourceDirectory: source),
                 page: page, shell: shell, pasteboard: clipboard, pageModels: PageModelClient(toolCaller: answers),
                 logCenter: LogCenter())
         }
     }
 
-    private func parts() -> Parts {
-        Parts { _, arguments in
+    private func parts(source: URL? = nil) -> Parts {
+        Parts(source: source) { _, arguments in
             guard case .object(let object) = arguments, case .string(let path)? = object["path"], path.hasSuffix(".astro") else {
                 throw PageModelClient.ModelError.notConnected
             }
@@ -191,6 +191,40 @@ struct PageEditorTests {
         #expect(await parts.editor.receive("nonsense") == nil)
     }
 
+    @Test("a file that is no picture is refused, and a picture that the page refuses leaves the site again")
+    func image() async throws {
+        let site = FileManager.default.temporaryDirectory.appending(path: "image-\(UUID().uuidString).anglesite")
+        let folder = site.appending(path: "Source")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: site) }
+        let parts = parts(source: folder)
+        #expect(!parts.editor.isEnabled(.image))
+        await parts.editor.didShow(path: Self.home)
+        #expect(parts.editor.isEnabled(.image))
+        var failures: [OwnerFailure] = []
+        parts.editor.onFailure = { failures.append($0) }
+
+        // The owner closes the list of files.
+        await parts.editor.perform(.image)
+        #expect(failures.isEmpty)
+
+        let (text, picture) = (folder.appending(path: "notes.png"), folder.appending(path: "red.gif"))
+        try Data("no picture".utf8).write(to: text)
+        try Data("GIF89a".utf8).write(to: picture)
+        parts.editor.chooseFile = { kind in
+            #expect(kind == .image)
+            return text
+        }
+        await parts.editor.perform(.image)
+        #expect(failures == [ShellFailureCopy.file(.refused(.imageRefused(fileName: "notes.png")), .image)])
+
+        // No container answers, so the page can't take it.
+        await parts.editor.addImage(at: picture)
+        #expect(parts.editor.canvas?.dropFailure != nil)
+        let left = try? FileManager.default.contentsOfDirectory(atPath: folder.appending(path: "public/images").path(percentEncoded: false))
+        #expect(left?.isEmpty != false, "\(left ?? [])")
+    }
+
     private func select(_ id: String, in editor: PageEditor) async throws {
         #expect(await editor.receive(PageScript.json(["type": "selection-changed", "blockId": id] as [String: Any])) == nil)
         try #require(editor.canvas?.selectedBlockId == id)
@@ -221,6 +255,8 @@ struct PageScriptTests {
         #expect(script.contains(#""command":"openSite""#))
         #expect(!script.contains(#""command":"selectAll""#))
         #expect(script.contains(#""command":"menu:Insert""#))
+        #expect(["back", "nextArea", "menu:Edit"].allSatisfy(PageScript.isForAnyPage))
+        #expect(!["closeWindow", "exit", "restartPreview", EditCommand.delete.id, "no such command"].contains(where: PageScript.isForAnyPage))
         #expect(EditCommand(id: EditCommand.format(.strong).id) == .format(.strong))
         #expect(EditCommand(id: EditCommand.textType("h3").id) == .textType("h3"))
         #expect(EditCommand(id: "no such command") == nil)

@@ -616,7 +616,7 @@ struct AnglesiteContainerProbe {
                 "APPLY-EDIT: FAIL — apply_edit applied but returned no commit. This IS the #718/"
                 + "#1066 regression: the in-guest recordEdit silently failed (most likely a "
                 + "missing git identity for its commit-tree call), so production's "
-                + "the persister never even calls persistEdit and the write never reaches host "
+                + "persister never even calls persistEdit and the write never reaches host "
                 + "Source/.")
             await runtime.stop()
             return 1

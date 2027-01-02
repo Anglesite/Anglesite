@@ -34,6 +34,8 @@ final class EditorShell: WYSIWYGShell {
 
     /// The open window that asks for a value. A second one must not open over the same text.
     private var question: Flyout?
+    /// The next question waits for the page's answer.
+    private var isAsking = false
 
     init(page: PreviewWebView) {
         self.page = page
@@ -147,9 +149,10 @@ final class EditorShell: WYSIWYGShell {
 
     func askForLink(on page: any WYSIWYGPage) {
         Task {
-            guard question == nil, let context = WYSIWYGLinkEdit.Context(jsReply: await answer(to: WYSIWYGLinkEdit.beginScript)) else {
-                return beep()
-            }
+            guard question == nil, !isAsking else { return beep() }
+            isAsking = true
+            defer { isAsking = false }
+            guard let context = WYSIWYGLinkEdit.Context(jsReply: await answer(to: WYSIWYGLinkEdit.beginScript)) else { return beep() }
             let address = TextBox()
             address.header = "Link to"
             address.placeholderText = "example.com"
@@ -169,8 +172,10 @@ final class EditorShell: WYSIWYGShell {
 
     func askForValue(_ kind: WYSIWYGValueEdit.Kind, on page: any WYSIWYGPage) {
         Task {
-            guard question == nil,
-                  let context = WYSIWYGValueEdit.Context(jsReply: await answer(to: WYSIWYGValueEdit.beginScript, ["kind": kind.rawValue]))
+            guard question == nil, !isAsking else { return beep() }
+            isAsking = true
+            defer { isAsking = false }
+            guard let context = WYSIWYGValueEdit.Context(jsReply: await answer(to: WYSIWYGValueEdit.beginScript, ["kind": kind.rawValue]))
             else { return beep() }
             switch kind {
             case .time: askForDate(context)
@@ -182,19 +187,20 @@ final class EditorShell: WYSIWYGShell {
     private func askForDate(_ context: WYSIWYGValueEdit.Context) {
         let old = (context.value ?? context.text).trimmingCharacters(in: .whitespaces)
         let known = WYSIWYGValueEdit.DateValue(attribute: old) ?? .init(date: .now, hasTime: false)
-        let midnight = Calendar.current.startOfDay(for: known.date)
         let (date, time, hasTime) = (CalendarDatePicker(), TimePicker(), CheckBox())
         date.header = "Date"
+        // Without this, a date from before the last hundred years becomes another one.
+        date.minDate = DateTime(min(known.date, Date(timeIntervalSince1970: -10_000_000_000)))
         date.date = DateTime(known.date)
         hasTime.content = "With a time"
         hasTime.isChecked = known.hasTime
         try? AutomationProperties.setName(time, "Time")
-        time.time = TimeSpan(seconds: known.date.timeIntervalSince(midnight))
+        time.time = TimeSpan(seconds: ClockTime.seconds(of: known.date))
         time.visibility = known.hasTime ? .visible : .collapsed
         hasTime.onClick { time.visibility = hasTime.isChecked == true ? .visible : .collapsed }
         ask([date, hasTime, time], button: "OK", remove: context.value == nil ? nil : "Remove", over: context.rect) { [weak self] in
             guard let day = date.date else { return "Choose a date." }
-            let moment = Calendar.current.startOfDay(for: day.date).addingTimeInterval(time.time.seconds)
+            let moment = ClockTime.date(on: day.date, seconds: time.time.seconds)
             await self?.commit(.text(WYSIWYGValueEdit.DateValue(date: moment, hasTime: hasTime.isChecked == true).attribute()), of: .time)
             return nil
         } onRemove: { [weak self] in
