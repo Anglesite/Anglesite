@@ -59,8 +59,12 @@ function count(links: MenuLink[]): number {
 }
 
 function linksIn(bar: Element): MenuLink[] {
-  const list = bar.matches("ul, ol") ? bar : bar.querySelector("ul, ol");
-  const links = list ? itemsOf(list) : [];
+  // The logo can be between two lists.
+  const lists = bar.matches("ul, ol") ? [bar] : [...bar.querySelectorAll("ul, ol")].filter((list) => {
+    const around = list.parentElement?.closest("ul, ol");
+    return !around || !bar.contains(around);
+  });
+  const links = lists.flatMap(itemsOf);
   const plain = (within: Element) =>
     once([...within.querySelectorAll<HTMLAnchorElement>("a[href]")].map((link) => entry(link)).filter((link) => link !== null));
   // Some menus are links in a row, or have them next to a list for something else.
@@ -71,15 +75,17 @@ function linksIn(bar: Element): MenuLink[] {
 function itemsOf(list: Element): MenuLink[] {
   return [...list.children].flatMap((item) => {
     if (item.tagName !== "LI") return [];
-    const inner = [...item.querySelectorAll("ul, ol")].find((other) => other.parentElement?.closest("li") === item);
-    const links = inner ? itemsOf(inner) : [];
-    const own = [...item.querySelectorAll<HTMLAnchorElement>("a")].find((link) => !inner?.contains(link));
+    // A wide menu has more than one list, each in a column.
+    const inner = [...item.querySelectorAll("ul, ol")].filter((other) => other.parentElement?.closest("li") === item);
+    const isInner = (part: Element) => inner.some((list) => list.contains(part));
+    const links = inner.flatMap(itemsOf);
+    const own = [...item.querySelectorAll<HTMLAnchorElement>("a")].find((link) => !isInner(link));
     if (own) {
       const made = entry(own);
       return made ? [{ ...made, links }] : links;
     }
     // A title that only opens the links under it.
-    const title = [...item.querySelectorAll("button, span, summary")].find((other) => !inner?.contains(other) && words(other.textContent));
+    const title = [...item.querySelectorAll("button, span, summary")].find((other) => !isInner(other) && words(other.textContent));
     return links.length > 0 && title ? [{ label: words(title.textContent), url: null, links }] : links;
   });
 }
@@ -180,14 +186,14 @@ function fieldsOf(form: HTMLFormElement): FormField[] {
     // A field that no visitor sees is a trap for programs.
     if (input.getAttribute("aria-hidden") === "true" || input.tabIndex < 0 && !input.labels?.length) continue;
     const isChoice = type === "radio" || type === "checkbox";
-    const group = isChoice && input.name ? input.closest("fieldset, [role=group], [role=radiogroup]") : null;
+    const group = isChoice && input.name ? input.closest("fieldset, [role=group], [role=radiogroup]") ?? form : null;
     if (group) {
       if (groups.has(input.name)) continue;
       const all = [...group.querySelectorAll<HTMLInputElement>("input")].filter((other) => other.name === input.name);
       if (all.length > 1) {
         groups.add(input.name);
         const named = group.getAttribute("aria-labelledby");
-        const label = group.querySelector("legend")?.textContent ?? (named && form.ownerDocument.getElementById(named)?.textContent);
+        const label = (group === form ? null : group.querySelector("legend"))?.textContent ?? (named && form.ownerDocument.getElementById(named)?.textContent);
         fields.push({ label: clean(label) || input.name, type, isRequired: all.some((other) => other.required), options: all.map((other) => labelOf(other)) });
         continue;
       }
@@ -201,7 +207,10 @@ function fieldsOf(form: HTMLFormElement): FormField[] {
 
 function labelOf(input: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement): string {
   const named = input.getAttribute("aria-labelledby")?.split(/\s+/).map((id) => input.ownerDocument.getElementById(id)?.textContent ?? "").join(" ");
-  return clean(input.labels?.[0]?.textContent) || clean(input.getAttribute("aria-label")) || clean(named)
+  // A label can be around its field, whose choices are text too.
+  const label = input.labels?.[0]?.cloneNode(true) as Element | undefined;
+  for (const field of label?.querySelectorAll("select, textarea, option, button") ?? []) field.remove();
+  return clean(label?.textContent) || clean(input.getAttribute("aria-label")) || clean(named)
     || clean(input.getAttribute("placeholder")) || input.name;
 }
 

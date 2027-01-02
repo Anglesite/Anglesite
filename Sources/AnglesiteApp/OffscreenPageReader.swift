@@ -35,8 +35,11 @@ final class OffscreenPageReader: NSObject, PageReading, WKNavigationDelegate {
 
     func read(_ page: URL) async throws -> PageCapture {
         guard await PageFinder.canOpen(page) else { throw URLError(.unsupportedURL) }
-        let webView = shown ?? makeWebView()
+        // Each page gets a web view of its own. The last one can still be busy with a script, could open
+        // something while this page loads, and has cookies that this page would get.
+        let webView = makeWebView()
         shown = webView
+        defer { close() }
         do {
             try await open(page, in: webView)
             return try await capture(in: webView)
@@ -44,15 +47,10 @@ final class OffscreenPageReader: NSObject, PageReading, WKNavigationDelegate {
             // The header fields say that the page isn't there, and its text can say why.
             _ = try await explain(page)
             throw URLError(.badServerResponse)
-        } catch {
-            // The next page gets a new web view. This one can still be busy with a script.
-            close()
-            throw error
         }
     }
 
-    /// Ends the web view. Another page opens a new one.
-    func close() {
+    private func close() {
         shown?.navigationDelegate = nil
         shown?.stopLoading()
         shown = nil
@@ -119,10 +117,17 @@ final class OffscreenPageReader: NSObject, PageReading, WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
-        load?.resume(.failure(error))
+        fail(with: error)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
+        fail(with: error)
+    }
+
+    /// A script can send the visitor to another page while the first one loads. WebKit then cancels the first
+    /// one, and the other one comes.
+    private func fail(with error: any Error) {
+        guard (error as? URLError)?.code != .cancelled else { return }
         load?.resume(.failure(error))
     }
 
@@ -134,7 +139,12 @@ final class OffscreenPageReader: NSObject, PageReading, WKNavigationDelegate {
     /// own network.
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard let frame = action.targetFrame else { return .cancel } // A new window.
-        guard frame.isMainFrame, let url = action.request.url else { return .allow }
+        guard let url = action.request.url else { return .allow }
+        guard frame.isMainFrame else {
+            // A part of the page, such as a map, can't open the owner's own network either.
+            guard ["http", "https"].contains(url.scheme?.lowercased()) else { return .allow }
+            return await PageFinder.canOpen(url) ? .allow : .cancel
+        }
         guard website.contains(url.absoluteString) else {
             load?.resume(.failure(PageFinder.VisitError.left(.otherSite)))
             return .cancel

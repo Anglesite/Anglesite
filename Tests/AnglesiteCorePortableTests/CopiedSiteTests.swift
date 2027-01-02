@@ -48,10 +48,10 @@ struct CopiedSiteTests {
     @Test("A list of posts stays behind, and a page that looks like one doesn't")
     func lists() {
         let content = site(
-            page("/", kind: .list), page("/journal", kind: .list), page("/stories", kind: .list), page("/stories/a", kind: .post),
+            page("/", "[A](/stories/a) [B](https://old.example/stories/b) [About](https://old.example/about)", kind: .list), page("/journal", kind: .list), page("/stories", kind: .list), page("/stories/a", kind: .post),
             page("/stories/b", kind: .post), page("/shop/category/cups", kind: .list), page("/team", kind: .list), page("/tag/clay")).content()
         #expect(Set(content.items.map(\.sourceURL)) == Set(["/stories/a", "/stories/b", "/team"].map { "https://old.example" + $0 }))
-        #expect(Set(content.skippedURLs) == Set(["/journal", "/stories", "/shop/category/cups", "/tag/clay"].map { "https://old.example" + $0 }))
+        #expect(Set(content.skippedURLs) == Set(["/", "/journal", "/stories", "/shop/category/cups", "/tag/clay"].map { "https://old.example" + $0 }))
     }
 
     @Test("A wrong main address doesn't hide a page")
@@ -81,6 +81,72 @@ struct CopiedSiteTests {
         #expect(routes(content) == ["/": "/", "/note": "/notes/note/", "/hello": "/blog/hello/", "/about": "/about/"])
         let note = try #require(content.items.first { $0.sourceURL.hasSuffix("/note") })
         #expect(note.title == nil && note.markdown.contains("[there]"))
+    }
+
+    private func feed(_ path: String, _ items: String) -> CapturedFeed {
+        CapturedFeed(url: "https://old.example" + path, body: "<rss><channel>\(items)</channel></rss>")
+    }
+
+    @Test("A post keeps its date from its own page", arguments: [
+        ("2021-05-01T10:00:00+00:00", "2021-05-01T10:00:00Z"), ("2021-05-01", "2021-05-01T12:00:00Z"), ("2021-05-01 10:30", "2021-05-01T10:30:00Z"),
+    ])
+    func dates(written: String, date: String) throws {
+        var post = page("/kiln", kind: .post, mf2: #"{"items":[{"type":["h-entry"],"properties":{"name":["Kiln"],"content":[{"html":"x","value":"x"}]}}]}"#)
+        post.extraction.publishedISO = written
+        #expect(site(page("/"), post).content().items.first?.published == ISO8601Timestamp.date(from: date))
+    }
+
+    @Test("A post with other posts under it isn't a list, and a home page with cards stays")
+    func cards() {
+        let content = site(
+            page("/", "Welcome. [Classes](https://old.example/classes)", kind: .list), page("/blog/kiln", kind: .list), page("/blog", kind: .list),
+            page("/blog/page/2", kind: .list)).content()
+        #expect(Set(content.items.map(\.sourceURL)) == ["https://old.example/", "https://old.example/blog/kiln"])
+        #expect(Set(content.skippedURLs) == ["https://old.example/blog", "https://old.example/blog/page/2"])
+
+        let blog = site(
+            page("/", "[A](https://old.example/a) [B](http://www.old.example/b/)", kind: .list), page("/a", kind: .post), page("/b", kind: .post)).content()
+        #expect(blog.skippedURLs == ["https://old.example/"] && blog.items.count == 2 && blog.homepage != nil)
+    }
+
+    @Test("An address with another scheme or with www is the same page")
+    func schemes() throws {
+        let entry = "<item><link>http://old.example/kiln/</link><title>Kiln!</title><pubDate>Wed, 01 May 2024 10:00:00 GMT</pubDate></item>"
+        let content = site(
+            page("/", canonical: "http://old.example/"),
+            page("/kiln", mf2: #"{"items":[{"type":["h-entry"],"properties":{"name":["Kiln"],"url":["http://www.old.example/kiln"]}}]}"#),
+            feeds: [feed("/feed", entry)]).content()
+        #expect(routes(content) == ["/": "/", "/kiln": "/blog/kiln/"])
+        #expect(content.problems.isEmpty && content.homepage != nil)
+        #expect(content.items.first?.title == "Kiln!" && content.items.first?.published != nil)
+    }
+
+    @Test("A comment doesn't name a post")
+    func comments() {
+        let comment = "<item><link>https://old.example/kiln#comment-5</link><title>Comment on Kiln by Bob</title><pubDate>Wed, 01 May 2024 10:00:00 GMT</pubDate></item>"
+        let content = site(page("/"), page("/kiln", title: "Kiln"), feeds: [feed("/comments/feed/", comment), feed("/feed", comment)]).content()
+        #expect(content.items.first?.title == "Kiln" && content.items.first?.published == nil)
+    }
+
+    @Test("A post keeps its title when its theme doesn't mark it, and a page about the writer stays")
+    func titles() {
+        let marked = #"{"items":[{"type":["h-entry"],"properties":{"content":[{"html":"x","value":"x"}]}}]}"#
+        let content = site(
+            page("/"), page("/kiln", title: "Kiln", kind: .post, mf2: marked), page("/author", title: "About the author"), page("/author/ana")).content()
+        #expect(content.items.first { $0.sourceURL.hasSuffix("/kiln") }?.title == "Kiln")
+        #expect(content.items.contains { $0.sourceURL.hasSuffix("/author") })
+        #expect(content.skippedURLs == ["https://old.example/author/ana"])
+    }
+
+    @Test("A page that describes another one, and pages that all name the same main address")
+    func wrongAddresses() {
+        func teaser(_ address: String) -> String {
+            #"{"items":[{"type":["h-entry"],"properties":{"url":["\#(address)"],"photo":["https://old.example/a.jpg"]}}]}"#
+        }
+        let content = site(
+            page("/", mf2: teaser("https://old.example/kiln")), page("/kiln", kind: .post),
+            page("/a", "One.", canonical: "https://old.example/start"), page("/b", "Two.", canonical: "https://old.example/start")).content()
+        #expect(routes(content) == ["/": "/", "/kiln": "/blog/kiln/", "/a": "/a/", "/b": "/b/"])
     }
 
     @Test("A page without text is a problem, and files come over")
