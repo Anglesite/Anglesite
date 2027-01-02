@@ -1,71 +1,44 @@
-# A trial for the nightly job that updates the String Catalogs. Never merge this branch.
-name: Trial, String Catalogs
+# Reads the results of the trial on the Mac. Never merge this branch.
+name: Trial, String Catalogs (results)
 on:
   push:
     branches: [claude/trial-string-catalogs]
 permissions:
   contents: read
+  actions: read
 jobs:
-  trial:
-    runs-on: [self-hosted, macOS, ARM64, anglesite-ci]
-    timeout-minutes: 40
-    env:
-      XCODEGEN_VERSION: 2.45.4
-      XCODEGEN_SHA256: 090ec29491aad50aec10631bf6e62253fed733c50f3aab0f5ffc86bc170bdbef
+  results:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: scripts/node-version.txt
-          package-manager-cache: false
-      - name: Tools
-        run: |
-          set -euo pipefail
-          xcodebuild -version
-          curl -fsSL "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip" -o "$RUNNER_TEMP/xcodegen.zip"
-          echo "${XCODEGEN_SHA256}  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 --check
-          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-dist"
-          echo "$RUNNER_TEMP/xcodegen-dist/xcodegen/bin" >> "$GITHUB_PATH"
-          xcrun xcstringstool help sync || true
-      - name: Build the Mac app
-        run: |
-          set -o pipefail
-          scripts/build-app.sh -project Anglesite.xcodeproj -scheme Anglesite -configuration Debug \
-            -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/app-build" build 2>&1 | tee "$RUNNER_TEMP/mac.log" | grep -E "error:|BUILD" || { tail -50 "$RUNNER_TEMP/mac.log"; exit 1; }
-      - name: Build the iPhone app
-        if: always()
-        run: |
-          set -o pipefail
-          time scripts/build-app.sh -project Anglesite.xcodeproj -scheme AnglesiteMobile -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/app-build" build 2>&1 | tee "$RUNNER_TEMP/ios.log" | grep -E "error:|BUILD" || { tail -50 "$RUNNER_TEMP/ios.log"; exit 1; }
-      - name: Sync in different ways
-        if: always()
-        run: |
-          set -uo pipefail
-          out="$RUNNER_TEMP/out"; mkdir -p "$out"
-          scripts/sync-string-catalogs.sh "$RUNNER_TEMP/app-build" "$out/real"; echo "the real script: exit $?"
-          cd "$RUNNER_TEMP/app-build/Build/Intermediates.noindex"
-          find . -name '*.stringsdata' | sed 's#/[^/]*$##' | sort | uniq -c | tee "$out/folders.txt"
-          tar czf "$out/stringsdata.tgz" $(find . -name '*.stringsdata' | grep -E '/Anglesite(Mobile)?\.build/' )
-          cd "$GITHUB_WORKSPACE"
-          git status --short | tee "$out/status.txt"
-          for app in Anglesite:AnglesiteApp AnglesiteMobile:AnglesiteMobile; do
-            target=${app%%:*} dir=${app##*:}
-            find "$RUNNER_TEMP/app-build/Build/Intermediates.noindex" -path "*/$target.build/Objects-normal/arm64/*.stringsdata" > "$out/$target.list"
-            wc -l "$out/$target.list"
-            for mode in keep stale; do
-              mkdir -p "$out/$mode"; cp "Sources/$dir/Localizable.xcstrings" "$out/$mode/$dir.xcstrings"
-              # xcstringstool takes the table from the file's name, so keep that name.
-              mkdir -p "$RUNNER_TEMP/$mode/$dir"; cp "Sources/$dir/Localizable.xcstrings" "$RUNNER_TEMP/$mode/$dir/"
-              args=(); while IFS= read -r f; do args+=(--stringsdata "$f"); done < "$out/$target.list"
-              [ "$mode" = stale ] || args+=(--skip-marking-strings-stale)
-              xcrun xcstringstool sync "$RUNNER_TEMP/$mode/$dir/Localizable.xcstrings" "${args[@]}" 2>&1 | head -20; echo "$target $mode exit $?"
-              cp "$RUNNER_TEMP/$mode/$dir/Localizable.xcstrings" "$out/$mode/$dir.xcstrings"
-            done
-          done
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: trial
           path: ${{ runner.temp }}/out
-          retention-days: 3
+          run-id: 53246824257
+          github-token: ${{ github.token }}
+      - name: Results
+        run: |
+          cd "$RUNNER_TEMP/out"; find . -type f | xargs ls -l; cat status.txt; git -C "$GITHUB_WORKSPACE" log -1 --format=%H
+          mkdir s; tar xzf stringsdata.tgz -C s
+          echo "== extra files of x86_64"; (cd s; find . -path '*AnglesiteMobile.build*x86_64*'; find . -name 'Extracted*'; find . -name 'StatusLabelStyle.stringsdata' -exec head -c 1500 {} \;; find . -name 'Extracted*' -size -40k -exec head -c 1500 {} \;)
+          cat > r.py <<'P'
+          import json,subprocess,sys,os
+          W=os.environ['GITHUB_WORKSPACE']
+          for d in ('AnglesiteApp','AnglesiteMobile'):
+              old=json.load(open(f'{W}/Sources/{d}/Localizable.xcstrings'))
+              for m in ('real/Sources/%s/Localizable.xcstrings'%d,'keep/%s.xcstrings'%d,'stale/%s.xcstrings'%d):
+                  new=json.load(open(m)); o,n=old['strings'],new['strings']
+                  add=[k for k in n if k not in o]; rem=[k for k in o if k not in n]; ch=[k for k in n if k in o and n[k]!=o[k]]
+                  st=subprocess.run(['git','diff','--no-index','--numstat',f'{W}/Sources/{d}/Localizable.xcstrings',m],capture_output=True,text=True).stdout.split('\t')[:2]
+                  common=[k for k in o if k in n]; nn=[k for k in n if k in o]
+                  print('##',m,'old',len(o),'new',len(n),'added',len(add),'removed',len(rem),'changed',len(ch),'lines',st,'same order',common==nn,{k:v for k,v in new.items() if k!='strings'})
+                  if m.startswith('real'):
+                      print('ADDED',json.dumps(add,ensure_ascii=False)[:9000]); print('REMOVED',json.dumps(rem,ensure_ascii=False)[:30000])
+                      for k in ch[:25]: print('CHANGED',json.dumps([k,o[k],n[k]],ensure_ascii=False)[:600])
+                      from collections import Counter
+                      print(Counter(str(sorted(e)) for e in n.values()), Counter(e.get('extractionState') for e in n.values()))
+                      print('calendar', json.dumps(n.get('A posting calendar for the next %lld weeks.'))[:600])
+          P
+          python3 r.py; git diff --no-index "$GITHUB_WORKSPACE/Sources/AnglesiteApp/Localizable.xcstrings" real/Sources/AnglesiteApp/Localizable.xcstrings | head -150; tail -c 60 stale/AnglesiteApp.xcstrings | od -c | tail -4
