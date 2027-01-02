@@ -43,7 +43,7 @@ public struct ThemeFinder: Sendable {
     /// Creates a finder.
     ///
     /// - Parameters:
-    ///   - catalog: The themes. A retired theme, a pack, and a theme that `words` doesn't
+    ///   - catalog: The themes. An unlisted theme, a pack, and a theme that `words` doesn't
     ///     describe are never suggested.
     ///   - words: The words for looks, colors and pages.
     ///   - choose: Asks the model. `nil` leaves the word search on its own.

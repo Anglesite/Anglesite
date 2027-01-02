@@ -53,7 +53,7 @@ struct MastodonOldAccountLinksTests {
         try "nothing here\n".write(
             to: root.appendingPathComponent("src/pages/contact.md"), atomically: true, encoding: .utf8)
         let settings = root.appendingPathComponent(".site-config")
-        try "AP_ALSO_KNOWN_AS=https://social.example.com/users/amy\nSITE_DOMAIN=example.org\n".write(
+        try "AP_ALSO_KNOWN_AS=https://social.example.com/users/amy\nDOMAIN=example.org\n".write(
             to: settings, atomically: true, encoding: .utf8)
         #expect(links.find(in: root) == [
             .page(address: "/"), .page(address: "/about"), .page(address: "/notes/hello"), .page(address: "/tags"),

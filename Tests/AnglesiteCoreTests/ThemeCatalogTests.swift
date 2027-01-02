@@ -99,7 +99,7 @@ struct ThemeCatalogTests {
         #expect(themes[1].credit == nil)
     }
 
-    @Test("the chooser offers the styles and the packs, and keeps the older themes for their sites")
+    @Test("the chooser offers the styles and the packs, and not the theme of a new community site")
     func offeredThemes() throws {
         let catalog = ThemeCatalog(themes: try ThemeCatalog.parse(themesJSON: Data(contentsOf: Self.realThemesURL())))
         #expect(catalog.offeredForExistingSite.map(\.id) == [
@@ -110,9 +110,7 @@ struct ThemeCatalogTests {
             "solarpunk", "academia", "goth", "dreamcore", "weirdcore", "liminal", "cutecore", "femboy",
         ])
         #expect(catalog.offered.filter { $0.pack != nil }.count == 5)
-        for id in ["classic", "elegant", "warm", "bold", "community", "studio", "coastal", "minimal"] {
-            #expect(catalog.theme(id: id)?.isRetired == true, "\(id)")
-        }
+        #expect(catalog.themes.filter(\.isUnlisted).map(\.id) == ["community"])
     }
 
     @Test("the chooser files themes under headings, and its search reads name, description and purpose")
@@ -150,7 +148,7 @@ struct ThemeCatalogTests {
     func themeNamed() throws {
         let catalog = ThemeCatalog(themes: try ThemeCatalog.parse(themesJSON: Data(contentsOf: Self.realThemesURL())))
         for (name, id) in ["neon": "neon", "Cyberpunk": "neon", " glassmorphism ": "glass", "Friendly": "friendly",
-                           "expressive": "playful", "Formal / Technical": "formal", "Warm": "warm"] {
+                           "expressive": "playful", "Formal / Technical": "formal", "Community": "community"] {
             #expect(catalog.themeForExistingSite(named: name)?.id == id, "\(name)")
         }
         #expect(catalog.themeForExistingSite(named: "nothing") == nil)

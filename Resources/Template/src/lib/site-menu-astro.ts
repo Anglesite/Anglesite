@@ -4,8 +4,8 @@ import { readConfig } from "../../scripts/config";
 import { parseMenu, settingsMenu, type MenuEntry } from "./site-menu.ts";
 import { hasPage } from "./site-pages.ts";
 
-// Each file is optional: a site gets `menu.json` when its owner changes the menu, and a site from an
-// earlier version of Anglesite has no `first-links.json`.
+// Each file is optional: a site gets `menu.json` when its owner changes the menu, and an
+// imported site has no `first-links.json`.
 const files = import.meta.glob<{ default: unknown }>("../data/{menu,first-links}.json", { eager: true });
 
 /** The menu that the owner made (`src/data/menu.json`), or `undefined`. */
@@ -17,7 +17,7 @@ interface FirstLink {
   needs?: CollectionKey;
 }
 
-/** Whether the header of the page asks for the menu. An older site's header doesn't know the file. */
+/** Whether the header of the page asks for the menu. A header of the owner's own doesn't. */
 let headerHasMenu = false;
 
 /**

@@ -9,11 +9,11 @@ enum ThemeFiles {
     static let lookRelativePath = "src/styles/look.css"
 
     /// The line with the cascade layers in the `global.css` of a new site, the same as in
-    /// `scripts/css-layers.ts`. A site from before it, and one from a theme pack, has no layers.
+    /// `scripts/css-layers.ts`. An imported site, and one from a theme pack, has no layers.
     static let layerOrder = "@layer base, composition, utility, block, exception, theme;"
 
     /// `css`, a site's `global.css`, with the `@font-face` rules of `theme`'s fonts, and with the
-    /// import of the style file when the site was made before the template had it.
+    /// import of the style file when the site doesn't have it, such as an imported one.
     static func stylesheet(_ css: String, taking theme: Theme) -> String {
         var result = css
         if theme.look != nil, takesLook(css), !importsLook(css) {

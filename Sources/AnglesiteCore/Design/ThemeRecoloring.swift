@@ -70,7 +70,7 @@ extension Theme {
             swatch: ["color-primary", "color-accent"].compactMap { vars[$0] }, cssVars: vars,
             category: category, pack: pack, thumbnail: thumbnail, credit: credit,
             fonts: fonts, look: look, images: images, templateURL: templateURL,
-            thumbnailDark: thumbnailDark, group: group, bestFor: bestFor, isRetired: isRetired)
+            thumbnailDark: thumbnailDark, group: group, bestFor: bestFor, isUnlisted: isUnlisted)
     }
 }
 

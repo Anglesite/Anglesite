@@ -56,7 +56,7 @@ final class MastodonMoveModelTests {
         for directory in [site.sourceDirectory, site.configDirectory] {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         }
-        try "SITE_DOMAIN=site.example\n".write(to: siteConfig, atomically: true, encoding: .utf8)
+        try "DOMAIN=site.example\n".write(to: siteConfig, atomically: true, encoding: .utf8)
     }
 
     deinit { try? FileManager.default.removeItem(at: root) }

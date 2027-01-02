@@ -2,7 +2,7 @@ import Foundation
 
 /// One built-in visual theme, decoded from `Resources/Template/scripts/themes.json`.
 public struct Theme: Sendable, Identifiable, Equatable {
-    /// Theme id, e.g. "warm" — the stable key persisted in settings and matched by
+    /// Theme id, e.g. "formal" — the stable key persisted in settings and matched by
     /// `ThemeCatalog.theme(id:)`.
     public let id: String
     /// The JSON record's `displayName` — what the gallery shows.
@@ -84,8 +84,8 @@ public struct Theme: Sendable, Identifiable, Equatable {
     public let group: Group?
     /// Words for what the theme is good for, which the chooser's search reads too.
     public let bestFor: [String]
-    /// The chooser no longer offers the theme. It stays in the catalog for the sites that have it.
-    public let isRetired: Bool
+    /// The chooser doesn't offer the theme: a new community site gets it without a choice.
+    public let isUnlisted: Bool
     /// Original-theme attribution; pack entries only.
     public let credit: Credit?
 
@@ -94,11 +94,11 @@ public struct Theme: Sendable, Identifiable, Equatable {
     public init(id: String, name: String, blurb: String, swatch: [String], cssVars: [String: String],
                 category: String? = nil, pack: String? = nil, thumbnail: String? = nil, credit: Credit? = nil,
                 fonts: [WebFont] = [], look: String? = nil, images: [String] = [], templateURL: URL? = nil,
-                thumbnailDark: String? = nil, group: Group? = nil, bestFor: [String] = [], isRetired: Bool = false) {
+                thumbnailDark: String? = nil, group: Group? = nil, bestFor: [String] = [], isUnlisted: Bool = false) {
         self.id = id; self.name = name; self.blurb = blurb; self.swatch = swatch; self.cssVars = cssVars
         self.category = category; self.pack = pack; self.thumbnail = thumbnail; self.credit = credit
         self.fonts = fonts; self.look = look; self.images = images; self.templateURL = templateURL
-        self.thumbnailDark = thumbnailDark; self.group = group; self.bestFor = bestFor; self.isRetired = isRetired
+        self.thumbnailDark = thumbnailDark; self.group = group; self.bestFor = bestFor; self.isUnlisted = isUnlisted
     }
 }
 
@@ -114,8 +114,8 @@ public struct ThemeCatalog: Sendable {
     /// choices survive catalog reordering.
     public func theme(id: String) -> Theme? { themes.first { $0.id == id } }
 
-    /// The themes that an owner can choose: all but the retired ones.
-    public var offered: [Theme] { themes.filter { !$0.isRetired } }
+    /// The themes that an owner can choose: all but the unlisted one.
+    public var offered: [Theme] { themes.filter { !$0.isUnlisted } }
 
     /// The themes that an owner can choose for a site that exists. A pack is not one of them: it has
     /// pages of its own, and a site that exists would get only its colors.
@@ -123,7 +123,7 @@ public struct ThemeCatalog: Sendable {
 
     /// The theme for a site that exists, as a person or the assistant names it: by its id, its full
     /// name, or one part of a name such as "Friendly / Approachable". Upper and lower case are the
-    /// same. A retired theme is found too, and a pack is not.
+    /// same. An unlisted theme is found too, and a pack is not.
     public func themeForExistingSite(named name: String) -> Theme? {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         let plain = themes.filter { $0.pack == nil }
@@ -175,7 +175,7 @@ public struct ThemeCatalog: Sendable {
             .portfolio: "starfolio", .organization: "astroplate", .community: "community",
             .blank: "neon",
         ]
-        let want = preferred[type] ?? "classic"
+        let want = preferred[type] ?? "neon"
         if theme(id: want) != nil { return want }
         return themes.first?.id ?? want
     }
@@ -207,7 +207,7 @@ public struct ThemeCatalog: Sendable {
             let images: [String]?
             let thumbnailDark: String?
             let group: String?
-            let retired: Bool?
+            let unlisted: Bool?
         }
         return try JSONDecoder().decode([Record].self, from: data).map { record in
             Theme(
@@ -227,7 +227,7 @@ public struct ThemeCatalog: Sendable {
                 thumbnailDark: record.thumbnailDark,
                 group: record.group.flatMap(Theme.Group.init),
                 bestFor: record.bestFor,
-                isRetired: record.retired ?? false
+                isUnlisted: record.unlisted ?? false
             )
         }
     }

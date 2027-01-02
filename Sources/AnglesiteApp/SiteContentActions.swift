@@ -180,7 +180,7 @@ final class SiteContentActions {
     }
 
     /// Opens the New Item sheet or, on a site whose content config has no items, the New Collection
-    /// sheet: a site from before items keeps its price list in a collection of its own, if anywhere.
+    /// sheet: an imported site keeps its price list in a collection of its own, if anywhere.
     func presentNewItem() async {
         await presentNewEntry(typeID: "item")
     }

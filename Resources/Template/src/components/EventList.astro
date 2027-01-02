@@ -76,7 +76,7 @@ const lists = next === undefined
     margin-block-end: calc(var(--spacing-unit) * 3);
   }
 
-  /* For a site whose own stylesheet has no card grid, such as an older one. This has no weight, so the
+  /* For a site whose own stylesheet has no card grid, such as an imported one. This has no weight, so the
      rule of a theme or of the site wins. */
   :global(:where(ul.card-grid)) {
     display: grid;

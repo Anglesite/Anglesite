@@ -172,7 +172,7 @@ public actor SocialWorkerProvisionCommand {
         /// and later reactivated. The default (`.init()`, all-nil) means no resources are known
         /// yet, so every one needed by the active workers is (re-)created.
         knownResources: WorkerComposition.ProvisionedResources = .init(),
-        /// The site's best-known public URL (`.site-config`'s `DOMAIN`/`SITE_DOMAIN`/`SITE_URL`,
+        /// The site's best-known public URL (`.site-config`'s `DOMAIN`/`SITE_URL`,
         /// via `DeployCoordinator.resolveSiteURL`), threaded into `WorkerComposition`'s `SITE_URL`
         /// var. `nil` on a first-ever deploy before any host is known — the composed Worker
         /// degrades gracefully (worker.ts no-ops the queue consumer without it).

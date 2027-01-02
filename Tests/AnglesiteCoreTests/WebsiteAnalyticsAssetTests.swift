@@ -168,9 +168,8 @@ struct WebsiteAnalyticsAssetTests {
         #expect(WebsiteAnalyticsAsset.customHeadTagValidationMessage("<!-- unfinished") != nil)
     }
 
-    @Test("bestHost prefers configured domains")
+    @Test("bestHost prefers the configured domain")
     func bestHost() {
-        #expect(WebsiteAnalyticsAsset.bestHost(from: "SITE_DOMAIN=example.com\n", fallback: "fallback.pages.dev") == "example.com")
         #expect(WebsiteAnalyticsAsset.bestHost(from: "DOMAIN=example.org\n", fallback: "fallback.pages.dev") == "example.org")
         #expect(WebsiteAnalyticsAsset.bestHost(from: "", fallback: "fallback.pages.dev") == "fallback.pages.dev")
     }

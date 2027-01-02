@@ -74,14 +74,7 @@ async function fetchSearchIndex(env: WorkerEnv): Promise<McpSearchEntry[]> {
   if (!env.ASSETS) return [];
   const response = await env.ASSETS.fetch(new Request("https://internal.invalid/mcp-search-index.json"));
   if (!response.ok) return [];
-  try {
-    // A site made with an older template has the route `mcp-search-index.json.ts`, whose build writes
-    // a 0-byte file when the feature is off: a 200 with an unparseable body. (`[index].json.ts`
-    // writes no file then.) Degrade to an empty index rather than throwing, matching `fetchPageContent`'s not-found convention.
-    return (await response.json()) as McpSearchEntry[];
-  } catch {
-    return [];
-  }
+  return (await response.json()) as McpSearchEntry[];
 }
 
 /** For a collection entry, the already-shipped `.md` mirror (`renderMarkdownMirror`,

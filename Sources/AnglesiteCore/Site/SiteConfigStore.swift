@@ -371,12 +371,6 @@ public actor SiteConfigStore {
     /// read and one small write, and synchronous callers need it too.
     private static let fileLocks = SharedInstanceCache<NSLock>()
 
-    /// Top-level keys that earlier builds wrote and this one has replaced. Every other key that
-    /// ``SiteSettings`` doesn't know is kept on a write, so these must be named to go away.
-    private static let retiredKeys: Set<String> = [
-        "inboxCaptureAccountID", "inboxCaptureKVNamespaceID", "webmentionReceivePaidPlanAcknowledged",
-    ]
-
     private let configDirectory: URL
     private let fileManager: FileManager
 
@@ -413,7 +407,7 @@ public actor SiteConfigStore {
     ) throws -> SiteSettings {
         let store = makeStore(configDirectory: configDirectory, fileManager: fileManager)
         guard store.exists() else { return SiteSettings() }
-        return decodeSettings(from: try Data(contentsOf: store.url)) ?? SiteSettings()
+        return decodeReadableFields(of: try Data(contentsOf: store.url)) ?? SiteSettings()
     }
 
     /// Changes the settings in one step: reads the file, applies `body` and writes the result,
@@ -453,7 +447,7 @@ public actor SiteConfigStore {
         var isDamaged = false
         var settings = SiteSettings()
         if store.exists() {
-            let decoded = decodeSettings(from: try Data(contentsOf: store.url))
+            let decoded = decodeReadableFields(of: try Data(contentsOf: store.url))
             isDamaged = decoded == nil
             settings = decoded ?? settings
         }
@@ -493,16 +487,9 @@ public actor SiteConfigStore {
             at: url, to: url.deletingLastPathComponent().appendingPathComponent("settings.damaged-\(time).plist"))
     }
 
-    /// The settings in `data`, or `nil` when it isn't a property list with fields in it.
-    private static func decodeSettings(from data: Data) -> SiteSettings? {
-        guard var settings = decodeReadableFields(of: data) else { return nil }
-        migrateLegacyInboxCaptureFields(into: &settings, from: data)
-        return settings
-    }
-
-    /// Decodes every field that this version can read. A field that a newer version stores in
-    /// another form is left out, and with it nothing else: without that, one such field would make
-    /// a published site look like one that was never published.
+    /// The settings in `data`, or `nil` when it isn't a property list with fields in it. A field that
+    /// a newer version stores in another form is left out, and with it nothing else: without that, one
+    /// such field would make a published site look like one that was never published.
     private static func decodeReadableFields(of data: Data) -> SiteSettings? {
         let decoder = PropertyListDecoder()
         if let settings = try? decoder.decode(SiteSettings.self, from: data) { return settings }
@@ -546,7 +533,7 @@ public actor SiteConfigStore {
               let old = try propertyList(existing),
               let known = try propertyList(PropertyListEncoder().encode(settings)),
               var merged = try propertyList(new),
-              carryUnknownFields(of: old.filter { !retiredKeys.contains($0.key) }, known: known, into: &merged)
+              carryUnknownFields(of: old, known: known, into: &merged)
         else { return new }
         return try PropertyListSerialization.data(fromPropertyList: merged, format: .xml, options: 0)
     }
@@ -575,32 +562,6 @@ public actor SiteConfigStore {
             }
         }
         return carried
-    }
-
-    /// One-time, read-only migration for `inboxCaptureAccountID`/`inboxCaptureKVNamespaceID`
-    /// (#587) — top-level `SiteSettings` fields that `Resources/Template/integrations/docs/
-    /// inbox-setup.md` shipped instructions to hand-set before #764 folded inbox-capture ids into
-    /// `provisionedWorkerResources` instead. `PropertyListDecoder` silently drops unknown keys, so
-    /// without this, a `settings.plist` written by that old manual-setup step would lose its ids
-    /// on the next load. Only fills `provisionedWorkerResources` when it doesn't already carry
-    /// inbox ids of its own — a value the new Settings UI wrote always wins over a stale legacy
-    /// one. Not persisted here; the next ``update(_:)`` rewrites the file in the new shape and drops
-    /// the old keys (`retiredKeys`).
-    private static func migrateLegacyInboxCaptureFields(into settings: inout SiteSettings, from data: Data) {
-        guard settings.provisionedWorkerResources?.inboxAccountID == nil,
-              settings.provisionedWorkerResources?.inboxKVNamespaceID == nil,
-              let legacy = try? PropertyListDecoder().decode(LegacyInboxCaptureFields.self, from: data),
-              legacy.inboxCaptureAccountID != nil || legacy.inboxCaptureKVNamespaceID != nil
-        else { return }
-        var resources = settings.provisionedWorkerResources ?? .init()
-        resources.inboxAccountID = legacy.inboxCaptureAccountID
-        resources.inboxKVNamespaceID = legacy.inboxCaptureKVNamespaceID
-        settings.provisionedWorkerResources = resources
-    }
-
-    private struct LegacyInboxCaptureFields: Decodable {
-        var inboxCaptureAccountID: String?
-        var inboxCaptureKVNamespaceID: String?
     }
 }
 

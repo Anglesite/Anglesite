@@ -71,7 +71,7 @@ struct ThemeRecoloringTests {
                 category: result.category, pack: result.pack, thumbnail: result.thumbnail, credit: result.credit,
                 fonts: result.fonts, look: result.look, images: result.images, templateURL: result.templateURL,
                 thumbnailDark: result.thumbnailDark, group: result.group, bestFor: result.bestFor,
-                isRetired: result.isRetired)
+                isUnlisted: result.isUnlisted)
             #expect(back == theme)
             #expect(result.cssVars["color-background"] == "#f6ecdc")
             #expect(result.cssVars["dark-color-background"] == "#1d0d0b")

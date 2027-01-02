@@ -104,19 +104,6 @@ struct AnnotationStoreTests {
         }
     }
 
-    @Test("load tolerates the legacy bare-array format")
-    func loadLegacyArray() throws {
-        let root = makeRoot()
-        let legacy = #"""
-        [{"id":"abc12345","path":"/about","selector":"h1","text":"old","resolved":false,"createdAt":"2026-05-24T10:00:00.000Z"}]
-        """#
-        try Data(legacy.utf8).write(to: root.appendingPathComponent("annotations.json"))
-        let loaded = AnnotationStore.load(in: root)
-        #expect(loaded.count == 1)
-        #expect(loaded[0].id == "abc12345")
-        #expect(loaded[0].path == "/about")
-    }
-
     @Test("save writes the exact versioned-wrapper bytes the Node store would")
     func saveByteFaithful() throws {
         let root = makeRoot()

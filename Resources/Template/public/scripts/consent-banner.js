@@ -82,7 +82,7 @@
     if (el.open) el.close();
     el.hidden = true;
   }
-  // A modal dialog keeps the keyboard inside it. A site from before it was a <dialog> has a <div>.
+  // The banner is a <div>. The dialog with the choices is modal, which keeps the keyboard inside it.
   function show(el) {
     if (!el) return;
     el.hidden = false;

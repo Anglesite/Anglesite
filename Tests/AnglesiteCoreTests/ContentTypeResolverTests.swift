@@ -9,9 +9,9 @@ struct ContentTypeResolverTests {
         #expect(ContentTypeResolver.descriptor(forRelativePath: "src/content/events/launch.md")?.id == "event")
     }
 
-    @Test("businessProfile resolves by its singleton page path")
-    func businessProfile() {
-        #expect(ContentTypeResolver.descriptor(forRelativePath: "src/pages/about.md")?.id == "businessProfile")
+    @Test("a page is not typed content, also the About page of an imported site")
+    func page() {
+        #expect(ContentTypeResolver.descriptor(forRelativePath: "src/pages/about.md") == nil)
     }
 
     @Test("leading ./ and absolute-ish prefixes are tolerated")

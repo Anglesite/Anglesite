@@ -570,7 +570,7 @@ public enum IntegrationCatalog {
         operations: [
             .copyFile(from: TemplateRef("integrations/components/Nav.astro"),
                       to: "src/components/Nav.astro", when: .always),
-            // A new site has it. A site from an earlier version of Anglesite gets it here.
+            // A new site has it. An imported site gets it here.
             .copyFile(from: TemplateRef("src/components/SiteMenu.astro"),
                       to: "src/components/SiteMenu.astro", when: .always),
             // No readConfig re-import here: BaseLayout.astro already imports it unconditionally

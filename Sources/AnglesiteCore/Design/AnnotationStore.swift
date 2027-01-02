@@ -4,9 +4,8 @@ import Foundation
 ///
 /// Reads and writes the owner's "sticky note" annotations at `<projectRoot>/annotations.json`,
 /// replacing the `add_annotation` / `list_annotations` / `resolve_annotation` MCP round-trips with
-/// direct filesystem work. Byte-compatible with the Node store it supersedes: it reads both the
-/// versioned wrapper (`{ version, annotations }`) and the legacy bare-array format, and writes the
-/// versioned wrapper with ISO-8601 (fractional-second) timestamps so an external `claude` CLI or
+/// direct filesystem work. Byte-compatible with the Node store it supersedes: it reads and
+/// writes the versioned wrapper (`{ version, annotations }`), with ISO-8601 (fractional-second) timestamps so an external `claude` CLI or
 /// the sidecar can still round-trip the file.
 ///
 /// The filesystem is the source of truth; there is no in-memory cache — every call re-reads disk.
@@ -33,19 +32,12 @@ public enum AnnotationStore {
     // MARK: - Read / write
 
     /// Load all annotations (resolved and unresolved). Returns `[]` if the file is missing or
-    /// unparseable, matching the Node store's tolerant behavior. Accepts both the versioned
-    /// wrapper and the legacy bare-array format.
+    /// unparseable, matching the Node store's tolerant behavior.
     public static func load(in directory: URL) -> [Annotation] {
         let url = directory.appendingPathComponent(filename)
         guard let data = try? Data(contentsOf: url) else { return [] }
         let decoder = makeDecoder()
-        if let wrapper = try? decoder.decode(Wrapper.self, from: data) {
-            return wrapper.annotations
-        }
-        if let bare = try? decoder.decode([Annotation].self, from: data) {
-            return bare
-        }
-        return []
+        return (try? decoder.decode(Wrapper.self, from: data))?.annotations ?? []
     }
 
     /// Persist `annotations` as the versioned wrapper with a trailing newline, byte-identical to
