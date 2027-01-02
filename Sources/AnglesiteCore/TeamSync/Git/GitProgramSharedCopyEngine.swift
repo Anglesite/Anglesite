@@ -219,7 +219,7 @@ struct GitProgramSharedCopyEngine: SharedCopyEngine {
         let text = try checked(result, arguments)
         let command = arguments.first { !$0.hasPrefix("-") } ?? ""
         await LogCenter.shared.append(
-            source: SharedCopyEngines.logSource, stream: .stdout, text: "git \(command): \(text.utf8.count { $0 == 0 }) names")
+            source: SharedCopyEngines.logSource, level: .info, text: "git \(command): \(text.utf8.count { $0 == 0 }) names")
         return text
     }
 

@@ -86,6 +86,12 @@ extension ConsoleLevel {
         return (level, String(text[..<start.lowerBound] + text[end.upperBound...]))
     }
 
+    /// `text`, which can have more than one line, without its marks.
+    static func removingMarks(from text: String) -> String {
+        guard text.contains(markStart) else { return text }
+        return text.replacing(#/\x1b\]anglesite;\w*\x07/#, with: "")
+    }
+
     /// The level that a program states in the text of a line, or ``log`` when it states none.
     ///
     /// A pipe carries no level, and stderr doesn't mean an error: git, npm and others write their

@@ -293,13 +293,13 @@ struct LibGit2SharedCopyEngine: SharedCopyEngine {
         let result = await InProcessGit.offPool { Result { try body() } }
         if case .failure(let error) = result, !(error is CancellationError) {
             await LogCenter.shared.append(
-                source: SharedCopyEngines.logSource, stream: .stderr, text: (error as? SharedCopyFailure)?.reason ?? "\(error)")
+                source: SharedCopyEngines.logSource, level: .error, text: (error as? SharedCopyFailure)?.reason ?? "\(error)")
         }
         return try result.get()
     }
 
     private func log(_ text: String) async {
-        await LogCenter.shared.append(source: SharedCopyEngines.logSource, stream: .stdout, text: text)
+        await LogCenter.shared.append(source: SharedCopyEngines.logSource, level: .info, text: text)
     }
 
     /// The password for a first copy from Cloudflare. ``InProcessGit`` has the same for a repository

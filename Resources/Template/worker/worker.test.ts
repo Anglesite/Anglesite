@@ -3780,11 +3780,11 @@ test("Mastodon API: an app gets push notifications only with a usable key", asyn
   // The public half, as an uncompressed point.
   expect(await vapid(JSON.stringify(key))).toMatch(/^B[A-Za-z0-9_-]{86}=?$/);
   expect(await vapid(undefined)).toBeFalsy();
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   expect(await vapid("not a key")).toBeFalsy();
   expect(await vapid(JSON.stringify({ kty: "EC", crv: "P-256", x, y }))).toBeFalsy();
-  expect(error).toHaveBeenCalledWith(expect.stringContaining("WEB_PUSH_KEY"));
-  error.mockRestore();
+  expect(warn).toHaveBeenCalledWith(expect.stringContaining("WEB_PUSH_KEY"));
+  warn.mockRestore();
 });
 
 test("ActivityPub: the actor and the owner's apps show when the account was made", async () => {

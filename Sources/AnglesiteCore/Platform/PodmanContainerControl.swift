@@ -364,7 +364,8 @@ public struct PodmanContainerControl: LocalContainerControl {
 
         var handles: [ProcessSupervisor.Handle] = []
         do {
-            let astroInvocation = podmanInvocation(["exec", name, "sh", "-lc", astroCommand])
+            let astroInvocation = podmanInvocation(
+                ["exec", "-e", "NODE_OPTIONS=\(NodeConsole.option)", name, "sh", "-lc", astroCommand])
             let astroHandle = try await supervisor.launch(
                 source: "astro", executable: astroInvocation.executable,
                 arguments: astroInvocation.arguments,
@@ -460,7 +461,7 @@ public struct PodmanContainerControl: LocalContainerControl {
             throw LocalContainerError.bootFailed("exec: no running container for site \(siteID)")
         }
         var arguments = ["exec", "-w", workingDirectory]
-        for (key, value) in environment.sorted(by: { $0.key < $1.key }) {
+        for (key, value) in NodeConsole.adding(to: environment).sorted(by: { $0.key < $1.key }) {
             arguments += ["-e", "\(key)=\(value)"]
         }
         arguments.append(name)
@@ -473,7 +474,8 @@ public struct PodmanContainerControl: LocalContainerControl {
             source: Self.logSource, executable: invocation.executable, arguments: invocation.arguments,
             logging: .relayed(via: "onOutput"), logCenter: logCenter)
         if !result.stdout.isEmpty { onOutput(result.stdout, .stdout) }
-        if !result.stderr.isEmpty { onOutput(result.stderr, .stderr) }
+        // One line at a time, because each can carry its own level.
+        for line in result.stderr.split(separator: "\n") { onOutput(String(line), .stderr) }
         return ContainerExecResult(exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr)
     }
 

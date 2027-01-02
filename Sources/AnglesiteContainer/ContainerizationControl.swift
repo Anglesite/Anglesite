@@ -154,7 +154,7 @@ public struct ContainerizationControl: LocalContainerControl {
             // lockfile matches the template; offline-first npm ci otherwise), then start astro.
             // On an EmDash site, `Config/cloudflare.config.ts` is
             // staged after the install, so `astro dev` runs the site's own Worker (#2081 slice 5).
-            try await runDetached(container, id: "astro", label: "astro", onOutput: onOutput,
+            try await runDetached(container, id: "astro", label: "astro", environment: NodeConsole.adding(to: [:]), onOutput: onOutput,
                 PreviewDevServer.launchArgv(
                     siteDirectory: "/workspace/site", port: Int(Self.previewPort), host: "127.0.0.1",
                     cloudflareConfig: previewWorkerConfig))
@@ -905,7 +905,7 @@ public struct ContainerizationControl: LocalContainerControl {
             // literal `K=V` argv-style entries — no shell parsing, no escaping bugs, no injection.
             config.environmentVariables =
                 ["PATH=\(LinuxProcessConfiguration.defaultPath)"]
-                + environment.map { "\($0.key)=\($0.value)" }
+                + NodeConsole.adding(to: environment).map { "\($0.key)=\($0.value)" }
             config.workingDirectory = workingDirectory
             config.stdout = stdoutSink
             config.stderr = stderrSink
@@ -1198,6 +1198,7 @@ public struct ContainerizationControl: LocalContainerControl {
         _ container: LinuxContainer,
         id: String,
         label: String,
+        environment: [String: String] = [:],
         onOutput: @escaping @Sendable (String, LogCenter.Stream) -> Void,
         _ argv: [String]
     ) async throws {
@@ -1208,6 +1209,7 @@ public struct ContainerizationControl: LocalContainerControl {
         let stderrSink = LineStreamingWriter(stream: .stderr, onLine: tag)
         let proc = try await container.exec(id) { config in
             config.arguments = argv
+            config.environmentVariables += environment.map { "\($0.key)=\($0.value)" }
             config.stdout = stdoutSink
             config.stderr = stderrSink
         }

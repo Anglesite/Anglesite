@@ -25,6 +25,12 @@ that show it, and the programs that write to it through a pipe.
 4. **A level crosses a pipe as a mark.** A pipe has only text, so `ConsoleLevel.marking(_:)` puts the
    level in an escape sequence that a terminal doesn't show, and `LogCenter` takes it out. A mark goes
    only on stderr. stdout can be a program's result, such as a JSON report, so it stays as it was.
+5. **Node programs in the container mark their lines.** Node writes `console.warn` and `console.error`
+   to one pipe with no levels, so the app adds a small script (`NodeConsole`) that marks them. Two
+   programs are left out, because they write every message with `console.error` to keep stdout for
+   results: `cf` and the MCP sidecar. Their lines get the level that the text states (3).
+6. **Our own JavaScript uses the method that fits**, by the same rule as the app's lines (2). A Worker's
+   `console` calls also give each line its level in Cloudflare's Workers Logs.
 
 ## What the standard has, and what this has
 
