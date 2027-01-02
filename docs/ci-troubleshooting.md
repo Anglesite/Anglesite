@@ -890,6 +890,12 @@ latest available Xcode" steps use the Xcode the machine already has
 selected. Its tests share the machine-wide `scripts/swift-test.sh` lock with
 anyone else testing on that Mac.
 
+**"errno=12 (Cannot allocate memory)" from the linker** while the packages
+resolve is not a fault of the code. It occurred 3 times in 116 jobs on
+2026-12-31 and 2027-01-01, each time while the other runner deleted its last
+build folder. `scripts/ci-retry-no-memory.sh` runs that command once more for
+this error only. If the second run fails too, look at the memory of the Mac.
+
 **Security.** A workflow on any branch of this repository can target the
 runner, so anyone who can push a branch can run code on that Mac. That is
 why it runs as a dedicated standard account (jobs cannot read the owner's
