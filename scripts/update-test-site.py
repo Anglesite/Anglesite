@@ -81,7 +81,7 @@ def not_in_new_sites(entries):
     """The pages that scaffold.sh leaves out of a new site. The app adds one when a site needs it."""
     patterns = re.findall(r"--exclude='/(src/[^']+)'", contents_of(entries.get("scripts/scaffold.sh")).decode())
     parts = (re.escape(pattern).replace(r"\*", "[^/]*") + ("" if pattern.endswith("/") else "$") for pattern in patterns)
-    return re.compile("|".join(parts) or "$^")
+    return re.compile("|".join(parts) or "(?!)")
 
 
 def place_of(path):
