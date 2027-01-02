@@ -39,12 +39,9 @@ public struct WXRAssetDownloader: Sendable {
     /// Refuses any URL whose scheme isn't `http`/`https`, or whose host is a literal
     /// loopback/private/link-local address or `localhost`, also after a redirect. A WXR file is a
     /// local, owner-picked artifact rather than something crawled from an untrusted remote site, but
-    /// a tampered one could still reference an internal address to probe the machine's own network —
-    /// and unlike the (not yet built) live-crawl rungs, there's no earlier network-gating step here to
-    /// have already caught that. This is a narrower check than the crawl-stage design's planned
-    /// DNS-resolution-based guard (`scripts/embeds/net-guard.ts`'s Swift port) — it only rejects
-    /// the address appearing as a literal IP in the URL itself, not a hostname that *resolves* to
-    /// one — which is why it belongs here rather than claiming to replace that guard.
+    /// a tampered one could still reference an internal address to probe the machine's own network.
+    /// This only rejects an address in the URL itself, and not a name that *resolves* to one.
+    /// ``PageFinder/safeTransport`` does both, for a website that Anglesite goes through.
     ///
     /// - Parameters:
     ///   - urls: The URLs to fetch, in any order; duplicates are downloaded once.
@@ -122,42 +119,10 @@ public struct WXRAssetDownloader: Sendable {
     }
 
     /// `true` when `url` is safe to fetch: `http`/`https` scheme, and a host that isn't
-    /// `localhost` or a loopback/private/link-local IPv4 or IPv6 address. The host is the one that a
-    /// browser reads (``WebAddress``), so every way to write an IP address counts.
+    /// `localhost` or an IP address in the owner's own network (``NetworkAddress``). The host is the one
+    /// that a browser reads (``WebAddress``), so every way to write an IP address counts.
     static func isSafe(_ url: URL) -> Bool {
         guard let address = WebAddress(url.absoluteString), address.isWeb, let host = address.host else { return false }
-        return !isPrivateOrLoopback(host)
-    }
-
-    private static func isPrivateOrLoopback(_ host: String) -> Bool {
-        if host.hasPrefix("["), host.hasSuffix("]") { return isPrivateOrLoopback(ipv6: String(host.dropFirst().dropLast())) }
-        let name = host.hasSuffix(".") ? String(host.dropLast()) : host
-        if name == "localhost" || name.hasSuffix(".localhost") { return true }
-        let octets = name.split(separator: ".").compactMap { UInt8($0) }
-        return octets.count == 4 && isPrivateOrLoopback(octets)
-    }
-
-    private static func isPrivateOrLoopback(_ octets: [UInt8]) -> Bool {
-        switch (octets[0], octets[1]) {
-        case (127, _): true           // 127.0.0.0/8 loopback
-        case (10, _): true            // 10.0.0.0/8
-        case (192, 168): true         // 192.168.0.0/16
-        case (172, 16...31): true     // 172.16.0.0/12
-        case (169, 254): true         // 169.254.0.0/16 link-local
-        case (0, _): true             // 0.0.0.0/8
-        default: false
-        }
-    }
-
-    /// `text` is in the shortest form, as ``WebAddress`` writes it.
-    private static func isPrivateOrLoopback(ipv6 text: String) -> Bool {
-        if text == "::1" || text == "::" { return true }
-        if text.hasPrefix("::ffff:") {                              // ::ffff:0:0/96, an IPv4 address
-            let pieces = text.dropFirst("::ffff:".count).split(separator: ":").compactMap { UInt16($0, radix: 16) }
-            guard pieces.count == 2 else { return false }
-            return isPrivateOrLoopback(pieces.flatMap { [UInt8($0 >> 8), UInt8($0 & 0xFF)] })
-        }
-        guard let first = UInt16(text.prefix { $0 != ":" }, radix: 16) else { return false }
-        return first & 0xFFC0 == 0xFE80 || first & 0xFE00 == 0xFC00 // fe80::/10 link-local, fc00::/7 unique local
+        return NetworkAddress.isPublic(host: host)
     }
 }

@@ -29,8 +29,8 @@
 #
 # It cannot delete the live suites of another job: a runner takes one job at a time, and no two
 # runners share a scratch directory. scripts/setup-selfhosted-mac-runner.sh gives each runner
-# its own; only a first runner installed before that uses the account's temporary directory. A
-# developer's Mac has no such rule, so the option refuses to run outside GitHub Actions.
+# its own; for a runner installed before that, a step of each workflow that runs the tests does.
+# A developer's Mac has no such rule, so the option refuses to run outside GitHub Actions.
 set -u
 
 prefix="test-anglesite-"
