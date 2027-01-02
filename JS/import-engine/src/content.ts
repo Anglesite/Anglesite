@@ -14,9 +14,16 @@ const FRAME_NAMES =
 const COOKIE_BOX =
   /^(cookies?|gdpr|consent|cky|cmplz|onetrust|cybot|cc)[\w-]*(banner|notice|bar|consent|dialog|popup|modal|overlay|container|law|message|window|sdk)[\w-]*$/i;
 
+/** The top of the site or of a page. In the main part, only the names of a whole site count. */
+const SITE_HEADERS = "[role=banner], #header, .site-header, .masthead, #masthead";
+const HEADERS = `header, .header, ${SITE_HEADERS}`;
+
 /** Names for a part that is the site's frame only when it has little more than links: a restaurant also has a
- * `menu`, and a `header` can have the first words of the page. */
-const LINK_PARTS = "header, [role=banner], .header, #header, .site-header, .masthead, #masthead, .menu, #menu, .nav, #nav, .navbar, #navbar, .navigation, #navigation";
+ * `menu`. */
+const LINK_PARTS = ".menu, #menu, .nav, #nav, .navbar, #navbar, .navigation, #navigation";
+
+/** An address or a phone number is for the visitor, and not a way through the site. */
+const LINKS = 'a:not([href^="tel:"], [href^="mailto:"], [href^="sms:"])';
 
 /**
  * A copy of the content of `doc`, with complete addresses. `doc` is the page after its scripts ran, as a
@@ -30,10 +37,15 @@ export function contentOf(doc: Document, readable: (page: Document) => string | 
   completeAddresses(page, doc.baseURI);
   const main = page.querySelector<HTMLElement>("main, [role=main]");
   let root = main && textLength(main) > 0 ? main : page.body;
+  const isMain = root !== page.body;
   for (const part of root.querySelectorAll(`${FRAME}, [data-anglesite-left]`)) part.remove();
-  for (const part of root.querySelectorAll<HTMLElement>(LINK_PARTS)) {
+  for (const part of root.querySelectorAll<HTMLElement>(`${isMain ? SITE_HEADERS : HEADERS}, ${LINK_PARTS}`)) {
     // The title of a post is often in a `header` too.
-    if (!part.closest("article") && ownText(part, "a, h1, form, button") < 80 && !part.querySelector("main, article")) part.remove();
+    if (part.closest("article") || part.querySelector("main, article")) continue;
+    const own = ownText(part, `${LINKS}, h1, h2, h3, h4, h5, h6, form, button`);
+    const links = [...part.querySelectorAll(LINKS)].reduce((sum, link) => sum + textLength(link), 0);
+    // Above the main part, the logo and the line of the site have no links.
+    if (own < 80 && (links > own || (!isMain && part.matches(HEADERS)))) part.remove();
   }
   const length = textLength(root);
   // A name such as "has-sidebar" can also be on the part around everything.
@@ -72,7 +84,7 @@ export function contentOf(doc: Document, readable: (page: Document) => string | 
 /** How much text a part has that isn't in one of the elements in `without`. */
 export function ownText(part: Element, without: string): number {
   const copy = part.cloneNode(true) as Element;
-  for (const other of copy.querySelectorAll(`${without}, script, style`)) other.remove();
+  for (const other of copy.querySelectorAll(without)) other.remove();
   return textLength(copy);
 }
 
@@ -116,9 +128,17 @@ function only(page: Document, selector: string): HTMLElement | null {
   return all.length === 1 ? all[0]! : null;
 }
 
+/** How much text a visitor can read in a part. `textContent` also has the scripts. */
 export function textLength(element: Element): number {
-  return (element.textContent ?? "").replace(/\s+/g, " ").trim().length;
+  let part = element;
+  if (part.querySelector(UNREAD)) {
+    part = part.cloneNode(true) as Element;
+    for (const other of part.querySelectorAll(UNREAD)) other.remove();
+  }
+  return (part.textContent ?? "").replace(/\s+/g, " ").trim().length;
 }
+
+const UNREAD = "script, style, noscript, template";
 
 /** Gives each link and picture its complete address, and each picture the one that is large enough. */
 function completeAddresses(page: Document, base: string): void {

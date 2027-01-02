@@ -181,6 +181,13 @@ describe("waiting for a page", () => {
     await settle(view, 2000, 100);
     expect(main.textContent).toBe("Cups");
 
+    // Also when its data is in a script.
+    view.document.body.innerHTML = `<div id="root">Loading</div><script type="application/json">${"x".repeat(600)}</script>`;
+    const root = view.document.querySelector("#root")!;
+    view.setTimeout(() => (root.textContent = "Mugs"), 220);
+    await settle(view, 2000, 100);
+    expect(root.textContent).toBe("Mugs");
+
     const timer = view.setInterval(() => main.append("."), 20);
     const start = Date.now();
     await settle(view, 400, 100);
@@ -254,6 +261,37 @@ describe("pages of hand-made and older websites", () => {
     expect(extraction.title).toBe("Contact");
     expect(extraction.markdown).toBe("## Contact\n\nCall us.");
     expect(page(`<h1>Clay - a short history</h1><main><p>Words.</p></main>`, "Clay - a short history - Old Pots").extraction.title).toBe("Clay - a short history");
+  });
+
+  it("finds the title after the name of the site too", () => {
+    const title = (body: string, window: string) => page(body, window).extraction.title;
+    const kiln = `<main><h1>Kiln</h1><p>Words.</p></main>`;
+    for (const window of ["Old Pots | Kiln", "Old Pots: Kiln", "Kiln | Old Pots", "Our Kiln"]) expect(title(kiln, window)).toBe("Kiln");
+    for (const window of ["Old Pots | Kiln", "Kiln | Old Pots"]) {
+      expect(title(`<div id="header"><h1>Old Pots</h1></div><div><h1>Kiln</h1><p>Words.</p></div>`, window)).toBe("Kiln");
+    }
+  });
+
+  it("takes the date of the post, and not the one of a change or of a class", () => {
+    const date = (body: string) => page(body).extraction.publishedISO;
+    expect(date(`<article><time class="updated" datetime="2024-09-09"></time><time class="published" datetime="2021-05-01"></time></article>`)).toBe("2021-05-01");
+    expect(date(`<time datetime="2030-01-01">Next class</time><article><time itemprop="datePublished" datetime="2021-05-01"></time></article>`)).toBe("2021-05-01");
+    expect(date(`<article><time class="updated" datetime="2024-09-09"></time></article>`)).toBe("2024-09-09");
+  });
+
+  it("doesn't count a script as text", () => {
+    const script = `<script>window.data = "${"x".repeat(600)}";</script>`;
+    expect(page(`${post("/a", "A")}${post("/b", "B")}${post("/c", "C")}${script}`).kind).toBe("list");
+    const many = page(`${script}<div class="promo"><a href="/x">Buy</a></div><div>${LONG.repeat(8)}</div>`);
+    expect(many.extraction.markdown).not.toContain("window.data");
+  });
+
+  it("keeps short words in the main part", () => {
+    const text = (body: string) => page(`<main>${body}</main>`).extraction.markdown;
+    expect(text(`<header><h1>Contact</h1><p>Call 555-1234 to book a class.</p></header><p>Hi.</p>`)).toContain("555-1234");
+    expect(text(`<h1>Lunch</h1><div class="menu"><h2>Soups</h2><p>Tomato soup 5, onion soup 6</p></div>`)).toContain("## Soups\n\nTomato soup 5");
+    expect(text(`<div class="menu"><h2>Menu</h2><a href="/a">About us</a></div><p>Hi.</p>`)).toBe("Hi.");
+    expect(text(`<div class="nav"><a href="tel:5551234">555-1234</a></div><p>Hi.</p>`)).toContain("555-1234");
   });
 
   it("finds all links of a menu, and the labels of a form", () => {

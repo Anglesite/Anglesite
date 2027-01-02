@@ -107,7 +107,8 @@ public struct CopiedSite: Sendable, Equatable {
             }
         }
         let isPage = if case .wpPage = hint { true } else { false }
-        let hasNoTitle = own?.hint == .note && hint != .wpPage
+        // Many themes mark a post without its title, and then only the page has it.
+        let hasNoTitle = hint == .note
         var item = ImportItem(
             sourceURL: address, title: hasNoTitle ? nil : entry?.title ?? page.extraction.title,
             published: entry?.published ?? own?.published ?? page.extraction.publishedISO.flatMap(Self.date(from:)),
@@ -144,7 +145,8 @@ public struct CopiedSite: Sendable, Equatable {
 
     /// `address` with the scheme and the host of the home page.
     private func onSite(_ address: String) -> String {
-        guard var parts = URLComponents(string: ImportSnapshot.normalizeURL(address)) else { return address }
+        guard let complete = URL(webAddress: ImportSnapshot.normalizeURL(address)),
+              var parts = URLComponents(url: complete, resolvingAgainstBaseURL: false) else { return address }
         parts.scheme = url.scheme
         parts.host = url.host
         parts.port = url.port
@@ -185,7 +187,8 @@ public struct CopiedSite: Sendable, Equatable {
     private func isList(_ page: PageCapture, posts: Set<String>) -> Bool {
         let path = path(of: page.address)
         let segments = path.split(separator: "/").map(String.init)
-        if page.kind == nil || page.kind == .list, let first = segments.first,
+        // A page about the writer can be at `/author`.
+        if page.kind == .list || (page.kind == nil && segments.count > 1), let first = segments.first,
            ["tag", "tags", "category", "categories", "author", "search"].contains(first) { return true }
         guard page.kind == .list else { return false }
         if segments.contains(where: { ["category", "tag", "tagged", "author", "topic", "topics", "archive", "archives"].contains($0) }) { return true }
@@ -204,7 +207,7 @@ public struct CopiedSite: Sendable, Equatable {
     }
 
     static func isCommentFeed(_ address: String) -> Bool {
-        URLComponents(string: address)?.path.split(separator: "/").contains("comments") == true
+        URL(webAddress: address)?.path.split(separator: "/").contains("comments") == true
     }
 
     // MARK: Addresses

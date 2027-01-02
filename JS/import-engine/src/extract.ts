@@ -83,12 +83,7 @@ export function extractPage(doc: Document, url: string): ExtractionRecord {
   return {
     title,
     byline: bylineOf(doc, data),
-    publishedISO:
-      meta(doc, "article:published_time") ?? text(data, "datePublished") ??
-      (words(doc.querySelector("abbr.published[title]")?.getAttribute("title")) ||
-      words(doc.querySelector("[itemprop=datePublished]:is([content], [datetime])")?.getAttribute("content")) ||
-      (doc.querySelector<HTMLTimeElement>(
-        "article time.published[datetime], article time[datetime], main time[datetime], time[datetime]")?.dateTime ?? null)),
+    publishedISO: meta(doc, "article:published_time") ?? text(data, "datePublished") ?? dateIn(doc),
     lang: doc.documentElement.lang || null,
     canonical,
     markdown,
@@ -119,6 +114,20 @@ export function capturePage(doc: Document, url: string): PageCapture {
     look: lookOf(doc),
     forms: formsOf(doc),
   };
+}
+
+/** The date that a page shows. Also the last change and the next class can have one. */
+function dateIn(doc: Document): string | null {
+  const marks = [
+    ["abbr.published[title]", "title"], ["[itemprop=datePublished][content]", "content"], ["[itemprop=datePublished][datetime]", "datetime"],
+    ...["article time.published", "article time:not(.updated)", "main time:not(.updated)", "time:not(.updated)", "time"].map((mark) => [`${mark}[datetime]`, "datetime"]),
+  ] as [string, string][];
+  // One after the other: a list of selectors finds the first one on the page.
+  for (const [mark, name] of marks) {
+    const date = words(doc.querySelector(mark)?.getAttribute(name));
+    if (date) return date;
+  }
+  return null;
 }
 
 /** Whether the form for a password is all that the page has. Many sites have a small one at the top of each page. */
@@ -211,14 +220,21 @@ function titleOf(doc: Document, content: HTMLElement): string | null {
   const formulas = takeFormulas(content);
   // Many sites have their own name in an `h1` at the top of each page.
   const site = meta(doc, "og:site_name");
-  const first = words(doc.title).split(/\s+[—|–-]\s+/)[0] ?? "";
+  const parts = words(doc.title).split(/\s+[—|–-]\s+/);
   const isSiteName = (heading: Element) => {
     const name = words(heading.textContent);
-    return name === site || heading.matches(".site-title, .blog-title") || heading.closest(".site-title, .blog-title") !== null
-      || [...heading.querySelectorAll("a")].some((link) => link.pathname === "/" && link.host === new URL(doc.baseURI).host)
-      || name !== first && (words(doc.title).endsWith(` ${name}`) || heading.closest("#header, .header, .site-header, [role=banner]") !== null);
+    if (name === site || heading.closest(".site-title, .blog-title")) return true;
+    if ([...heading.querySelectorAll("a")].some((link) => link.pathname === "/" && link.host === new URL(doc.baseURI).host)) return true;
+    if (heading.closest("main, [role=main], article") || !heading.closest("#header, .header, .site-header, [role=banner]")) return false;
+    // The title of the window can have the name of the site at its end or at its start.
+    return name !== parts[0] || parts.length > 1 && [...doc.querySelectorAll("h1, h2")].some((other) => words(other.textContent) === parts.at(-1));
   };
-  const own = [...doc.querySelectorAll("h1")].filter((heading) => !isSiteName(heading));
+  let own = [...doc.querySelectorAll("h1")].filter((heading) => !isSiteName(heading));
+  // With more than one left, the title of the window can say which one is the name of the site.
+  if (own.length > 1) {
+    own = own.filter((heading) =>
+      heading.closest("main, [role=main], article") || words(heading.textContent) === parts[0] || !words(doc.title).endsWith(` ${words(heading.textContent)}`));
+  }
   const all = [...content.querySelectorAll("h1")];
   const headings = all.filter((heading) => own.some((other) => words(other.textContent) === words(heading.textContent)));
   for (const heading of all) if (!headings.includes(heading)) heading.remove();

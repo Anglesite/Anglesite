@@ -128,6 +128,16 @@ struct CopiedSiteTests {
         #expect(content.items.first?.title == "Kiln" && content.items.first?.published == nil)
     }
 
+    @Test("A post keeps its title when its theme doesn't mark it, and a page about the writer stays")
+    func titles() {
+        let marked = #"{"items":[{"type":["h-entry"],"properties":{"content":[{"html":"x","value":"x"}]}}]}"#
+        let content = site(
+            page("/"), page("/kiln", title: "Kiln", kind: .post, mf2: marked), page("/author", title: "About the author"), page("/author/ana")).content()
+        #expect(content.items.first { $0.sourceURL.hasSuffix("/kiln") }?.title == "Kiln")
+        #expect(content.items.contains { $0.sourceURL.hasSuffix("/author") })
+        #expect(content.skippedURLs == ["https://old.example/author/ana"])
+    }
+
     @Test("A page that describes another one, and pages that all name the same main address")
     func wrongAddresses() {
         func teaser(_ address: String) -> String {
