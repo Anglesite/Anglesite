@@ -87,15 +87,14 @@ final class TypedEntryEditorModel: InspectorEditorModel {
     private(set) var isCMSMode = false
     /// The `.optionalBool` fields (e.g. `typography`, #2566) this site's own content config
     /// declares for the file's collection. Every registry collection schema is `.strict()`, and
-    /// an existing site's `content.config.ts` is its own file. The app adds `typography` there at
-    /// open (`EntrySettingsMigration`, #2741), but not to a collection written in another way
-    /// than the template's, whose next build would fail once the field is written. The form
+    /// `content.config.ts` is the site's own file, so an imported site's, or one that its owner
+    /// changed, can be without the field. Its next build would fail once the field is written. The form
     /// shows such a field's control only when the key is declared here (see
     /// ``showsControl(for:)``). Read once in `load()`, off the main actor; empty until then, and
     /// for a page singleton (no collection) or a schema `FrontmatterSchemaReader` can't read.
     private(set) var declaredOptionalFlagFields: Set<String> = []
-    /// The `.language` fields that the file's collection refuses, on a site from before #1191 whose
-    /// collection the app couldn't add them to (#2766). Unlike the flags above, a schema that can't
+    /// The `.language` fields that the file's collection refuses, on a site with a content
+    /// config of its own (#2766). Unlike the flags above, a schema that can't
     /// be read hides nothing: the control was there before this check.
     private(set) var refusedLanguageFields: Set<String> = []
     /// The fields the form shows as locked, because the file has more for them than a control can

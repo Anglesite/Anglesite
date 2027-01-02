@@ -33,6 +33,14 @@ public enum EnvSchemaFile {
         return nil
     }
 
+    /// Whether `gitignore` names the schema itself as a file to ignore: the owner's own choice to keep
+    /// it out of the repo.
+    public static func isIgnoredByName(in gitignore: String) -> Bool {
+        gitignore.split(whereSeparator: \.isNewline).contains { line in
+            ["", "/", "**/"].contains { "\($0)\(path)" == line.trimmingCharacters(in: .whitespaces) }
+        }
+    }
+
     /// Whether a change to the environment file at `path` in `sourceDirectory` may be committed: it
     /// is the schema, and it holds names only or was deleted. One that can't be read may not.
     public static func isCommittable(_ path: String, sourceDirectory: URL) -> Bool {

@@ -1267,7 +1267,7 @@ struct PlistEditorView: View {
             }
             SiteAddressBox(address: model.siteHomePage)
             if !model.profileLinks.isEmpty {
-                ProfileLinksBox(rows: model.profileLinks, layout: model.profileLinksLayout)
+                ProfileLinksBox(rows: model.profileLinks, homePageHasLinks: model.homePageHasProfileLinks)
             }
         }
         .task {

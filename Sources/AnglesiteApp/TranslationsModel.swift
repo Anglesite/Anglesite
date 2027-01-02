@@ -37,10 +37,10 @@ final class TranslationsModel {
     /// Saves what the owner has typed in the window. `false` when some of it can't be saved, because a
     /// change to a file that has unsaved edits would lose one of the two.
     @ObservationIgnored var saveEdits: @MainActor () async -> Bool = { true }
-    /// Writes changes to the site as one step, with the layout's change outside Undo. `nil` when it could.
+    /// Writes changes to the site as one step. `nil` when it could.
     @ObservationIgnored var save: @MainActor (
-        _ changes: [PageTranslationsEditor.Change], _ layout: PageTranslationsEditor.Change?, _ connects: Bool
-    ) async -> OwnerFacingCopy.Failure? = { _, _, _ in nil }
+        _ changes: [PageTranslationsEditor.Change], _ connects: Bool
+    ) async -> OwnerFacingCopy.Failure? = { _, _ in nil }
 
     private let contentGraph: SiteContentGraph
     /// The sheet that makes and checks a draft translation.
@@ -84,13 +84,13 @@ final class TranslationsModel {
         }
         let editor = PageTranslationsEditor(sourceDirectory: site.sourceDirectory)
         let candidates = await candidates(in: site)
-        let (read, layout, own) = await Task.detached(priority: .userInitiated) {
-            (Result { try editor.translations(of: page) }, editor.layout(), editor.language(of: page))
+        let (read, showsLinks, own) = await Task.detached(priority: .userInitiated) {
+            (Result { try editor.translations(of: page) }, editor.layoutShowsLinks, editor.language(of: page))
         }.value
         guard !Task.isCancelled else { return }
         self.page = page
         drafts.load(page)
-        layoutShowsNoLinks = layout == .ownersOwn
+        layoutShowsNoLinks = !showsLinks
         switch read {
         case .success(let translations):
             failure = nil
@@ -220,15 +220,14 @@ final class TranslationsModel {
         isConnecting = true
         defer { isConnecting = false }
         let (pageLanguage, translationLanguage) = (effective(pageLanguage), effective(translationLanguage))
-        let (result, layout) = await Task.detached(priority: .userInitiated) {
-            (Result {
+        let result = await Task.detached(priority: .userInitiated) {
+            Result {
                 try editor.connect(page, language: pageLanguage, to: translation, language: translationLanguage)
-            }, editor.layout())
+            }
         }.value
         switch result {
         case .success(let changes):
-            let older: PageTranslationsEditor.Change? = if case .older(let change) = layout { change } else { nil }
-            sheetFailure = await save(changes, older, true)
+            sheetFailure = await save(changes, true)
             if sheetFailure == nil { adding = nil }
         case .failure(PageTranslationsEditor.ConnectError.sameLanguage(let tag, let file)):
             let name = PageTranslationsEditor.languageName(tag, among: [pageLanguage, translationLanguage])

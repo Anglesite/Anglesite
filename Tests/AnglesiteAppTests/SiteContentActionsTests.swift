@@ -229,7 +229,7 @@ struct SiteContentActionsTests {
 
     // MARK: - Translations
 
-    @Test("a translation is written with the layout that shows it, and is one step for ⌘Z")
+    @Test("a translation is one step for ⌘Z")
     func savesTranslations() async throws {
         try await withWindow { window, _ in
             let undoManager = UndoManager()
@@ -241,11 +241,10 @@ struct SiteContentActionsTests {
             let failure = await window.actions.saveTranslations(
                 [.init(relativePath: about, before: "<h1>About</h1>", after: "<h1>New</h1>"),
                  .init(relativePath: PageTranslations.relativePath, before: nil, after: "{}")],
-                layout: .init(relativePath: PageTranslationsEditor.layoutPath, before: "", after: "links"), connects: true)
+                connects: true)
 
             #expect(failure == nil && window.refreshes == 1)
             #expect(text(about) == "<h1>New</h1>" && text(PageTranslations.relativePath) == "{}")
-            #expect(text(PageTranslationsEditor.layoutPath) == "links")
             #expect(undoManager.undoActionName == "Add Translation")
         }
     }
@@ -257,7 +256,7 @@ struct SiteContentActionsTests {
             let failure = await window.actions.saveTranslations(
                 [.init(relativePath: about, before: "<h1>About</h1>", after: "<h1>New</h1>"),
                  .init(relativePath: about + "/x.json", before: nil, after: "{}")],
-                layout: nil, connects: true)
+                connects: true)
 
             #expect(failure?.summary.contains("Your pages are unchanged.") == true)
             let page = try String(contentsOf: aboutURL, encoding: .utf8)
