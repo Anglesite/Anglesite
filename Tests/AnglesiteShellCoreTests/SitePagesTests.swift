@@ -34,28 +34,17 @@ struct SitePagesTests {
         let package = try site(["src/pages/index.md": "---\ntitle: Home\n---\n"])
         defer { try? FileManager.default.removeItem(at: package.url) }
         let watcher = TestWatcher()
-        var lists: AsyncStream<SiteContents>.Iterator? = SitePages.updates(of: package, watcher: watcher).makeAsyncIterator()
-        #expect(await lists?.next()?.tree.map(\.title) == ["Home"])
+        var lists: AsyncStream<[URLTreeNode]>.Iterator? = SitePages.updates(of: package, watcher: watcher).makeAsyncIterator()
+        #expect(await lists?.next()?.map(\.title) == ["Home"])
 
         try write("---\ntitle: Home\n---\nMore text.", to: "src/pages/index.md", in: package)
         watcher.report(package.sourceURL.appendingPathComponent("src/pages/index.md"))
         try write("---\ntitle: About us\n---\n", to: "src/pages/about.md", in: package)
         watcher.report(package.sourceURL.appendingPathComponent("src/pages/about.md"))
-        #expect(await lists?.next()?.tree.map(\.title) == ["Home", "About us"])
+        #expect(await lists?.next()?.map(\.title) == ["Home", "About us"])
 
         lists = nil
         _ = await watcher.stops.stream.first { _ in true }
-    }
-
-    @Test("two posts with one file name are two posts")
-    func sameName() {
-        let nodes = ["/blog/hello", "/notes/hello"].map { URLTreeNode(id: ":post:hello", title: "Hello", route: $0, kind: .page, children: nil) }
-        let items = ["blog", "notes"].map { (name: String) in
-            SiteItem(id: ":post:hello", title: "Hello", route: "/\(name)/hello/", file: "src/content/\(name)/hello.md", collection: name)
-        }
-        let contents = SiteContents(tree: nodes, items: items)
-        #expect(contents.item(at: "/notes/hello/")?.collection == "notes")
-        #expect(contents.item(of: nodes[0])?.collection == "blog")
     }
 
     @Test("a page comes before the folder with the same address, and brings the folders around it")
