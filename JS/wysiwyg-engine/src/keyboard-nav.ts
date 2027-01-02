@@ -3,6 +3,7 @@ import type { WysiwygEngine } from "./engine.js";
 import type { RichTextEditor } from "./rich-text.js";
 import { findBlockElement } from "./selection.js";
 import { BLOCK_ID_ATTR, blockIdForElement } from "./hit-test.js";
+import { hasOwnSheet } from "./own-sheet.js";
 
 /** Whether the page shows `element`. One with `display: contents` has no box of its own, so it shows
  *  when the element around it does. */
@@ -181,7 +182,7 @@ export class KeyboardNavigation {
     const selected = this.#engine.selection.current;
     if (selected === null) return false;
     const node = this.#engine.modelSync.current.blocks[selected];
-    if (node?.math !== undefined) {
+    if (node && hasOwnSheet(node)) {
       this.#onEditFormula(selected);
       return true;
     }

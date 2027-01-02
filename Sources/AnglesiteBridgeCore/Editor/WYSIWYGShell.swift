@@ -33,11 +33,24 @@ public protocol WYSIWYGShell: AnyObject {
     func askForValue(_ kind: WYSIWYGValueEdit.Kind, on page: any WYSIWYGPage)
     /// The sheet that asks for a formula. `nil` when the page is in no window.
     func equationSheet(on page: any WYSIWYGPage) -> WYSIWYGEquationSheet?
+    /// The sheet that makes or changes a drawing. `nil` when the page is in no window.
+    func drawingSheet(on page: any WYSIWYGPage) -> WYSIWYGDrawingSheet?
+    /// Says that a drawing's file can't be read, and comes back when the owner has seen it.
+    func sayDrawingCannotOpen(on page: any WYSIWYGPage) async
+    /// What the owner reads when the site didn't get a drawing's file. With no `error`, the file isn't a picture
+    /// that the site can use.
+    func unsavedDrawing(_ error: (any Error)?) -> OwnerFailure
 }
 
 /// Takes the source of the formula to change, or `nil` for a new one, and whether the formula is a block of its
 /// own. Returns the new source, or `nil` when the owner cancels.
 public typealias WYSIWYGEquationSheet = @MainActor (_ source: String?, _ isBlock: Bool) async -> String?
+
+/// Takes the drawing to change, or `nil` for a new one, whether the page says that it is only decoration, and the
+/// site's colors. Returns `nil` when the page stays as it is.
+public typealias WYSIWYGDrawingSheet = @MainActor (
+    _ drawing: SVGDrawing?, _ isDecorative: Bool, _ theme: DrawingTheme
+) async -> DrawingEditor.Result?
 
 /// What a screen reader says after a command of the block editor.
 public enum WYSIWYGNews: Equatable, Sendable {
@@ -55,6 +68,7 @@ public struct WYSIWYGShellWords: Sendable {
     public var cut: String
     public var paste: String
     public var changeMicrodata: String
+    public var changeDrawing: String
     /// What a form block is called.
     public var form: String
     /// The words that the elements of the Insert menu start with.
@@ -64,12 +78,13 @@ public struct WYSIWYGShellWords: Sendable {
     public var engine: [String: String]
 
     public init(
-        cut: String, paste: String, changeMicrodata: String, form: String, elements: WYSIWYGPageElement.Words,
+        cut: String, paste: String, changeMicrodata: String, changeDrawing: String, form: String, elements: WYSIWYGPageElement.Words,
         engine: [String: String]
     ) {
         self.cut = cut
         self.paste = paste
         self.changeMicrodata = changeMicrodata
+        self.changeDrawing = changeDrawing
         self.form = form
         self.elements = elements
         self.engine = engine

@@ -191,19 +191,74 @@ struct SVGDrawingTests {
     func order() throws {
         var drawing = try drawing("\n  <rect/>\n\n  <!-- two -->\n  <line/>\n    <text>t</text>\n")
         let ids = drawing.parts.map(\.id)
-        var moved = drawing.reorder(ids[0], by: 1)
+        var moved = drawing.reorder([ids[0]], .forward)
         #expect(moved)
         #expect(content(drawing) == "\n  <line/>\n\n  <!-- two -->\n  <rect/>\n    <text>t</text>\n")
-        moved = drawing.reorder(ids[1], by: .max)
+        moved = drawing.reorder([ids[1]], .toFront)
         #expect(moved)
         #expect(drawing.parts.map(\.id) == [ids[0], ids[2], ids[1]])
-        moved = drawing.reorder(ids[1], by: 1)
+        moved = drawing.reorder([ids[1]], .forward)
         #expect(!moved)
-        moved = drawing.reorder(ids[1], by: .min)
+        moved = drawing.reorder([ids[1]], .toBack)
         #expect(moved)
         #expect(drawing.parts.map(\.id) == [ids[1], ids[0], ids[2]])
-        moved = drawing.reorder(ids[1], by: -1)
+        moved = drawing.reorder([ids[1]], .backward)
         #expect(!moved)
+    }
+
+    @Test("Parts that change places together keep their order", arguments: [
+        (SVGDrawing.Step.forward, [0, 1], [2, 0, 1, 3]), (.forward, [0, 3], [1, 0, 2, 3]), (.forward, [2, 3], [0, 1, 2, 3]),
+        (.backward, [1, 3], [1, 0, 3, 2]), (.backward, [0, 1], [0, 1, 2, 3]), (.toFront, [0, 2], [1, 3, 0, 2]), (.toBack, [1, 3], [1, 3, 0, 2]),
+    ])
+    func orderTogether(step: SVGDrawing.Step, places: [Int], result: [Int]) throws {
+        var drawing = try drawing("<rect/><line/><text/><circle/>")
+        let ids = drawing.parts.map(\.id)
+        let moved = drawing.reorder(Set(places.map { ids[$0] }), step)
+        #expect(drawing.parts.map(\.id) == result.map { ids[$0] })
+        #expect(moved == (result != [0, 1, 2, 3]))
+    }
+
+    @Test("A locked part has a class, and nothing else in the file changes", arguments: [
+        ("<rect/>", #"<rect class="is-locked"/>"#), (#"<rect class="f-primary" x="1"/>"#, #"<rect class="f-primary is-locked" x="1"/>"#),
+    ])
+    func lock(part: String, locked: String) throws {
+        var drawing = try drawing(part)
+        let id = drawing.parts[0].id
+        drawing.setLocked(true, [id])
+        #expect(drawing.parts[0].isLocked && content(drawing) == locked)
+        let copy = drawing.duplicate([id])
+        #expect(drawing.parts.map(\.isLocked) == [true, false])
+        drawing.delete(Set(copy))
+        drawing.setLocked(false, [id])
+        #expect(!drawing.parts[0].isLocked && content(drawing) == part)
+    }
+
+    @Test("A flip changes the numbers where it can, and a second flip brings the part back", arguments: [
+        (#"<line x1="0" y1="0" x2="8" y2="4"/>"#, #"<line x1="10" y1="0" x2="2" y2="4"/>"#),
+        ("<path d=\"M0 0L8 4\"/>", "<path d=\"M10 0L2 4\"/>"),
+        ("<path d=\"m0 0l8 4\"/>", "<path d=\"m0 0l8 4\" transform=\"translate(10 0) scale(-1 1)\"/>"),
+        ("<g><rect/></g>", "<g transform=\"translate(10 0) scale(-1 1)\"><rect/></g>"),
+        ("<g transform=\"rotate(9)\"><rect/></g>", "<g transform=\"translate(10 0) scale(-1 1) rotate(9)\"><rect/></g>"),
+        ("<rect x=\"1\"/>", "<rect x=\"1\"/>"),
+    ])
+    func flip(part: String, flipped: String) throws {
+        var drawing = try drawing(part)
+        let id = drawing.parts[0].id, box = CGRect(x: 0, y: 0, width: 10, height: 4)
+        drawing.flip(id, .horizontal, in: box)
+        #expect(content(drawing) == flipped)
+        drawing.flip(id, .horizontal, in: box)
+        #expect(content(drawing) == part)
+    }
+
+    @Test("A part that moved after a flip goes back in its new place")
+    func flipAfterMove() throws {
+        var drawing = try drawing("<g><rect/></g>")
+        let id = drawing.parts[0].id
+        drawing.flip(id, .vertical, in: CGRect(x: 0, y: 0, width: 10, height: 4))
+        drawing.move([id], x: 5, y: 6)
+        #expect(content(drawing) == "<g transform=\"translate(5 10) scale(1 -1)\"><rect/></g>")
+        drawing.flip(id, .vertical, in: CGRect(x: 5, y: 6, width: 10, height: 4))
+        #expect(content(drawing) == "<g transform=\"translate(5 6)\"><rect/></g>")
     }
 
     @Test("A deleted part takes its line with it, and a copy is in front without the name")

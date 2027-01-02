@@ -10,15 +10,19 @@ final class FakeWYSIWYGShell: WYSIWYGShell {
         case askForValue(WYSIWYGValueEdit.Kind)
         case slashMenu([String])
         case textBar(WYSIWYGTextBar.Action)
+        case drawingSheet(description: String?, isDecorative: Bool)
+        case drawingCannotOpen
     }
 
     private(set) var calls: [Call] = []
     private(set) var news: [WYSIWYGNews] = []
     /// What the owner types in the Equation sheet, or `nil` for Cancel.
     var formula: String?
+    /// What the owner draws in the Drawing sheet, or `nil` for Cancel.
+    var drawing: DrawingEditor.Result?
 
     let words = WYSIWYGShellWords(
-        cut: "Cut", paste: "Paste", changeMicrodata: "Change Microdata", form: "Form",
+        cut: "Cut", paste: "Paste", changeMicrodata: "Change Microdata", changeDrawing: "Change Drawing", form: "Form",
         elements: .init(
             details: "Details", open: "Open", close: "Close", navigation: "Related pages", search: "Search",
             progress: "Progress", meter: "Level"),
@@ -40,6 +44,16 @@ final class FakeWYSIWYGShell: WYSIWYGShell {
     func askForLink(on page: any WYSIWYGPage) { calls.append(.askForLink) }
     func askForValue(_ kind: WYSIWYGValueEdit.Kind, on page: any WYSIWYGPage) { calls.append(.askForValue(kind)) }
     func equationSheet(on page: any WYSIWYGPage) -> WYSIWYGEquationSheet? { { [formula] _, _ in formula } }
+    func drawingSheet(on page: any WYSIWYGPage) -> WYSIWYGDrawingSheet? {
+        { [weak self] old, isDecorative, _ in
+            self?.calls.append(.drawingSheet(description: old?.description, isDecorative: isDecorative))
+            return self?.drawing
+        }
+    }
+    func sayDrawingCannotOpen(on page: any WYSIWYGPage) async { calls.append(.drawingCannotOpen) }
+    func unsavedDrawing(_ error: (any Error)?) -> OwnerFailure {
+        OwnerFailure(summary: "not saved", detail: error.map { "\($0)" })
+    }
 }
 
 /// A web view that writes down the scripts it gets. A call that returns something answers with `reply`.

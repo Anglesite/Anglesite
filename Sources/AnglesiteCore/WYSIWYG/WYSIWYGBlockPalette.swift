@@ -174,6 +174,12 @@ public enum WYSIWYGBlockPalette {
             .file(name: "captions", label: "Captions File", fileKind: .captions),
             .init(name: "captionsLanguage", label: "Captions Language", kind: .language),
         ],
+        "Drawing": [
+            .file(name: "src", label: "Drawing File", fileKind: .image),
+            .init(name: "description", label: "Description", kind: .text),
+            .init(name: "decorative", label: "Only Decoration", kind: .boolean),
+            .init(name: "caption", label: "Caption", kind: .text),
+        ],
         // #2944. The defaults are the ones of `Embed.astro` and `embed-frame.ts`.
         "Embed": [
             .init(name: "src", label: "Address or Embed Code", kind: .embedAddress),

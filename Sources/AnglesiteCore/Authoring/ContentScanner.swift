@@ -217,7 +217,7 @@ public enum ContentScanner {
         let imagesDir = projectRoot.appendingPathComponent("public/images")
         var out: [SiteContentGraph.Image] = []
         for abs in walk(imagesDir) {
-            if !imageExtensions.contains(fileExtension(abs)) { continue }
+            if !imageExtensions.contains(fileExtension(abs)) || DrawingCopies.isCopy(abs) { continue }
             let relPosix = relativePosix(abs, from: projectRoot)
             let usedOnPages = (referencedPaths[relPosix.lowercased()] ?? []).sorted()
             out.append(SiteContentGraph.Image(

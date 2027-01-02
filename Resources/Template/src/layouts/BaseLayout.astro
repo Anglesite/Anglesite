@@ -14,6 +14,7 @@ import { licensingPolicy, siteLicense } from "../lib/licensing-data.ts";
 import { headLicense, type LicenseRef } from "../lib/licensing.ts";
 import { rslPublished } from "../lib/rsl.ts";
 import { readRobotsConfig, isNoindexed } from "../lib/robots-config.ts";
+import { pictureCopy } from "../lib/drawing-copy.ts";
 import { pageShareImage } from "../lib/share-image.ts";
 import { standardSiteDocumentURI, standardSitePublicationURI } from "../../scripts/standard-site.ts";
 import { typeset } from "../../scripts/typography.ts";
@@ -139,7 +140,7 @@ const { canonicalPath } = Astro.props;
 const canonical = canonicalPath
   ? new URL(canonicalPath, Astro.site ?? Astro.url).href
   : new URL(Astro.url.pathname, Astro.site ?? Astro.url).href;
-const shareImage = image ?? pageShareImage(Astro.url.pathname);
+const shareImage = image ? pictureCopy(image) : pageShareImage(Astro.url.pathname);
 const ogImage = shareImage ? new URL(shareImage, Astro.site ?? Astro.url).href : undefined;
 // PWA_THEME_COLOR is only written to .site-config by the PWA integration (derived from the
 // site's own --color-primary) — a site without it simply renders no theme-color meta.

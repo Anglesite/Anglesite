@@ -63,6 +63,12 @@ public struct SVGElement: Sendable, Equatable {
     fileprivate var isOpen: Bool { !tagEnd.hasSuffix("/>") }
     fileprivate mutating func close(with tag: String) { endTag = tag }
 
+    /// The words of its `class`.
+    var classes: [String] {
+        get { (self["class"] ?? "").split(whereSeparator: \.isWhitespace).map(String.init) }
+        set { self["class"] = newValue.isEmpty ? nil : newValue.joined(separator: " ") }
+    }
+
     /// The value of an attribute, without entities. A new value goes where the old one was; `nil` removes
     /// the attribute with the space before it.
     public subscript(name: String) -> String? {

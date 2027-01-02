@@ -274,11 +274,11 @@ public enum OutboxBackfillPlan {
                         var descriptions: [String] = []
                         if case let .array(texts)? = frontmatter["imageAlts"] { descriptions = texts }
                         attachments = images.enumerated().compactMap { index, image in
-                            attachment(image, name: descriptions.indices.contains(index) ? descriptions[index] : nil, siteBase: siteBase)
+                            attachment(DrawingCopies.picture(for: image, siteDirectory: projectRoot), name: descriptions.indices.contains(index) ? descriptions[index] : nil, siteBase: siteBase)
                         }
                     } else if let image = SocialPublishPlan.string(frontmatter[imageKey]) {
                         let description = SocialPublishPlan.string(frontmatter["imageAlt"])
-                        attachments = [attachment(image, name: description, siteBase: siteBase)].compactMap { $0 }
+                        attachments = [attachment(DrawingCopies.picture(for: image, siteDirectory: projectRoot), name: description, siteBase: siteBase)].compactMap { $0 }
                     }
                 }
 
