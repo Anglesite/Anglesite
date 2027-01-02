@@ -84,7 +84,7 @@ final class MainWindow {
         menu.setChecked(.systemAppearance, true)
         menu.setChecked(.editPage, true)
         if Self.engine == nil { app.log("the block editor's script is missing, so pages only show", level: .error) }
-        list.open = { [weak self] in self?.preview.open(route: $0) }
+        list.open = { [weak self] route in self?.leavePage { self?.preview.open(route: route) } }
         menu.edit = { [weak self] in self?.editor.perform($0) }
         menu.hasFocus = { [weak self] in self?.preview.keepFocus($0) }
         menu.goBack = { [weak self] in if let self, focusedArea == preview.view { preview.focus() } }
@@ -250,6 +250,19 @@ final class MainWindow {
 
     /// Saves what the owner typed a moment ago, which needs the container.
     private func saveChanges() async { await editor.save() }
+
+    /// The last time that the preview left its page. The next one waits for it.
+    private var leaving: Task<Void, Never>?
+
+    /// Leaves the page in the preview, and first saves what the owner typed on it.
+    private func leavePage(_ go: @escaping @MainActor () -> Void) {
+        let before = leaving
+        leaving = Task {
+            await before?.value
+            if await !finishes(within: .seconds(2), saveChanges) { app.log("the last changes were not saved in 2 seconds", level: .warn) }
+            go()
+        }
+    }
 
     private var id: WindowId { appWindow.id }
     private var scale: Double { WindowsShell.scale(ofWindow: id.value) }
@@ -499,9 +512,9 @@ final class MainWindow {
             let isOn = !editor.isOn
             menu.setChecked(.editPage, isOn)
             editor.setOn(isOn)
-        case .back: preview.back()
-        case .forward: preview.forward()
-        case .reload: preview.reload()
+        case .back: leavePage { self.preview.back() }
+        case .forward: leavePage { self.preview.forward() }
+        case .reload: leavePage { self.preview.reload() }
         case .openInBrowser: if let url = preview.shown ?? address { WindowsShell.openInBrowser(url) }
         case .restartPreview: startPreview()
         case .website: WindowsShell.openInBrowser(URL(string: "https://anglesite.dwk.io/")!)

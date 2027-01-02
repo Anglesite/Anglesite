@@ -205,6 +205,15 @@ jobs:
             Press-Keys '^z'
             Wait-File $page 'Typed by a test'
 
+            # What was typed just before the page loads again is saved.
+            Press-Keys '{ESC}{ESC}'
+            Press-Keys '{DOWN}{DOWN}'
+            Press-Keys '{ENTER}'
+            Press-Keys '^{END} Fast.{F5}'
+            Wait-File $page 'Fast\.'
+            Wait-Line 'command: reload'
+            Start-Sleep 3
+
             # Commands for the whole block: its keys, the clipboard, and Undo.
             Press-Keys '{ESC}{ESC}'
             Press-Keys '{DOWN}{DOWN}'

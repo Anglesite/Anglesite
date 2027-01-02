@@ -221,6 +221,8 @@ struct PageScriptTests {
         #expect(script.contains(#""command":"openSite""#))
         #expect(!script.contains(#""command":"selectAll""#))
         #expect(script.contains(#""command":"menu:Insert""#))
+        #expect(["back", "nextArea", "menu:Edit"].allSatisfy(PageScript.isForAnyPage))
+        #expect(!["closeWindow", "exit", "restartPreview", EditCommand.delete.id, "no such command"].contains(where: PageScript.isForAnyPage))
         #expect(EditCommand(id: EditCommand.format(.strong).id) == .format(.strong))
         #expect(EditCommand(id: EditCommand.textType("h3").id) == .textType("h3"))
         #expect(EditCommand(id: "no such command") == nil)

@@ -224,15 +224,15 @@ final class PreviewWebView: EditorPage {
 
     // MARK: Messages
 
-    /// Only the site's own pages can use the editor and the app's commands. A link can lead anywhere.
+    /// Only the site's own pages can use the editor and most commands. A link can lead anywhere.
     private func take(_ json: String, from source: String) async {
-        guard let site, let source = URL(string: source), source.host == site.host, source.port == site.port else {
+        let (body, source) = (try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any], URL(string: source))
+        let name = body?[Self.commandKey] as? String
+        let isOurs = if let site, let source { (source.scheme, source.host, source.port) == (site.scheme, site.host, site.port) } else { false }
+        guard isOurs || name.map(PageScript.isForAnyPage) == true else {
             return await log("a page that isn't the site's sent a message, which the app ignores")
         }
-        if let body = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any], let name = body[Self.commandKey] as? String {
-            return perform(name)
-        }
-        await receive(json)
+        if let name { perform(name) } else { await receive(json) }
     }
 
     // MARK: Editor
