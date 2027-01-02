@@ -108,9 +108,11 @@ def pull_request_text(changes, built):
 
     parts = [
         "## Summary\n",
-        "These texts are in the app's code, and not yet in the String Catalogs. With this, they can be "
-        "translated. The nightly build of the Mac collected them, and nobody wrote this by hand "
-        "(`CONTRIBUTING.md` ▸ \"Leave the String Catalogs alone\"). It merges by itself when CI passes.\n",
+        (
+            "These texts are in the app's code, and not yet in the String Catalogs. With this, they can be "
+            "translated. The nightly build of the Mac collected them, and nobody wrote this by hand "
+            "(`CONTRIBUTING.md` ▸ \"Leave the String Catalogs alone\"). It merges by itself when CI passes.\n"
+        ),
         f"Built from {built}.\n",
     ]
     for path, (added, removed) in changes.items():
