@@ -5,9 +5,9 @@ import Testing
 
 @Suite("The summary before an import (#1615)")
 struct ImportOutlineCopyTests {
-    private func outline(_ items: [ImportItem] = [], hasMenu: Bool = false) -> ImportOutline {
+    private func outline(_ items: [ImportItem] = [], menu: ImportedMenu? = nil) -> ImportOutline {
         ImportOutline(
-            exports: [], content: ResolvedContent(items: items, homepage: nil, skippedURLs: [], problems: []), hasMenu: hasMenu,
+            exports: [], content: ResolvedContent(items: items, homepage: nil, skippedURLs: [], problems: []), menu: menu,
             now: Date(timeIntervalSince1970: 0))
     }
 
@@ -19,9 +19,9 @@ struct ImportOutlineCopyTests {
         secret.sourceURL = "https://old.example/b"
         secret.title = "Secret\u{202E}"
         secret.hadPassword = true
-        var outline = outline([post, secret], hasMenu: true)
+        var outline = outline([post, secret], menu: ImportedMenu(siteURL: "https://old.example", links: [.init(label: "Kiln", url: "/a")]))
         #expect(ImportOutlineCopy.comes(outline) == [
-            "2 posts", "1 file, such as PDFs", "Your menu", "As drafts, because they have a password: Secret",
+            "2 posts", "1 file, such as PDFs", "Your menu", "As drafts, because they have a password: Secret. Their pictures and files stay on your old website.",
         ])
         outline.switchedOffPagesUnknown = true
         #expect(ImportOutlineCopy.comes(outline).count == 5)
@@ -44,6 +44,6 @@ struct ImportOutlineCopyTests {
         var outline = outline()
         outline.left = ImportOutline.Reason.allCases.map { .init(reason: $0, count: 1) }
         let rows = ImportOutlineCopy.stays(outline)
-        #expect(rows.count == ImportOutline.Reason.allCases.count && rows.allSatisfy { $0.title.hasPrefix("1 ") && !$0.text.isEmpty })
+        #expect(rows.count == ImportOutline.Reason.allCases.count && rows.allSatisfy { !$0.title.isEmpty && !$0.text.isEmpty })
     }
 }

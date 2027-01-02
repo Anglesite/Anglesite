@@ -166,7 +166,7 @@ struct ImportWebsiteModelTests {
 
     private static let review = SiteActions.ImportReview(
         siteName: "Pots",
-        outline: ImportOutline(exports: [], content: ResolvedContent(items: [], homepage: nil, skippedURLs: [], problems: []), hasMenu: false, now: Date()),
+        outline: ImportOutline(exports: [], content: ResolvedContent(items: [], homepage: nil, skippedURLs: [], problems: []), menu: nil, now: Date()),
         catalog: ThemeCatalog(themes: []), themes: [], themeID: "astropaper", templateURL: URL(fileURLWithPath: "/tmp"))
 
     @Test("the summary and the themes come before the import, and the chosen theme goes into it")
@@ -194,6 +194,60 @@ struct ImportWebsiteModelTests {
             #expect(chosen == (goesOn ? ThemeChoice(id: "neon") : nil))
             #expect(model.step == .file && model.review == nil)
         }
+    }
+
+    @Test("a window that closes while the file is read asks nothing, and makes no site")
+    func closeWhileReading() async throws {
+        let (goesOn, go) = AsyncStream<Void>.makeStream()
+        var madeSite = false
+        let model = ImportWebsiteModel(
+            importFiles: { _, _, review in
+                for await _ in goesOn { break }
+                _ = try await review(Self.review)
+                madeSite = true
+                return nil
+            }, makeThemeSearch: { _ in ThemeSearch() })
+        model.haveFile()
+        let task = Task { try await model.importSite(from: Self.files) }
+        try await waitUntil("the reading") { model.step == .reading }
+        #expect(model.canClose)
+        model.close()
+        #expect(model.step == .file)
+        go.yield()
+        #expect(try await task.value == nil)
+        #expect(!madeSite && model.step == .file)
+    }
+
+    @Test("an import that was stopped has no effect on the next one, and its errors stay quiet")
+    func stoppedImport() async throws {
+        struct Unreadable: Error {}
+        let (goesOn, go) = AsyncStream<Void>.makeStream()
+        var runs = 0
+        var wasCancelled = false
+        let model = ImportWebsiteModel(
+            importFiles: { _, _, review in
+                runs += 1
+                guard runs == 1 else {
+                    _ = try await review(Self.review)
+                    return nil
+                }
+                // The task is cancelled by now, so the wait needs one that isn't.
+                await Task.detached { for await _ in goesOn { break } }.value
+                wasCancelled = Task.isCancelled
+                throw Unreadable()
+            }, makeThemeSearch: { _ in ThemeSearch() })
+        model.haveFile()
+        let first = Task { try await model.importSite(from: Self.files) }
+        try await waitUntil("the reading") { runs == 1 }
+        model.close()
+        let second = Task { try await model.importSite(from: Self.files) }
+        try await waitUntil("the summary") { model.step == .summary }
+        go.yield()
+        #expect(try await first.value == nil)
+        #expect(wasCancelled && model.step == .summary && model.review != nil)
+        model.close()
+        #expect(try await second.value == nil)
+        #expect(model.step == .file && model.review == nil)
     }
 
     @Test("each host that has a file has steps")

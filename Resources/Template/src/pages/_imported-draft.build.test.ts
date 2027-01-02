@@ -20,6 +20,33 @@ import { validateDist } from "../../scripts/markup-validate.ts";
 const TEMPLATE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const EXCLUDED = /(^|\/)(node_modules|dist|\.astro|\.cloudflare)(\/|$)/;
 
+const START = `---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import IndexEntry from "../components/IndexEntry.astro";
+import { getRecentIndexItems } from "../lib/collection-index-astro.ts";
+// anglesite:imports — integration component imports are injected here on setup
+
+const posts = await getRecentIndexItems("blog", 10);
+---
+
+<BaseLayout
+  title="Pots & {co}"
+  description="The latest from Pots & {co}."
+>
+  <section class="hero">
+    <h1>Pots &amp; &#123;co&#125;</h1>
+    <!-- anglesite:hero-cta -->
+  </section>
+  {posts.length > 0 && (
+    <section>
+      <h2>Latest posts</h2>
+      <ul>{posts.map((item) => <IndexEntry item={item} />)}</ul>
+      <p><a href="/blog/">All posts</a></p>
+    </section>
+  )}
+</BaseLayout>
+`;
+
 test("an import: an open post is complete, and a post that had a password is nowhere", async () => {
   const site = await mkdtemp(join(tmpdir(), "anglesite-imported-draft-fixture-"));
   try {
@@ -37,6 +64,8 @@ test("an import: an open post is complete, and a post that had a password is now
       .replace("draft:", 'author: "Ada Example"\ntags: ["Clay & kilns"]\ndraft:'));
     await rm(join(site, "src/pages/index.astro"));
     await writeFile(join(site, "src/pages/index.md"), `---\nlayout: ../layouts/BaseLayout.astro\ntitle: "Harbor Lane"\n---\n\n# Pots for every day`);
+    // The home page of a blog whose old site has no page for it (`ImportHomePageTests.swift` has the same one).
+    await writeFile(join(site, "src/pages/start.astro"), START);
     execFileSync(process.execPath, ["node_modules/astro/bin/astro.mjs", "build"], { cwd: site, stdio: "pipe" });
 
     const withOpenPost: string[] = [];
@@ -54,6 +83,9 @@ test("an import: an open post is complete, and a post that had a password is now
     }
 
     const page = (path: string) => readFile(join(site, "dist", path), "utf8");
+    const start = await page("start/index.html");
+    assert.match(start, /<h1>Pots &amp; (\{|&#123;)co(\}|&#125;)<\/h1>/);
+    assert.match(start, /<h2>Latest posts<\/h2>[\s\S]*href="\/blog\/hello\/"/);
     const open = await page("blog/hello/index.html");
     assert.match(open, /<span class="p-author h-card">Ada Example<\/span>/);
     assert.match(open, /<a class="p-category" href="\/tags\/clay-kilns\/">Clay &(amp|#38);? kilns<\/a>/);
