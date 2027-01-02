@@ -242,9 +242,9 @@ public actor PageFinder {
         for feed in FeedEndpointDiscovery.feedURLs(in: website.homePage, base: list.home, types: types).prefix(Self.maximumFeeds) {
             guard let (data, answer) = try await get(feed) else { continue }
             let body = WebText.html(data, response: answer)
-            progress.feeds.append(CapturedFeed(url: feed.absoluteString, body: body))
-            let entries = body.drop(while: \.isWhitespace).hasPrefix("{") ? JSONFeedParser.entries(from: body) : FeedXMLParser.entries(from: body)
-            progress.list.add(entries.compactMap(\.url), from: .list, base: feed)
+            let captured = CapturedFeed(url: feed.absoluteString, body: body)
+            progress.feeds.append(captured)
+            progress.list.add(CopiedSite.entries(of: captured).compactMap(\.url), from: .list, base: feed)
         }
     }
 
@@ -387,10 +387,15 @@ public actor PageFinder {
 
     // MARK: The network
 
+    /// Whether the page can be opened: it is on the internet, and not in the owner's own network.
+    public static func canOpen(_ page: URL) async -> Bool {
+        await NetworkAddress.isPublic(page, resolve: NetworkAddress.systemResolve)
+    }
+
     /// Like ``OldWebsite/standardTransport``, and it also looks up each name and opens nothing in the
     /// owner's own network, not after a redirect either.
     public static let safeTransport: OldWebsite.Transport = { request, cap in
-        guard let url = request.url, await NetworkAddress.isPublic(url, resolve: NetworkAddress.systemResolve) else {
+        guard let url = request.url, await canOpen(url) else {
             throw URLError(.unsupportedURL)
         }
         let session = URLSession(
@@ -402,14 +407,14 @@ public actor PageFinder {
     }
 
     /// Follows a redirect only to an address on the internet.
-    private final class PublicRedirects: NSObject, URLSessionTaskDelegate {
+    final class PublicRedirects: NSObject, URLSessionTaskDelegate {
         func urlSession(
             _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
             newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void
         ) {
             Task {
-                let isPublic = if let url = request.url { await NetworkAddress.isPublic(url, resolve: NetworkAddress.systemResolve) } else { false }
-                completionHandler(isPublic ? request : nil)
+                let canOpen = if let url = request.url { await PageFinder.canOpen(url) } else { false }
+                completionHandler(canOpen ? request : nil)
             }
         }
     }
