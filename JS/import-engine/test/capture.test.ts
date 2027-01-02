@@ -175,10 +175,133 @@ describe("waiting for a page", () => {
     await settle(view, 2000, 100);
     expect(main.textContent).toBe("late");
 
+    // A page with next to no text most likely still gets it from a server.
+    main.textContent = "Loading";
+    view.setTimeout(() => (main.textContent = "Cups"), 220);
+    await settle(view, 2000, 100);
+    expect(main.textContent).toBe("Cups");
+
+    // Also when its data is in a script.
+    view.document.body.innerHTML = `<div id="root">Loading</div><script type="application/json">${"x".repeat(600)}</script>`;
+    const root = view.document.querySelector("#root")!;
+    view.setTimeout(() => (root.textContent = "Mugs"), 220);
+    await settle(view, 2000, 100);
+    expect(root.textContent).toBe("Mugs");
+
     const timer = view.setInterval(() => main.append("."), 20);
     const start = Date.now();
     await settle(view, 400, 100);
     expect(Date.now() - start).toBeLessThan(1000);
     view.clearInterval(timer);
+  });
+});
+
+describe("pages of hand-made and older websites", () => {
+  const post = (path: string, title: string) => `<article><h3><a href="${path}">${title}</a></h3><p>A few words.</p></article>`;
+  const page = (body: string, title = "Contact | Old Pots") => capture(`<html><head><title>${title}</title></head><body>${body}</body></html>`);
+
+  it("finds the date and the kind of a post", () => {
+    const old = capture(`<html><body class="single-post"><main><article class="hentry"><h1 class="entry-title">Kiln</h1>
+      <time class="entry-date published" datetime="2021-05-01T10:00:00+00:00">May 1</time><p>Words.</p></article></main></body></html>`);
+    expect(old.extraction.publishedISO).toBe("2021-05-01T10:00:00+00:00");
+    const blogger = capture(`<html><head><title>Old Pots: Kiln</title></head><body><div class="post hentry" itemscope itemtype="http://schema.org/BlogPosting">
+      <h3 class="post-title">Kiln</h3><div class="post-body">${LONG}</div><abbr class="published" title="2012-03-04T05:06:00-08:00">5:06</abbr>
+      <a rel="tag" href="/search/label/Clay">Clay</a></div></body></html>`);
+    expect(blogger.extraction.publishedISO).toBe("2012-03-04T05:06:00-08:00");
+    expect([blogger.kind, blogger.tags]).toEqual(["post", ["Clay"]]);
+  });
+
+  it("knows a list from a page that has a few cards", () => {
+    expect(page(`<main>${post("/a", "A")}${post("/b", "B")}</main>`).kind).toBe("list");
+    expect(page(`<main><article><h1>Kiln</h1>${LONG.repeat(3)}</article>${post("/a", "A")}${post("/b", "B")}</main>`).kind).toBe(null);
+    expect(page(`<main><h1>Welcome</h1>${LONG.repeat(3)}${post("/classes", "Classes")}${post("/shop", "Shop")}</main>`).kind).toBe(null);
+  });
+
+  it("keeps every part of a page without a main part", () => {
+    const home = page(`<header class="masthead"><h1>Clay for all</h1><p>Visit our studio by the harbor. We are open on Saturdays, and you need no experience.</p></header>
+      <nav><a href="/a">Menu A</a></nav><section><h2>Hours</h2><p>Saturday, 10 to 4</p></section><article><h2>News</h2><p>A new kiln.</p></article>
+      <footer>Copyright</footer>`, "Clay for all | Old Pots");
+    expect(home.extraction.title).toBe("Clay for all");
+    for (const text of ["Visit our studio", "Saturday, 10 to 4", "A new kiln."]) expect(home.extraction.markdown).toContain(text);
+    expect(home.extraction.markdown).not.toMatch(/Menu A|Copyright/);
+    const long = page(`<div id="c">${LONG.repeat(8)}<div><h3>Classes</h3><p>Monday</p></div><iframe src="https://www.google.com/maps/embed?pb=1"></iframe></div>`);
+    expect(long.extraction.markdown).toContain("Monday");
+    expect(long.extraction.markdown).toContain("google.com/maps");
+  });
+
+  it("keeps parts whose names only look like a part of the frame", () => {
+    const text = (body: string) => page(`<main>${body}</main>`).extraction.markdown;
+    expect(text(`<section id="cookie-classes"><p>Bake with us.</p></section>`)).toBe("Bake with us.");
+    expect(text(`<h2 id="consent-forms">Consent forms</h2><p>Bring one.</p>`)).toContain("Consent forms");
+    expect(text(`<div class="menu"><h2>Lunch</h2><p>${"Soup with bread and a salad from the garden. ".repeat(3)}</p></div>`)).toContain("Soup");
+    expect(text(`<div class="cookie-banner">We use cookies.</div><p>Hello.</p>`)).toBe("Hello.");
+    expect(page(`<div class="content no-sidebar"><p>Call us.</p></div>`).extraction.markdown).toBe("Call us.");
+    expect(page(`<form id="aspnetForm"><h2>Prices</h2><table><tr><td>Cup</td><td>5</td></tr></table></form>`).extraction.markdown).toContain("Cup");
+  });
+
+  it("keeps what Markdown has no form for", () => {
+    const text = (body: string) => page(`<main><p>We have cups.</p>${body}</main>`).extraction.markdown;
+    expect(text(`<button class="accordion">Do you ship?</button><div class="panel"><p>Yes.</p></div>`)).toContain("### Do you ship?\n\nYes.");
+    expect(text(`<blockquote><p>Great cups.</p><footer>Maria Lopez</footer></blockquote>`)).toContain("Maria Lopez");
+    expect(text(`<video controls><source src="/tour.mp4"></video><audio src="/talk.mp3" title="Our talk"></audio><object data="/menu.pdf"></object>`))
+      .toContain("[tour.mp4](https://old.example/tour.mp4)\n\n[Our talk](https://old.example/talk.mp3)\n\n[menu.pdf](https://old.example/menu.pdf)");
+    expect(text(`<div style="display:none"><iframe title="Map" src="https://maps.example/x"></iframe></div>`)).toContain("[Map](https://maps.example/x)");
+  });
+
+  it("isn't locked by a small sign-in at the top", () => {
+    const login = `<form><input name="user"><input type="password"></form>`;
+    expect(page(`<header>${login}</header><main><p>12 Main St.</p></main>`).isLocked).toBe(false);
+    expect(page(`<div>${login}</div><div>${LONG.repeat(2)}</div>`).isLocked).toBe(false);
+    expect(page(`<main><p>Enter the password.</p>${login}</main>`).isLocked).toBe(true);
+  });
+
+  it("finds the title, and not the name of the site", () => {
+    const { extraction } = page(`<div id="header"><h1>Old Pots</h1></div><div id="menu"><a href="/a">Menu A</a></div>
+      <div id="content"><h2>Contact</h2><p>Call us.</p></div><div id="footer">Copyright</div>`);
+    expect(extraction.title).toBe("Contact");
+    expect(extraction.markdown).toBe("## Contact\n\nCall us.");
+    expect(page(`<h1>Clay - a short history</h1><main><p>Words.</p></main>`, "Clay - a short history - Old Pots").extraction.title).toBe("Clay - a short history");
+  });
+
+  it("finds the title after the name of the site too", () => {
+    const title = (body: string, window: string) => page(body, window).extraction.title;
+    const kiln = `<main><h1>Kiln</h1><p>Words.</p></main>`;
+    for (const window of ["Old Pots | Kiln", "Old Pots: Kiln", "Kiln | Old Pots", "Our Kiln"]) expect(title(kiln, window)).toBe("Kiln");
+    for (const window of ["Old Pots | Kiln", "Kiln | Old Pots"]) {
+      expect(title(`<div id="header"><h1>Old Pots</h1></div><div><h1>Kiln</h1><p>Words.</p></div>`, window)).toBe("Kiln");
+    }
+  });
+
+  it("takes the date of the post, and not the one of a change or of a class", () => {
+    const date = (body: string) => page(body).extraction.publishedISO;
+    expect(date(`<article><time class="updated" datetime="2024-09-09"></time><time class="published" datetime="2021-05-01"></time></article>`)).toBe("2021-05-01");
+    expect(date(`<time datetime="2030-01-01">Next class</time><article><time itemprop="datePublished" datetime="2021-05-01"></time></article>`)).toBe("2021-05-01");
+    expect(date(`<article><time class="updated" datetime="2024-09-09"></time></article>`)).toBe("2024-09-09");
+  });
+
+  it("doesn't count a script as text", () => {
+    const script = `<script>window.data = "${"x".repeat(600)}";</script>`;
+    expect(page(`${post("/a", "A")}${post("/b", "B")}${post("/c", "C")}${script}`).kind).toBe("list");
+    const many = page(`${script}<div class="promo"><a href="/x">Buy</a></div><div>${LONG.repeat(8)}</div>`);
+    expect(many.extraction.markdown).not.toContain("window.data");
+  });
+
+  it("keeps short words in the main part", () => {
+    const text = (body: string) => page(`<main>${body}</main>`).extraction.markdown;
+    expect(text(`<header><h1>Contact</h1><p>Call 555-1234 to book a class.</p></header><p>Hi.</p>`)).toContain("555-1234");
+    expect(text(`<h1>Lunch</h1><div class="menu"><h2>Soups</h2><p>Tomato soup 5, onion soup 6</p></div>`)).toContain("## Soups\n\nTomato soup 5");
+    expect(text(`<div class="menu"><h2>Menu</h2><a href="/a">About us</a></div><p>Hi.</p>`)).toBe("Hi.");
+    expect(text(`<div class="nav"><a href="tel:5551234">555-1234</a></div><p>Hi.</p>`)).toContain("555-1234");
+  });
+
+  it("finds all links of a menu, and the labels of a form", () => {
+    const link = (name: string) => `<li><a href="/${name}">${name}</a></li>`;
+    const split = page(`<header><nav><ul>${link("a")}${link("b")}${link("c")}</ul><a href="/">Logo</a><ul>${link("d")}${link("e")}</ul></nav></header>`);
+    expect(split.menu.map((entry) => entry.label)).toEqual(["a", "b", "c", "d", "e"]);
+    const wide = page(`<nav><ul><li><a href="/shop">Shop</a><div><ul>${link("a")}</ul><ul>${link("b")}</ul></div></li>${link("c")}</ul></nav>`);
+    expect(wide.menu[0]!.links.map((entry) => entry.label)).toEqual(["a", "b"]);
+    const { forms } = page(`<form><label>Topic <select><option value="1">Cups</option></select></label>
+      <label><input type="radio" name="time" value="am">Morning</label><label><input type="radio" name="time" value="pm">Evening</label></form>`);
+    expect(forms[0]!.fields.map((field) => [field.label, field.options])).toEqual([["Topic", ["Cups"]], ["time", ["Morning", "Evening"]]]);
   });
 });

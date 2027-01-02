@@ -239,7 +239,8 @@ public actor PageFinder {
         if try await !readSiteMaps(named) { _ = try await readSiteMaps(usual) }
         progress.feeds = [] // An earlier run can have stopped here.
         let types: Set<String> = ["application/rss+xml", "application/atom+xml", "application/feed+json"]
-        for feed in FeedEndpointDiscovery.feedURLs(in: website.homePage, base: list.home, types: types).prefix(Self.maximumFeeds) {
+        for feed in FeedEndpointDiscovery.feedURLs(in: website.homePage, base: list.home, types: types)
+            .filter({ !CopiedSite.isCommentFeed($0.absoluteString) }).prefix(Self.maximumFeeds) {
             guard let (data, answer) = try await get(feed) else { continue }
             let body = WebText.html(data, response: answer)
             let captured = CapturedFeed(url: feed.absoluteString, body: body)

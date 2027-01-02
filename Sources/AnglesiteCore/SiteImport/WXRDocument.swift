@@ -116,12 +116,15 @@ public struct WXRChannel: Sendable, Equatable {
     public var title: String?
     /// The exporting site's URL (`<channel><link>`).
     public var link: String?
+    /// The site's own line about itself (`<channel><description>`), such as "Pots for every day".
+    public var tagline: String?
     /// The names of the site's categories, tags and other lists, by their numbers.
     public var termNames: [String: String]
 
-    public init(title: String?, link: String?, termNames: [String: String] = [:]) {
+    public init(title: String?, link: String?, tagline: String? = nil, termNames: [String: String] = [:]) {
         self.title = title
         self.link = link
+        self.tagline = tagline
         self.termNames = termNames
     }
 }
@@ -273,6 +276,10 @@ public enum WXRParser {
             switch (elementName, parent) {
             case ("title", "channel"): channel.title = decodeHTMLEntities(buffer)
             case ("link", "channel"): channel.link = buffer.trimmingCharacters(in: .whitespacesAndNewlines)
+            case ("description", "channel"):
+                let tagline = decodeHTMLEntities(buffer).trimmingCharacters(in: .whitespacesAndNewlines)
+                // What WordPress puts there until the owner writes another one.
+                channel.tagline = ["", "Just another WordPress site", "Just another WordPress.com site"].contains(tagline) ? nil : tagline
             case ("title", "item"): current?.title = buffer
             case ("link", "item"): current?.link = buffer
             case ("wp:post_type", "item"): current?.postType = buffer

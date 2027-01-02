@@ -34,7 +34,7 @@ enum ImportOutlineCopy {
         if outline.fileCount > 0 { lines.append(inflected(AttributedString(localized: "^[\(outline.fileCount) file](inflect: true), such as PDFs"))) }
         if outline.hasMenu { lines.append(String(localized: "Your menu")) }
         if !outline.passwordDrafts.isEmpty {
-            lines.append(String(localized: "As drafts, because they have a password: \(names(outline.passwordDrafts, of: outline.passwordDrafts.count))"))
+            lines.append(String(localized: "As drafts, because they have a password: \(names(outline.passwordDrafts, of: outline.passwordDrafts.count)). Their pictures and files stay on your old website."))
         }
         if outline.switchedOffPagesUnknown {
             lines.append(String(localized: "Pages that are switched off on your old website, if you have any. Anglesite couldn't find out which pages these are."))
@@ -55,7 +55,9 @@ enum ImportOutlineCopy {
         case .switchedOff: AttributedString(localized: "^[\(count) page](inflect: true) that you left out")
         case .password: AttributedString(localized: "^[\(count) page](inflect: true) with a password")
         case .notPublished: AttributedString(localized: "^[\(count) unpublished post](inflect: true)")
+        case .emptyPages: AttributedString(localized: "^[\(count) empty page](inflect: true)")
         case .noText: AttributedString(localized: "^[\(count) page](inflect: true) without text")
+        case .missingParts: AttributedString(localized: "^[\(count) page](inflect: true) with a missing part")
         case .askedNotTo: AttributedString(localized: "^[\(count) page](inflect: true) that programs must not open")
         case .locked: AttributedString(localized: "^[\(count) page](inflect: true) not open to everyone")
         case .noAnswer: AttributedString(localized: "^[\(count) page](inflect: true) with an error")
@@ -64,6 +66,11 @@ enum ImportOutlineCopy {
         case .notAPage: AttributedString(localized: "^[\(count) address](inflect: true) without a page")
         case .partOfTheProgram: AttributedString(localized: "^[\(count) page](inflect: true) such as a cart, a search or a calendar")
         case .products: AttributedString(localized: "^[\(count) product](inflect: true)")
+        case .orders: AttributedString(localized: "^[\(count) order](inflect: true)")
+        case .notInSquarespaceFile: AttributedString(localized: "Products, events, portfolios, videos and other blogs, if you have any")
+        case .messages: AttributedString(localized: "^[\(count) message](inflect: true) from visitors")
+        case .files: AttributedString(localized: "^[\(count) file](inflect: true) such as films and sound")
+        case .menuLinks: AttributedString(localized: "^[\(count) link](inflect: true) in your menu")
         case .events: AttributedString(localized: "^[\(count) event](inflect: true)")
         case .otherContent: AttributedString(localized: "^[\(count) other item](inflect: true)")
         case .forms: AttributedString(localized: "^[\(count) form](inflect: true)")
@@ -78,7 +85,9 @@ enum ImportOutlineCopy {
         case .switchedOff: String(localized: "Your old website doesn't show them to visitors.")
         case .password: String(localized: "Everyone could open them in your new site. Copy what you need.")
         case .notPublished: String(localized: "These are drafts, posts for later and private posts. To import one, publish it on your old website and make a new file.")
+        case .emptyPages: String(localized: "They have no text in the file. Your old website can fill such a page itself, for example with your posts or your products.")
         case .noText: String(localized: "Anglesite can't read them. Copy what you need.")
+        case .missingParts: String(localized: "A part of them isn't in your file, and the rest comes. If your old website gave you more files, choose all of them.")
         case .askedNotTo: String(localized: "Your old website asks programs not to open them. Copy what you need.")
         case .locked: String(localized: "They ask for a password or a sign-in. Copy what you need.")
         case .noAnswer: String(localized: "Your old website didn't show them. Look if they still work.")
@@ -88,6 +97,11 @@ enum ImportOutlineCopy {
         case .notAPage: String(localized: "They are files, or pages that are too large.")
         case .partOfTheProgram: String(localized: "Your old website makes them itself, and they have nothing of yours.")
         case .products, .events: String(localized: "Anglesite doesn't import them yet. Copy what you need.")
+        case .orders: String(localized: "Save them before you close your old website.")
+        case .notInSquarespaceFile: String(localized: "Squarespace doesn't put them in its file. Copy what you need. If you have another blog, make a file for it too.")
+        case .messages: String(localized: "Save them before you close your old website if you want to keep them.")
+        case .files: String(localized: "Anglesite doesn't import files of these kinds. Links to them still open your old website, so save the files before you close it.")
+        case .menuLinks: String(localized: "Your new site doesn't have their pages.")
         case .otherContent: String(localized: "A plugin of your old website made them. Copy what you need.")
         case .forms: String(localized: "Their answers go to your old website, so make the forms again in your new site.")
         case .comments: String(localized: "Save them before you close your old website if you want to keep them.")
