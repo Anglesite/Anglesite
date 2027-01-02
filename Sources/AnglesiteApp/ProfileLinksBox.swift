@@ -8,12 +8,14 @@ import SwiftUI
 /// Whether the mark shows is for Mastodon to decide, so no text here promises it.
 struct ProfileLinksBox: View {
     let rows: [ProfileLinkCheck.Row]
-    let layout: ProfileLinksLayoutMigration.Layout
+    let homePageHasLinks: Bool
 
     var body: some View {
         SettingsBox(title: "Profile Links") {
             VStack(alignment: .leading, spacing: 10) {
-                note(layoutNote)
+                note(homePageHasLinks
+                    ? "Your home page links to these profiles, which shows other services that they are yours. Publish your site to bring a change online."
+                    : "Anglesite doesn't add these profiles to your home page, because its layout is your own. For each one, add a link with rel=\"me\" there.")
                 ForEach(rows) { row in
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -28,17 +30,6 @@ struct ProfileLinksBox: View {
                     }
                 }
             }
-        }
-    }
-
-    private var layoutNote: LocalizedStringKey {
-        switch layout {
-        case .linksProfiles:
-            "Your home page links to these profiles, which shows other services that they are yours. Publish your site to bring a change online."
-        case .older:
-            "Your home page doesn't link to these profiles yet. Close this site and open it again, then publish it."
-        case .ownersOwn:
-            "Anglesite doesn't add these profiles to your home page, because its layout is your own. For each one, add a link with rel=\"me\" there."
         }
     }
 
@@ -95,6 +86,6 @@ struct ProfileLinksBox: View {
                 .init(name: "Keybase", value: "https://keybase.io/someone"),
             ],
             homePage: "https://example.com/", answer: .leads(to: "https://example.com/")),
-        layout: .linksProfiles)
+        homePageHasLinks: true)
         .padding()
 }

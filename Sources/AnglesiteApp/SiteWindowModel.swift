@@ -593,8 +593,8 @@ final class SiteWindowModel {
             await self.saveAllEdits()
             return !self.hasUnsavedEdits
         }
-        translations.save = { [weak self] changes, layout, connects in
-            await self?.contentActions.saveTranslations(changes, layout: layout, connects: connects)
+        translations.save = { [weak self] changes, connects in
+            await self?.contentActions.saveTranslations(changes, connects: connects)
         }
         translations.drafts.configDirectory = { [weak self] in self?.site?.configDirectory }
         translations.drafts.show = { [weak self] page in
