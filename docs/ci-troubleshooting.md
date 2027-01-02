@@ -753,8 +753,9 @@ tests on your own Windows PC, see "Developing on Windows" in the README.
 
 `.github/workflows/windows-window.yml` builds the Windows app in
 `Sources/AnglesiteWindows` (#569) and uses it with the keyboard: on an Intel
-machine with two sites in two windows and real containers, and on an ARM machine,
-which has no WSL, the first start of a PC. It keeps pictures in the run's
+machine with two sites in two windows and real containers, also with a site that a
+team edits, where a folder takes the place of GitHub, and on an ARM machine, which
+has no WSL, the first start of a PC. It keeps pictures in the run's
 `windows-window-pictures` artifacts. It runs only for a change to the app, to
 `AnglesiteShellCore` or to `packaging/windows/`, so another change to the shared
 code can break the app unseen: start it by hand for such a change.

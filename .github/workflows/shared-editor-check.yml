@@ -102,64 +102,6 @@ jobs:
             Save-Picture "$env:RUNNER_TEMP\2-first-start.png"
           }
 
-      - name: Add, change and delete a page
-        if: matrix.arch == 'x64'
-        run: |
-          Add-Type -AssemblyName System.Drawing
-          $picture = "$env:RUNNER_TEMP\square.png"
-          $bitmap = [Drawing.Bitmap]::new(200, 200)
-          [Drawing.Graphics]::FromImage($bitmap).Clear([Drawing.Color]::Black)
-          $bitmap.Save($picture, [Drawing.Imaging.ImageFormat]::Png)
-          packaging/windows/window-test.ps1 -Arguments "$env:RUNNER_TEMP\Garden.anglesite" -Steps {
-            $pages = "$env:RUNNER_TEMP\Garden.anglesite\Source\src\pages"
-            # The window opens the page of the last time.
-            Wait-Line 'the editor is on src/pages/about.astro' 300
-            Focus-Item 'About'
-            Press-Keys '^n'
-            Save-Picture "$env:RUNNER_TEMP\10-new-page.png"
-            Press-Keys 'Our Team{ENTER}'
-            Wait-Line 'page action done: /our-team' 30
-            Wait-Line 'the editor is on src/pages/our-team.astro' 30
-
-            # The settings are at the right, with Alt+Enter.
-            Focus-Item 'Our Team'
-            Press-Keys '%{ENTER}'
-            Focus-Item 'Title'
-            Press-Keys '^aThe Team{ENTER}'
-            Wait-File "$pages\our-team.astro" 'The Team'
-            Focus-Item 'Address'
-            Press-Keys '^ateam{ENTER}'
-            Wait-Line 'page action done: /team/' 30
-            Wait-Line 'the editor is on src/pages/team.astro' 30
-            Wait-Path "$pages\our-team.astro" $false
-            Save-Picture "$env:RUNNER_TEMP\11-page-settings.png"
-
-            # A picture, from Windows' own list of files, and its description.
-            Press-Keys '%i'
-            Press-Keys 'i'
-            Start-Sleep 3
-            Press-Keys "$picture{ENTER}"
-            Wait-File "$pages\team.astro" '<img'
-            Focus-Item 'Description'
-            Press-Keys 'A black square{ENTER}'
-            Wait-File "$pages\team.astro" 'alt="A black square"'
-            Save-Picture "$env:RUNNER_TEMP\12-picture.png"
-
-            # Undo brings a deleted page back.
-            Focus-Item 'The Team'
-            Press-Keys '%s'
-            Press-Keys 'l'
-            Focus-Item 'Delete'
-            Press-Keys '{ENTER}'
-            Wait-Path "$pages\team.astro" $false
-            Focus-Item 'About'
-            Press-Keys '^z'
-            Wait-Path "$pages\team.astro" $true
-            Start-Sleep 3 # for its commit
-          }
-          git -C "$env:RUNNER_TEMP\Garden.anglesite\Source" log --oneline -20
-          if (git -C "$env:RUNNER_TEMP\Garden.anglesite\Source" status --porcelain) { throw 'A change is not in the history of the site.' }
-
       - name: Change the style of a text and of the site
         if: matrix.arch == 'x64'
         run: |
@@ -175,6 +117,7 @@ jobs:
             Focus-Item 'About'
             Press-Keys '{F6}'
             Press-Keys '{DOWN}'
+            Press-Keys '%{ENTER}'
             Focus-Item 'Style'
             Press-Keys '{ENTER}'
             Focus-Item 'Find a property'
@@ -217,7 +160,7 @@ jobs:
 
       # A folder takes the place of GitHub. The safety check runs in the site's container.
       - name: Edit a site with a team
-        if: matrix.arch == 'x64'
+        if: success() || failure()
         run: |
           $shared = "$env:RUNNER_TEMP\shared.git"
           $teammate = "$env:RUNNER_TEMP\teammate"

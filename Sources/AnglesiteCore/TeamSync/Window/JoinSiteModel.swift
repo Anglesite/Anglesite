@@ -74,7 +74,11 @@ public final class JoinSiteModel {
     ///   - folder: Where a new site goes, until the person chooses another place.
     ///   - gitHubApp: The registration of the app with GitHub, whose sign-in can end.
     ///   - verifier: Asks GitHub whose token it is.
-    ///   - readToken: The sign-in that is on this computer. Injectable for tests, as all that follow.
+    ///   - readToken: The sign-in that is on this computer. Injectable for tests, as the next four.
+    ///   - storeToken: Keeps a pasted token.
+    ///   - load: Gets the list of sites from GitHub.
+    ///   - findSitesHere: The shared sites that are on this computer already.
+    ///   - join: Downloads a site.
     ///   - onConnected: Keeps whose token the person pasted.
     ///   - register: Puts the new site on the list of sites.
     public init(
