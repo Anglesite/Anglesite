@@ -656,25 +656,14 @@ built outside vitest, so neither provider can see its source. If the
 coverage step itself goes red with "no lcov file", the test step before it
 ran without `--coverage` or the package's `coverage.reporter` lost `lcov`.
 
-`older-sites` checks that the app can update a site made with an older
-template (#2642). `linux-build-test` makes such sites, plain and EmDash,
-(`scripts/check-older-sites.sh make`) and opens them with the app's own code
-(`OlderSitesUpdateTests`), and `older-sites` then installs and builds them. A
-red there usually means that a template change needs something in a site's own
-files, which the app doesn't change: `tsconfig.json`, the npm scripts, a page
-or a root config file. Make that change at site open (`ExistingSiteMigration`,
-or `StaticSiteWorker` for what the Worker code needs). An EmDash site has the
-opposite case too: the app replaces its article pages but not its layouts, so
-such a page must also work with an older layout (#2768). To reproduce it, run
-`make`, the test with `ANGLESITE_OLDER_SITES` set to the folder, and `build`.
-
-The `template` job and `older-sites` also run `scripts/check-static-worker.sh`
-on the built site. It puts the config that the app writes for a static site
-(`Tests/AnglesiteCorePortableTests/Fixtures/StaticSite/`) into the site, as a
-publish does, bundles the Worker with the site's `cf` and compares the files
-that the app's own `cf` would upload with `dist/`. It uploads nothing. A red there means that a publish
-would fail or send other files than the pre-deploy check scanned: look at the
-template's `cf` and `@cloudflare/vite-plugin` versions first.
+The `template` job also runs `scripts/check-static-worker.sh` on the built
+site. It puts the config that the app writes for a static site
+(`Tests/AnglesiteCorePortableTests/Fixtures/StaticSite/`) into the site, as
+a publish does, bundles the Worker with the site's `cf` and compares the
+files that the app's own `cf` would upload with `dist/`. It uploads
+nothing. A red there means that a publish would fail or send other files
+than the pre-deploy check scanned: look at the template's `cf` and
+`@cloudflare/vite-plugin` versions first.
 
 `linux-build-test` (portable SwiftPM targets, `swift:6.3.3-noble`
 container) is the Linux counterpart to `build-test`, but only compiles and
