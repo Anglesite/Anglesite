@@ -29,6 +29,8 @@ final class MenuBarView {
     private var bar: [String: MenuBarItem] = [:]
     /// The items of each menu.
     private var menus: [[MenuFlyoutItemBase]] = []
+    /// Whether a menu of the bar is open.
+    private var isOpen = false
 
     init() {
         for menu in ShellMenu.bar {
@@ -38,8 +40,13 @@ final class MenuBarView {
             for item in make(menu) { top.items.append(item) }
             // WinUI leaves the focus on the menu bar when the menu was not opened with its own keys, and the
             // next arrow key or Enter would open the menu again.
+            top.items[0]?.loaded.addHandler { [weak self] _, _ in ui { self?.isOpen = true } }
             top.items[0]?.unloaded.addHandler { [weak self] _, _ in
-                _ = try? self?.view.dispatcherQueue.tryEnqueue(.low) { ui { self?.didClose() } }
+                ui {
+                    self?.isOpen = false
+                    Windows.shared.log("TEMP menu unloaded")
+                    self?.giveBackFocus()
+                }
             }
             view.items.append(top)
             bar[menu.title] = top
@@ -51,8 +58,16 @@ final class MenuBarView {
         if let menu = bar[title] { try? MenuBarItemAutomationPeer(menu).expand() }
     }
 
-    private func didClose() {
-        if (try? FocusManager.getFocusedElement(view.xamlRoot)) is MenuBarItem { goBack() }
+    /// Gives the focus back after a menu, when the menu bar has it.
+    private func giveBackFocus() {
+        // Later, because another menu can open now, or what the command shows can take the focus.
+        _ = try? view.dispatcherQueue.tryEnqueue(.low) { [weak self] in
+            ui {
+                if let self { Windows.shared.log("TEMP menu closed: open \(self.isOpen), focus \(self.bar.filter { $0.value.focusState != .unfocused }.map(\.key)) \(String(describing: try? FocusManager.getFocusedElement(self.view.xamlRoot)))") }
+                guard let self, !self.isOpen, self.bar.values.contains(where: { $0.focusState != .unfocused }) else { return }
+                self.goBack()
+            }
+        }
     }
 
     /// Makes the items that can do nothing now gray.

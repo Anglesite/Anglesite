@@ -2,7 +2,7 @@ name: Windows settings (TEMPORARY)
 permissions:
   contents: read
 concurrency:
-  group: temporary-settings-1798848079630439087
+  group: temporary-settings-1798848314837786034
   cancel-in-progress: true
 env:
   SWIFT_VERSION: 6.4.4

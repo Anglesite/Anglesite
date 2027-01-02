@@ -46,9 +46,9 @@ final class MainWindow {
     private var pages = SiteContents(tree: [])
     private var actions: SiteActions?
     private var pageSettings: PageSettings?
-    /// The changes of pages that are not done yet, and whether the preview is on its way to a new address.
-    /// Until then no page has the address in the preview, and the settings stay as they are.
-    private var (actionCount, isMoving) = (0, false)
+    /// The changes of pages that are not done yet, and the new address that the preview goes to. The list
+    /// can get that page later than the preview, and until then the settings stay as they are.
+    private var (actionCount, newRoute) = (0, String?.none)
     /// The last thing that the owner did with a page. The next one waits for it.
     private var lastAction: Task<Void, Never>?
     /// The end of this window, from the moment when it closes. Until then its container can still run.
@@ -515,7 +515,8 @@ final class MainWindow {
         state.canGoBack = preview.canGoBack
         state.canGoForward = preview.canGoForward
         list.select(route: preview.location.route ?? "/")
-        isMoving = false
+        let slash = CharacterSet(charactersIn: "/")
+        if preview.location.route?.trimmingCharacters(in: slash) != newRoute?.trimmingCharacters(in: slash) { newRoute = nil }
         showPageSettings()
     }
 
@@ -532,12 +533,13 @@ final class MainWindow {
         let item = pages.item(at: preview.location.route ?? "/")
         state.page = item
         if let item, let actions {
+            newRoute = nil
             if let pageSettings, pageSettings.item.id == item.id {
                 pageSettings.update(item)
             } else {
                 pageSettings = PageSettings(item, actions: actions)
             }
-        } else if actionCount == 0, !isMoving {
+        } else if actionCount == 0, newRoute == nil {
             pageSettings = nil
         }
         settings.show(pageSettings)
@@ -572,7 +574,7 @@ final class MainWindow {
     /// Opens a page that is new, or that has a new address. The preview needs a moment to find its file.
     private func show(newPage route: String) async {
         guard state.isReady, let address else { return }
-        isMoving = true
+        newRoute = route
         await PreviewNavigation.waits(for: PreviewNavigation.targetURL(base: address, route: route))
         preview.open(route: route)
     }
