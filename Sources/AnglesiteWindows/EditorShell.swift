@@ -362,7 +362,7 @@ final class EditorShell: WYSIWYGShell {
         await say("Drawing", "Anglesite can't read this drawing's file. Your page is unchanged.")
     }
 
-    func unsavedDrawing(_ error: (any Error)?) -> OwnerFailure {
+    func unsavedDrawing(_ error: (any Swift.Error)?) -> OwnerFailure {
         OwnerFailure(summary: "The drawing was not saved. Your page is unchanged.", detail: error.map { "\($0)" })
     }
 
