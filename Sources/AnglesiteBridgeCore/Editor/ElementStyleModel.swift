@@ -120,7 +120,9 @@ public final class ElementStyleModel {
                 apply, relativePaths: [pagePath], sourceDirectory: sourceDirectory, register: { await register($0) })
         }
         let previous = lastChange
-        let task = Task { [apply] in
+        controller.beginChange()
+        let task = Task { [apply, controller] in
+            defer { controller.endChange() }
             _ = await previous?.value
             return await apply("")
         }
