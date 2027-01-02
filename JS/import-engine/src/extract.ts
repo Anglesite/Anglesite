@@ -83,9 +83,7 @@ export function extractPage(doc: Document, url: string): ExtractionRecord {
   return {
     title,
     byline: bylineOf(doc, data),
-    publishedISO:
-      meta(doc, "article:published_time") ?? text(data, "datePublished") ??
-      doc.querySelector<HTMLTimeElement>("article time[datetime], main time[datetime], time[datetime]")?.dateTime ?? null,
+    publishedISO: meta(doc, "article:published_time") ?? text(data, "datePublished") ?? dateIn(doc),
     lang: doc.documentElement.lang || null,
     canonical,
     markdown,
@@ -111,11 +109,37 @@ export function capturePage(doc: Document, url: string): PageCapture {
     // A list of posts has the tags of all of them.
     tags: kind === "post" ? [...new Set(tags)].slice(0, 30) : [],
     kind,
-    isLocked: !!lock && (lock.matches(".post-password-form") || textLength(doc.querySelector("main, [role=main]") ?? doc.body) < 400),
+    isLocked: !!lock && isLockedBy(lock, doc),
     menu: menuOf(doc),
     look: lookOf(doc),
     forms: formsOf(doc),
   };
+}
+
+/** The date that a page shows. Also the last change and the next class can have one. */
+function dateIn(doc: Document): string | null {
+  const marks = [
+    ["abbr.published[title]", "title"], ["[itemprop=datePublished][content]", "content"], ["[itemprop=datePublished][datetime]", "datetime"],
+    ...["article time.published", "article time:not(.updated)", "main time:not(.updated)", "time:not(.updated)", "time"].map((mark) => [`${mark}[datetime]`, "datetime"]),
+  ] as [string, string][];
+  // One after the other: a list of selectors finds the first one on the page.
+  for (const [mark, name] of marks) {
+    const date = words(doc.querySelector(mark)?.getAttribute(name));
+    if (date) return date;
+  }
+  return null;
+}
+
+/** Whether the form for a password is all that the page has. Many sites have a small one at the top of each page. */
+function isLockedBy(form: Element, doc: Document): boolean {
+  if (form.matches(".post-password-form")) return true;
+  const main = doc.querySelector("main, [role=main]");
+  if (main && !main.contains(form)) return textLength(main) === 0;
+  const body = main ?? doc.body;
+  // The words around a form for a password explain it, and the rest of such a page is its frame.
+  const copy = body.cloneNode(true) as Element;
+  for (const other of copy.querySelectorAll("nav, header, footer, a, script, style, form")) other.remove();
+  return textLength(copy) < 120;
 }
 
 // MARK: What a page says about itself
@@ -162,10 +186,15 @@ function kindOf(doc: Document): Kind | null {
   if (["blog", "archive", "category", "tag", "author", "search"].some((name) => body.contains(name))) return "list";
   if (body.contains("page")) return "page";
   if (structuredData(doc) || meta(doc, "article:published_time")) return "post";
-  // Each part of a list has a link to its post.
+  const marked = doc.querySelectorAll("[itemtype$='/BlogPosting'], [itemtype$='/NewsArticle']");
+  if (marked.length > 0) return marked.length === 1 ? "post" : "list";
+  // Each part of a list has a title that opens its post. A post can have a few of them at its end, and a page
+  // can have some under its own text.
   const parts = [...doc.querySelectorAll("article, .h-entry, .hentry")]
-    .filter((part) => !part.parentElement?.closest("article, .h-entry, .hentry") && part.querySelector("a[href]"));
-  return parts.length > 1 ? "list" : null;
+    .filter((part) => !part.parentElement?.closest("article, .h-entry, .hentry"))
+    .filter((part) => part.querySelector(":is(h1, h2, h3, h4) a[href], a[href] :is(h1, h2, h3, h4)") || part.closest("a[href]"));
+  const length = textLength(doc.querySelector("main, [role=main]") ?? doc.body);
+  return parts.length > 1 && parts.reduce((sum, part) => sum + textLength(part), 0) * 2 > length ? "list" : null;
 }
 
 type Item = { type?: string[]; children?: unknown };
@@ -189,16 +218,43 @@ function bylineOf(doc: Document, data: Data | null): string | null {
 /** The title of the page. Its heading leaves `content`, because the new site shows the title itself. */
 function titleOf(doc: Document, content: HTMLElement): string | null {
   const formulas = takeFormulas(content);
-  const headings = content.querySelectorAll("h1");
+  // Many sites have their own name in an `h1` at the top of each page.
+  const site = meta(doc, "og:site_name");
+  const parts = words(doc.title).split(/\s+[—|–-]\s+/);
+  const isSiteName = (heading: Element) => {
+    const name = words(heading.textContent);
+    if (name === site || heading.closest(".site-title, .blog-title")) return true;
+    if ([...heading.querySelectorAll("a")].some((link) => link.pathname === "/" && link.host === new URL(doc.baseURI).host)) return true;
+    if (heading.closest("main, [role=main], article") || !heading.closest("#header, .header, .site-header, [role=banner]")) return false;
+    // The title of the window can have the name of the site at its end or at its start.
+    return name !== parts[0] || parts.length > 1 && [...doc.querySelectorAll("h1, h2")].some((other) => words(other.textContent) === parts.at(-1));
+  };
+  let own = [...doc.querySelectorAll("h1")].filter((heading) => !isSiteName(heading));
+  // With more than one left, the title of the window can say which one is the name of the site.
+  if (own.length > 1) {
+    own = own.filter((heading) =>
+      heading.closest("main, [role=main], article") || words(heading.textContent) === parts[0] || !words(doc.title).endsWith(` ${words(heading.textContent)}`));
+  }
+  const all = [...content.querySelectorAll("h1")];
+  const headings = all.filter((heading) => own.some((other) => words(other.textContent) === words(heading.textContent)));
+  for (const heading of all) if (!headings.includes(heading)) heading.remove();
   // Readability makes an `h2` of it.
-  const own = doc.querySelectorAll("h1");
   const heading = headings.length === 1 ? headings[0]
     : headings.length === 0 && own.length === 1 && [...content.querySelectorAll("h2")].find((other) => words(other.textContent) === words(own[0]!.textContent));
-  const title = heading ? formulas.inText(words(heading.textContent)) : null;
+  const title = heading ? formulas.inText(words(heading.textContent)) : own.length === 1 ? words(own[0]!.textContent) : null;
   if (heading && title) heading.remove();
   content.innerHTML = formulas.inMarkup(content.innerHTML);
-  // Without a heading, the title can have the name of the site after a dash.
-  return title || (meta(doc, "og:title") ?? words(doc.title)).split(/\s+[—|–-]\s+/)[0] || null;
+  return title || withoutSiteName(meta(doc, "og:title"), site, false) || withoutSiteName(words(doc.title), site, true) || null;
+}
+
+/** A title without the name of the site at its end or its start. `isWindowTitle` says that it most likely has one. */
+function withoutSiteName(title: string | null, site: string | null, isWindowTitle: boolean): string | null {
+  if (!title) return null;
+  const parts = title.split(/(\s+[—|–-]\s+)/);
+  if (parts.length < 3) return title;
+  if (parts.at(-1) === site) return parts.slice(0, -2).join("");
+  if (parts[0] === site) return parts.slice(2).join("");
+  return isWindowTitle && !site ? parts.slice(0, -2).join("") : title;
 }
 
 /** The first paragraph, which says what a page without a description is about. */

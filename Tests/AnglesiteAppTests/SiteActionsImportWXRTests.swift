@@ -204,6 +204,9 @@ struct SiteActionsImportWXRTests {
             }, converter: converter, commitGit: { _ in }, siteStore: store)
         let config = try String(contentsOf: site.sourceDirectory.appendingPathComponent(".site-config"), encoding: .utf8)
         #expect(config.contains("THEME=neon"))
+        // The template's own home page would tell visitors that the site is brand new.
+        let home = try String(contentsOf: site.sourceDirectory.appendingPathComponent("src/pages/index.astro"), encoding: .utf8)
+        #expect(home.contains("<h1>My Old Blog</h1>") && home.contains("Latest posts") && !home.contains("Hello, internet"))
     }
 
     @Test("Two files of one website go into one site, and files of two websites into none")

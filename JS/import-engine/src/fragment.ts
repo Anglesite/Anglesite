@@ -39,6 +39,7 @@ export function markdownOf(body: Element, isTyped: boolean): FragmentRecord {
     if (image.dataset.src) image.setAttribute("src", image.dataset.src);
   }
   for (const frame of body.querySelectorAll("iframe")) frame.replaceWith(...linkTo(frame));
+  for (const media of body.querySelectorAll("video, audio, embed, object")) media.replaceWith(...linkToMedia(media));
 
   for (const element of body.querySelectorAll("a[href], img[src]")) {
     // Markdown ends an address at a space.
@@ -104,6 +105,18 @@ function captions(body: Element): void {
  * becomes a heading: it is in a `<button>` or a `<summary>`, which Markdown doesn't have.
  */
 function openClosedSections(body: Element): void {
+  // Older scripts say only with a class that the next part belongs to the button.
+  for (const title of body.querySelectorAll("button:not([aria-controls])")) {
+    const names = [title, title.parentElement, title.parentElement?.parentElement].map((part) => part?.getAttribute("class") ?? "").join(" ");
+    const panel = title.nextElementSibling ?? (title.parentElement !== body ? title.parentElement?.nextElementSibling : null);
+    if (!/accordion|faq|collaps|toggle|question/i.test(names) || !title.textContent?.trim() || !panel?.textContent?.trim()) continue;
+    if (title.closest("h1, h2, h3, h4, h5, h6")) title.replaceWith(title.textContent.trim());
+    else {
+      const made = body.ownerDocument.createElement("h3");
+      made.textContent = title.textContent.trim();
+      title.replaceWith(made);
+    }
+  }
   for (const title of body.querySelectorAll("summary, button[aria-controls], button[aria-expanded]")) {
     const text = title.textContent?.trim();
     const panel = body.querySelector(`[id="${CSS.escape(title.getAttribute("aria-controls") ?? "")}"]`);
@@ -126,6 +139,19 @@ function openClosedSections(body: Element): void {
       list.replaceWith(...items.flatMap((item) => [...item.childNodes]));
     }
   }
+}
+
+/** A link in place of a film, sound or a document that the page shows, which Markdown doesn't have. */
+function linkToMedia(media: Element): Node[] {
+  const address = media.getAttribute(media.tagName === "OBJECT" ? "data" : "src") || media.querySelector("source[src]")?.getAttribute("src") || "";
+  if (!/^https?:\/\//i.test(address)) return media.tagName === "OBJECT" ? [...media.childNodes] : [];
+  const link = media.ownerDocument.createElement("a");
+  link.setAttribute("href", address);
+  const name = address.split(/[?#]/)[0]!.split("/").at(-1)!;
+  link.textContent = media.getAttribute("aria-label")?.trim() || media.getAttribute("title")?.trim() || name || address;
+  const paragraph = media.ownerDocument.createElement("p");
+  paragraph.append(link);
+  return [paragraph];
 }
 
 /** A link in place of a video, a map or another page in a frame. */

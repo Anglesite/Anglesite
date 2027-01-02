@@ -656,25 +656,14 @@ built outside vitest, so neither provider can see its source. If the
 coverage step itself goes red with "no lcov file", the test step before it
 ran without `--coverage` or the package's `coverage.reporter` lost `lcov`.
 
-`older-sites` checks that the app can update a site made with an older
-template (#2642). `linux-build-test` makes such sites, plain and EmDash,
-(`scripts/check-older-sites.sh make`) and opens them with the app's own code
-(`OlderSitesUpdateTests`), and `older-sites` then installs and builds them. A
-red there usually means that a template change needs something in a site's own
-files, which the app doesn't change: `tsconfig.json`, the npm scripts, a page
-or a root config file. Make that change at site open (`ExistingSiteMigration`,
-or `StaticSiteWorker` for what the Worker code needs). An EmDash site has the
-opposite case too: the app replaces its article pages but not its layouts, so
-such a page must also work with an older layout (#2768). To reproduce it, run
-`make`, the test with `ANGLESITE_OLDER_SITES` set to the folder, and `build`.
-
-The `template` job and `older-sites` also run `scripts/check-static-worker.sh`
-on the built site. It puts the config that the app writes for a static site
-(`Tests/AnglesiteCorePortableTests/Fixtures/StaticSite/`) into the site, as a
-publish does, bundles the Worker with the site's `cf` and compares the files
-that the app's own `cf` would upload with `dist/`. It uploads nothing. A red there means that a publish
-would fail or send other files than the pre-deploy check scanned: look at the
-template's `cf` and `@cloudflare/vite-plugin` versions first.
+The `template` job also runs `scripts/check-static-worker.sh` on the built
+site. It puts the config that the app writes for a static site
+(`Tests/AnglesiteCorePortableTests/Fixtures/StaticSite/`) into the site, as
+a publish does, bundles the Worker with the site's `cf` and compares the
+files that the app's own `cf` would upload with `dist/`. It uploads
+nothing. A red there means that a publish would fail or send other files
+than the pre-deploy check scanned: look at the template's `cf` and
+`@cloudflare/vite-plugin` versions first.
 
 `linux-build-test` (portable SwiftPM targets, `swift:6.3.3-noble`
 container) is the Linux counterpart to `build-test`, but only compiles and
@@ -832,7 +821,9 @@ One Apple-silicon Mac, registered to this repository with the label
   carry the virtualization entitlement, so they run only through
   `scripts/run-container-probe.sh`. It never
   blocks a PR; a failure opens or updates the issue titled "CI: macOS
-  self-hosted nightly failing (Xcode 27 + container suites)".
+  self-hosted nightly failing (Xcode 27 + container suites)". Then it builds the
+  iPhone app too, and collects the texts of both apps: see
+  ["The pull request with the app's texts"](#the-pull-request-with-the-apps-texts).
 - **Any of `ci.yml`'s four macOS jobs that the `SELFHOSTED_MAC_JOBS`
   repository variable names**, for pushes to `main`, for pull requests
   from branches in this repository, Dependabot's included, and for the runs
@@ -1005,6 +996,43 @@ not counted.
 
 To see what it would do without a change, run it by hand with "Only say what it
 would do" (Actions ▸ Dependabot nightly ▸ Run workflow).
+
+## The pull request with the app's texts
+
+Feature pull requests don't change the `Localizable.xcstrings` files
+(`CONTRIBUTING.md` ▸ "Leave the String Catalogs alone"). The Mac nightly
+(`.github/workflows/macos-selfhosted-nightly.yml`) does that, in two steps:
+
+1. **On the Mac,** `scripts/sync-string-catalogs.sh` gives the `.stringsdata`
+   files of the two complete builds to Apple's `xcstringstool sync`. New texts go
+   in. A text that is no longer in the code goes out, or is marked as stale when
+   it has translations. The translations stay.
+2. **On a GitHub runner,** `scripts/open-string-catalog-pr.py` commits the two
+   files to the branch `automation/string-catalogs`, opens a pull request, starts
+   CI, and merges when CI passes. Each night uses the same branch, so there is
+   never more than one. It first puts back each text that the code of the app
+   still has, because the nightly is a Debug build.
+
+**A new text that only a Release build has** (`#if !DEBUG`, or the `#else` of an
+`#if DEBUG`) is not collected. Give it to a constant outside the `#if`, such as
+`String(localized: "…")`, and use the constant inside.
+
+**To hold it:** add the label "🚫 Blocked", or make it a draft.
+
+**No pull request came:** the log of "Pull request with the app's new texts" says
+why. All texts can be there already. Or a catalog changed on `main` after the
+build, and then the next night has both. Or a build failed: then the nightly's
+issue is open. "GitHub Actions is not permitted to create or approve pull
+requests" means that Settings ▸ Actions ▸ General ▸ "Allow GitHub Actions to
+create and approve pull requests" is off.
+
+**CI failed on it:** the pull request stays open, and the next night replaces its
+commit. A `warning:` about owner vocabulary in the `localization-catalog` lane
+never fails it: rewrite that text in the code.
+
+**The checks say "Expected" or wait for approval:** GitHub holds back the runs of
+a branch that a workflow pushed. The job starts CI itself and reports the result
+as a commit status, as [Dependabot nightly](#dependabot-nightly) does.
 
 ## Cache-key troubleshooting (all lanes)
 

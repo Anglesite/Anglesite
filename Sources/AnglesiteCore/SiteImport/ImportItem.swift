@@ -21,6 +21,8 @@ public struct ImportProblem: Codable, Sendable, Equatable {
         case settingsNotSaved
         /// The old site's menu wasn't written, so the new site shows the links to its first pages.
         case menuNotSaved
+        /// A part of the page isn't in the export file. The rest of the page comes.
+        case partMissing
     }
 
     /// The URL where the problem occurred.

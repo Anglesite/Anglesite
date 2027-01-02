@@ -116,4 +116,9 @@
 # SharedSiteModelTests (PR #3074): it waits at most 120 s for a first check that starts real `git`
 # processes. On the Windows runner it timed out in one full-parallel run (run 53257554193), in which
 # tests that start one process took 280 s and the whole run 563 s. It passes in under a second alone.
-export TIMING_SENSITIVE_TEST_FILTER='VsockTCPProxyTests|E2EServerReadinessTests|AuditCommandTests|MCPClientTests|LoopbackMCPBridgeTests|LocalContainerSiteRuntimeReindexTests|ProcessSupervisorShutdownTests|HMRRelayTests|ProcessSupervisorRunLoggingTests|ProcessSupervisorRunLoggingPortableTests|DeployCommandTests|\.HTTPTransportTests/|SafariMCPBridgeDetectorTests|SafariMCPBridgeClientTests|MCPClientHTTPEndToEndTests|AppliesEditEndToEndTests|GitHTTPSTransportTests|ExternalLinkProbeTests|SharedSiteModelTests'
+#
+# SiteFileWatcherTests (PR #3072): it writes one file and expects the real FSEvents service to report
+# it in 10 s. On January 2, 2027 (UTC) it missed that six times in 45 minutes in the full-parallel run,
+# on five branches that don't touch the watcher and on both runners of the Mac. The passing runs just
+# before took 2.6, 3.0 and 3.7 s. No other suite's name contains this one.
+export TIMING_SENSITIVE_TEST_FILTER='VsockTCPProxyTests|E2EServerReadinessTests|AuditCommandTests|MCPClientTests|LoopbackMCPBridgeTests|LocalContainerSiteRuntimeReindexTests|ProcessSupervisorShutdownTests|HMRRelayTests|ProcessSupervisorRunLoggingTests|ProcessSupervisorRunLoggingPortableTests|DeployCommandTests|\.HTTPTransportTests/|SafariMCPBridgeDetectorTests|SafariMCPBridgeClientTests|MCPClientHTTPEndToEndTests|AppliesEditEndToEndTests|GitHTTPSTransportTests|ExternalLinkProbeTests|SiteFileWatcherTests|SharedSiteModelTests'
