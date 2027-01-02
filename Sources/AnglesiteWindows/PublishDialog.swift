@@ -34,12 +34,8 @@ final class PublishDialog {
     }
 
     private func show(in window: Window) async -> String? {
-        let scroll = ScrollViewer()
-        scroll.content = all
-        scroll.maxHeight = max(200, Double(window.content.xamlRoot.size.height) - 260)
-        all.margin = Thickness(left: 0, top: 0, right: 16, bottom: 0)
         dialog.xamlRoot = window.content.xamlRoot
-        dialog.content = scroll
+        dialog.content = scrolled(all, in: window)
         dialog.primaryButtonClick.addHandler { [weak self] _, args in
             args?.cancel = true
             ui { self?.goOn() }
@@ -124,14 +120,7 @@ final class PublishDialog {
             }
             list.children.append(row)
         }
-        let box = Border()
-        box.child = list
-        box.padding = Thickness(left: 12, top: 10, right: 12, bottom: 10)
-        box.cornerRadius = CornerRadius(topLeft: 8, topRight: 8, bottomRight: 8, bottomLeft: 8)
-        box.background = brush("CardBackgroundFillColorDefaultBrush")
-        box.borderBrush = brush("CardStrokeColorDefaultBrush")
-        box.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
-        all.children.append(box)
+        all.children.append(card(list))
         all.children.append(wrapped(TeamWords.onlyYours))
         all.children.append(message)
     }

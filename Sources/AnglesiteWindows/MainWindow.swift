@@ -132,7 +132,6 @@ final class MainWindow {
     private func content() -> Grid {
         let bar = CommandBar()
         bar.defaultLabelPosition = .right
-        bar.content = team.view
         for (command, symbol) in [(ShellCommand.back, Symbol.back), (.forward, .forward), (.reload, .refresh)] {
             let button = button(command.title, symbol)
             button.onClick { [weak self] in self?.perform(command) }
@@ -177,7 +176,18 @@ final class MainWindow {
         }
 
         let rows = Grid()
-        for (index, part) in [menu.view, bar, messages, columns as FrameworkElement].enumerated() {
+        // Not in the command bar: there, the buttons at its end would go out of sight.
+        let top = Grid()
+        for width in [GridUnitType.auto, .star] {
+            let column = ColumnDefinition()
+            column.width = GridLength(value: 1, gridUnitType: width)
+            top.columnDefinitions.append(column)
+        }
+        top.children.append(menu.view)
+        team.view.horizontalAlignment = .right
+        try? Grid.setColumn(team.view, 1)
+        top.children.append(team.view)
+        for (index, part) in [top, bar, messages, columns as FrameworkElement].enumerated() {
             let row = RowDefinition()
             row.height = GridLength(value: 1, gridUnitType: index == 3 ? .star : .auto)
             rows.rowDefinitions.append(row)

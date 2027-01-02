@@ -416,7 +416,7 @@ jobs:
             Press-Keys ' '
             Focus-Item 'Use Yours'
             Press-Keys '{ENTER}'
-            Wait-Line 'team: .* \| (Going live|Live|No changes to publish)' 120 2
+            Wait-Line 'team: .* \| No changes to publish' 120 3
             git -C $shared log --format='%an: %s' -5 main
             if ((git -C $shared log --format='%an: %s' -1 main) -ne 'Ana: A new text about us') { throw 'The shared copy does not have the publish.' }
             if ("$(git -C $shared show main:src/pages/about.astro)" -notmatch 'Ana was here\.') { throw 'The shared copy does not have the text.' }
