@@ -3,7 +3,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: temporary-keys-1798854729.881242
+  group: temporary-keys-1798855072.947666
   cancel-in-progress: true
 env:
   SWIFT_VERSION: 6.4.4
@@ -62,20 +62,21 @@ jobs:
       with:
         name: program
         path: .build/program
-        run-id: '53227257716'
+        run-id: '53230214117'
         github-token: ${{ github.token }}
     - name: Get ready
       run: |
         .build/program/install-runtime.ps1
         packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Garden.anglesite" -Name "Garden Club"
-    - name: Try edit
-      timeout-minutes: 9
+        packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Books.anglesite" -Name "Book Shop"
+    - name: Try two
+      timeout-minutes: 11
       continue-on-error: true
       run: |
         $site = "$env:RUNNER_TEMP\Garden.anglesite"
         $watch = @'
-        Start-Sleep 270
-        "WATCH still there after 270 s $(Get-Date -Format HH:mm:ss)" | Out-File C:\watch.txt
+        Start-Sleep 400
+        "WATCH still there after 400 s $(Get-Date -Format HH:mm:ss)" | Out-File C:\watch.txt
         $p = Get-Process anglesite-windows -ErrorAction SilentlyContinue
         Get-Process | Where-Object { $_.ProcessName -match 'wsl|vm|anglesite|webview' } | Format-Table Id, ProcessName, CPU, Responding, StartTime | Out-File -Append C:\watch.txt
         $p | Format-List Id, Responding, CPU, MainWindowTitle | Out-File -Append C:\watch.txt
@@ -94,111 +95,66 @@ jobs:
           try { packaging/windows/window-test.ps1 -Arguments $site -Steps $steps } catch { "FAILED | $name | $_" }
           if (Test-Path "$env:RUNNER_TEMP\9-failure.png") { Move-Item -Force "$env:RUNNER_TEMP\9-failure.png" "$env:RUNNER_TEMP\f-$name.png" }
         }
-        Try-Steps 'edit' {
-          $page = "$env:RUNNER_TEMP\Garden.anglesite\Source\src\pages\about.astro"
-          Wait-Line 'the editor is on src/pages/index.astro' 300
+        Try-Steps 'two' {
+          Write-Host "AT $(Get-Date -Format HH:mm:ss) Wait-Line 'status: Starting' 60"
+          Wait-Line 'status: Starting' 60
+          Write-Host "AT $(Get-Date -Format HH:mm:ss) Save-Picture env:RUNNER_TEMP\2-start.png"
+          Save-Picture "$env:RUNNER_TEMP\2-start.png"
+          Write-Host "AT $(Get-Date -Format HH:mm:ss) Wait-Line 'preview ready' 600"
+          Wait-Line 'preview ready' 600
+          Write-Host "AT $(Get-Date -Format HH:mm:ss) Wait-Line ':\d+/ opened' 120"
+          Wait-Line ':\d+/ opened' 120
+          Write-Host "AT $(Get-Date -Format HH:mm:ss) Save-Picture env:RUNNER_TEMP\3-site.png"
+          Save-Picture "$env:RUNNER_TEMP\3-site.png"
+
+          # A page from the list, and then the keys while the page has the focus.
           Write-Host "AT $(Get-Date -Format HH:mm:ss) Focus-Item 'About'"
           Focus-Item 'About'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '{ENTER}'"
+          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys 'ENTER'"
           Press-Keys '{ENTER}'
-          Wait-Line 'the editor is on src/pages/about.astro' 60
-
-          # The arrow keys choose a block, and Enter starts to type in it.
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '{F6}'"
+          Write-Host "AT $(Get-Date -Format HH:mm:ss) Wait-Line '/about/? opened' 60"
+          Wait-Line '/about/? opened' 60
+          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys 'F6'"
           Press-Keys '{F6}'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '{DOWN}{DOWN}'"
-          Press-Keys '{DOWN}{DOWN}'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '{ENTER}'"
-          Press-Keys '{ENTER}'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '^{END}'"
-          Press-Keys '^{END}'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys ' Typed by a test.'"
-          Press-Keys ' Typed by a test.'
-          Wait-File $page 'Typed by a test\.'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '^+{LEFT}^+{LEFT}'"
-          Press-Keys '^+{LEFT}^+{LEFT}'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Save-Picture env:RUNNER_TEMP\5-text-bar.png"
-          Save-Picture "$env:RUNNER_TEMP\5-text-bar.png"
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '^b'"
-          Press-Keys '^b'
-          Wait-File $page '<strong>'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '^z'"
-          Press-Keys '^z'
-          Wait-File $page '<strong>' 0
+          Write-Host "AT $(Get-Date -Format HH:mm:ss) Wait-Line 'command: nextArea'"
+          Wait-Line 'command: nextArea'
+          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys 'F5'"
+          Press-Keys '{F5}'
+          Write-Host "AT $(Get-Date -Format HH:mm:ss) Wait-Line 'command: reload'"
+          Wait-Line 'command: reload'
+          Write-Host "AT $(Get-Date -Format HH:mm:ss) Wait-Line '/about/? opened' 60 2"
+          Wait-Line '/about/? opened' 60 2
+          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '%LEFT'"
+          Press-Keys '%{LEFT}'
+          Write-Host "AT $(Get-Date -Format HH:mm:ss) Wait-Line ':\d+/ opened' 60 2"
+          Wait-Line ':\d+/ opened' 60 2
+          Write-Host "AT $(Get-Date -Format HH:mm:ss) if Measure-Line 'command: reload' -ne 1  throw 'One key did its command two times.' "
+          if ((Measure-Line 'command: reload') -ne 1) { throw 'One key did its command two times.' }
 
-          # A command of the Edit menu is for the words that are selected, and not for their block.
-          # Undo loaded the page again, so the text has to be opened again.
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '{ESC}{ESC}'"
-          Press-Keys '{ESC}{ESC}'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '{DOWN}{DOWN}'"
-          Press-Keys '{DOWN}{DOWN}'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '{ENTER}'"
-          Press-Keys '{ENTER}'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '^{END}^+{LEFT}^+{LEFT}'"
-          Press-Keys '^{END}^+{LEFT}^+{LEFT}'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Save-Picture env:RUNNER_TEMP\5-words.png"
-          Save-Picture "$env:RUNNER_TEMP\5-words.png"
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '%e'"
-          Press-Keys '%e'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys 'd'"
-          Press-Keys 'd'
-          Wait-File $page 'Typed by a test' 0
-          Wait-File $page 'Typed by a'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '^z'"
-          Press-Keys '^z'
-          Wait-File $page 'Typed by a test'
+          # A second start of the app gives its site to the one that runs, which opens a second window.
+          Write-Host "AT $(Get-Date -Format HH:mm:ss) second = Start-App env:RUNNER_TEMP\Books.anglesite env:TEMP\second.log"
+          $second = Start-App "$env:RUNNER_TEMP\Books.anglesite" "$env:TEMP\second.log"
+          Write-Host "AT $(Get-Date -Format HH:mm:ss) if -not second.WaitForExit30000  throw 'The second start did not end.' "
+          if (-not $second.WaitForExit(30000)) { throw 'The second start did not end.' }
+          Get-Content "$env:TEMP\second.log"
+          Write-Host "AT $(Get-Date -Format HH:mm:ss) Wait-Line 'status: Starting Book Shop' 30"
+          Wait-Line 'status: Starting Book Shop' 30
+          Write-Host "AT $(Get-Date -Format HH:mm:ss) Wait-Line 'preview ready' 300 2"
+          Wait-Line 'preview ready' 300 2
+          Write-Host "AT $(Get-Date -Format HH:mm:ss) Save-Picture env:RUNNER_TEMP\4-second-site.png 'Book Shop'"
+          Save-Picture "$env:RUNNER_TEMP\4-second-site.png" 'Book Shop'
 
-          # Commands for the whole block: its keys, the clipboard, and Undo.
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '{ESC}{ESC}'"
-          Press-Keys '{ESC}{ESC}'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '{DOWN}{DOWN}'"
-          Press-Keys '{DOWN}{DOWN}'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '^d'"
-          Press-Keys '^d'
-          Wait-File $page 'Typed by a' 2
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '^x'"
-          Press-Keys '^x'
-          Wait-File $page 'Typed by a' 1
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '^v'"
-          Press-Keys '^v'
-          Wait-File $page 'Typed by a' 2
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '^z'"
-          Press-Keys '^z'
-          Wait-File $page 'Typed by a' 1
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '^y'"
-          Press-Keys '^y'
-          Wait-File $page 'Typed by a' 2
-
-          # The Insert menu, and the list for "/".
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '%i'"
-          Press-Keys '%i'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Save-Picture env:RUNNER_TEMP\6-insert-menu.png"
-          Save-Picture "$env:RUNNER_TEMP\6-insert-menu.png"
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys 't'"
-          Press-Keys 't'
-          Wait-File $page '<table'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '{ESC}^z'"
-          Press-Keys '{ESC}^z'
-          Wait-File $page '<table' 0
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '{DOWN}{ENTER}'"
-          Press-Keys '{DOWN}{ENTER}'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '^{END}{ENTER}'"
-          Press-Keys '^{END}{ENTER}'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '/quo'"
-          Press-Keys '/quo'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Save-Picture env:RUNNER_TEMP\7-slash-list.png"
-          Save-Picture "$env:RUNNER_TEMP\7-slash-list.png"
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '{ENTER}'"
-          Press-Keys '{ENTER}'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys 'A quote.'"
-          Press-Keys 'A quote.'
-          Wait-File $page '<blockquote'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '^f'"
-          Press-Keys '^f'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys 'person{ENTER}'"
-          Press-Keys 'person{ENTER}'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Save-Picture env:RUNNER_TEMP\8-find.png"
-          Save-Picture "$env:RUNNER_TEMP\8-find.png"
+          # The first site again, while its old window still closes.
+          Write-Host "AT $(Get-Date -Format HH:mm:ss) Close-Window 'Garden Club'"
+          Close-Window 'Garden Club'
+          Write-Host "AT $(Get-Date -Format HH:mm:ss) third = Start-App env:RUNNER_TEMP\Garden.anglesite env:TEMP\third.log"
+          $third = Start-App "$env:RUNNER_TEMP\Garden.anglesite" "$env:TEMP\third.log"
+          Write-Host "AT $(Get-Date -Format HH:mm:ss) if -not third.WaitForExit30000  throw 'The third start did not end.' "
+          if (-not $third.WaitForExit(30000)) { throw 'The third start did not end.' }
+          Write-Host "AT $(Get-Date -Format HH:mm:ss) Wait-Line 'the window of Garden Club is closed' 60"
+          Wait-Line 'the window of Garden Club is closed' 60
+          Write-Host "AT $(Get-Date -Format HH:mm:ss) Wait-Line 'preview ready' 300 3"
+          Wait-Line 'preview ready' 300 3
         }
 
         Stop-Process $w.Id -ErrorAction SilentlyContinue
