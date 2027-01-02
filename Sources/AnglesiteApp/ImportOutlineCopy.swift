@@ -16,8 +16,21 @@ enum ImportOutlineCopy {
 
     /// One line for each kind of content.
     static func comes(_ outline: ImportOutline) -> [String] {
-        // The same words as in the summary after the import.
-        var lines = ImportSummaryModel(plan: outline.plan).countLines
+        let counts = outline.plan.counts
+        func line(_ name: String, _ text: (Int) -> AttributedString) -> String? {
+            counts[name].flatMap { $0 > 0 ? inflected(text($0)) : nil }
+        }
+        var lines = [
+            line("blog") { AttributedString(localized: "^[\($0) post](inflect: true)") },
+            line("pages") { AttributedString(localized: "^[\($0) page](inflect: true)") },
+            line("notes") { AttributedString(localized: "^[\($0) note](inflect: true)") },
+            line("photos") { AttributedString(localized: "^[\($0) photo](inflect: true)") },
+            line("bookmarks") { AttributedString(localized: "^[\($0) bookmark](inflect: true)") },
+            line("replies") { AttributedString(localized: "^[\($0) reply](inflect: true)") },
+            line("likes") { AttributedString(localized: "^[\($0) like](inflect: true)") },
+        ].compactMap { $0 }
+        let pictures = outline.plan.imageCount
+        if pictures > 0 { lines.append(inflected(AttributedString(localized: "^[\(pictures) picture](inflect: true)"))) }
         if outline.fileCount > 0 { lines.append(inflected(AttributedString(localized: "^[\(outline.fileCount) file](inflect: true), such as PDFs"))) }
         if outline.hasMenu { lines.append(String(localized: "Your menu")) }
         if !outline.passwordDrafts.isEmpty {

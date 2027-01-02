@@ -12749,6 +12749,9 @@
     "^[%lld address](inflect: true) without a page" : {
 
     },
+    "^[%lld bookmark](inflect: true)" : {
+
+    },
     "^[%lld comment](inflect: true)" : {
 
     },
@@ -12773,6 +12776,9 @@
     "^[%lld image](inflect: true) couldn't be copied, so some posts still show images from your old site." : {
 
     },
+    "^[%lld like](inflect: true)" : {
+
+    },
     "^[%lld link](inflect: true) to other websites" : {
 
     },
@@ -12782,7 +12788,13 @@
     "^[%lld more page](inflect: true)" : {
 
     },
+    "^[%lld note](inflect: true)" : {
+
+    },
     "^[%lld other item](inflect: true)" : {
+
+    },
+    "^[%lld page](inflect: true)" : {
 
     },
     "^[%lld page](inflect: true) not open to everyone" : {
@@ -12806,6 +12818,15 @@
     "^[%lld page](inflect: true) without text" : {
 
     },
+    "^[%lld photo](inflect: true)" : {
+
+    },
+    "^[%lld picture](inflect: true)" : {
+
+    },
+    "^[%lld post](inflect: true)" : {
+
+    },
     "^[%lld post](inflect: true) couldn't be saved." : {
 
     },
@@ -12819,6 +12840,9 @@
 
     },
     "^[%lld redirect](inflect: true) added." : {
+
+    },
+    "^[%lld reply](inflect: true)" : {
 
     },
     "^[%lld unpublished post](inflect: true)" : {

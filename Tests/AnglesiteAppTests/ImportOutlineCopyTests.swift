@@ -21,7 +21,7 @@ struct ImportOutlineCopyTests {
         secret.hadPassword = true
         var outline = outline([post, secret], hasMenu: true)
         #expect(ImportOutlineCopy.comes(outline) == [
-            "2 blog posts", "1 file, such as PDFs", "Your menu", "As drafts, because they have a password: Secret",
+            "2 posts", "1 file, such as PDFs", "Your menu", "As drafts, because they have a password: Secret",
         ])
         outline.switchedOffPagesUnknown = true
         #expect(ImportOutlineCopy.comes(outline).count == 5)
