@@ -1,8 +1,8 @@
 # Reviewed exceptions for scripts/check-localization-catalog.sh's owner-vocabulary lint
-# (#1963, decision D1). One exact Sources/AnglesiteApp/Localizable.xcstrings key per line;
-# `#` comments and blank lines are ignored. Every entry needs a reason and, where the
-# exception is temporary, the issue that retires it. Keys whose only call sites are the
-# Debug pane (DebugPaneView*.swift) are exempt automatically and don't belong here.
+# (#1963, decision D1). One exact text of Sources/AnglesiteApp per line, as a catalog key
+# (`%@` or `%lld` for an interpolation); `#` comments and blank lines are ignored. Every entry
+# needs a reason and, where the exception is temporary, the issue that retires it. The texts of
+# the Debug pane (DebugPaneView*.swift) are exempt automatically and don't belong here.
 
 # Settings ▸ Advanced ▸ Safari MCP Bridge / LAN runtime: developer-facing sections that
 # #1964 gates behind the Advanced developer-tools toggle. "MCP" is the protocol's own name;

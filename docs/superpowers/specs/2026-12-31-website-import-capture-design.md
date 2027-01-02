@@ -17,9 +17,13 @@ document. The others, and the open decisions that they need, are proposals.
 - The transform stage is on `main`: the source ladder, the classifier, the emitter, redirects,
   the menu and the import report (`Sources/AnglesiteCore/SiteImport/`).
 - **File ▸ Import Website…** finds the host from the address, shows the steps for its export file,
-  and asks about pages that are switched off on Squarespace. An export file is the only way in.
-- The page finder (`PageFinder`, `PageList`, `RobotsRules`) goes through a live website. Nothing in
-  the app uses it yet: the copy of its pages and the proof of ownership come first (PRs 7 to 9).
+  and asks about pages that are switched off on Squarespace. Before the site is made, it shows what
+  comes and what stays behind (`ImportOutline`), and the owner chooses a theme. An export file is the
+  only way in.
+- The page finder (`PageFinder`, `PageList`, `RobotsRules`) goes through a live website, and the page
+  copier (`PageCopier`, `OffscreenPageReader`, `JS/import-engine`) saves the content of each page.
+  `CopiedSite` makes the items, the menu, the colors and the forms of it. Nothing in the app uses
+  them yet: the proof of ownership comes first (PR 9).
 
 ## Decisions
 
@@ -106,7 +110,11 @@ copy.
 - **Safety:** refuse private, loopback and link-local addresses. Check the resolved address, and
   check again after each redirect. The connection looks the name up again, so a name that changes
   between the two is not covered, as in the template's `net-guard.ts`.
-- **Speed:** index `ImportSnapshot` by address first. Its lookups are linear today.
+- **The text of a page:** the part that the page marks as its main one, and only without such a mark
+  the part that Readability finds. Closed sections stay. Hidden text stays too, if the page doesn't
+  show the same text. Lists of posts stay behind, because the new site makes its own.
+- **The pages on disk:** one file for each page and a list, so that a copy goes on after a pause or a
+  restart.
 
 ## Proof before the first publish (proposal)
 
