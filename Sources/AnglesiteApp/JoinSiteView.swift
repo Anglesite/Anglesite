@@ -1,4 +1,5 @@
 import AnglesiteCore
+import AppKit
 import SwiftUI
 
 /// File ▸ Join a Site…: a person chooses a site that their team edits, and gets a full copy on this Mac.
@@ -9,7 +10,17 @@ struct JoinSiteView: View {
     let onJoined: (SiteStore.Site) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @State private var model = JoinSiteModel()
+    @State private var model = JoinSiteModel.forWindow()
+    /// `nil` until the app is registered with GitHub. The person pastes a token then.
+    @State private var gitHubSignIn = GitHubAppRegistration.anglesite.map { registration in
+        GitHubSignInModel(
+            registration: registration, needsOwnRepositories: false,
+            copyToClipboard: { text in
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+            },
+            openURL: { NSWorkspace.shared.open($0) })
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -28,8 +39,17 @@ struct JoinSiteView: View {
         .frame(width: 520)
         .frame(minHeight: 360, alignment: .topLeading)
         .windowDismissBehavior(model.isJoining ? .disabled : .automatic)
-        .task { model.start() }
-        .onDisappear { model.close() }
+        .task {
+            gitHubSignIn?.onConnected = { [model] account in
+                AppSettings.shared.gitHubAccount = account
+                model.start()
+            }
+            model.start()
+        }
+        .onDisappear {
+            model.close()
+            gitHubSignIn?.cancel()
+        }
     }
 
     // MARK: The sign-in
@@ -37,7 +57,7 @@ struct JoinSiteView: View {
     @ViewBuilder private var signIn: some View {
         explanation("Your team keeps the site on GitHub. Sign in with the GitHub account that your team added to the site.")
         failure
-        if let gitHub = model.gitHubSignIn {
+        if let gitHub = gitHubSignIn {
             GitHubSignInView(model: gitHub, explanation: Self.accessExplanation, onCancel: { dismiss() })
                 .padding(-20)
         } else {
@@ -68,7 +88,11 @@ struct JoinSiteView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Signed in to GitHub as \(answer.person.login)").foregroundStyle(.secondary)
                 Spacer()
-                Button("Use Another Account…") { model.signInAgain() }.buttonStyle(.link)
+                Button("Use Another Account…") {
+                    gitHubSignIn?.cancel()
+                    model.signInAgain()
+                }
+                .buttonStyle(.link)
             }
             .font(.callout)
             if answer.sites.isEmpty {
@@ -89,7 +113,7 @@ struct JoinSiteView: View {
             }
             let isHere = model.selected.flatMap { model.siteHere($0) } != nil
             Button(isHere ? "Open" : "Join") {
-                model.joinSelected { site in
+                model.joinOrOpenSelected { site in
                     onJoined(site)
                     dismiss()
                 }
@@ -156,7 +180,7 @@ struct JoinSiteView: View {
     // MARK: Parts
 
     @ViewBuilder private var failure: some View {
-        if let failure = model.failure {
+        if let failure = model.failure?.ownerFacing {
             StatusLabel(failure.summary, tone: .danger).fixedSize(horizontal: false, vertical: true)
             if let detail = failure.detail { FailureDetailsView(detail: detail) }
         }

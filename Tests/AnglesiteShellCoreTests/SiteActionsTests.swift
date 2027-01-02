@@ -244,6 +244,12 @@ struct SiteActionsTests {
         #expect(site.contents.item(at: "/about") == nil)
         site.undo.undo()
         try await site.wait { site.text("src/pages/about.astro") == TestSite.about }
+        // A step writes the whole file, so a teammate's change in the same file ends the steps.
+        try await site.wait { site.undo.canRedo }
+        site.actions.forgetSteps(changing: ["src/pages/index.astro"])
+        #expect(site.undo.canRedo)
+        site.actions.forgetSteps(changing: ["src/pages/about.astro"])
+        #expect(!site.undo.canRedo && !site.undo.canUndo)
         #expect(await site.actions.duplicate(try site.item("/about")) == .done(route: "/about-us-copy"))
     }
 }

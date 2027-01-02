@@ -360,6 +360,98 @@ jobs:
           }
           if (git -C "$env:RUNNER_TEMP\Garden.anglesite\Source" status --porcelain) { throw 'A change is not in the history of the site.' }
 
+      # A folder takes the place of GitHub. The safety check runs in the site's container.
+      - name: Edit a site with a team
+        if: matrix.arch == 'x64'
+        run: |
+          $shared = "$env:RUNNER_TEMP\shared.git"
+          $teammate = "$env:RUNNER_TEMP\teammate"
+          packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Team.anglesite" -Name 'Team Site' -SharedCopy $shared
+          git clone -q $shared $teammate
+          git -C $teammate config user.name Ben
+          git -C $teammate config user.email ben@example.invalid
+
+          # A teammate writes at the end of the first text of a page, and publishes.
+          function Publish-Teammate([string]$page, [string]$words) {
+            git -C $teammate pull -q
+            $file = "$teammate\src\pages\$page.astro"
+            $text = [IO.File]::ReadAllText($file)
+            $changed = ([regex]'</p>').Replace($text, " $words</p>", 1)
+            if ($changed -eq $text) { throw "$page has no text." }
+            [IO.File]::WriteAllText($file, $changed)
+            git -C $teammate commit -qam $words
+            git -C $teammate push -q
+            if ($LASTEXITCODE) { throw 'git failed.' }
+          }
+
+          packaging/windows/window-test.ps1 -Arguments "$env:RUNNER_TEMP\Team.anglesite" -Steps {
+            $page = "$env:RUNNER_TEMP\Team.anglesite\Source\src\pages\about.astro"
+            Wait-Line 'team: Up to date with your team \| No changes to publish' 60
+            Wait-Line 'the editor is on src/pages/' 300
+            Focus-Item 'About'
+            Press-Keys '{ENTER}'
+            Wait-Line 'the editor is on src/pages/about.astro' 60
+
+            # What a teammate publishes comes in, also while this person has changes of their own.
+            Publish-Teammate 'about' 'Ben was here.'
+            Wait-File $page 'Ben was here\.' 1 90
+            Wait-Line 'team: Ben changed .About., ' 30
+            Press-Keys '{F6}'
+            Press-Keys '{DOWN}{DOWN}'
+            Press-Keys '{ENTER}'
+            Press-Keys '^{END} Ana was here.'
+            Press-Keys '{ESC}{ESC}'
+            Wait-File $page 'Ana was here\.'
+            Wait-Line 'team: .* \| Changes not published' 30
+            Save-Picture "$env:RUNNER_TEMP\20-team.png"
+
+            # Both change the same text, and Publish asks which one to take.
+            Publish-Teammate 'about' 'Ben came back.'
+            Press-Keys '^+(pp)' # two times, as a double-click does
+            Focus-Item 'What did you change?'
+            Save-Picture "$env:RUNNER_TEMP\21-publish.png"
+            Press-Keys 'A new text about us{ENTER}'
+            Focus-Item 'choice-ours' -seconds 60
+            Save-Picture "$env:RUNNER_TEMP\22-question.png"
+            Press-Keys ' '
+            Focus-Item 'Use Yours'
+            Press-Keys '{ENTER}'
+            Wait-Line 'team: .* \| No changes to publish' 120 3
+            git -C $shared log --format='%an: %s' -5 main
+            if ((git -C $shared log --format='%an: %s' -1 main) -ne 'Ana: A new text about us') { throw 'The shared copy does not have the publish.' }
+            if ("$(git -C $shared show main:src/pages/about.astro)" -notmatch 'Ana was here\.') { throw 'The shared copy does not have the text.' }
+
+            # The picture also gives the dialog the time to close, which puts the keyboard back on the page.
+            Save-Picture "$env:RUNNER_TEMP\23-published.png"
+
+            # The safety check stops a key that nobody else should have. This one is from Amazon's documentation.
+            Press-Keys '{F6}' # from the page to the list
+            Press-Keys '{F6}'
+            Press-Keys '{DOWN}{DOWN}'
+            Press-Keys '{ENTER}'
+            Press-Keys '^{END} My key is AKIAIOSFODNN7EXAMPLE'
+            Press-Keys '{ESC}{ESC}'
+            Wait-File $page 'AKIAIOSFODNN7EXAMPLE'
+            Press-Keys '^+p'
+            Focus-Item 'What did you change?'
+            Press-Keys '{ENTER}'
+            Wait-Line 'the safety check stopped the publish' 120
+            Focus-Item 'Show the Page'
+            Save-Picture "$env:RUNNER_TEMP\24-safety-check.png"
+            Press-Keys '{ESC}'
+            if ("$(git -C $shared show main:src/pages/about.astro)" -match 'AKIA') { throw 'The key is public.' }
+
+            # Without a token that GitHub takes, nobody can join a site.
+            Press-Keys '%f'
+            Press-Keys 'j'
+            Focus-Item 'GitHub token' -seconds 60
+            Save-Picture "$env:RUNNER_TEMP\25-join.png"
+            Press-Keys 'not-a-token{ENTER}'
+            Wait-Line 'join: sign-in, .+' 60
+            Save-Picture "$env:RUNNER_TEMP\26-join-refused.png"
+            Press-Keys '{ESC}'
+          }
+
       # The developers' option that shows a site from another computer. Our own container image takes
       # the place of the Mac: it has the same two servers.
       - name: Serve the template from the container image

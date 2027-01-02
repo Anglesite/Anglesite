@@ -4,12 +4,12 @@
 /// Only commands that work are here, so a menu never has an item that does nothing.
 public enum ShellCommand: String, CaseIterable, Sendable {
     // File
-    case newPage, newPost, openSite, newWindow, showInExplorer, closeWindow, exit
+    case newPage, newPost, openSite, joinSite, newWindow, showInExplorer, closeWindow, exit
     // View
     case showPages, showSettings, nextArea, systemAppearance, lightAppearance, darkAppearance
     case zoomIn, zoomOut, actualSize
     // Site
-    case editPage, duplicatePage, deletePage, designSettings, back, forward, reload, openInBrowser, restartPreview
+    case editPage, duplicatePage, deletePage, designSettings, publish, back, forward, reload, openInBrowser, restartPreview
     // Help
     case website, about
 
@@ -19,6 +19,7 @@ public enum ShellCommand: String, CaseIterable, Sendable {
         case .newPage: "New Page…"
         case .newPost: "New Post…"
         case .openSite: "Open Site…"
+        case .joinSite: "Join a Site…"
         case .newWindow: "New Window"
         case .showInExplorer: "Show in File Explorer"
         case .closeWindow: "Close Window"
@@ -36,6 +37,7 @@ public enum ShellCommand: String, CaseIterable, Sendable {
         case .duplicatePage: "Duplicate Page"
         case .deletePage: "Delete Page…"
         case .designSettings: "Design Settings…"
+        case .publish: "Publish Site…"
         case .back: "Back"
         case .forward: "Forward"
         case .reload: "Reload Page"
@@ -52,6 +54,7 @@ public enum ShellCommand: String, CaseIterable, Sendable {
         case .newPage: "P"
         case .newPost: "T"
         case .openSite: "O"
+        case .joinSite: "J"
         case .newWindow: "N"
         case .showInExplorer: "E"
         case .closeWindow: "C"
@@ -69,6 +72,7 @@ public enum ShellCommand: String, CaseIterable, Sendable {
         case .duplicatePage: "D"
         case .deletePage: "L"
         case .designSettings: "S"
+        case .publish: "U"
         case .back: "B"
         case .forward: "F"
         case .reload: "R"
@@ -94,7 +98,8 @@ public enum ShellCommand: String, CaseIterable, Sendable {
         case .back: [.init(.left, .alt)]
         case .forward: [.init(.right, .alt)]
         case .reload: [.init(.f5), .init(.letter("R"), .control)]
-        case .newPost, .showInExplorer, .exit, .showPages, .systemAppearance, .lightAppearance, .darkAppearance,
+        case .publish: [.init(.letter("P"), [.control, .shift])]
+        case .newPost, .joinSite, .showInExplorer, .exit, .showPages, .systemAppearance, .lightAppearance, .darkAppearance,
              .editPage, .duplicatePage, .deletePage, .designSettings, .openInBrowser, .restartPreview, .website, .about: []
         }
     }
@@ -102,9 +107,10 @@ public enum ShellCommand: String, CaseIterable, Sendable {
     /// Whether the command can do something now.
     public func isEnabled(in state: ShellState) -> Bool {
         switch self {
-        case .openSite, .newWindow, .closeWindow, .exit, .website, .about, .nextArea: true
+        case .openSite, .joinSite, .newWindow, .closeWindow, .exit, .website, .about, .nextArea: true
         case .showInExplorer, .restartPreview, .showPages, .showSettings, .newPage, .designSettings: state.hasSite
         case .newPost: state.canAddPosts
+        case .publish: state.hasTeam
         case .duplicatePage: state.page != nil
         case .deletePage: state.page?.isHome == false
         case .back: state.isReady && state.canGoBack
@@ -120,6 +126,8 @@ public enum ShellCommand: String, CaseIterable, Sendable {
 public struct ShellState: Equatable, Sendable {
     /// Whether the window has a site, with or without a preview.
     public var hasSite = false
+    /// Whether several people edit the site. Only such a site can be published here.
+    public var hasTeam = false
     /// Whether the site has a place for posts.
     public var canAddPosts = false
     /// The page or post that the preview shows, when the site has a file for it.
@@ -242,7 +250,7 @@ public struct ShellMenu: Equatable, Sendable {
         ShellMenu(title: "File", accessKey: "F", items: [
             .command(.newPage), .command(.newPost),
             .separator,
-            .command(.openSite),
+            .command(.openSite), .command(.joinSite),
             .submenu(ShellMenu(title: "Open Recent", accessKey: "R", items: [.recentSites])),
             .separator,
             .command(.newWindow), .command(.showInExplorer),
@@ -264,6 +272,8 @@ public struct ShellMenu: Equatable, Sendable {
             .command(.duplicatePage), .command(.deletePage),
             .separator,
             .command(.designSettings),
+            .separator,
+            .command(.publish),
             .separator,
             .command(.back), .command(.forward), .command(.reload),
             .separator,

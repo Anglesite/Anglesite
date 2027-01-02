@@ -33,6 +33,22 @@ public struct FileChangeBatch: Sendable, Equatable {
         self.paths = paths
         self.needsFullRescan = needsFullRescan
     }
+
+    /// Whether the batch changes something that a publish sends, and not only the files that a build or
+    /// Git writes.
+    ///
+    /// - Parameter sourceDirectory: The site's `Source/`.
+    public func changesSite(in sourceDirectory: URL) -> Bool {
+        if needsFullRescan { return true }
+        let root = sourceDirectory.standardizedFileURL.pathComponents
+        let ignoredTopLevel = Set([".git", ".astro", "dist", "node_modules"])
+        return paths.contains { path in
+            let components = path.standardizedFileURL.pathComponents
+            guard components.starts(with: root) else { return false }
+            guard let firstRelative = components.dropFirst(root.count).first else { return true }
+            return !ignoredTopLevel.contains(firstRelative)
+        }
+    }
 }
 
 /// Placeholder watcher for platforms without a native implementation yet. `start` always throws,

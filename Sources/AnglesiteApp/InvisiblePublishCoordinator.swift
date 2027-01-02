@@ -64,7 +64,7 @@ final class InvisiblePublishCoordinator {
         let watcher = watcherFactory()
         do {
             try watcher.start(root: site.sourceDirectory) { [queue, root = site.sourceDirectory] batch in
-                guard Self.isPublishRelevant(batch, sourceDirectory: root) else { return }
+                guard batch.changesSite(in: root) else { return }
                 Task { await queue.recordEdit() }
             }
             self.watcher = watcher
@@ -142,19 +142,5 @@ final class InvisiblePublishCoordinator {
         ownerPublish = nil
         guard succeeded, let queue else { return }
         Task { await queue.ownerPublished(upTo: mark) }
-    }
-
-    /// Whether a batch of file-system changes under `sourceDirectory` should mark the invisible
-    /// publish queue dirty. Pure logic (no queue/watcher state), so it's unit-testable directly.
-    nonisolated static func isPublishRelevant(_ batch: FileChangeBatch, sourceDirectory: URL) -> Bool {
-        if batch.needsFullRescan { return true }
-        let root = sourceDirectory.standardizedFileURL.pathComponents
-        let ignoredTopLevel = Set([".git", ".astro", "dist", "node_modules"])
-        return batch.paths.contains { path in
-            let components = path.standardizedFileURL.pathComponents
-            guard components.starts(with: root) else { return false }
-            guard let firstRelative = components.dropFirst(root.count).first else { return true }
-            return !ignoredTopLevel.contains(firstRelative)
-        }
     }
 }

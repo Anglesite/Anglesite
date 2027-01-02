@@ -33,6 +33,7 @@ final class MainWindow {
     private lazy var editor = WindowEditor(page: preview, menu: menu, window: appWindow.id.value) { [weak self] in
         self?.say("The page did not change", $0.summary, .warning)
     }
+    private lazy var team = WindowTeam(window: window)
     private static let engine = ShellModel.engineSource(programFolder: WindowsShell.programFolder)
     private var buttons: [ShellCommand: AppBarButton] = [:]
 
@@ -106,6 +107,9 @@ final class MainWindow {
         settings.onFailure = { [weak self] in self?.say("The page did not change", $0.summary, .warning) }
         settings.chooseFile = { [weak self] in await self?.chooseFile($0) }
         editor.chooseFile = { [weak self] in await self?.chooseFile($0) }
+        team.publish = { [weak self] in self?.perform(.publish) }
+        team.open = { [weak self] route in self?.leavePage { self?.preview.open(route: route) } }
+        team.teamChanged = { [weak self] in self?.state.hasTeam = $0 }
         editor.showFields = { [weak self] in self?.settings.show($0) }
         menu.edit = { [weak self] in self?.editor.perform($0) }
         menu.hasFocus = { [weak self] in self?.preview.keepFocus($0) }
@@ -172,7 +176,18 @@ final class MainWindow {
         }
 
         let rows = Grid()
-        for (index, part) in [menu.view, bar, messages, columns as FrameworkElement].enumerated() {
+        // Not in the command bar: there, the buttons at its end would go out of sight.
+        let top = Grid()
+        for width in [GridUnitType.auto, .star] {
+            let column = ColumnDefinition()
+            column.width = GridLength(value: 1, gridUnitType: width)
+            top.columnDefinitions.append(column)
+        }
+        top.children.append(menu.view)
+        team.view.horizontalAlignment = .right
+        try? Grid.setColumn(team.view, 1)
+        top.children.append(team.view)
+        for (index, part) in [top, bar, messages, columns as FrameworkElement].enumerated() {
             let row = RowDefinition()
             row.height = GridLength(value: 1, gridUnitType: index == 3 ? .star : .auto)
             rows.rowDefinitions.append(row)
@@ -250,6 +265,9 @@ final class MainWindow {
         savePlacement()
         try? appWindow.hide()
         closing = Task {
+            // Both end as they should, also without the window.
+            _ = await finishes(within: .seconds(20)) { await self.join?.end() }
+            _ = await finishes(within: .seconds(300), team.finishPublish)
             // A hidden window must not stay for ever, whatever the container does.
             let isDown = await finishes(within: .seconds(20)) {
                 await self.saveChanges()
@@ -372,7 +390,9 @@ final class MainWindow {
         window.title = nothing.windowTitle
         show(.init(
             heading: nothing.heading ?? "", text: "Open a site to see it and to work on it.",
-            buttons: [.init(title: ShellCommand.openSite.title) { [weak self] in self?.perform(.openSite) }],
+            buttons: [ShellCommand.openSite, .joinSite].map { command in
+                .init(title: command.title) { [weak self] in self?.perform(command) }
+            },
             recent: RecentSites.select(from: app.recent, limit: 5).filter(\.isValid).map { site in
                 .init(title: site.name) { [weak self] in self?.app.open(site.packageURL, from: self) }
             }))
@@ -407,12 +427,43 @@ final class MainWindow {
             await before?.value
             guard !Task.isCancelled else { return }
             startPreview()
+            if let id = site?.id { startTeam(id, package) }
             for await pages in SitePages.updates(of: package) {
                 show(pages)
                 state.canAddPosts = SiteActions.canAddPosts(to: package.sourceURL)
                 app.log("the list has \(pages.tree.count) entries at the top")
             }
         })
+    }
+
+    /// Gets what teammates publish, when several people edit the site.
+    private func startTeam(_ id: String, _ package: AnglesitePackage) {
+        team.start(
+            siteID: id, package: package, shell: model, isEditing: { [weak self] in self?.hasUnsavedChanges ?? true },
+            didChange: { [weak self] update in
+                guard let self else { return }
+                app.log("the team changed \(update.paths.count) files")
+                actions?.forgetSteps(changing: update.paths)
+                editor.update()
+                showPageSettings()
+                // The container has the packages of before.
+                if update.packagesChanged { needsNewContainer = true }
+                startNewContainer()
+            })
+    }
+
+    /// Whether the person types, or has a change that isn't in the site's files yet.
+    private var hasUnsavedChanges: Bool {
+        editor.isEditingText || settings.hasUnsentText || actionCount > 0 || editor.hasRunningChanges
+    }
+
+    /// Whether the site has other packages than its container.
+    private var needsNewContainer = false
+
+    /// Starts the preview again for other packages. A publish needs its container until it ends.
+    private func startNewContainer() {
+        guard needsNewContainer, state.isReady, !team.model.publish.isRunning else { return }
+        startPreview()
     }
 
     private func restore(_ placement: WindowPlacement?) {
@@ -430,6 +481,7 @@ final class MainWindow {
     /// Ends all that runs for the site.
     private func end() {
         editor.stop()
+        team.stop()
         starting?.cancel()
         watching.forEach { $0.cancel() }
         watching = []
@@ -442,6 +494,7 @@ final class MainWindow {
         // The installer can end after the window is closed.
         guard let package = site?.package, closing == nil else { return }
         starting?.cancel()
+        needsNewContainer = false
         let wasReady = state.isReady
         state.isReady = false
         starting = Task {
@@ -481,6 +534,7 @@ final class MainWindow {
             }
             state.isReady = true
             app.log("preview ready")
+            startNewContainer()
         }
     }
 
@@ -676,7 +730,17 @@ final class MainWindow {
         case .duplicatePage, .deletePage: if let page = state.page { perform(command, on: page) }
         case .showSettings: showsSettings.toggle()
         case .designSettings: Task { await showDesign() }
+        case .publish:
+            Task {
+                await team.showPublish(after: {
+                    if await finishes(within: .seconds(10), saveChanges) { return true }
+                    say("Your last changes aren't saved yet", "Nothing was published. Wait a moment, then publish again.", .warning)
+                    return false
+                })
+                startNewContainer()
+            }
         case .openSite: Task { await chooseSite() }
+        case .joinSite: Task { await joinSite() }
         case .newWindow: app.open(nil, from: nil)
         case .showInExplorer: if let site { WindowsShell.showInExplorer(site.package.url) }
         case .closeWindow: close()
@@ -731,6 +795,18 @@ final class MainWindow {
             app.log("the folder picker did not open: \(error)", level: .error)
             say("Windows did not show its folders", "Try again.", .error)
         }
+    }
+
+    /// The dialog that downloads a team's site.
+    private var join: JoinDialog?
+
+    private func joinSite() async {
+        guard join == nil else { return }
+        let dialog = JoinDialog(id: id, register: { [app] in try await app.record($0) })
+        join = dialog
+        let new = await dialog.show(in: window)
+        join = nil
+        if let new, closing == nil { app.open(new.packageURL, from: self) }
     }
 
     private func showDesign() async {

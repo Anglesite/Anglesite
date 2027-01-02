@@ -1,51 +1,71 @@
-import AnglesiteCore
-import AppKit
 import Foundation
 import Observation
 
 /// Publish, on a site that several people edit: the list of this person's changes, the question what
-/// changed, and how it goes. `SharedSitePublisher` does the work.
+/// changed, and how it goes. ``SharedSitePublisher`` does the work. The windows of all apps use it, and
+/// each app has its own words.
 @MainActor
 @Observable
-final class SharedSitePublishModel {
-    enum Phase: Equatable {
+public final class SharedSitePublishModel {
+    /// Where the publish is.
+    public enum Phase: Equatable {
         case ready
         case running(SharedSitePublisher.Step)
         case nothingToSend
         /// Two people changed the same texts. The person chooses, and the publish goes on.
         case questions([SharedSiteQuestion])
         case needsNewerApp
-        case failed(OwnerFacingCopy.Failure)
+        case failed(Failure)
+    }
+
+    /// Why nothing was published. The text of each is technical, for a Details disclosure.
+    public enum Failure: Equatable, Sendable {
+        /// The safety check couldn't run.
+        case notChecked(String)
+        case notSent(String)
     }
 
     /// What the safety check found.
-    struct Findings {
-        let failures: [PreDeployCheck.ScanFailure]
-        let warnings: [PreDeployCheck.ScanWarning]
+    public struct Findings {
+        public let failures: [PreDeployCheck.ScanFailure]
+        public let warnings: [PreDeployCheck.ScanWarning]
     }
 
     /// What this person changed and didn't publish yet.
-    private(set) var review = SharedSitePublisher.Review([])
-    private(set) var phase = Phase.ready
-    private(set) var findings: Findings?
+    public private(set) var review = SharedSitePublisher.Review([])
+    public private(set) var phase = Phase.ready
+    public private(set) var findings: Findings?
     /// What stands chosen for each question.
-    var choices: [SharedSiteQuestion.ID: SharedTextMerge.Choice] = [:]
+    public var choices: [SharedSiteQuestion.ID: SharedTextMerge.Choice] = [:]
     /// What changed, in the person's words.
-    var message = ""
-    var sheetPresented = false
-    var findingsPresented = false
+    public var message = ""
+    public var sheetPresented = false
+    public var findingsPresented = false
     /// Whether visitors see what this person published last. `nil` when there is nothing to follow.
-    private(set) var live: SharedSiteLiveState?
+    public private(set) var live: SharedSiteLiveState?
     /// The sheet that says that the last publish isn't live.
-    var liveFailurePresented = false
+    public var liveFailurePresented = false
 
-    var isRunning: Bool { if case .running = phase { true } else { false } }
+    /// Whether the window's site can be published. A team's site in a cloud folder can't.
+    public var canPublish: Bool { publisher != nil }
 
+    public var isRunning: Bool { if case .running = phase { true } else { false } }
+
+    private let fallbackMessage: (SharedSitePublisher.Review) -> String
+    private let didPublish: () -> Void
     @ObservationIgnored private var publisher: SharedSitePublisher?
     @ObservationIgnored private var didChange: @MainActor @Sendable (SharedSiteUpdater.Update) async -> Void = { _ in }
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var makeWatch: @Sendable () async -> SharedSiteLiveWatch? = { nil }
     @ObservationIgnored private var liveTask: Task<Void, Never>?
+
+    /// - Parameters:
+    ///   - fallbackMessage: What the history says when the person writes nothing.
+    ///   - didPublish: Tells the person that the changes went out, such as to a screen reader.
+    public init(fallbackMessage: @escaping (SharedSitePublisher.Review) -> String, didPublish: @escaping () -> Void = {}) {
+        self.fallbackMessage = fallbackMessage
+        self.didPublish = didPublish
+    }
 
     /// Starts for the site of the window.
     ///
@@ -53,7 +73,7 @@ final class SharedSitePublishModel {
     ///   - publisher: Publishes this site.
     ///   - didChange: Shows the files that a teammate's publish changed.
     ///   - watch: Follows a publish until it is live; `nil` when the site's host can't be asked.
-    func start(
+    public func start(
         _ publisher: SharedSitePublisher, didChange: @escaping @MainActor @Sendable (SharedSiteUpdater.Update) async -> Void,
         watch: @escaping @Sendable () async -> SharedSiteLiveWatch? = { nil }
     ) {
@@ -67,7 +87,7 @@ final class SharedSitePublishModel {
     }
 
     /// A publish that runs now still ends as it should.
-    func stop() {
+    public func stop() {
         refreshTask?.cancel()
         refreshTask = nil
         liveTask?.cancel()
@@ -85,7 +105,7 @@ final class SharedSitePublishModel {
     }
 
     /// Reads the list again, once the files have been quiet for `delay`.
-    func refresh(after delay: Duration = .seconds(2)) {
+    public func refresh(after delay: Duration = .seconds(2)) {
         guard let publisher else { return }
         refreshTask?.cancel()
         refreshTask = Task { [weak self] in
@@ -96,7 +116,7 @@ final class SharedSitePublishModel {
     }
 
     /// Shows the sheet with the newest list. The window saved all edits before.
-    func open() async {
+    public func open() async {
         guard let publisher, !sheetPresented, !isRunning else { return }
         if let newest = try? await publisher.review() { review = newest }
         guard self.publisher != nil else { return }
@@ -105,12 +125,12 @@ final class SharedSitePublishModel {
         sheetPresented = true
     }
 
-    func publish() {
+    public func publish() {
         guard let publisher, !isRunning else { return }
         phase = .running(.gettingChanges)
         let written = message.trimmingCharacters(in: .whitespacesAndNewlines)
-        let text = written.isEmpty ? defaultMessage : written
-        let author = SharedCopyAuthor(name: NSFullUserName(), email: "")
+        let text = written.isEmpty ? fallbackMessage(review) : written
+        let author = SharedCopyAuthor(name: Self.personName, email: "")
         let lease = SuddenTerminationController.shared.acquire()
         Task { [didChange] in
             defer { lease.release() }
@@ -139,12 +159,7 @@ final class SharedSitePublishModel {
             sheetPresented = false
             live = nil
             follow()
-            NSAccessibility.post(
-                element: NSApp as Any, notification: .announcementRequested,
-                userInfo: [
-                    .announcement: String(localized: "Your changes are published"),
-                    .priority: NSAccessibilityPriorityLevel.high.rawValue,
-                ])
+            didPublish()
         case .success(.nothingToSend): phase = .nothingToSend
         case .success(.questions):
             phase = .running(.gettingChanges)
@@ -154,16 +169,11 @@ final class SharedSitePublishModel {
             findings = Findings(failures: failures, warnings: warnings)
             phase = .ready
             sheetPresented = false
-        case .success(.notChecked(let reason)):
-            phase = .failed(.init(
-                summary: String(localized: "Anglesite's safety check couldn't run, so nothing was published. Your changes are saved. When the preview shows, try again."),
-                detail: reason))
+        case .success(.notChecked(let reason)): phase = .failed(.notChecked(reason))
         case .failure(let error):
             let reason = (error as? SharedCopyFailure)?.reason ?? OwnerPhrasing.technicalDetail(for: error)
             Task { await LogCenter.shared.append(source: "team", level: .error, text: "couldn't publish: \(reason)") }
-            phase = .failed(.init(
-                summary: String(localized: "Anglesite couldn't publish your changes. They are saved on this Mac. Check your internet connection, then try again."),
-                detail: reason))
+            phase = .failed(.notSent(reason))
         }
     }
 
@@ -189,7 +199,7 @@ final class SharedSitePublishModel {
     /// - Parameter edits: Whether the person wants to change the text now. The publish then waits.
     /// - Returns: Whether the texts are in the site. When a text changed meanwhile, the question comes again.
     @discardableResult
-    func useChoices(edits: Bool = false) async -> Bool {
+    public func useChoices(edits: Bool = false) async -> Bool {
         guard let publisher, case .questions(let questions) = phase else { return false }
         phase = .running(.gettingChanges)
         do {
@@ -211,12 +221,12 @@ final class SharedSitePublishModel {
     }
 
     /// The sheet closed. What the safety check found has a sheet of its own.
-    func sheetDidClose() { findingsPresented = findings != nil }
+    public func sheetDidClose() { findingsPresented = findings != nil }
 
     // MARK: Live or not live
 
     /// What the host says about the build that failed.
-    var liveReport: URL? { if case .failed(let report) = live { report } else { nil } }
+    public var liveReport: URL? { if case .failed(let report) = live { report } else { nil } }
 
     private func follow() {
         liveTask?.cancel()
@@ -242,9 +252,12 @@ final class SharedSitePublishModel {
         }
     }
 
-    /// For the history, when the person writes nothing.
-    private var defaultMessage: String {
-        for case .page(let name, _) in review.items { return String(localized: "Changed “\(name)”") }
-        return String(localized: "Changed the site")
+    /// The name of the account on this computer, for a site's history that has no name yet.
+    private static var personName: String {
+        #if os(iOS) || os(tvOS) || os(watchOS) || os(visionOS)
+        ""
+        #else
+        NSFullUserName()
+        #endif
     }
 }
