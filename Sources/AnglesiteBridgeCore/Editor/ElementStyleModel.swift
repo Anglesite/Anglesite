@@ -65,8 +65,13 @@ public final class ElementStyleModel {
     /// Reads the page again. Call it at the start and when ``pageVersion`` changes.
     public func load() async {
         controller.watchStyles(of: blockId)
-        canStyle = await controller.canStyle(blockId: blockId)
-        if let page = await controller.stylesOfPage() { self.page = page }
+        let version = pageVersion
+        let canStyle = await controller.canStyle(blockId: blockId)
+        let page = await controller.stylesOfPage()
+        // The page changed in that time, and both answers are about the old one. The next load has the new ones.
+        guard version == pageVersion else { return }
+        self.canStyle = canStyle
+        if let page { self.page = page }
     }
 
     /// Ends the reports that ``load()`` started.
