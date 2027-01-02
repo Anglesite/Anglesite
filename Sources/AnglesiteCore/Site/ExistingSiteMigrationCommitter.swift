@@ -1,8 +1,7 @@
 import Foundation
 
-/// Commits relative paths written by this issue's migration steps (script-file sync's create/
-/// refresh/divergence-resolve, and `SecurityTxtMigrationApplier`) to the site's `Source/` git
-/// repo, and retries a commit that didn't happen last time (design doc "Resumability without a
+/// Commits relative paths that an update of the site's packages and app-owned files wrote to the
+/// site's `Source/` git repo, and retries a commit that didn't happen last time (design doc "Resumability without a
 /// transaction log").
 ///
 /// `touchedPaths` is only what gets `git add`-ed, not necessarily all of what gets committed:

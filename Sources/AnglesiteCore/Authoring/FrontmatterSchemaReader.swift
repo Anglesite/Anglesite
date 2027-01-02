@@ -76,8 +76,8 @@ public enum FrontmatterSchemaReader {
     /// module — the template's `notes`/`articles` use `schema: notesSchema` from
     /// `src/lib/content-schemas.ts`, which ``read(siteDirectory:)`` leaves out. Used to ask "does
     /// this site's schema accept key X?" before writing an optional key into a `.strict()`
-    /// collection (#2566): an existing site's config predates fields added to the registry later,
-    /// and the app adds only some of them to it, where it can (`EntrySettingsMigration`).
+    /// collection (#2566): a site's config is its own file, so an imported one can be without the
+    /// registry's fields.
     /// `nil` when the schema can't be read (no config, no such collection, or a shape this scan
     /// doesn't recognize) — callers treat that as "not declared".
     public static func declaredFields(forCollection collection: String, siteDirectory: URL) -> [String]? {

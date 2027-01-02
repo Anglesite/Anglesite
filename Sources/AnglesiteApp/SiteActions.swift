@@ -170,7 +170,7 @@ enum SiteActions {
         let envLine = lines.lastIndex(of: ".env*")
         let isListed = envLine.map { lines[$0...].contains(schemaLine) } ?? false
         if !isListed,
-           !EnvSchemaMigration.ignoresSchemaByName(existing),
+           !EnvSchemaFile.isIgnoredByName(in: existing),
            fileManager.fileExists(atPath: sourceDirectory.appendingPathComponent(EnvSchemaFile.path).path),
            EnvSchemaFile.isCommittable(EnvSchemaFile.path, sourceDirectory: sourceDirectory) {
             missing.append(schemaLine)

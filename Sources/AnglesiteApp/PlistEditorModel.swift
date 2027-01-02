@@ -409,7 +409,7 @@ final class PlistEditorModel {
     /// The owner's profiles on other services, with what each still needs (#2695), and whether the
     /// home page links to them. Loaded by `loadProfileLinks()`.
     private(set) var profileLinks: [ProfileLinkCheck.Row] = []
-    private(set) var profileLinksLayout = ProfileLinksLayoutMigration.Layout.linksProfiles
+    private(set) var homePageHasProfileLinks = true
     private let redirectProbe: any RedirectProbing
     private let siteID: String?
 
@@ -2357,8 +2357,7 @@ final class PlistEditorModel {
     /// assistant can have changed them. After `loadSocial()`, which reads the site's address.
     func loadProfileLinks() async {
         let links = ProfileLinkCheck.links(sourceDirectory: sourceDirectory)
-        profileLinksLayout = ProfileLinksLayoutMigration.layout(
-            sourceDirectory: sourceDirectory, configDirectory: configDirectory)
+        homePageHasProfileLinks = ProfileLinkCheck.homePageHasLinks(sourceDirectory: sourceDirectory)
         profileLinks = ProfileLinkCheck.rows(links: links, homePage: siteHomePage, answer: nil)
         guard let address = ProfileLinkCheck.addressToAsk(links: links, homePage: siteHomePage) else { return }
         let answer = await redirectProbe.redirect(from: address)

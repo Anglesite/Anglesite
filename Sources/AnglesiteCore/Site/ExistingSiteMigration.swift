@@ -1,32 +1,22 @@
 import Foundation
 
-/// Runs every existing-site migration step — the packages the template moved on
-/// (``DependencySync``, #2642), app-owned script-file sync (`scripts/`, `src/lib/`),
-/// `DeployStateRelocation` (#1960: deploy markers from `Source/` to `Config/`),
-/// `EnvSchemaMigration` (#2374: the names-only list of the site's secrets),
-/// `EmDashBuildMigration` (#2081: an EmDash site's build scripts and `.gitignore` for adapter 15),
-/// `MarkdownTypographyMigration` (#2605: a Markdown site's Astro config runs the typography plugin),
-/// `EntrySettingsMigration` (#2741, #2766: every entry of a Markdown site can set its typography and language, and be a draft),
-/// `ProfileLinksLayoutMigration` (#2695: the home page links to the owner's profiles),
-/// `StandardSiteLayoutMigration` (#2819: each page names the right Standard.site record),
-/// `EffectComponentsRefresh` (#2753: the site's unchanged copies of the effects get the template's repairs),
-/// `PopUpPartsRepair` (#2994: the cookie banner and the install prompt close),
-/// and `SecurityTxtMigrationChecker`/`Applier`. It runs when a site's window opens
-/// (`SiteWindowModel.loadAndStart()`). One set of decisions (#1962, owner decision D1, 2026-09-08):
+/// Brings a site up to date with the app when its window opens (`SiteWindowModel.loadAndStart()`):
+/// the packages that the template moved on (`DependencySync`, #2642) and the app-owned files
+/// (`scripts/`, `src/lib/`, `worker/`).
 ///
-/// - Every app-owned file the app knows the right answer for is applied without asking — a
-///   missing file is created, a stale-but-untouched one refreshed, and one whose site copy had
-///   been changed is **restored** to the app's copy (#1053: "the app advises; it does not
-///   delegate the decision"). There is no keep-mine (D5) — these files are the app's build and
-///   security machinery, not the owner's content. What changed is reported back in ``Report`` so
-///   the caller can tell the owner in consequences ("Anglesite updated the parts of this site it
-///   maintains"), never through a blocking sheet.
-/// - `security.txt` is the one genuinely ambiguous item (a hand-authored file the app can't
-///   positively classify) and the one decision still put to the owner: `securityTxtDecision` is
-///   how the window asks (a sheet).
+/// The app applies what it knows the right answer for and asks nothing (#1962, owner decision D1,
+/// 2026-09-08). A missing file is created, a stale-but-untouched one refreshed, and one whose site
+/// copy had been changed is **restored** to the app's copy (#1053: "the app advises; it does not
+/// delegate the decision"). There is no keep-mine (D5) — these files are the app's build and
+/// security machinery, not the owner's content. What changed is reported back in ``Report`` so the
+/// caller can tell the owner in consequences ("Anglesite updated the parts of this site it
+/// maintains"), never through a blocking sheet.
 ///
 /// Best-effort throughout — a failure at any step is logged and does not stop the rest, since
 /// this runs ahead of a preview boot or a deploy that should still proceed whenever possible.
+///
+/// No step here changes the owner's own files for a later template. Version 1.0 has not shipped, so
+/// the template changes alone, and `scripts/update-test-site.py` updates the maintainer's test sites.
 public enum ExistingSiteMigration {
     /// The commit message every migration commit uses.
     public static let commitMessage = "chore: migrate existing site to current template baseline"
@@ -55,24 +45,8 @@ public enum ExistingSiteMigration {
         /// Why this pass kept the site's own Worker code and its packages (#2642). `nil` when it didn't,
         /// and when an earlier pass gave the same reason.
         public var workerBlocker: StaticSiteWorker.Blocker?
-        /// Non-script paths this pass touched (`.site-config`, `.gitignore`, `.env.schema`,
-        /// `public/.well-known/security.txt`).
+        /// Non-script paths this pass touched (`.site-config`, `.gitignore`).
         public var otherTouchedPaths: [String] = []
-        /// `true` when this pass turned on automatic typography in a Markdown site's
-        /// `astro.config.ts` (#2605, `MarkdownTypographyMigration`). The path is in
-        /// `otherTouchedPaths` too.
-        public var typographyTurnedOn = false
-        /// `true` when this pass made the home page link to the owner's profiles (#2695,
-        /// `ProfileLinksLayoutMigration`). The layout's path is in `otherTouchedPaths` too.
-        public var profileLinksAdded = false
-        /// The cookie banner or the install prompt, when this pass made it close (`PopUpPartsRepair`).
-        /// The paths are in `otherTouchedPaths` too.
-        public var popUpsThatClose: [PopUpPartsRepair.Part] = []
-        /// Those of `popUpsThatClose` that keep changes of the owner's.
-        public var popUpsWithOwnersChanges: [PopUpPartsRepair.Part] = []
-        /// `true` when the owner was asked about `security.txt` (or the headless default answered
-        /// for them) and chose/was defaulted to Preserve — the one item left as theirs.
-        public var securityTxtPreserved = false
         /// `false` only when something was written and the git commit for it failed (a durable
         /// retry record is left in `Config/`, see `ExistingSiteMigrationCommitter`).
         public var committed = true
@@ -88,18 +62,13 @@ public enum ExistingSiteMigration {
         public var isEmpty: Bool { touchedPaths.isEmpty }
     }
 
-    /// Runs the migration. `templateDirectory` is `nil` when the app's template can't be resolved
-    /// (matches the existing `TemplateRuntime` guards); package and script-file migration, and the
-    /// `.env.schema` and an EmDash site's npm script change that depend on it, are skipped in that
-    /// case, but `security.txt`/`.gitignore` migration still runs since it needs no template.
-    /// `runningAppVersion` is what a package update stamps into `.site-config`.
-    /// `securityTxtDecision` is only invoked for `SecurityTxtMigrationPlan.needsDecision`.
+    /// Runs the update. With no `templateDirectory` (the app's template can't be resolved) nothing is
+    /// updated. `runningAppVersion` is what a package update stamps into `.site-config`.
     public static func run(
         sourceDirectory: URL,
         configDirectory: URL,
         templateDirectory: URL?,
         runningAppVersion: String? = AppVersion.current(),
-        securityTxtDecision: @Sendable () async -> SecurityTxtMigrationApplier.Decision,
         source: String,
         logCenter: LogCenter = .shared,
         gitCommitBatch: (@Sendable (URL, [String], String) async -> String?)? = nil
@@ -127,11 +96,6 @@ public enum ExistingSiteMigration {
                 text: "Existing-site migration left the site as it is, because a teammate's newer version of Anglesite maintains it.")
             return report
         }
-
-        // #1960: app-owned deploy state (the `CF_WORKER_*`/`CF_SOURCE_BUCKET` markers)
-        // leaves `Source/` for `Config/`. Never a decision — the app knows where its own
-        // state belongs — so it runs identically here and in the windowed path.
-        report.otherTouchedPaths += DeployStateRelocation.apply(sourceDirectory: sourceDirectory, configDirectory: configDirectory)
 
         if let templateDirectory {
             // #2642: first, because the sync below brings the Worker code only to a site that has
@@ -220,13 +184,6 @@ public enum ExistingSiteMigration {
                     text: "Existing-site migration left \(plan.releasedCustomized.joined(separator: ", ")) in place: the template no longer includes it, and this copy had been changed, so it is the site's own now."
                 )
             }
-            // #2374: the names-only list of the site's secrets. After the sync above, which brings
-            // the safety check that lets the file through. An owner's own list is never changed.
-            let schemaPaths = EnvSchemaMigration.apply(
-                sourceDirectory: sourceDirectory, configDirectory: configDirectory, templateDirectory: templateDirectory)
-            let alreadyTouched = report.otherTouchedPaths
-            report.otherTouchedPaths += schemaPaths.filter { !alreadyTouched.contains($0) }
-
             // The rule above needs to know whose files these are, also when no package changed.
             if let runningAppVersion, SharedSiteUpdater.isShared(configDirectory: configDirectory),
                !(report.refreshedPaths + report.restoredPaths + report.removedPaths).isEmpty,
@@ -235,153 +192,6 @@ public enum ExistingSiteMigration {
                })) == true, !report.touchedPaths.contains(".site-config") {
                 report.otherTouchedPaths.append(".site-config")
             }
-        }
-
-        // #2081: an EmDash site's build scripts and `.gitignore` move to the files Cloudflare's
-        // adapter 15 writes, before dependency sync's adapter 15 reaches its next build. The new
-        // scripts work on adapter 14 too, so this doesn't wait for the bump. It runs after the
-        // template sync above, because the new scripts run the template's current
-        // `scripts/build-output.ts` and `scripts/validate-html.ts`, which arrive through that
-        // sync. The scripts change waits until the site's copies of both match the template's
-        // (``EmDashBuildMigration/scriptsInPlace(sourceDirectory:templateDirectory:)``): no
-        // template, or a file that failed to sync, leaves the old scripts, which still build on
-        // adapter 14, and the change is tried again on the next open. The `.gitignore` change
-        // needs neither file, so it always runs.
-        if SiteEditingSurfaces.forSourceDirectory(sourceDirectory).serverRenderedDeploy {
-            report.otherTouchedPaths += EmDashBuildMigration.apply(
-                sourceDirectory: sourceDirectory,
-                changingScripts: EmDashBuildMigration.scriptsInPlace(
-                    sourceDirectory: sourceDirectory, templateDirectory: templateDirectory))
-        }
-
-        // #2605: a static Markdown site made before #2557 still runs Astro's English-only
-        // SmartyPants. Its Astro config is its own file, so only the template's own lines are
-        // changed, and only once the site's package.json declares polytypo and remark-polytypo
-        // and the template sync above has brought the scripts the plugin loads, which build
-        // without the packages (`MarkdownTypographyMigration`); until then nothing is written
-        // and this is tried again on the next open.
-        if SiteEditingSurfaces.forSourceDirectory(sourceDirectory).staticDeploy {
-            switch MarkdownTypographyMigration.apply(sourceDirectory: sourceDirectory, templateDirectory: templateDirectory) {
-            case .turnedOn:
-                report.otherTouchedPaths.append(MarkdownTypographyMigration.configPath)
-                report.typographyTurnedOn = true
-            case .leftAsWritten:
-                await logCenter.append(
-                    source: source, level: .info,
-                    text: "Existing-site migration left astro.config.ts as it is: it isn't the template's older file, so Markdown pages keep Astro's English-only SmartyPants. To typeset them by each page's language, import remarkTypography from ./scripts/remark-typography.ts and use unified({ smartypants: false, remarkPlugins: [remarkTypography, …] }), with remarkTypography first."
-                )
-            case .writeFailed:
-                report.failedPaths.append(MarkdownTypographyMigration.configPath)
-                await logCenter.append(
-                    source: source, level: .warn,
-                    text: "Existing-site migration couldn't turn on typography in astro.config.ts — it will be retried on the next open."
-                )
-            case .alreadyDecided, .waiting, .noConfig:
-                break
-            }
-            // #2741, #2766: not only after the step above. An owner can set the typography or the
-            // language of any entry, and the key stops the build of a site whose collections don't
-            // know it.
-            do {
-                let outcome = try EntrySettingsMigration.apply(sourceDirectory: sourceDirectory)
-                if outcome.changed {
-                    report.otherTouchedPaths.append(EntrySettingsMigration.configPath)
-                }
-                if !outcome.without.isEmpty {
-                    await logCenter.append(
-                        source: source, level: .info,
-                        text: "Existing-site migration left these collections in \(EntrySettingsMigration.configPath) as they are, because they aren't written as the template's: \(outcome.without.joined(separator: ", ")). Without these fields, a `lang`, `typography` or `draft` key in one of their entries can stop the site's build. To use it there, add the field to the collection."
-                    )
-                }
-            } catch {
-                report.failedPaths.append(EntrySettingsMigration.configPath)
-                await logCenter.append(
-                    source: source, level: .warn,
-                    text: "Existing-site migration couldn't add the entry settings to \(EntrySettingsMigration.configPath) (\(error)) — it will be retried on the next open."
-                )
-            }
-        }
-
-        // #2695: after the template sync above, which brings the scripts that the new line loads.
-        do {
-            if try ProfileLinksLayoutMigration.apply(
-                sourceDirectory: sourceDirectory, configDirectory: configDirectory, templateDirectory: templateDirectory) {
-                report.otherTouchedPaths.append(ProfileLinksLayoutMigration.layoutPath)
-                report.profileLinksAdded = true
-            }
-        } catch {
-            report.failedPaths.append(ProfileLinksLayoutMigration.layoutPath)
-            await logCenter.append(
-                source: source, level: .warn,
-                text: "Existing-site migration couldn't add the profile links to \(ProfileLinksLayoutMigration.layoutPath) (\(error)) — it will be retried on the next open."
-            )
-        }
-
-        // #2819: after the template sync too, which brings the script that the changed line calls.
-        if SiteEditingSurfaces.forSourceDirectory(sourceDirectory).staticDeploy {
-            let layouts = StandardSiteLayoutMigration.apply(
-                sourceDirectory: sourceDirectory, templateDirectory: templateDirectory)
-            let alreadyTouched = report.otherTouchedPaths
-            report.otherTouchedPaths += layouts.changed.filter { !alreadyTouched.contains($0) }
-            report.failedPaths += layouts.failed
-            if !layouts.left.isEmpty {
-                await logCenter.append(
-                    source: source, level: .info,
-                    text: "Existing-site migration left \(layouts.left.joined(separator: ", ")) as written, because it isn't laid out as the template's. The site.standard.document link of these pages names the wrong record until the layout gives BaseLayout the entry's date as documentDate."
-                )
-            }
-            if !layouts.failed.isEmpty {
-                await logCenter.append(
-                    source: source, level: .warn,
-                    text: "Existing-site migration couldn't add the entry's date to \(layouts.failed.joined(separator: ", ")) — it will be retried on the next open."
-                )
-            }
-        }
-
-        // #2753: after the template sync too, which brings the script that the new copies load.
-        let effects = EffectComponentsRefresh.apply(sourceDirectory: sourceDirectory, templateDirectory: templateDirectory)
-        report.otherTouchedPaths += effects.replaced
-        report.failedPaths += effects.failed
-        for path in effects.failed {
-            await logCenter.append(
-                source: source, level: .warn,
-                text: "Existing-site migration couldn't update \(path) — it will be retried on the next open."
-            )
-        }
-
-        // #2994: a part that its owner changed keeps the changes and gets only the rule that closes it.
-        let popUps = PopUpPartsRepair.apply(sourceDirectory: sourceDirectory, templateDirectory: templateDirectory)
-        report.otherTouchedPaths += popUps.changed
-        report.popUpsThatClose = popUps.closes
-        report.popUpsWithOwnersChanges = popUps.keptChanges
-        report.failedPaths += popUps.failed
-        if !popUps.left.isEmpty {
-            await logCenter.append(
-                source: source, level: .info,
-                text: "Existing-site migration left \(popUps.left.joined(separator: ", ")) as written, because it isn't laid out as the template's. If it doesn't close, give it a style with `display: none` for `[hidden]`, and load its script from /scripts/."
-            )
-        }
-        for path in popUps.failed {
-            await logCenter.append(
-                source: source, level: .warn,
-                text: "Existing-site migration couldn't update \(path) — it will be retried on the next open."
-            )
-        }
-
-        switch SecurityTxtMigrationChecker.check(sourceDirectory: sourceDirectory) {
-        case .nothingToDo:
-            break
-        case .silentBackfillMode(let mode):
-            report.otherTouchedPaths += SecurityTxtMigrationApplier.applyBackfill(mode: mode, sourceDirectory: sourceDirectory)
-        case .silentAdopt:
-            // The app already positively resolved this — marker-owned, or an unmarked file that
-            // exactly matches the old generator's shape — so it applies the same way an
-            // unmodified `scripts/` file silently refreshes, no decision needed.
-            report.otherTouchedPaths += SecurityTxtMigrationApplier.applyDecision(.adopt, sourceDirectory: sourceDirectory)
-        case .needsDecision:
-            let decision = await securityTxtDecision()
-            report.otherTouchedPaths += SecurityTxtMigrationApplier.applyDecision(decision, sourceDirectory: sourceDirectory)
-            report.securityTxtPreserved = decision == .preserve
         }
 
         report.committed = await ExistingSiteMigrationCommitter.commit(
@@ -400,16 +210,10 @@ public enum ExistingSiteMigration {
                 text: "Existing-site migration restored \(report.restoredPaths.count) app-owned file(s) that had been changed: \(report.restoredPaths.joined(separator: ", "))."
             )
         }
-        if report.securityTxtPreserved {
-            await logCenter.append(
-                source: source, level: .info,
-                text: "Existing-site migration left public/.well-known/security.txt as hand-authored (SECURITY_TXT_MODE=manual)."
-            )
-        }
         return report
     }
 
-    /// What ``run(sourceDirectory:configDirectory:templateDirectory:runningAppVersion:securityTxtDecision:source:logCenter:gitCommitBatch:)``
+    /// What ``run(sourceDirectory:configDirectory:templateDirectory:runningAppVersion:source:logCenter:gitCommitBatch:)``
     /// changes in a site's packages.
     struct PackagePlan {
         /// The updates, less the Worker's own when there is a `blocker`.

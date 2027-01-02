@@ -44,6 +44,13 @@ public enum ProfileLinkCheck {
         return (config?.fediverse?.links ?? []).filter { host(of: $0.value) != nil }
     }
 
+    /// Whether the site's layout puts the links on the home page, as the template's does. Without the
+    /// template's line the layout is the owner's own in this respect.
+    public static func homePageHasLinks(sourceDirectory: URL) -> Bool {
+        let layout = sourceDirectory.appendingPathComponent("src/layouts/BaseLayout.astro")
+        return (try? String(contentsOf: layout, encoding: .utf8))?.contains("relMeLinks(") == true
+    }
+
     /// The rows for `links`.
     /// - Parameters:
     ///   - links: The site's profile links (``links(sourceDirectory:)``).
