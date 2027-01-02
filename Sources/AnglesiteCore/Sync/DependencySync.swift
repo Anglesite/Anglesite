@@ -55,8 +55,6 @@ public struct DependencySyncOffers: Sendable, Equatable {
     /// The template's `overrides` the site is missing. The template's packages may not install
     /// without them (#2673).
     public let overrides: [DependencyOverrideOffer]
-    /// Packages that the app itself put in the site and no longer uses, to take out (#2081).
-    public let retired: [String]
 
     /// Memberwise initializer — offer sets are normally produced by
     /// ``DependencySyncChecker/check(sourceDirectory:configDirectory:templateDirectory:)``;
@@ -68,21 +66,18 @@ public struct DependencySyncOffers: Sendable, Equatable {
     ///   - heldUpdates: Bumps withheld by ``DependencyPeerCheck`` (#1440).
     ///   - heldAdditions: New packages withheld because of a version conflict (#2776).
     ///   - overrides: The template's `overrides` the site is missing (#2673).
-    ///   - retired: Packages of the app's own that it no longer uses (#2081).
     public init(
         updates: [DependencyUpdateOffer] = [],
         additions: [DependencyAdditionOffer] = [],
         heldUpdates: [DependencyHeldUpdate] = [],
         heldAdditions: [DependencyHeldAddition] = [],
-        overrides: [DependencyOverrideOffer] = [],
-        retired: [String] = []
+        overrides: [DependencyOverrideOffer] = []
     ) {
         self.updates = updates
         self.additions = additions
         self.heldUpdates = heldUpdates
         self.heldAdditions = heldAdditions
         self.overrides = overrides
-        self.retired = retired
     }
 
     /// The `updates` that leave the release line the site declares: a new major version, or a new
@@ -102,7 +97,7 @@ public struct DependencySyncOffers: Sendable, Equatable {
     /// What is held back counts as non-empty: the owner still learns why it isn't being applied.
     public var isEmpty: Bool {
         updates.isEmpty && additions.isEmpty && heldUpdates.isEmpty && heldAdditions.isEmpty
-            && overrides.isEmpty && retired.isEmpty
+            && overrides.isEmpty
     }
 }
 

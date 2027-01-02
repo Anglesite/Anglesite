@@ -24,7 +24,7 @@ public struct DesignTokensExport: Equatable, Sendable {
     ///   - name: The name of the site, or of its design.
     ///   - css: The site's `global.css`.
     public init(name: String, css: String) throws {
-        let light = DesignTokenGroup(DesignApplyService.rootVars(in: css).merging(DesignSizeRules.blockVars(in: css)) { site, _ in site })
+        let light = DesignTokenGroup(DesignApplyService.rootVars(in: css))
         let dark = DesignTokenGroup(DesignApplyService.darkRootVars(in: css), over: light)
         var root = light.json
         if !dark.isEmpty {

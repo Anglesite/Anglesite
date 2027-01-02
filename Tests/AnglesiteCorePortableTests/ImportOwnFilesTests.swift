@@ -33,7 +33,7 @@ struct ImportOwnFilesTests {
     }
 
     private static func open(_ package: AnglesitePackage, template: URL) async -> ExistingSiteMigration.Report {
-        await ExistingSiteMigration.runNoninteractively(
+        await ExistingSiteMigration.run(
             sourceDirectory: package.sourceURL, configDirectory: package.configURL, templateDirectory: template,
             source: "test", logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" })
     }
@@ -81,6 +81,17 @@ struct ImportOwnFilesTests {
             }
             #expect(report.restoredPaths.isEmpty)
             #expect(report.refreshedPaths == ["scripts/pre-deploy-check.ts"])
+        }
+    }
+
+    @Test("a site's own security.txt stays its owner's", arguments: [true, false])
+    func ownSecurityTxt(hasFile: Bool) async throws {
+        let files = hasFile ? ["public/.well-known/security.txt": "Contact: mailto:someone@example.com\n"] : [:]
+        try await Self.withFolders(site: files) { site, template, packageURL in
+            let package = try PackageTransfer.importDirectory(
+                site, toPackageAt: packageURL, displayName: "Blog", templateDirectory: template)
+            let config = try Self.read(".site-config", in: package.sourceURL)
+            #expect(config.contains("SECURITY_TXT_MODE=manual") == hasFile)
         }
     }
 

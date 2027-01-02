@@ -265,15 +265,12 @@ final class TranslationDraftModel {
         step = .adding
         failure = nil
         await keep(draft)
-        let source = translations.openSite()?.sourceDirectory
-        let (result, layout) = await Task.detached(priority: .userInitiated) {
-            (Result { try translator.changes(adding: draft, of: subject.page, in: subject.language) },
-             source.map { PageTranslationsEditor(sourceDirectory: $0).layout() })
+        let result = await Task.detached(priority: .userInitiated) {
+            Result { try translator.changes(adding: draft, of: subject.page, in: subject.language) }
         }.value
         switch result {
         case .success(let added):
-            let older: PageTranslationsEditor.Change? = if case .older(let change)? = layout { change } else { nil }
-            failure = await translations.save(added.changes, older, true)
+            failure = await translations.save(added.changes, true)
             guard failure == nil else { break }
             if let store { try? await Task.detached { try store.remove(draft.id) }.value }
             finish()

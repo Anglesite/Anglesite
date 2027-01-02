@@ -26,20 +26,6 @@ public enum DependencySyncChecker {
         configDirectory: URL,
         templateDirectory: URL
     ) -> DependencySyncOffers {
-        check(
-            sourceDirectory: sourceDirectory, configDirectory: configDirectory,
-            templateDirectory: templateDirectory, keepsOlderWorker: false)
-    }
-
-    /// The same check for a site that may keep its older Worker code (``StaticSiteWorker``). With
-    /// `keepsOlderWorker` it keeps the packages of that code too, and everything else is checked
-    /// against those.
-    static func check(
-        sourceDirectory: URL,
-        configDirectory: URL,
-        templateDirectory: URL,
-        keepsOlderWorker: Bool
-    ) -> DependencySyncOffers {
         guard let sitePackageText = try? String(
                 contentsOf: sourceDirectory.appendingPathComponent("package.json"), encoding: .utf8),
               let siteDeps = try? PackageJSONDependencies.extract(from: sitePackageText),
@@ -52,27 +38,21 @@ public enum DependencySyncChecker {
         templateDeps.merge(templateSections.devDependencies) { _, new in new }
 
         let baseline = DependencyBaseline.load(from: configDirectory)
-        var offers = DependencySync.diff(
+        let offers = DependencySync.diff(
             site: siteDeps,
             baseline: baseline,
             template: templateDeps,
             templateDevDependencyNames: Set(templateSections.devDependencies.keys)
         )
-        if keepsOlderWorker { offers = StaticSiteWorker.withoutWorkerPackages(offers) }
 
         // #1440: the site's *foreign* dependencies (declared in its package.json but not
         // tracked by the template) may pin a peer range a template bump would violate —
         // e.g. an imported site's own @astrojs/cloudflare requiring the astro major the
         // template just moved past. Such a bump is held for the owner, not auto-offered.
-        // A package of the app's own that goes away holds nothing back (#2081). With older Worker
-        // code all of them stay, because that code is tested with one of them.
-        let retired = keepsOlderWorker ? [] : RetiredPackages.toRemove(
-            packageText: sitePackageText, site: siteDeps, baseline: baseline, template: templateDeps,
-            additions: offers.additions, sourceDirectory: sourceDirectory)
-        let untrackedNames = Set(siteDeps.keys).subtracting(templateDeps.keys).subtracting(retired)
+        let untrackedNames = Set(siteDeps.keys).subtracting(templateDeps.keys)
         let sitePeers = offers.updates.isEmpty && offers.additions.isEmpty ? [:]
             : DependencyPeerCheck.foreignPeerRequirements(
-                sourceDirectory: sourceDirectory, untrackedDependencyNames: Set(siteDeps.keys).subtracting(retired),
+                sourceDirectory: sourceDirectory, untrackedDependencyNames: Set(siteDeps.keys),
                 configDirectory: configDirectory)
         let (allowed, held) = DependencyPeerCheck.partition(
             updates: offers.updates, foreignPeerRequirements: sitePeers.filter { untrackedNames.contains($0.key) })
@@ -103,14 +83,11 @@ public enum DependencySyncChecker {
         func isUnreported(_ name: String, _ range: String) -> Bool {
             baseline?[DependencyBaseline.key(forHeldOffer: name)] != range
         }
-        let heldNames = Set(checked.heldAdditions.map(\.offer.name))
         return DependencySyncOffers(
             updates: checked.updates, additions: checked.additions,
             heldUpdates: checked.heldUpdates.filter { isUnreported($0.offer.name, $0.offer.offeredRange) },
             heldAdditions: checked.heldAdditions.filter { isUnreported($0.offer.name, $0.offer.offeredRange) },
-            overrides: overrides(for: checked),
-            // The app's old package stays while the one that takes its place can't come in.
-            retired: retired.filter { !heldNames.contains(RetiredPackages.replacements[$0] ?? "") })
+            overrides: overrides(for: checked))
     }
 
     /// The template's `overrides` to add beside the offered packages (#2673), checked against the

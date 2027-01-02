@@ -223,7 +223,7 @@ public struct DesignDocumentTokenMapping: Sendable, Equatable {
 
     /// Body text size and line height, the three largest heading sizes, two shadows and the page
     /// width — the template tokens added for #2555's fifth part. They are kept apart from
-    /// ``slots``'s first tokens because a site made before them has no CSS rule that reads them
+    /// ``slots``'s first tokens because an imported site can have no CSS rule that reads them
     /// (see ``DesignSettingsModel/offersSizes``).
     ///
     /// freedesignmd.com's `type` group (`type.body.size`, `type.body.leading`, `type.h1.size`),

@@ -73,4 +73,14 @@ struct EnvSchemaFileTests {
         try FileManager.default.removeItem(at: site.appendingPathComponent(".env.schema"))
         #expect(EnvSchemaFile.isCommittable(".env.schema", sourceDirectory: site), "deleting it commits nothing")
     }
+
+    @Test("a .gitignore that names the schema keeps it out; a wider rule isn't the owner's choice about it")
+    func ignoredByName() {
+        for rule in [".env.schema", "/.env.schema", "**/.env.schema", "  .env.schema  "] {
+            #expect(EnvSchemaFile.isIgnoredByName(in: "node_modules/\n\(rule)\n"), "\(rule)")
+        }
+        for rule in ["", ".env*", "!/.env.schema", "# .env.schema", "config/.env.schema"] {
+            #expect(!EnvSchemaFile.isIgnoredByName(in: rule), "\(rule)")
+        }
+    }
 }

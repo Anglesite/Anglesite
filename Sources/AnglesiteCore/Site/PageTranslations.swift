@@ -369,65 +369,9 @@ public struct PageTranslationsEditor: Sendable {
 
     // MARK: - The site's layout
 
-    /// Whether the site's pages show the links.
-    public enum Layout: Equatable, Sendable {
-        /// They do.
-        case showsLinks
-        /// The layout is the template's from before #2947. This change makes it show them.
-        case older(Change)
-        /// The layout is the owner's own, so the app leaves it alone. Only the site map has the links.
-        case ownersOwn
-    }
-
-    /// The layout that every page of a site has.
-    public static let layoutPath = ProfileLinksLayoutMigration.layoutPath
-    /// The template files that the layout loads. The app keeps both current in each site.
-    static let filesTheLayoutLoads = ["src/lib/LanguageLinks.astro", "src/lib/translations.ts"]
-
-    /// The template's change to the layout, as text edits: every template and theme pack since July
-    /// 2026 has each of these lines exactly once. None of them comes between the lines of
-    /// ``ProfileLinksLayoutMigration``, so that a site can get the two changes in either order.
-    static let layoutEdits: [StandardSiteLayoutMigration.Edit] = [
-        .init(
-            old: "\nimport { readConfig, siteLang } from \"../../scripts/config\";\n",
-            new: """
-
-                import { readConfig, siteLang } from "../../scripts/config";
-                import LanguageLinks from "../lib/LanguageLinks.astro";
-                import { pageTranslations } from "../lib/translations.ts";
-
-                """),
-        .init(
-            old: "\nconst effectiveLang = lang || frontmatter?.lang || siteLang();\n",
-            new: """
-
-                const translations = pageTranslations(Astro.url.pathname);
-                const effectiveLang = lang || frontmatter?.lang || translations.lang || siteLang();
-
-                """),
-        .init(
-            old: "\n    <slot name=\"head\" />\n",
-            new: """
-
-                    <slot name="head" />
-                    {translations.alternates.map(({ hreflang, path }) => (
-                      <link rel="alternate" hreflang={hreflang} href={new URL(path, Astro.site ?? Astro.url).href} />
-                    ))}
-
-                """),
-        .init(
-            old: "\n    <main id=\"main\"",
-            new: "\n    <LanguageLinks links={translations.links} />\n    <main id=\"main\""),
-    ]
-
-    /// The state of the site's layout.
-    public func layout() -> Layout {
-        guard let contents = text(of: Self.layoutPath) else { return .ownersOwn }
-        if contents.contains("<LanguageLinks") { return .showsLinks }
-        guard Self.filesTheLayoutLoads.allSatisfy({ text(of: $0) != nil }), !contents.contains("pageTranslations"),
-              let updated = StandardSiteLayoutMigration.updating(contents, with: Self.layoutEdits) else { return .ownersOwn }
-        return .older(Change(relativePath: Self.layoutPath, before: contents, after: updated))
-    }
+    /// Whether the site's pages show the links, as the template's layout does. An owner's own layout
+    /// doesn't, and then only the site map has the links.
+    public var layoutShowsLinks: Bool { text(of: "src/layouts/BaseLayout.astro")?.contains("<LanguageLinks") == true }
 
     // MARK: - Words
 

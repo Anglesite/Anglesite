@@ -66,7 +66,6 @@ public enum DependencySyncApplier {
         var updatedText = PackageJSONDependencies.apply(offers.updates, to: originalText)
         updatedText = PackageJSONDependencies.applyAdditions(offers.additions, to: updatedText)
         updatedText = PackageJSONDependencies.applyOverrides(offers.overrides, to: updatedText)
-        updatedText = PackageJSONDependencies.removing(offers.retired, from: updatedText)
 
         // Re-parse once and reuse the result for everything below. This both
         // gates the write against ever landing corrupted JSON on disk (`applyAdditions`
@@ -121,8 +120,6 @@ public enum DependencySyncApplier {
         let landedAdditions = offers.additions.filter { landed[$0.name] == $0.offeredRange }
         for offer in landedUpdates { newBaseline[offer.name] = offer.offeredRange }
         for offer in landedAdditions { newBaseline[offer.name] = offer.offeredRange }
-        let landedRetired = offers.retired.filter { landed[$0] == nil }
-        for name in landedRetired { newBaseline[name] = nil }
         // Every override in the file, not only the ones just added: the baseline answers "did this
         // site ever have it", so that an override the owner removes isn't added again.
         let landedOverrides = (try? PackageJSONDependencies.extractOverrides(from: updatedText)) ?? [:]
@@ -145,7 +142,7 @@ public enum DependencySyncApplier {
             offers: DependencySyncOffers(
                 updates: landedUpdates, additions: landedAdditions, heldUpdates: offers.heldUpdates,
                 heldAdditions: offers.heldAdditions,
-                overrides: offers.overrides.filter { landedOverrides[$0.key] == $0.value }, retired: landedRetired),
+                overrides: offers.overrides.filter { landedOverrides[$0.key] == $0.value }),
             changedPaths: changedPaths)
     }
 

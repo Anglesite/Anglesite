@@ -146,17 +146,7 @@ import Foundation
         #expect(notice.details.contains { $0.contains("couldn't be recorded in the site's history yet") })
     }
 
-    @Test func aPreservedSecurityTxtIsMentionedAsTheOwners() {
-        var report = ExistingSiteMigration.Report()
-        report.otherTouchedPaths = [".site-config"]
-        report.securityTxtPreserved = true
-        let notice = try! #require(SiteOpenUpdateNotice.build(migration: report))
-
-        #expect(notice.details.contains("Your hand-written security contact file was left as yours to maintain."))
-    }
-
-    /// #1975 review: a silent security.txt backfill/adopt (or a `.gitignore`/`.site-config`
-    /// touch riding along with it) only ever lands in `otherTouchedPaths` — never
+    /// #1975 review: a change of `.gitignore` or `.site-config` only ever lands in `otherTouchedPaths` — never
     /// `refreshedPaths`/`restoredPaths` — so it must still produce a Details line on its own,
     /// or the banner claims something was updated with nothing behind Details to show for it.
     @Test func silentOtherTouchedPathsStillProduceADetailsLine() {

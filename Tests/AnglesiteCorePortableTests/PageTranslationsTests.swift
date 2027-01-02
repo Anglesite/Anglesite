@@ -385,35 +385,15 @@ struct PageTranslationsTests {
     private static let layouts = ["src/layouts/BaseLayout.astro"]
         + ["astropaper", "astroplate", "astrowind", "cactus", "starfolio"].map { "packs/\($0)/src/layouts/BaseLayout.astro" }
 
-    @Test("an older layout gets exactly the template's lines", arguments: layouts)
-    func olderLayout(path: String) throws {
-        let current = try String(contentsOf: Self.template.appendingPathComponent(path), encoding: .utf8)
-        var older = current
-        for edit in PageTranslationsEditor.layoutEdits {
-            #expect(older.components(separatedBy: edit.new).count == 2)
-            older = older.replacingOccurrences(of: edit.new, with: edit.old)
-        }
-        #expect(!older.contains("ranslations") && !older.contains("LanguageLinks"))
-
-        try withSite(files: [PageTranslationsEditor.layoutPath: older]) { site in
-            // The app adds the files that the layout loads first. Without them the site can't be built.
-            #expect(site.editor.layout() == .ownersOwn)
-            try site.write(["src/lib/LanguageLinks.astro": "", "src/lib/translations.ts": ""])
-            #expect(site.editor.layout() == .older(.init(
-                relativePath: PageTranslationsEditor.layoutPath, before: older, after: current)))
-            try site.write([PageTranslationsEditor.layoutPath: current])
-            #expect(site.editor.layout() == .showsLinks)
-        }
+    @Test("the template's layout, and each theme pack's, shows the links", arguments: layouts)
+    func layoutShowsLinks(path: String) throws {
+        let layout = try String(contentsOf: Self.template.appendingPathComponent(path), encoding: .utf8)
+        try withSite(files: ["src/layouts/BaseLayout.astro": layout]) { #expect($0.editor.layoutShowsLinks) }
     }
 
-    @Test("an owner's own layout stays as it is")
+    @Test("an owner's own layout doesn't show the links")
     func ownersOwnLayout() throws {
-        try withSite(files: [
-            PageTranslationsEditor.layoutPath: "<html><slot /></html>\n",
-            "src/lib/LanguageLinks.astro": "", "src/lib/translations.ts": "",
-        ]) { site in
-            #expect(site.editor.layout() == .ownersOwn)
-        }
+        try withSite(files: ["src/layouts/BaseLayout.astro": "<html><slot /></html>\n"]) { #expect(!$0.editor.layoutShowsLinks) }
     }
 
     // MARK: Words

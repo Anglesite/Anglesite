@@ -1,13 +1,12 @@
 import Foundation
 
-/// Decides whether a static site's `worker/` is the app's to keep current, and makes the changes
-/// in the site that today's Worker code needs (#2642).
+/// Decides whether a static site's `worker/` is the app's to keep current (#2642), and makes the
+/// changes in an imported site that the Worker code needs (#2773).
 ///
-/// A site gets a copy of the template's Worker when it is made, and until #2642 a static site kept
-/// that copy: a fix reached new sites only. The code can't be replaced by itself. It is written
-/// for the template's `@dwk` packages, it is type-checked by its own `worker/tsconfig.json` and not
-/// by the site's (#2259), and it imports files that the build writes first. So the Worker code and
-/// its packages change together, after the site is ready for both, or neither changes.
+/// A site gets a copy of the template's Worker when it is made. The code can't be replaced by
+/// itself. It is written for the template's `@dwk` packages, it is type-checked by its own
+/// `worker/tsconfig.json` and not by the site's (#2259), and it imports files that the build writes
+/// first. So the app keeps the code current only in a site that has all of this.
 ///
 /// The files of the site give the answer, with no separate record, so the site-open sync
 /// (``TemplateScriptsManifest/appOwnedFiles(templateRoot:sourceDirectory:)``) and the publish check
@@ -18,10 +17,9 @@ public enum StaticSiteWorker {
     /// when its owner says so (``add(replacing:sourceDirectory:configDirectory:templateDirectory:gitCommitBatch:)``).
     public static let entryPath = "worker/worker.ts"
 
-    /// Why a site keeps the Worker code it has, and the packages that go with it.
+    /// Why a site can't run the template's Worker code.
     public enum Blocker: Sendable, Equatable {
-        /// The site declares these packages at an older range that is its own or that another of its
-        /// packages needs, or removed them. Empty when the app's template can't be read.
+        /// The site declares these packages at an older range, or doesn't have them. Empty when the app's template can't be read.
         case packages([String])
         /// The site's `tsconfig.json` can't be changed to leave `worker/` out.
         case typeScriptSettings
@@ -48,16 +46,11 @@ public enum StaticSiteWorker {
             && dataFiles.allSatisfy { FileManager.default.fileExists(atPath: sourceDirectory.appendingPathComponent($0).path) }
     }
 
-    /// What stops today's Worker code in this site, once `offers` are in its `package.json`.
-    /// `nil` when nothing does.
-    static func blocker(
-        sourceDirectory: URL, templateRoot: URL, applying offers: DependencySyncOffers
-    ) -> Blocker? {
+    /// What stops the template's Worker code in this site. `nil` when nothing does.
+    static func blocker(sourceDirectory: URL, templateRoot: URL) -> Blocker? {
         guard let package = read(packagePath, in: sourceDirectory),
-              var ranges = try? PackageJSONDependencies.extract(from: package)
+              let ranges = try? PackageJSONDependencies.extract(from: package)
         else { return .buildScript }
-        for offer in offers.updates { ranges[offer.name] = offer.offeredRange }
-        for offer in offers.additions { ranges[offer.name] = offer.offeredRange }
         guard let outdated = outdatedPackages(ranges, templateRoot: templateRoot) else { return .packages([]) }
         if !outdated.isEmpty { return .packages(outdated) }
         guard let settings = read(tsconfigPath, in: sourceDirectory), excludingWorker(settings) != nil else {
@@ -66,9 +59,9 @@ public enum StaticSiteWorker {
         return writingWorkerImports(package) == nil ? .buildScript : nil
     }
 
-    /// Makes the site ready for today's Worker code, and adds each `Source/`-relative path to
-    /// `changed` as it is written, so that a failure later doesn't leave it out of the commit. Call it when ``blocker(sourceDirectory:templateRoot:applying:)`` finds nothing. The
-    /// changes work with the site's older Worker code too, so it runs before the packages change.
+    /// Makes the site ready for the template's Worker code, and adds each `Source/`-relative path to
+    /// `changed` as it is written, so that a failure later doesn't leave it out of the commit. Call it
+    /// when ``blocker(sourceDirectory:templateRoot:)`` finds nothing.
     /// - Throws: When a file can't be written.
     static func prepare(sourceDirectory: URL, changed: inout [String]) throws {
         func update(_ path: String, _ change: (String) -> String?) throws {
@@ -78,17 +71,10 @@ public enum StaticSiteWorker {
         }
         try update(tsconfigPath, excludingWorker)
         try update(packagePath, writingWorkerImports)
-        try update(".gitignore") { EmDashBuildMigration.addingIgnoreEntries(ignoreEntries, to: $0) }
-        try addDataFiles(sourceDirectory: sourceDirectory, changed: &changed)
-    }
-
-    /// Adds each of the ``dataFiles`` that the site doesn't have, as an empty list. A site from before
-    /// such a file has none, and the Worker's code imports it. An EmDash site needs this too: its
-    /// Worker code is always the app's.
-    /// - Throws: When a file can't be written.
-    static func addDataFiles(sourceDirectory: URL, changed: inout [String]) throws {
+        try update(".gitignore") { ProjectFileEdits.addingIgnoreEntries(ignoreEntries, to: $0) }
         for path in dataFiles {
             let file = sourceDirectory.appendingPathComponent(path)
+            // A list that is there is the owner's.
             guard !FileManager.default.fileExists(atPath: file.path) else { continue }
             try "[]\n".write(to: file, atomically: true, encoding: .utf8)
             changed.append(path)
@@ -107,20 +93,7 @@ public enum StaticSiteWorker {
 
     // MARK: Packages
 
-    /// `offers` for a site that keeps its older Worker code: without the packages that the code runs
-    /// on, is checked against, or is tested with. The site still gets all the others, which the
-    /// app-owned `scripts/` and `src/lib/` need, and ``publishPackages``.
-    static func withoutWorkerPackages(_ offers: DependencySyncOffers) -> DependencySyncOffers {
-        func isWorkers(_ name: String) -> Bool {
-            if publishPackages.contains(name) { return false }
-            return name.hasPrefix("@dwk/") || name.hasPrefix("@cloudflare/") || name == "vitest"
-        }
-        return DependencySyncOffers(
-            updates: offers.updates.filter { !isWorkers($0.name) },
-            additions: offers.additions.filter { !isWorkers($0.name) })
-    }
-
-    /// What a site's Worker is bundled with (#2081), whatever code it has: without them the publish
+    /// What a site's Worker is bundled with (#2081): without them the publish
     /// stops (``CloudflareInvocation/cfMissingReason``). The upload uses the app's own `cf`.
     static let publishPackages: Set<String> = ["cf", "@cloudflare/vite-plugin"]
 
@@ -241,9 +214,9 @@ public enum StaticSiteWorker {
     private static let importWriters = ["scripts/experiments-artifact.ts", "scripts/mcp-artifact.ts"]
 
     private static let ignoreEntries = [
-        EmDashBuildMigration.IgnoreEntry(
+        ProjectFileEdits.IgnoreEntry(
             entry: "worker/experiments.json", header: "# Generated at prebuild by scripts/experiments-artifact.ts."),
-        EmDashBuildMigration.IgnoreEntry(
+        ProjectFileEdits.IgnoreEntry(
             entry: "worker/mcp-config.json", header: "# Generated at prebuild by scripts/mcp-artifact.ts."),
     ]
 
@@ -265,8 +238,8 @@ public enum StaticSiteWorker {
         guard !old.isEmpty else { return nil }
         let missing = importWriters.filter { !old.contains($0) }
         if missing.isEmpty { return package }
-        return EmDashBuildMigration.updatingScripts(
-            [EmDashBuildMigration.ScriptChange(
+        return ProjectFileEdits.updatingScripts(
+            [ProjectFileEdits.ScriptChange(
                 name: "prebuild", old: old, new: "\(old) && \(importCommands(missing))")],
             in: package)
     }
