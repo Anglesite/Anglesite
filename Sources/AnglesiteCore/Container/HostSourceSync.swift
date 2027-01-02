@@ -220,44 +220,18 @@ public enum HostSourceSync {
     /// each file this sync changed (`lastSynced`) — a copy whose content is still exactly what it
     /// wrote, or a deletion that's still missing — since the host still has those, and git would
     /// refuse the fast-forward over them as local changes. A tracked file is restored from `HEAD`;
-    /// one that can't be fails the whole step rather than being deleted. Then fast-forwards to the
-    /// host's branch, the same as `git pull --ff-only`. Prints each restored path, NUL-terminated,
-    /// even when the fast-forward then fails.
-    ///
-    /// It changes no file when git would refuse the fast-forward over other files, which is usual: the
-    /// host has commits of the editor's work, and in the guest that work is a local change. Otherwise a
-    /// picture that is not in `HEAD` yet would be gone from the preview for a moment after each edit.
+    /// one that can't be fails the whole step rather than being deleted. Then fetches the host's
+    /// branch and fast-forwards, the same as `git pull --ff-only`. Prints each restored path,
+    /// NUL-terminated, even when the fast-forward then fails.
     public static func catchUpArgv(lastSynced: [String: String]) -> [String] {
         let script = """
-        git fetch -q origin || exit 1
-        own=$(git rev-parse --git-dir)/anglesite-sync-own
-        untouched() {
-          if [ "$1" = "-" ]; then [ ! -e "$2" ]
-          else [ -f "$2" ] && [ "$(sha256sum < "$2" | cut -d' ' -f1)" = "$1" ]; fi
-        }
-        for a in "$@"; do
-          if [ -z "${s:-}" ]; then s=$a; continue; fi
-          if untouched "$s" "$a"; then printf '%s\\0' "$a"; fi
-          s=
-        done > "$own"
-        git diff --name-only --no-renames -z HEAD '@{u}' | xargs -0 -r sh -c '
-          own=$1; shift
-          for p in "$@"; do
-            if git cat-file -e "HEAD:$p" 2>/dev/null; then
-              git --literal-pathspecs diff --quiet HEAD -- "$p" && continue
-            else
-              [ -e "$p" ] || continue
-            fi
-            grep -Fxqz -e "$p" "$own" && continue
-            echo "the preview has its own changes of $p" >&2
-            exit 1
-          done' anglesite-sync-check "$own"
-        refused=$?
-        rm -f "$own"
-        [ $refused -eq 0 ] || exit 1
         while [ $# -gt 1 ]; do
           s=$1; p=$2; shift 2
-          untouched "$s" "$p" || continue
+          if [ "$s" = "-" ]; then
+            [ -e "$p" ] && continue
+          else
+            [ -f "$p" ] && [ "$(sha256sum < "$p" | cut -d' ' -f1)" = "$s" ] || continue
+          fi
           if git cat-file -e "HEAD:$p" 2>/dev/null; then
             git --literal-pathspecs checkout -q -- "$p" || exit 3
           else
@@ -265,7 +239,7 @@ public enum HostSourceSync {
           fi
           printf '%s\\0' "$p"
         done
-        git merge --ff-only -q '@{u}'
+        git fetch -q origin && git merge --ff-only -q '@{u}'
         """
         let pairs = lastSynced.sorted { $0.key < $1.key }.flatMap { [$0.value, $0.key] }
         return ["sh", "-c", script, "anglesite-sync-catch-up"] + pairs

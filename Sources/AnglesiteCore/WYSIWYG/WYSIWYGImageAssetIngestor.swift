@@ -120,12 +120,7 @@ public enum WYSIWYGImageAssetIngestor {
                 level: .error, to: logCenter)
             return nil
         }
-        guard let type = SniffedFileType(sniffing: bytes), let output = ImagePersonalData.removed(from: bytes, type: type) else {
-            log("dropped image can carry location data that couldn't be removed — ignoring drop so the location isn't published",
-                level: .error, to: logCenter)
-            return nil
-        }
-        let fileExtension = format.fileExtension
+        let (output, fileExtension) = (bytes, format.fileExtension)
         #endif
         let directory = siteDirectory.appendingPathComponent("public/images", isDirectory: true)
         try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
