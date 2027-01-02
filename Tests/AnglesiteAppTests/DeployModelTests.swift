@@ -1817,6 +1817,53 @@ struct DeployModelTests {
         #expect(ranEmDashProvisioning, "the resumed publish should run the EmDash target, got \(model.phase)")
     }
 
+    /// A site that is a copy of another website (#1615), with its license chosen.
+    private func makeCopiedSite() throws -> URL {
+        let directory = try temporaryDirectory()
+        try SiteConfigStore.write(
+            SiteSettings(copiedWebsite: CopiedWebsite(address: URL(string: "https://old.example/")!)), to: directory)
+        return directory
+    }
+
+    @Test("a copied website publishes only after the proof that it's the owner's (#1615)", arguments: [true, false])
+    func copiedWebsiteNeedsProof(isOwners: Bool) async throws {
+        let executor = GatedDeployExecutor()
+        let model = DeployModel(
+            command: DeployCommand(
+                target: CloudflareDeployTarget(tokenSource: { "test-token" }, workerScriptNamesSource: { _ in [] }), executor: executor),
+            logCenter: LogCenter(), keychain: InMemorySecretStore(), tokenAvailabilityOverride: { true },
+            websiteProof: WebsiteProof(ownsDomain: { _ in isOwners }, transport: { _, _ in throw URLError(.notConnectedToInternet) }, logCenter: LogCenter()))
+        let directory = try makeCopiedSite()
+
+        model.deploy(siteID: "s", siteDirectory: directory, configDirectory: directory, currentRoutes: [])
+        let (isAsking, isWaiting, runsBefore) = (model.websiteProof.isPresented, model.isWaitingForAnswerToPublish, model.isRunning)
+        #expect(isAsking && isWaiting && !runsBefore)
+        await model.websiteProof.work?.value
+
+        if isOwners {
+            try await executor.waitUntilBuildIsParked()
+            await executor.resumeBuild()
+            try await waitUntil("the publish to finish after the proof") { !model.isRunning }
+        } else {
+            let (stillAsks, isRunning) = (model.websiteProof.isPresented, model.isRunning)
+            #expect(stillAsks && !isRunning)
+            model.websiteProof.cancel()
+            let isWaitingAfterCancel = model.isWaitingForAnswerToPublish
+            #expect(!isWaitingAfterCancel)
+        }
+    }
+
+    @Test("a copied website without the proof isn't published from outside the window, and shows no sheet")
+    func copiedWebsiteOnRequest() async throws {
+        let model = DeployModel(logCenter: LogCenter(), tokenAvailabilityOverride: { true })
+        let directory = try makeCopiedSite()
+        let result = await model.deployOnRequest(
+            siteID: "s", siteDirectory: directory, configDirectory: directory, currentRoutes: [], containerControlProvider: { nil })
+        #expect(result == .failed(reason: DeployModel.NotReady.websiteUnproven.ownerReason, exitCode: nil))
+        let isPresented = model.websiteProof.isPresented
+        #expect(!isPresented)
+    }
+
     @Test("cancelling the Workers plan question publishes nothing and asks again next time")
     func cancellingWorkersPlanQuestionAsksAgain() async throws {
         let model = makeGatedModel(GatedDeployExecutor())

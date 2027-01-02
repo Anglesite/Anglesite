@@ -1,8 +1,8 @@
 import AnglesiteCore
 import SwiftUI
 
-/// File ▸ Import Website… (#1615): the owner types the address of the old website, and the window says how
-/// to take the content out of it.
+/// File ▸ Import Website… (#1615): the owner types the address of the old website, and the window copies its
+/// pages or says how to take the content out of it.
 struct ImportWebsiteView: View {
     static let windowID = "import-website"
 
@@ -17,6 +17,9 @@ struct ImportWebsiteView: View {
             switch model.step {
             case .address: addressStep
             case .file: fileStep
+            case .copy: if let website = model.website { copyStep(website) }
+            case .copying: copyingStep
+            case .stopped(let stop): if let website = model.website { stoppedStep(stop, website: website) }
             case .pages(let pages): pagesStep(pages)
             case .summary: if let review = model.review { summaryStep(review) }
             case .look: if let review = model.review { lookStep(review) }
@@ -40,10 +43,7 @@ struct ImportWebsiteView: View {
             .textFieldStyle(.roundedBorder)
             .onSubmit { Task { await model.lookUp() } }
             .disabled(model.isLooking)
-        if let failure = model.failure {
-            StatusLabel(failure.summary, tone: .danger)
-            if let detail = failure.detail { FailureDetailsView(detail: detail) }
-        }
+        failureLabel
         Spacer()
         HStack {
             Button("I Have the File") { model.haveFile() }
@@ -79,12 +79,11 @@ struct ImportWebsiteView: View {
         } else if let host {
             if let name = host.name {
                 title("Your website is on \(name)")
-                explanation("Anglesite can't import a website from \(name) yet.")
+                explanation("Anglesite can't import a website from \(name) yet. You can make a new site and copy your text and pictures into it.")
             } else {
-                title("Anglesite doesn't know this website")
-                explanation("If you can get an export file for WordPress from it, Anglesite can import the file. It can't copy a website from its address yet.")
+                title("Choose the File from Your Old Website")
+                explanation("If your old website can give you an export file for WordPress, Anglesite can import it.")
             }
-            explanation("You can also make a new site and copy your text and pictures into it.")
         } else {
             title("Choose the File from Your Old Website")
             explanation("Anglesite reads the export file of WordPress, WordPress.com and Squarespace. Keep your old website open until the import is complete, because the pictures aren't in the file.")
@@ -92,6 +91,9 @@ struct ImportWebsiteView: View {
         Spacer()
         HStack {
             Button("Back") { model.goBack() }
+            if let host, host.hasExportFile, host.allowsAutomaticCopy {
+                Button("I Can't Get the File") { model.copyInstead() }
+            }
             Spacer()
             Button("Cancel") { dismiss() }
                 .keyboardShortcut(.cancelAction)
@@ -129,9 +131,14 @@ struct ImportWebsiteView: View {
 
     private func chooseFile() {
         let files = SiteActions.chooseExportFiles()
+        makeSite { try await model.importSite(from: files) }
+    }
+
+    /// Opens the new site, if one comes out of `work`.
+    private func makeSite(_ work: @escaping @MainActor () async throws -> SiteStore.Site?) {
         Task {
             do {
-                guard let site = try await model.importSite(from: files) else { return }
+                guard let site = try await work() else { return }
                 dismiss()
                 onImported(site)
             } catch {
@@ -140,6 +147,112 @@ struct ImportWebsiteView: View {
                         String(localized: "Anglesite couldn't import your website."), next: String(localized: "Try again."), error: $0)
                 }
             }
+        }
+    }
+
+    // MARK: The copy
+
+    @ViewBuilder private func copyStep(_ website: OldWebsite) -> some View {
+        let name = Self.name(of: website)
+        title("Copy \(name)")
+        explanation("Anglesite opens the pages of your old website one after the other, as a visitor does, and copies their text and pictures. A large website can take hours. Your old website doesn't change.")
+        if model.savedPageCount > 0 {
+            explanation("An earlier copy with ^[\(model.savedPageCount) page](inflect: true) is on this Mac, and the new one goes on from there. If you changed your old website since then, start again.")
+            Button("Start Again") { model.startAgain() }
+        }
+        Toggle("This is my website, or I have the permission of its owner", isOn: $model.isOwner)
+        explanation("You can look at the copy and change it right away. Before you publish it, Anglesite asks you to show that the website is yours.")
+            .font(.callout)
+        failureLabel
+        Spacer()
+        HStack {
+            Button("Back") { model.goBack() }
+            if website.host == .other { Button("I Have the File") { model.useFile() } }
+            Spacer()
+            Button("Cancel") { dismiss() }
+                .keyboardShortcut(.cancelAction)
+            Button("Copy Website") { makeSite { try await model.copyPages() } }
+                .keyboardShortcut(.defaultAction)
+                .disabled(!model.isOwner)
+        }
+    }
+
+    @ViewBuilder private var copyingStep: some View {
+        title("Copying your website…")
+        if model.copiedCount == 0 {
+            explanation("Anglesite is looking for the pages.")
+            ProgressView().progressViewStyle(.linear)
+        } else {
+            ProgressView(value: Double(model.copiedCount), total: Double(max(model.foundCount, model.copiedCount))) {
+                Text("\(model.copiedCount) of \(model.foundCount) pages")
+            }
+            explanation("Anglesite can find more pages on the way.")
+        }
+        explanation("If you close this window, the copied pages stay on this Mac for a week, and you can go on from there.")
+        Spacer()
+        HStack {
+            Spacer()
+            Button("Close") { dismiss() }
+                .keyboardShortcut(.cancelAction)
+            Button(model.isPausing ? "Pausing…" : "Pause") { model.pause() }
+                .disabled(model.isPausing)
+        }
+    }
+
+    @ViewBuilder private func stoppedStep(_ stop: PageFinder.Stop, website: OldWebsite) -> some View {
+        let name = Self.name(of: website)
+        switch stop {
+        case .finished:
+            title("Your website is copied")
+        case .paused:
+            title("The copy is paused")
+        case .question:
+            title("This is a large website")
+            explanation("Do you want more of its pages? Anglesite copies \(PageList.maximumPages) pages at most.")
+        case .askedToWait:
+            title("Your old website asks for a pause")
+            if let time = model.waitsUntil {
+                explanation("You can go on with the copy after \(time.formatted(date: .omitted, time: .shortened)).")
+            }
+        case .robotCheck:
+            title("Your old website wants to see a person")
+            explanation("\(name) checks that a person opens its pages, and Anglesite doesn't go around such a check. If you can turn the check off in the settings of your old website, do that and go on.")
+        case .noAnswer:
+            title("Your old website doesn't answer")
+            explanation("Look if \(name) still works, then go on.")
+        }
+        explanation("^[\(model.copiedCount) page](inflect: true) copied so far.")
+        if website.host.hasExportFile, stop != .finished {
+            Button("Use the File Instead") { model.useFile() }.buttonStyle(.link)
+        }
+        failureLabel
+        Spacer()
+        HStack {
+            Spacer()
+            Button("Close") { dismiss() }
+                .keyboardShortcut(.cancelAction)
+            if stop == .finished {
+                Button("Continue") { makeSite { try await model.usePages() } }
+                    .keyboardShortcut(.defaultAction)
+            } else {
+                Button("Use These Pages") { makeSite { try await model.usePages() } }
+                    .disabled(model.copiedCount == 0)
+                // The button has to work when the time comes, with nothing else that changes.
+                TimelineView(.periodic(from: .now, by: 5)) { _ in
+                    Button(stop == .question ? "Copy More Pages" : "Go On") { makeSite { try await model.copyPages() } }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!model.canGoOn)
+                }
+            }
+        }
+    }
+
+    private static func name(of website: OldWebsite) -> String { CopiedWebsite(address: website.url).name }
+
+    @ViewBuilder private var failureLabel: some View {
+        if let failure = model.failure {
+            StatusLabel(failure.summary, tone: .danger)
+            if let detail = failure.detail { FailureDetailsView(detail: detail) }
         }
     }
 
@@ -232,7 +345,7 @@ struct ImportWebsiteView: View {
     // MARK: The import
 
     @ViewBuilder private var readingStep: some View {
-        title("Reading your file…")
+        title("Reading your old website…")
         explanation("Then you see what comes into your new site. This can take a few minutes for a large website.")
         ProgressView().progressViewStyle(.linear)
         Spacer()

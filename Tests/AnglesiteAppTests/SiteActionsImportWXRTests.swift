@@ -1,9 +1,9 @@
 import Testing
 import Foundation
-import AnglesiteCore
 import AnglesiteSiteModel
 import AnglesiteTestSupport
 @testable import AnglesiteAppCore
+@testable import AnglesiteCore
 
 @Suite("SiteActions importWXR")
 @MainActor
@@ -207,6 +207,47 @@ struct SiteActionsImportWXRTests {
         // The template's own home page would tell visitors that the site is brand new.
         let home = try String(contentsOf: site.sourceDirectory.appendingPathComponent("src/pages/index.astro"), encoding: .utf8)
         #expect(home.contains("<h1>My Old Blog</h1>") && home.contains("Latest posts") && !home.contains("Hello, internet"))
+    }
+
+    /// A website that exists only in memory.
+    private struct OldSite: PageReading {
+        static let home = URL(string: "https://old-blog.example/")!
+
+        func read(_ page: URL) async throws -> PageCapture {
+            let isPost = page.path == "/2024/05/hello"
+            return PageCapture(
+                extraction: ExtractionRecord(
+                    title: isPost ? "Hello" : "Home", publishedISO: isPost ? "2024-05-01" : nil, markdown: isPost ? "Hi there." : "Welcome to the shop.",
+                    excerpt: isPost ? nil : "Cups from Reno"),
+                address: page.absoluteString, documentTitle: isPost ? "Hello | My Old Blog" : "Home | My Old Blog",
+                links: ["/2024/05/hello"], kind: isPost ? .post : .page)
+        }
+    }
+
+    @Test("A website that is copied from its address becomes a site that can't be published before the proof")
+    func importsACopy() async throws {
+        let root = try tempSitesRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = SiteStore(persistenceURL: root.appendingPathComponent("recents.json"))
+        let context = SiteActions.ScaffoldingContext(
+            catalog: try ThemeCatalog.load(templateURL: Self.realTemplateURL()),
+            scaffolder: try makeScaffolder(sitesRoot: root, store: store) { _ in }, templateURL: Self.realTemplateURL(),
+            isNameTaken: { _ in false }, sitesRootAccess: nil)
+        let copier = try PageCopier(
+            website: OldWebsite(url: OldSite.home, host: .other), directory: root.appendingPathComponent("copy"),
+            transport: { request, _ in (Data(), HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!) },
+            sleep: { _ in })
+        #expect(try await copier.run(reader: OldSite()) == .finished)
+
+        let (site, report) = try await SiteActions.importCopy(
+            await copier.copiedSite(), list: await copier.list, context: context, commitGit: { _ in },
+            now: Date(timeIntervalSince1970: 1_800_000_000), siteStore: store)
+        #expect(site.name == "My Old Blog" && report.plan.counts["blog"] == 1)
+        let post = try String(contentsOf: site.sourceDirectory.appendingPathComponent("src/content/blog/hello.md"), encoding: .utf8)
+        #expect(post.contains("Hi there."))
+        let config = try String(contentsOf: site.sourceDirectory.appendingPathComponent(".site-config"), encoding: .utf8)
+        #expect(config.contains("Cups from Reno"))
+        #expect(WebsiteProof.missing(configDirectory: site.configDirectory)?.address == OldSite.home)
     }
 
     @Test("Two files of one website go into one site, and files of two websites into none")

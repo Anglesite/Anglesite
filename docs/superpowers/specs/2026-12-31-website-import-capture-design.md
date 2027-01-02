@@ -9,21 +9,23 @@ which covers the capture stage only up to its output contract.
 This design covers what comes before and after the transform stage: how the app gets the content
 of a website that runs somewhere else, and how its owner moves the address to the new site.
 
-The owner of the project approved the first eight pull requests in the plan at the end of this
+The owner of the project approved the first nine pull requests in the plan at the end of this
 document. The others, and the open decisions that they need, are proposals.
 
 ## What exists
 
 - The transform stage is on `main`: the source ladder, the classifier, the emitter, redirects,
   the menu and the import report (`Sources/AnglesiteCore/SiteImport/`).
-- **File ▸ Import Website…** finds the host from the address, shows the steps for its export file,
-  and asks about pages that are switched off on Squarespace. Before the site is made, it shows what
-  comes and what stays behind (`ImportOutline`), and the owner chooses a theme. An export file is the
-  only way in.
+- **File ▸ Import Website…** finds the host from the address. It shows the steps for the export file,
+  and asks about pages that are switched off on Squarespace. For a host that allows an automatic copy,
+  it copies the pages from the address. Before the site is made, it shows what comes and what stays
+  behind (`ImportOutline`), and the owner chooses a theme.
 - The page finder (`PageFinder`, `PageList`, `RobotsRules`) goes through a live website, and the page
   copier (`PageCopier`, `OffscreenPageReader`, `JS/import-engine`) saves the content of each page.
-  `CopiedSite` makes the items, the menu, the colors and the forms of it. Nothing in the app uses
-  them yet: the proof of ownership comes first (PR 9).
+  `CopiedSite` makes the items, the name, the menu, the colors and the forms of it. Nothing uses the
+  colors yet.
+- A copied site has the address of the old website in its settings, and `WebsiteProof` refuses each
+  publish before the owner shows that the website is theirs.
 
 ## Decisions
 
@@ -114,14 +116,36 @@ copy.
   the part that Readability finds. Closed sections stay. Hidden text stays too, if the page doesn't
   show the same text. Lists of posts stay behind, because the new site makes its own.
 - **The pages on disk:** one file for each page and a list, so that a copy goes on after a pause or a
-  restart.
+  restart. Each website has a folder in Application Support (`WebsiteCopyStore`). The app deletes it
+  when the site is made, and after a week without a new page.
+- **The window:** WordPress shows the steps for its file first, because the file has more than the
+  pages show, and the copy is there for an owner who can't get the file. Blogger and other servers
+  start with the copy. The copy needs a tick from the owner, shows how many pages are here, and can
+  pause. It asks the owner after 500 pages, and when the website wants a longer pause, checks for a
+  person or stops to answer. The owner can also make the site from the pages that are here, and the
+  summary names the number of the others.
 
-## Proof before the first publish (proposal)
+## Proof before the first publish
 
-A copy is private on the Mac, so a tick ("This is my website, or I have the owner's permission") is
-enough to start. Before the first publish the app needs one proof: the domain is active in the
-owner's Cloudflare account, a short code is on the old site, or the host confirms it. Without a
-proof everything works except Publish. An export file is not a proof.
+A copy is private on the Mac, so a tick ("This is my website, or I have the permission of its owner")
+is enough to start, and the owner can look at the copy and change it. The first publish needs a proof:
+
+1. The domain of the old website is active in the owner's Cloudflare account. The app looks there by
+   itself first, so most owners who move their domain see no question.
+2. A code is in the title of the old home page, or in one of its `meta` elements. The rest of the page
+   doesn't count, because a visitor can write there, for example in a comment.
+
+`DeployCommand` and `PublishSequence` refuse a copy without the proof before they build, upload or make
+anything in Cloudflare. That covers Publish Site, automatic publishing, Siri and Shortcuts, a shared
+draft and an earlier version. Publish Site asks the question on a sheet (`WebsiteProofSheetView`) and
+goes on after the proof. A backup to GitHub goes to a private repository, so it needs no proof.
+
+Two things are left out. The host could confirm the owner with a sign-in of its own, which needs an
+agreement with each host. And a site that came from an export file needs no proof, because only a
+person who can sign in to the old website gets that file. An export file is not a proof for a copy.
+
+A command that starts shared editing doesn't exist yet. It has to ask for the proof too, because such a
+site is published from its shared copy and not by `DeployCommand`.
 
 ## Move the address (proposal)
 
@@ -149,7 +173,7 @@ proof everything works except Publish. An export file is not a proof.
 | 6. Page finder | Site map, links, `robots.txt`, limits, pause and continue | Yes |
 | 7. Page copier | JavaScript pages, menu, colors, form fields | Yes |
 | 8. Summary before the build | What comes, what stays, and a look | Yes |
-| 9. Proof, then automatic copy | Any open host | No |
+| 9. Proof, then automatic copy | Any open host | Yes |
 | 10. WordPress and Blogger direct | All posts, not only the newest | No |
 | 11. Page by page | Hosts that forbid automatic reading | No |
 | 12. Leave the old host | The checklist, and the date when it is safe to cancel | No |
@@ -157,4 +181,3 @@ proof everything works except Publish. An export file is not a proof.
 ## Open decisions
 
 - Page by page, or nothing, for hosts that forbid automatic reading (before PR 11).
-- Proof before the first publish, or before the copy starts (before PR 9).
