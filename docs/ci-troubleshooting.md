@@ -657,12 +657,14 @@ built outside vitest, so neither provider can see its source. If the
 coverage step itself goes red with "no lcov file", the test step before it
 ran without `--coverage` or the package's `coverage.reporter` lost `lcov`.
 
-The `template` job also runs `scripts/check-static-worker.sh` on the built site. It puts the config that the app writes for a static site
-(`Tests/AnglesiteCorePortableTests/Fixtures/StaticSite/`) into the site, as a
-publish does, bundles the Worker with the site's `cf` and compares the files
-that the app's own `cf` would upload with `dist/`. It uploads nothing. A red there means that a publish
-would fail or send other files than the pre-deploy check scanned: look at the
-template's `cf` and `@cloudflare/vite-plugin` versions first.
+The `template` job also runs `scripts/check-static-worker.sh` on the built
+site. It puts the config that the app writes for a static site
+(`Tests/AnglesiteCorePortableTests/Fixtures/StaticSite/`) into the site, as
+a publish does, bundles the Worker with the site's `cf` and compares the
+files that the app's own `cf` would upload with `dist/`. It uploads
+nothing. A red there means that a publish would fail or send other files
+than the pre-deploy check scanned: look at the template's `cf` and
+`@cloudflare/vite-plugin` versions first.
 
 `linux-build-test` (portable SwiftPM targets, `swift:6.3.3-noble`
 container) is the Linux counterpart to `build-test`, but only compiles and
