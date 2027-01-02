@@ -30,6 +30,11 @@ public enum WebsiteHost: String, Sendable, CaseIterable {
     /// Whether the host makes a file that ``WXRParser`` reads.
     public var hasExportFile: Bool { [.wordPressCom, .wordPress, .squarespace].contains(self) }
 
+    /// Whether the rules of the host let a program read the pages of a website one after the other. The
+    /// others name that in their terms, or nobody read their terms yet: see the table in
+    /// `docs/superpowers/specs/2026-12-31-website-import-capture-design.md`.
+    public var allowsAutomaticCopy: Bool { [.wordPressCom, .wordPress, .blogger, .other].contains(self) }
+
     /// The host's own page about its export file.
     public var exportHelp: URL? {
         switch self {
@@ -172,15 +177,21 @@ public struct OldWebsite: Sendable, Equatable {
             guard read <= 50, WXRAssetDownloader.isSafe(map), map.host == url.host,
                   let (data, answer) = try? await transport(Self.request(map), 20 * 1024 * 1024), (200...299).contains(answer.statusCode)
             else { return nil }
-            let text = String(decoding: data, as: UTF8.self)
-            let addresses = text.matches(of: #/<loc>\s*(?:<!\[CDATA\[)?\s*([^<\]]+?)\s*(?:\]\]>)?\s*<\/loc>/#)
-                .compactMap { URL(string: decodeHTMLEntities(String($0.output.1))) }
-            if text.contains("<sitemapindex") { next += addresses } else { paths.formUnion(addresses.map(SwitchedOffPage.path(of:))) }
+            let (isIndex, texts) = Self.readSiteMap(String(decoding: data, as: UTF8.self))
+            let addresses = texts.compactMap { URL(string: $0) }
+            if isIndex { next += addresses } else { paths.formUnion(addresses.map(SwitchedOffPage.path(of:))) }
         }
         return paths.isEmpty ? nil : paths
     }
 
-    private static func request(_ url: URL) -> URLRequest {
+    /// The addresses in a site map, which are those of other site maps when it is an index.
+    static func readSiteMap(_ text: String) -> (isIndex: Bool, addresses: [String]) {
+        let addresses = text.matches(of: #/<loc>\s*(?:<!\[CDATA\[)?\s*([^<\]]+?)\s*(?:\]\]>)?\s*<\/loc>/#)
+            .map { decodeHTMLEntities(String($0.output.1)) }
+        return (text.contains("<sitemapindex"), addresses)
+    }
+
+    static func request(_ url: URL) -> URLRequest {
         var request = URLRequest(url: url)
         request.setValue(WaybackMachine.userAgent, forHTTPHeaderField: "User-Agent")
         return request

@@ -477,48 +477,47 @@ do this — edit `project.yml` and regenerate). Run
 
 ## `localization-catalog` — String Catalog checks (ubuntu-latest)
 
-**What it runs:** `scripts/check-localization-catalog.sh` (a static
-heuristic scan for `Text`/`Button`/`Label`/`String(localized:)` call sites
-with no matching catalog key, plus — since
-[#1963](https://github.com/Anglesite/Anglesite/issues/1963) — an
-owner-vocabulary lint over the catalog's keys, and a check that no
-catalog of the repo has a key two times), its fixture tests in
-`scripts/check-localization-catalog.test.sh`, and
-`scripts/check-xcstrings-newline.sh`.
+**What it runs:** `scripts/check-localization-catalog.sh`, its fixture tests
+in `scripts/check-localization-catalog.test.sh`, and
+`scripts/check-xcstrings-newline.sh`. The first one reads the user-facing texts
+in the code (`Text`/`Button`/`.help`/`String(localized:)` and similar call
+sites) and:
 
-**Why a static heuristic, and not the real Xcode merge:**
-`SWIFT_EMIT_LOC_STRINGS`'s String Catalog merge only happens inside the
-**interactive Xcode IDE** — a CLI-only `xcodebuild build` (the only option
-in CI or any headless/agent workflow) emits `.stringsdata` per file but
-never merges it into `Localizable.xcstrings`. This lane is a substitute
-that needs no Xcode at all, so it runs on `ubuntu-latest`. See
-[#811](https://github.com/Anglesite/Anglesite/issues/811).
+- lints them for owner vocabulary
+  ([#1963](https://github.com/Anglesite/Anglesite/issues/1963)),
+- flags an error property that gets a bare string,
+- checks that no catalog of the repo has a key two times, and
+- on a pull request, runs `scripts/check-catalog-edits.py`, which compares the
+  `Localizable.xcstrings` files with the base branch.
 
-**What a red usually means:** you added/changed user-visible text without
-running the local `.xcstrings` sync recipe (`CONTRIBUTING.md` ▸ Development
-setup, "Commit String Catalog updates") and committing the result, or
-two changes added the same key and git merged both (keep one), or the
-committed catalog's trailing newline got stripped by an interactive Xcode
-save outside the pre-commit hook (`scripts/check-xcstrings-newline.sh`
-catches this — see [#970](https://github.com/Anglesite/Anglesite/issues/970)
-for a past bypass). This heuristic doesn't type-check call sites, so it can
-still miss some extraction vectors Xcode itself would catch — a clean run
-here is necessary, not sufficient.
+It needs no Xcode, so it runs on `ubuntu-latest`. It doesn't type-check call
+sites, so a clean run here is necessary, not sufficient.
 
-**"key(s) use git/npm/wrangler/MCP/file-layout vocabulary":** a catalog key
-names git, commits, pushes, branches, SHAs, packfiles/bundles, npm, semver,
+**"changes more than translations":** the pull request adds, removes or moves
+texts in a String Catalog. Nobody does that by hand
+(`CONTRIBUTING.md` ▸ "Leave the String Catalogs alone"): merge `main`, then put
+the files back with the command in the message. An Xcode build is the usual
+cause. A text that isn't in the catalog yet is not an error, and the app shows
+it as it is in the code.
+
+**Other reds:** two changes added the same key and git merged both (keep one),
+or an interactive Xcode save stripped the catalog's trailing newline
+(`scripts/check-xcstrings-newline.sh`, see
+[#970](https://github.com/Anglesite/Anglesite/issues/970)).
+
+**"text(s) use git/npm/wrangler/MCP/file-layout vocabulary":** a text names git, commits, pushes, branches, SHAs, packfiles/bundles, npm, semver,
 `package.json`, wrangler, MCP, "dev server", Astro, a `.git`/`.json`/`.toml`
 file, `Source/`/`Config/`, or an exit code — vocabulary decision D1
 ([`docs/specs/2026-09-08-product-direction-review-decisions.md`](specs/2026-09-08-product-direction-review-decisions.md))
 keeps off the owner-facing surface. Rewrite the string in terms of what
 happened to the owner's *site* and keep the technical reason under a
 "Details" disclosure (`FailureDetailsView`) or route it to the Debug pane
-via `LogCenter`. Keys whose only call sites are `DebugPaneView*.swift` are
-exempt automatically; a genuinely developer-only string elsewhere (the
+via `LogCenter`. `DebugPaneView*.swift` is exempt automatically; a genuinely developer-only string elsewhere (the
 Advanced settings' MCP ports, say) goes in
 `scripts/lib/owner-vocabulary-allowlist.txt` with a comment saying why. A
 `warning:` about stale allowlist entries never fails the lane — prune them
-when you see it.
+when you see it. Nor does a `warning:` about a catalog key with such a word that
+the script can't find in the code: rewrite that text in the code.
 
 ## `test-userdefaults-suite-lint` — no direct `UserDefaults(suiteName:)` literals (ubuntu-latest)
 
@@ -889,6 +888,12 @@ checks for leaks first runs `scripts/check-test-userdefaults-leak.sh
 latest available Xcode" steps use the Xcode the machine already has
 selected. Its tests share the machine-wide `scripts/swift-test.sh` lock with
 anyone else testing on that Mac.
+
+**"errno=12 (Cannot allocate memory)" from the linker** while the packages
+resolve is not a fault of the code. It occurred 3 times in 116 jobs on
+2026-12-31 and 2027-01-01, each time while the other runner deleted its last
+build folder. `scripts/ci-retry-no-memory.sh` runs that command once more for
+this error only. If the second run fails too, look at the memory of the Mac.
 
 **Security.** A workflow on any branch of this repository can target the
 runner, so anyone who can push a branch can run code on that Mac. That is
