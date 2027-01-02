@@ -3,14 +3,14 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: temporary-keys-1798855072.947666
+  group: temporary-keys-1798855375.3520575
   cancel-in-progress: true
 env:
   SWIFT_VERSION: 6.4.4
   ANGLESITE_WINDOWS_SHELL: '1'
 jobs:
   windows-window:
-    name: Try ${{ matrix.nr }}
+    name: Windows (app, ${{ matrix.arch }})
     strategy:
       fail-fast: false
       matrix:
@@ -18,35 +18,6 @@ jobs:
         - arch: x64
           os: windows-2025
           platform: windows10
-          nr: 1
-        - arch: x64
-          os: windows-2025
-          platform: windows10
-          nr: 2
-        - arch: x64
-          os: windows-2025
-          platform: windows10
-          nr: 3
-        - arch: x64
-          os: windows-2025
-          platform: windows10
-          nr: 4
-        - arch: x64
-          os: windows-2025
-          platform: windows10
-          nr: 5
-        - arch: x64
-          os: windows-2025
-          platform: windows10
-          nr: 6
-        - arch: x64
-          os: windows-2025
-          platform: windows10
-          nr: 7
-        - arch: x64
-          os: windows-2025
-          platform: windows10
-          nr: 8
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     defaults:
@@ -68,100 +39,81 @@ jobs:
       run: |
         .build/program/install-runtime.ps1
         packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Garden.anglesite" -Name "Garden Club"
-        packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Books.anglesite" -Name "Book Shop"
-    - name: Try two
-      timeout-minutes: 11
+    - name: Try pages
+      timeout-minutes: 9
       continue-on-error: true
       run: |
+        Add-Type -AssemblyName System.Drawing
+        $picture = "$env:RUNNER_TEMP\square.png"
+        [Drawing.Bitmap]::new(200, 200).Save($picture, [Drawing.Imaging.ImageFormat]::Png)
         $site = "$env:RUNNER_TEMP\Garden.anglesite"
-        $watch = @'
-        Start-Sleep 400
-        "WATCH still there after 400 s $(Get-Date -Format HH:mm:ss)" | Out-File C:\watch.txt
-        $p = Get-Process anglesite-windows -ErrorAction SilentlyContinue
-        Get-Process | Where-Object { $_.ProcessName -match 'wsl|vm|anglesite|webview' } | Format-Table Id, ProcessName, CPU, Responding, StartTime | Out-File -Append C:\watch.txt
-        $p | Format-List Id, Responding, CPU, MainWindowTitle | Out-File -Append C:\watch.txt
-        $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
-        "cdb $(Test-Path $cdb)" | Out-File -Append C:\watch.txt
-        if ($p -and (Test-Path $cdb)) { & $cdb -pv -p $p.Id -c '~*k 40; qd' 2>&1 | Select-Object -Last 700 | Out-File -Append C:\watch.txt }
-        Get-Content "$env:TEMP\anglesite-window.log" -Tail 60 | Out-File -Append C:\watch.txt
-        taskkill /T /F /IM anglesite-windows.exe | Out-File -Append C:\watch.txt
-        Start-Sleep 60
-        taskkill /F /IM pwsh.exe
-        '@
-        Set-Content C:\watch.ps1 $watch
-        $w = Start-Process pwsh -ArgumentList '-File', 'C:\watch.ps1' -PassThru -WindowStyle Hidden
         function Try-Steps($name, $steps) {
           "##### $name $(Get-Date -Format HH:mm:ss)"
           try { packaging/windows/window-test.ps1 -Arguments $site -Steps $steps } catch { "FAILED | $name | $_" }
           if (Test-Path "$env:RUNNER_TEMP\9-failure.png") { Move-Item -Force "$env:RUNNER_TEMP\9-failure.png" "$env:RUNNER_TEMP\f-$name.png" }
         }
-        Try-Steps 'two' {
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Wait-Line 'status: Starting' 60"
-          Wait-Line 'status: Starting' 60
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Save-Picture env:RUNNER_TEMP\2-start.png"
-          Save-Picture "$env:RUNNER_TEMP\2-start.png"
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Wait-Line 'preview ready' 600"
-          Wait-Line 'preview ready' 600
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Wait-Line ':\d+/ opened' 120"
-          Wait-Line ':\d+/ opened' 120
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Save-Picture env:RUNNER_TEMP\3-site.png"
-          Save-Picture "$env:RUNNER_TEMP\3-site.png"
-
-          # A page from the list, and then the keys while the page has the focus.
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Focus-Item 'About'"
+        Try-Steps 'pages' {
+          $pages = "$env:RUNNER_TEMP\Garden.anglesite\Source\src\pages"
+          # The window opens the page of the last time.
+          Wait-Line 'the editor is on src/pages/' 300
           Focus-Item 'About'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys 'ENTER'"
+          Press-Keys '^n'
+          Save-Picture "$env:RUNNER_TEMP\10-new-page.png"
+          Press-Keys 'Our Team{ENTER}'
+          Wait-Line 'page action done: /our-team' 30
+          Wait-Line 'the editor is on src/pages/our-team.astro' 30
+
+          # The settings are at the right, with Alt+Enter.
+          Focus-Item 'Our Team'
+          Press-Keys '%{ENTER}'
+          Focus-Item 'Title'
+          Press-Keys '^aThe Team{ENTER}'
+          Wait-File "$pages\our-team.astro" 'The Team'
+          Focus-Item 'Address'
+          Press-Keys '^ateam{ENTER}'
+          Wait-Line 'page action done: /team/' 30
+          Wait-Line 'the editor is on src/pages/team.astro' 30
+          Wait-Path "$pages\our-team.astro" $false
+          Save-Picture "$env:RUNNER_TEMP\11-page-settings.png"
+
+          # A picture, from Windows' own list of files, and its description.
+          Press-Keys '%i'
+          Press-Keys 'i'
+          Start-Sleep 3
+          Press-Keys "$picture{ENTER}"
+          Wait-File "$pages\team.astro" '<img'
+          Focus-Item 'Description'
+          Press-Keys 'A black square{ENTER}'
+          Wait-File "$pages\team.astro" 'alt="A black square"'
+          Save-Picture "$env:RUNNER_TEMP\12-picture.png"
+
+          # Undo brings a deleted page back.
+          Focus-Item 'The Team'
+          Press-Keys '%s'
+          Press-Keys 'l'
+          Focus-Item 'Delete'
           Press-Keys '{ENTER}'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Wait-Line '/about/? opened' 60"
-          Wait-Line '/about/? opened' 60
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys 'F6'"
-          Press-Keys '{F6}'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Wait-Line 'command: nextArea'"
-          Wait-Line 'command: nextArea'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys 'F5'"
-          Press-Keys '{F5}'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Wait-Line 'command: reload'"
-          Wait-Line 'command: reload'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Wait-Line '/about/? opened' 60 2"
-          Wait-Line '/about/? opened' 60 2
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Press-Keys '%LEFT'"
-          Press-Keys '%{LEFT}'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Wait-Line ':\d+/ opened' 60 2"
-          Wait-Line ':\d+/ opened' 60 2
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) if Measure-Line 'command: reload' -ne 1  throw 'One key did its command two times.' "
-          if ((Measure-Line 'command: reload') -ne 1) { throw 'One key did its command two times.' }
-
-          # A second start of the app gives its site to the one that runs, which opens a second window.
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) second = Start-App env:RUNNER_TEMP\Books.anglesite env:TEMP\second.log"
-          $second = Start-App "$env:RUNNER_TEMP\Books.anglesite" "$env:TEMP\second.log"
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) if -not second.WaitForExit30000  throw 'The second start did not end.' "
-          if (-not $second.WaitForExit(30000)) { throw 'The second start did not end.' }
-          Get-Content "$env:TEMP\second.log"
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Wait-Line 'status: Starting Book Shop' 30"
-          Wait-Line 'status: Starting Book Shop' 30
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Wait-Line 'preview ready' 300 2"
-          Wait-Line 'preview ready' 300 2
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Save-Picture env:RUNNER_TEMP\4-second-site.png 'Book Shop'"
-          Save-Picture "$env:RUNNER_TEMP\4-second-site.png" 'Book Shop'
-
-          # The first site again, while its old window still closes.
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Close-Window 'Garden Club'"
-          Close-Window 'Garden Club'
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) third = Start-App env:RUNNER_TEMP\Garden.anglesite env:TEMP\third.log"
-          $third = Start-App "$env:RUNNER_TEMP\Garden.anglesite" "$env:TEMP\third.log"
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) if -not third.WaitForExit30000  throw 'The third start did not end.' "
-          if (-not $third.WaitForExit(30000)) { throw 'The third start did not end.' }
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Wait-Line 'the window of Garden Club is closed' 60"
-          Wait-Line 'the window of Garden Club is closed' 60
-          Write-Host "AT $(Get-Date -Format HH:mm:ss) Wait-Line 'preview ready' 300 3"
-          Wait-Line 'preview ready' 300 3
+          Wait-Path "$pages\team.astro" $false
+          Focus-Item 'About'
+          Press-Keys '^z'
+          Wait-Path "$pages\team.astro" $true
+          Start-Sleep 3 # for its commit
         }
 
-        Stop-Process $w.Id -ErrorAction SilentlyContinue
-        if (Test-Path C:\watch.txt) { Get-Content C:\watch.txt | ForEach-Object { "X| $_" } }
-    - name: Print the watch
+        git -C "$env:RUNNER_TEMP\Garden.anglesite\Source" log --oneline -20
+        if (git -C "$env:RUNNER_TEMP\Garden.anglesite\Source" status --porcelain) { throw 'A change is not in the history of the site.' }
+    - name: Print the pictures
       if: always()
-      run: if (Test-Path C:\watch.txt) { Get-Content C:\watch.txt | ForEach-Object { "Y| $_" } }
+      run: |
+        Add-Type -AssemblyName System.Drawing
+        foreach ($f in Get-ChildItem $env:RUNNER_TEMP\*.png) {
+          $p = [Drawing.Image]::FromFile($f.FullName); $j = "$($f.FullName).jpg"
+          $c = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+          $e = [Drawing.Imaging.EncoderParameters]::new(1); $e.Param[0] = [Drawing.Imaging.EncoderParameter]::new([Drawing.Imaging.Encoder]::Quality, [long]60)
+          $p.Save($j, $c, $e)
+          $t = [Convert]::ToBase64String([IO.File]::ReadAllBytes($j))
+          for ($i = 0; $i -lt $t.Length; $i += 4000) { "P|$($f.BaseName)|" + $t.Substring($i, [Math]::Min(4000, $t.Length - $i)) }
+        }
 'on':
   push:
     branches:
