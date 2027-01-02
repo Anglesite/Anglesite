@@ -9,7 +9,7 @@ which covers the capture stage only up to its output contract.
 This design covers what comes before and after the transform stage: how the app gets the content
 of a website that runs somewhere else, and how its owner moves the address to the new site.
 
-The owner of the project approved the first five pull requests in the plan at the end of this
+The owner of the project approved the first eight pull requests in the plan at the end of this
 document. The others, and the open decisions that they need, are proposals.
 
 ## What exists
@@ -18,7 +18,8 @@ document. The others, and the open decisions that they need, are proposals.
   the menu and the import report (`Sources/AnglesiteCore/SiteImport/`).
 - **File ▸ Import Website…** finds the host from the address, shows the steps for its export file,
   and asks about pages that are switched off on Squarespace. An export file is the only way in.
-- There is no capture of a live website: no crawler, and no summary screen before the import.
+- The page finder (`PageFinder`, `PageList`, `RobotsRules`) goes through a live website. Nothing in
+  the app uses it yet: the copy of its pages and the proof of ownership come first (PRs 7 to 9).
 
 ## Decisions
 
@@ -91,16 +92,20 @@ says not to use it in place of its APIs. This design does not use it.
 An export file can hold comments and addresses of visitors. The app reads the file and keeps no
 copy.
 
-## Automatic copy (proposal)
+## Automatic copy
 
 - **Discovery:** site map, then feeds, menu and links on the same domain. Calendars and filter
-  links that never end are left out.
+  links that never end are left out. An address in the site map always counts as a page. The list
+  keeps the reason for each address that it leaves out.
 - **Manners:** one page at a time, one second between pages, its own user agent name, `robots.txt`
-  ([RFC 9309](https://datatracker.ietf.org/doc/html/rfc9309)), and `Retry-After`.
+  ([RFC 9309](https://datatracker.ietf.org/doc/html/rfc9309)), and `Retry-After`. The app also obeys
+  `Crawl-delay`, up to 30 seconds.
 - **Checks for robots:** the app stops and offers the file or page by page.
+- **Hosts:** the finder refuses each host that the table above doesn't name as automatic.
 - **Limits:** ask after 500 pages, stop at 5,000 pages, 25 MB for a file, 2 GB in total.
 - **Safety:** refuse private, loopback and link-local addresses. Check the resolved address, and
-  check again after each redirect.
+  check again after each redirect. The connection looks the name up again, so a name that changes
+  between the two is not covered, as in the template's `net-guard.ts`.
 - **Speed:** index `ImportSnapshot` by address first. Its lookups are linear today.
 
 ## Proof before the first publish (proposal)
@@ -133,9 +138,9 @@ proof everything works except Publish. An export file is not a proof.
 | 3. Files and large pictures | PDF files; large pictures are made smaller | Yes |
 | 4. Old links | Old paths, pattern rules, the redirect list from Squarespace | Yes |
 | 5. Import Website window | Address, host, steps for its file, question about switched-off pages | Yes |
-| 6. Page finder | Site map, links, `robots.txt`, limits, pause and continue | No |
-| 7. Page copier | JavaScript pages, menu, colors, form fields | No |
-| 8. Summary before the build | What comes, what stays, and a look | No |
+| 6. Page finder | Site map, links, `robots.txt`, limits, pause and continue | Yes |
+| 7. Page copier | JavaScript pages, menu, colors, form fields | Yes |
+| 8. Summary before the build | What comes, what stays, and a look | Yes |
 | 9. Proof, then automatic copy | Any open host | No |
 | 10. WordPress and Blogger direct | All posts, not only the newest | No |
 | 11. Page by page | Hosts that forbid automatic reading | No |
