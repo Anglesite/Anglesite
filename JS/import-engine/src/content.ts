@@ -2,13 +2,21 @@
 
 /** What a site has on its pages that isn't the content of one of them. */
 const FRAME = [
-  "nav", "[role=navigation]", "body > header", "[role=banner]", "[role=contentinfo]", "dialog", "[role=dialog]", "[role=alertdialog]", "[role=search]",
+  "nav", "[role=navigation]", "[role=contentinfo]", "aside.widget-area", "dialog", "[role=dialog]", "[role=alertdialog]", "[role=search]",
   "[role=complementary]", "template", "#comments", "#respond",
 ].join(",");
 
-/** The same, for the names that the programs of websites give to these parts. */
+/** The same, for the names that the programs of websites give to these parts. Each is one class or the `id`. */
 const FRAME_NAMES =
-  /(^|[\s_-])(cookie|consent|gdpr|breadcrumbs?|sharedaddy|share-?(buttons?|links?|bar)|social-(share|icons?|links?)|addtoany|comments-area|comment-respond|jp-relatedposts|related-posts?|pagination|post-navigation|posts-navigation|nav-links|skip-link|screen-reader-text|visually-hidden|sr-only|sidebar|widget-area|site-header|site-footer)($|[\s_-])/i;
+  /^(?!no-|has-|with-|without-)([\w-]*[_-])?(breadcrumbs?|sharedaddy|share-?(buttons?|links?|bar)|social-(share|icons?|links?)|addtoany|comments-area|comment-respond|jp-relatedposts|related-posts?|pagination|post-navigation|posts-navigation|nav-links|skip-link|screen-reader-text|visually-hidden|sr-only|sidebar|site-footer|blog-pager|post-footer|date-header)([_-][\w-]*)?$/i;
+
+/** The box that asks about cookies. A bakery can have a page about cookies, so the word alone says nothing. */
+const COOKIE_BOX =
+  /^(cookies?|gdpr|consent|cky|cmplz|onetrust|cybot|cc)[\w-]*(banner|notice|bar|consent|dialog|popup|modal|overlay|container|law|message|window|sdk)[\w-]*$/i;
+
+/** Names for a part that is the site's frame only when it has little more than links: a restaurant also has a
+ * `menu`, and a `header` can have the first words of the page. */
+const LINK_PARTS = "header, [role=banner], .header, #header, .site-header, .masthead, #masthead, .menu, #menu, .nav, #nav, .navbar, #navbar, .navigation, #navigation";
 
 /**
  * A copy of the content of `doc`, with complete addresses. `doc` is the page after its scripts ran, as a
@@ -20,20 +28,34 @@ export function contentOf(doc: Document, readable: (page: Document) => string | 
   const page = doc.cloneNode(true) as Document;
   for (const part of hidden) part.removeAttribute("data-anglesite-left");
   completeAddresses(page, doc.baseURI);
-  const main = page.querySelector<HTMLElement>("main, [role=main]") ?? only(page, "article");
-  const root = main && textLength(main) > 0 ? main : page.body;
+  const main = page.querySelector<HTMLElement>("main, [role=main]");
+  let root = main && textLength(main) > 0 ? main : page.body;
   for (const part of root.querySelectorAll(`${FRAME}, [data-anglesite-left]`)) part.remove();
+  for (const part of root.querySelectorAll<HTMLElement>(LINK_PARTS)) {
+    // The title of a post is often in a `header` too.
+    if (!part.closest("article") && ownText(part, "a, h1, form, button") < 80 && !part.querySelector("main, article")) part.remove();
+  }
   const length = textLength(root);
   // A name such as "has-sidebar" can also be on the part around everything.
   const holdsContent = (part: Element) =>
     part.querySelector("main, article, h1") !== null || (length > 1000 && textLength(part) * 2 > length);
   for (const part of root.querySelectorAll<HTMLElement>("[class], [id]")) {
-    if (FRAME_NAMES.test(`${part.getAttribute("class") ?? ""} ${part.id}`) && !holdsContent(part)) part.remove();
+    if (/^H[1-6]$/.test(part.tagName)) continue;
+    const names = [...part.classList, part.id].filter(Boolean);
+    if (names.some((name) => FRAME_NAMES.test(name) || COOKIE_BOX.test(name)) && !holdsContent(part)) part.remove();
   }
   // Some programs put the whole page into one form.
-  for (const form of root.querySelectorAll("form")) if (!form.querySelector("main, article, h1, nav")) form.remove();
-  // The footer of a post has its tags, and the one of the page has the address of the shop.
-  for (const footer of root.querySelectorAll("footer")) if (!footer.closest("article")) footer.remove();
+  for (const form of root.querySelectorAll("form")) {
+    if (!form.querySelector("main, article, h1, nav, table") && ownText(form, "label, legend, option, button, a") < 150) form.remove();
+  }
+  // The footer of a post has its tags, the one of a quotation has the name of its writer, and the one of the
+  // page has the address of the shop.
+  for (const footer of root.querySelectorAll("footer, .footer, #footer")) if (!footer.closest("article, blockquote")) footer.remove();
+  if (root !== page.body) return root;
+
+  // A page can have one `article` that is only a small part of it.
+  const article = only(page, "article");
+  if (article && textLength(article) > textLength(root) * 0.6) root = article;
   if (root !== page.body) return root;
 
   // Without a mark for the main part, Readability looks for it. It wants one long text, and a page with
@@ -42,7 +64,16 @@ export function contentOf(doc: Document, readable: (page: Document) => string | 
   if (!html) return root;
   const found = doc.createElement("div");
   found.innerHTML = html;
-  return textLength(found) * 2 >= textLength(root) ? found : root;
+  // It can take a short part for an ad, and a map has no text at all.
+  const frames = (element: Element) => element.querySelectorAll("iframe, video, audio, object, embed").length;
+  return textLength(found) >= textLength(root) * 0.9 && frames(found) >= frames(root) ? found : root;
+}
+
+/** How much text a part has that isn't in one of the elements in `without`. */
+export function ownText(part: Element, without: string): number {
+  const copy = part.cloneNode(true) as Element;
+  for (const other of copy.querySelectorAll(`${without}, script, style`)) other.remove();
+  return textLength(copy);
 }
 
 /**
@@ -75,7 +106,7 @@ function repeatedParts(doc: Document): Element[] {
   return parts.filter((part) => {
     const text = words(part.textContent);
     // A short answer such as "Yes" can also be in another sentence.
-    return text ? text.length >= 30 && shown.includes(text) && !opens.has(part.id) : !part.querySelector("img");
+    return text ? text.length >= 30 && shown.includes(text) && !opens.has(part.id) : !part.querySelector("img, iframe, video, audio, object, embed");
   });
 }
 
@@ -110,6 +141,12 @@ function completeAddresses(page: Document, base: string): void {
     const address = complete(frame.getAttribute("src") || "about:blank", web);
     if (address) frame.setAttribute("src", address);
     else frame.removeAttribute("src");
+  }
+  for (const media of page.querySelectorAll("video[src], audio[src], source[src], embed[src], object[data]")) {
+    const name = media.tagName === "OBJECT" ? "data" : "src";
+    const address = complete(media.getAttribute(name) || "about:blank", web);
+    if (address) media.setAttribute(name, address);
+    else media.removeAttribute(name);
   }
   for (const image of page.querySelectorAll("img")) {
     const address = complete(pictureAddress(image) || "data:", web);
