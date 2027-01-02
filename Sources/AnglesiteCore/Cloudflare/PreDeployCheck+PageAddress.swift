@@ -26,4 +26,11 @@ extension PreDeployCheck {
         }
         return "/" + path.dropLast(".html".count)
     }
+
+    /// The address of the page that `file` of the site's source makes, or `nil` when it makes none. The
+    /// check before a team's publish reads the source and not the finished pages.
+    public static func pageAddress(forSourceFile file: String) -> String? {
+        let isPage = ["src/pages/", "src/content/"].contains { file.hasPrefix($0) }
+        return isPage ? SiteContentChunker.route(forRelativePath: file) : nil
+    }
 }

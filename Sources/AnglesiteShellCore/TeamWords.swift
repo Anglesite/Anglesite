@@ -82,7 +82,7 @@ public enum TeamWords {
     public static let notLiveTitle = "Your changes aren't live"
     public static let notLive = [
         "Cloudflare couldn't build the site with your changes, so visitors still see the version before. Nothing is lost: your team has your changes.",
-        "Often the cause is an email address or a phone number on a page. Correct the page that you changed last, then publish again. If you don't see what is wrong, send the report to the person who has the Cloudflare account.",
+        "Correct the page that you changed last, then publish again. If you don't see what is wrong, send the report to the person who has the Cloudflare account.",
     ]
 
     // MARK: Publish
@@ -196,11 +196,8 @@ public enum TeamWords {
         var seen = Set<String>()
         let lines = [isRestored ? nil : failure.message, failure.detail, failure.remediation, isRestored ? nil : place]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty && seen.insert($0).inserted }
-        let page = failure.file.flatMap { file in
-            if let page = PreDeployCheck.pageAddress(forPublishedFile: file) { return page }
-            // A team's publish checks the site's source and not the finished pages.
-            let isPage = ["src/pages/", "src/content/"].contains { file.hasPrefix($0) }
-            return isPage ? SiteContentChunker.route(forRelativePath: file) : nil
+        let page = failure.file.flatMap {
+            PreDeployCheck.pageAddress(forPublishedFile: $0) ?? PreDeployCheck.pageAddress(forSourceFile: $0)
         }
         return Finding(
             title: title, consequence: consequence, page: page, detail: lines.isEmpty ? nil : lines.joined(separator: "\n"),
