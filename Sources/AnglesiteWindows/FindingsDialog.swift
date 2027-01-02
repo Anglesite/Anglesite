@@ -27,16 +27,12 @@ final class FindingsDialog {
     private func show(_ findings: [TeamWords.Finding], in window: Window) async -> String? {
         let all = StackPanel()
         all.spacing = 12
-        all.margin = Thickness(left: 0, top: 0, right: 16, bottom: 0)
         all.children.append(wrapped(TeamWords.blocked))
         all.children.append(wrapped(TeamWords.blockedNext, style: "BodyStrongTextBlockStyle"))
-        for finding in findings { all.children.append(card(finding)) }
-        let scroll = ScrollViewer()
-        scroll.content = all
-        scroll.maxHeight = max(200, Double(window.content.xamlRoot.size.height) - 260)
+        for finding in findings { all.children.append(card(parts(of: finding))) }
         dialog.xamlRoot = window.content.xamlRoot
         dialog.title = TeamWords.blockedTitle
-        dialog.content = scroll
+        dialog.content = scrolled(all, in: window)
         dialog.closeButtonText = "Later"
         dialog.defaultButton = .close
         let titles = findings.map(\.title).joined(separator: ", ")
@@ -45,7 +41,7 @@ final class FindingsDialog {
         return page
     }
 
-    private func card(_ finding: TeamWords.Finding) -> Border {
+    private func parts(of finding: TeamWords.Finding) -> StackPanel {
         let all = StackPanel()
         all.spacing = 8
         let title = wrapped(finding.title, style: "BodyStrongTextBlockStyle")
@@ -66,14 +62,7 @@ final class FindingsDialog {
         // The Mac app has more repairs. Here, the text says what to do.
         case .linkEmail?, .typesetSource?, .snapshotBackup?, nil: break
         }
-        let box = Border()
-        box.child = all
-        box.padding = Thickness(left: 12, top: 12, right: 12, bottom: 12)
-        box.cornerRadius = CornerRadius(topLeft: 8, topRight: 8, bottomRight: 8, bottomLeft: 8)
-        box.background = brush("CardBackgroundFillColorDefaultBrush")
-        box.borderBrush = brush("CardStrokeColorDefaultBrush")
-        box.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
-        return box
+        return all
     }
 
     private func button(_ title: String, _ action: @escaping @MainActor () -> Void) -> Button {

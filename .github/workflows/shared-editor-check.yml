@@ -126,8 +126,7 @@ jobs:
             Focus-Item 'Opacity: 1'
             Press-Keys '{ENTER}'
             Save-Picture "$env:RUNNER_TEMP\14-style-menu.png"
-            Focus-Item 'Edit as CSS'
-            Press-Keys '{ENTER}'
+            Choose-Item 'Edit as CSS'
             Focus-Item 'Opacity'
             Press-Keys '0.5{ENTER}'
             Wait-File $page 'opacity: 0\.5'
@@ -214,7 +213,7 @@ jobs:
             Press-Keys ' '
             Focus-Item 'Use Yours'
             Press-Keys '{ENTER}'
-            Wait-Line 'team: .* \| (Going live|Live|No changes to publish)' 120 2
+            Wait-Line 'team: .* \| No changes to publish' 120 3
             git -C $shared log --format='%an: %s' -5 main
             if ((git -C $shared log --format='%an: %s' -1 main) -ne 'Ana: A new text about us') { throw 'The shared copy does not have the publish.' }
             if ("$(git -C $shared show main:src/pages/about.astro)" -notmatch 'Ana was here\.') { throw 'The shared copy does not have the text.' }

@@ -30,6 +30,29 @@ func wrapped(_ text: String, style name: String? = nil) -> TextBlock {
     return block
 }
 
+/// A box around things that belong together.
+@MainActor
+func card(_ content: FrameworkElement) -> Border {
+    let box = Border()
+    box.child = content
+    box.padding = Thickness(left: 12, top: 12, right: 12, bottom: 12)
+    box.cornerRadius = CornerRadius(topLeft: 8, topRight: 8, bottomRight: 8, bottomLeft: 8)
+    box.background = brush("CardBackgroundFillColorDefaultBrush")
+    box.borderBrush = brush("CardStrokeColorDefaultBrush")
+    box.borderThickness = Thickness(left: 1, top: 1, right: 1, bottom: 1)
+    return box
+}
+
+/// The content of a dialog, which scrolls when the window is too low for it.
+@MainActor
+func scrolled(_ content: FrameworkElement, in window: Window) -> ScrollViewer {
+    content.margin = Thickness(left: 0, top: 0, right: 16, bottom: 0)
+    let scroll = ScrollViewer()
+    scroll.content = content
+    scroll.maxHeight = max(200, Double(window.content.xamlRoot.size.height) - 260)
+    return scroll
+}
+
 /// Does something now, and again after each change of the model that it reads.
 @MainActor
 final class Watch {

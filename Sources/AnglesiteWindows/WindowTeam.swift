@@ -166,7 +166,7 @@ private final class TeamButton {
         parts.orientation = .horizontal
         parts.spacing = 8
         icon.fontSize = 14
-        title.maxWidth = 260
+        title.maxWidth = 240
         title.textTrimming = .characterEllipsis
         parts.children.append(icon)
         parts.children.append(title)
