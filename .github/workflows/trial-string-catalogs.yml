@@ -1,0 +1,70 @@
+# A trial for the nightly job that updates the String Catalogs. Never merge this branch.
+name: Trial, String Catalogs
+on:
+  push:
+    branches: [claude/trial-string-catalogs]
+permissions:
+  contents: read
+jobs:
+  trial:
+    runs-on: xcode-27
+    timeout-minutes: 75
+    env:
+      XCODEGEN_VERSION: 2.45.4
+      XCODEGEN_SHA256: 090ec29491aad50aec10631bf6e62253fed733c50f3aab0f5ffc86bc170bdbef
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: scripts/node-version.txt
+      - name: Tools
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          xcodebuild -version
+          curl -fsSL "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip" -o "$RUNNER_TEMP/xcodegen.zip"
+          echo "${XCODEGEN_SHA256}  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 --check
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-dist"
+          echo "$RUNNER_TEMP/xcodegen-dist/xcodegen/bin" >> "$GITHUB_PATH"
+          xcrun xcstringstool help sync || true
+      - name: Build the Mac app
+        run: |
+          set -o pipefail
+          scripts/build-app.sh -project Anglesite.xcodeproj -scheme Anglesite -configuration Debug \
+            -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/app-build" build 2>&1 | tee "$RUNNER_TEMP/mac.log" | grep -E "error:|BUILD" || { tail -50 "$RUNNER_TEMP/mac.log"; exit 1; }
+      - name: Build the iPhone app
+        if: always()
+        run: |
+          set -o pipefail
+          time scripts/build-app.sh -project Anglesite.xcodeproj -scheme AnglesiteMobile -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/app-build" build 2>&1 | tee "$RUNNER_TEMP/ios.log" | grep -E "error:|BUILD" || { tail -50 "$RUNNER_TEMP/ios.log"; exit 1; }
+      - name: Sync in different ways
+        if: always()
+        run: |
+          set -uo pipefail
+          out="$RUNNER_TEMP/out"; mkdir -p "$out"
+          cd "$RUNNER_TEMP/app-build/Build/Intermediates.noindex"
+          find . -name '*.stringsdata' | sed 's#/[^/]*$##' | sort | uniq -c | tee "$out/folders.txt"
+          tar czf "$out/stringsdata.tgz" $(find . -name '*.stringsdata' | grep -E '/Anglesite(Mobile)?\.build/' )
+          cd "$GITHUB_WORKSPACE"
+          git status --short | tee "$out/status.txt"
+          for app in Anglesite:AnglesiteApp AnglesiteMobile:AnglesiteMobile; do
+            target=${app%%:*} dir=${app##*:}
+            find "$RUNNER_TEMP/app-build/Build/Intermediates.noindex" -path "*/$target.build/Objects-normal/arm64/*.stringsdata" > "$out/$target.list"
+            wc -l "$out/$target.list"
+            for mode in keep stale; do
+              mkdir -p "$out/$mode"; cp "Sources/$dir/Localizable.xcstrings" "$out/$mode/$dir.xcstrings"
+              # xcstringstool takes the table from the file's name, so keep that name.
+              mkdir -p "$RUNNER_TEMP/$mode/$dir"; cp "Sources/$dir/Localizable.xcstrings" "$RUNNER_TEMP/$mode/$dir/"
+              args=(); while IFS= read -r f; do args+=(--stringsdata "$f"); done < "$out/$target.list"
+              [ "$mode" = stale ] || args+=(--skip-marking-strings-stale)
+              xcrun xcstringstool sync "$RUNNER_TEMP/$mode/$dir/Localizable.xcstrings" "${args[@]}"; echo "$target $mode exit $?"
+              cp "$RUNNER_TEMP/$mode/$dir/Localizable.xcstrings" "$out/$mode/$dir.xcstrings"
+            done
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: trial
+          path: ${{ runner.temp }}/out
+          retention-days: 3
