@@ -79,6 +79,9 @@ final class WindowEditor {
         watch()
     }
 
+    /// Whether the owner types in a text of the page.
+    var isEditingText: Bool { editor?.canvas?.isEditingText == true }
+
     func save() async { await editor?.save() }
 
     /// Takes the editor off the page. The steps of Undo stay, because the site is the same.

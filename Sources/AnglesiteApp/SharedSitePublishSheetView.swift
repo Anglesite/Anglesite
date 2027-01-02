@@ -18,7 +18,8 @@ struct SharedSitePublishSheetView: View {
             case .needsNewerApp:
                 Text("A teammate has a newer version of Anglesite, and this one can't check the site. Update Anglesite, then publish. Your changes are saved.")
                     .fixedSize(horizontal: false, vertical: true)
-            case .failed(let failure):
+            case .failed(let problem):
+                let failure = problem.ownerFacing
                 Text(failure.summary).fixedSize(horizontal: false, vertical: true)
                 if let detail = failure.detail { FailureDetailsView(detail: detail) }
             }

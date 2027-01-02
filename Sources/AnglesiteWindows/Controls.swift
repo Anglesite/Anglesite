@@ -1,5 +1,6 @@
 import AnglesiteShellCore
 import Foundation
+import Observation
 import UWP
 import WinUI
 import WindowsFoundation
@@ -17,6 +18,40 @@ func style(_ name: String) -> Style? { Application.current.resources.lookup(name
 func announce(_ text: String, from element: FrameworkElement) {
     let peer = (try? FrameworkElementAutomationPeer.fromElement(element)) ?? (try? FrameworkElementAutomationPeer.createPeerForElement(element))
     try? peer?.raiseNotificationEvent(.actionCompleted, .importantMostRecent, text, "anglesite")
+}
+
+/// Text that goes on in the next line.
+@MainActor
+func wrapped(_ text: String, style name: String? = nil) -> TextBlock {
+    let block = TextBlock()
+    block.text = text
+    block.textWrapping = .wrap
+    if let name { block.style = style(name) }
+    return block
+}
+
+/// Does something now, and again after each change of the model that it reads.
+@MainActor
+final class Watch {
+    private let update: @MainActor () -> Void
+    private var isOn = true
+
+    init(_ update: @escaping @MainActor () -> Void) {
+        self.update = update
+        run()
+    }
+
+    func stop() { isOn = false }
+
+    private func run() {
+        withObservationTracking(update) { [weak self] in
+            // All changes of one moment come in one update.
+            Task { @MainActor in
+                guard let self, self.isOn else { return }
+                self.run()
+            }
+        }
+    }
 }
 
 extension RoutedEventHandlerSource {

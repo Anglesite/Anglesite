@@ -2,7 +2,6 @@ import AnglesiteSiteModel
 import AnglesiteTestSupport
 import Foundation
 import Testing
-@testable import AnglesiteAppCore
 @testable import AnglesiteCore
 
 @Suite("Join a Site window")
@@ -34,8 +33,7 @@ struct JoinSiteModelTests {
 
     private func makeModel(
         _ record: Record, sites: [GitHubSharedSites.Site] = [Self.club, Self.other], here: [String: SiteStore.Site] = [:],
-        load: (@Sendable (String) async throws -> GitHubSharedSites.Answer)? = nil, join: JoinSiteModel.Join? = nil,
-        askForFolder: @escaping @MainActor (URL) -> URL? = { $0 }
+        load: (@Sendable (String) async throws -> GitHubSharedSites.Answer)? = nil, join: JoinSiteModel.Join? = nil
     ) -> JoinSiteModel {
         JoinSiteModel(
             folder: FileManager.default.temporaryDirectory, gitHubApp: nil, verifier: Verifier(),
@@ -45,7 +43,7 @@ struct JoinSiteModelTests {
                 await onStep(.downloading(received: 500))
                 return AnglesitePackage(url: folder.appendingPathComponent("our-club.anglesite"))
             },
-            register: { Self.site($0.url.deletingPathExtension().lastPathComponent) }, askForFolder: askForFolder)
+            register: { Self.site($0.url.deletingPathExtension().lastPathComponent) })
     }
 
     private func waitForSites(_ model: JoinSiteModel) async throws {
@@ -75,7 +73,7 @@ struct JoinSiteModelTests {
         let model = makeModel(record, load: { _ in throw GitHubSharedSites.Problem.signIn })
         model.start()
         try await waitUntil("the sign-in") { model.step == .signIn }
-        #expect(model.failure?.summary == "GitHub doesn't accept the sign-in any more. Sign in again.")
+        #expect(model.failure == .signInEnded)
     }
 
     @Test("a joined site opens, and one that is on this Mac already opens with no download")
@@ -116,16 +114,7 @@ struct JoinSiteModelTests {
         try await waitForSites(failed)
         failed.joinSelected { record.opened.append($0.name) }
         try await waitUntil("the failure") { failed.failure != nil }
-        #expect(failed.failure?.detail == "a:b.txt")
+        #expect(failed.failure == .fileNames(["a:b.txt"]))
         #expect(record.opened.isEmpty && failed.step == .sites)
-    }
-
-    @Test("the folder that the person chooses is the site's folder, and a cancel keeps the old one")
-    func folder() {
-        let chosen = URL(fileURLWithPath: "/Volumes/Work/Sites", isDirectory: true)
-        let model = makeModel(Record(), askForFolder: { _ in chosen })
-        #expect(model.chooseFolder() && model.folder == chosen)
-        let cancelled = makeModel(Record(), askForFolder: { _ in nil })
-        #expect(!cancelled.chooseFolder() && cancelled.folder == FileManager.default.temporaryDirectory)
     }
 }

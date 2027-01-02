@@ -1,20 +1,16 @@
-import Testing
-import Foundation
 import AnglesiteCore
-@testable import AnglesiteAppCore
+import Foundation
+import Testing
 
-/// `isPublishRelevant` is the one piece of `InvisiblePublishCoordinator` (#822, extracted from
-/// `SiteWindowModel`) that's pure logic with no queue/watcher/actor state to stand up — a batch of
-/// changed paths in, a bool out — so it gets direct coverage here rather than only being exercised
-/// indirectly through a live file watcher.
-@Suite("InvisiblePublishCoordinator.isPublishRelevant")
-struct InvisiblePublishCoordinatorTests {
+/// Which changes of files are changes that a publish sends.
+@Suite("FileChangeBatch.changesSite")
+struct FileChangeBatchTests {
     private let root = URL(fileURLWithPath: "/tmp/site-root")
 
     @Test("a full-rescan batch is always relevant, even with no paths")
     func fullRescanIsAlwaysRelevant() {
         let batch = FileChangeBatch(paths: [], needsFullRescan: true)
-        #expect(InvisiblePublishCoordinator.isPublishRelevant(batch, sourceDirectory: root))
+        #expect(batch.changesSite(in: root))
     }
 
     @Test("a change under an ignored top-level directory (.git) is not relevant")
@@ -22,7 +18,7 @@ struct InvisiblePublishCoordinatorTests {
         let batch = FileChangeBatch(
             paths: [root.appendingPathComponent(".git/index")], needsFullRescan: false
         )
-        #expect(!InvisiblePublishCoordinator.isPublishRelevant(batch, sourceDirectory: root))
+        #expect(!batch.changesSite(in: root))
     }
 
     @Test("a change under each other ignored top-level directory is not relevant")
@@ -32,7 +28,7 @@ struct InvisiblePublishCoordinatorTests {
                 paths: [root.appendingPathComponent("\(ignored)/generated.js")], needsFullRescan: false
             )
             #expect(
-                !InvisiblePublishCoordinator.isPublishRelevant(batch, sourceDirectory: root),
+                !batch.changesSite(in: root),
                 "expected \(ignored) to be filtered out"
             )
         }
@@ -43,7 +39,7 @@ struct InvisiblePublishCoordinatorTests {
         let batch = FileChangeBatch(
             paths: [root.appendingPathComponent("src/pages/about.astro")], needsFullRescan: false
         )
-        #expect(InvisiblePublishCoordinator.isPublishRelevant(batch, sourceDirectory: root))
+        #expect(batch.changesSite(in: root))
     }
 
     @Test("a batch mixing an ignored path and a relevant path is relevant")
@@ -55,7 +51,7 @@ struct InvisiblePublishCoordinatorTests {
             ],
             needsFullRescan: false
         )
-        #expect(InvisiblePublishCoordinator.isPublishRelevant(batch, sourceDirectory: root))
+        #expect(batch.changesSite(in: root))
     }
 
     @Test("a change outside sourceDirectory entirely is not relevant")
@@ -63,12 +59,12 @@ struct InvisiblePublishCoordinatorTests {
         let batch = FileChangeBatch(
             paths: [URL(fileURLWithPath: "/tmp/somewhere-else/file.txt")], needsFullRescan: false
         )
-        #expect(!InvisiblePublishCoordinator.isPublishRelevant(batch, sourceDirectory: root))
+        #expect(!batch.changesSite(in: root))
     }
 
     @Test("a change directly at sourceDirectory's root (no relative component) is relevant")
     func changeAtRootIsRelevant() {
         let batch = FileChangeBatch(paths: [root], needsFullRescan: false)
-        #expect(InvisiblePublishCoordinator.isPublishRelevant(batch, sourceDirectory: root))
+        #expect(batch.changesSite(in: root))
     }
 }

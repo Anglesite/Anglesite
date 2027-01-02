@@ -33,6 +33,7 @@ final class MainWindow {
     private lazy var editor = WindowEditor(page: preview, menu: menu, window: appWindow.id.value) { [weak self] in
         self?.say("The page did not change", $0.summary, .warning)
     }
+    private lazy var team = WindowTeam(window: window)
     private static let engine = ShellModel.engineSource(programFolder: WindowsShell.programFolder)
     private var buttons: [ShellCommand: AppBarButton] = [:]
 
@@ -106,6 +107,9 @@ final class MainWindow {
         settings.onFailure = { [weak self] in self?.say("The page did not change", $0.summary, .warning) }
         settings.chooseFile = { [weak self] in await self?.chooseFile($0) }
         editor.chooseFile = { [weak self] in await self?.chooseFile($0) }
+        team.publish = { [weak self] in self?.perform(.publish) }
+        team.open = { [weak self] route in self?.leavePage { self?.preview.open(route: route) } }
+        team.teamChanged = { [weak self] in self?.state.hasTeam = $0 }
         editor.showFields = { [weak self] in self?.settings.show($0) }
         menu.edit = { [weak self] in self?.editor.perform($0) }
         menu.hasFocus = { [weak self] in self?.preview.keepFocus($0) }
@@ -128,6 +132,7 @@ final class MainWindow {
     private func content() -> Grid {
         let bar = CommandBar()
         bar.defaultLabelPosition = .right
+        bar.content = team.view
         for (command, symbol) in [(ShellCommand.back, Symbol.back), (.forward, .forward), (.reload, .refresh)] {
             let button = button(command.title, symbol)
             button.onClick { [weak self] in self?.perform(command) }
@@ -372,7 +377,9 @@ final class MainWindow {
         window.title = nothing.windowTitle
         show(.init(
             heading: nothing.heading ?? "", text: "Open a site to see it and to work on it.",
-            buttons: [.init(title: ShellCommand.openSite.title) { [weak self] in self?.perform(.openSite) }],
+            buttons: [ShellCommand.openSite, .joinSite].map { command in
+                .init(title: command.title) { [weak self] in self?.perform(command) }
+            },
             recent: RecentSites.select(from: app.recent, limit: 5).filter(\.isValid).map { site in
                 .init(title: site.name) { [weak self] in self?.app.open(site.packageURL, from: self) }
             }))
@@ -407,12 +414,26 @@ final class MainWindow {
             await before?.value
             guard !Task.isCancelled else { return }
             startPreview()
+            if let id = site?.id { startTeam(id, package) }
             for await pages in SitePages.updates(of: package) {
                 show(pages)
                 state.canAddPosts = SiteActions.canAddPosts(to: package.sourceURL)
                 app.log("the list has \(pages.tree.count) entries at the top")
             }
         })
+    }
+
+    /// Gets what teammates publish, when several people edit the site.
+    private func startTeam(_ id: String, _ package: AnglesitePackage) {
+        team.start(
+            siteID: id, package: package, shell: model, isEditing: { [weak self] in self?.editor.isEditingText ?? true },
+            didChange: { [weak self] update in
+                guard let self else { return }
+                app.log("the team changed \(update.paths.count) files")
+                showPageSettings()
+                // The container has the packages of before.
+                if update.packagesChanged, state.isReady { startPreview() }
+            })
     }
 
     private func restore(_ placement: WindowPlacement?) {
@@ -430,6 +451,7 @@ final class MainWindow {
     /// Ends all that runs for the site.
     private func end() {
         editor.stop()
+        team.stop()
         starting?.cancel()
         watching.forEach { $0.cancel() }
         watching = []
@@ -676,7 +698,13 @@ final class MainWindow {
         case .duplicatePage, .deletePage: if let page = state.page { perform(command, on: page) }
         case .showSettings: showsSettings.toggle()
         case .designSettings: Task { await showDesign() }
+        case .publish:
+            Task {
+                await saveChanges()
+                await team.showPublish()
+            }
         case .openSite: Task { await chooseSite() }
+        case .joinSite: Task { await joinSite() }
         case .newWindow: app.open(nil, from: nil)
         case .showInExplorer: if let site { WindowsShell.showInExplorer(site.package.url) }
         case .closeWindow: close()
@@ -731,6 +759,10 @@ final class MainWindow {
             app.log("the folder picker did not open: \(error)", level: .error)
             say("Windows did not show its folders", "Try again.", .error)
         }
+    }
+
+    private func joinSite() async {
+        if let new = await JoinDialog.show(in: window, id: id, register: { [app] in try await app.record($0) }) { app.open(new.packageURL, from: self) }
     }
 
     private func showDesign() async {

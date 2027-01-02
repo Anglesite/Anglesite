@@ -1,7 +1,9 @@
 # Makes a new site from the app's template, for a test of the Windows app.
 #
 #   packaging/windows/make-test-site.ps1 -Output D:\Garden.anglesite -Name 'Garden Club'
-param([Parameter(Mandatory)][string]$Output, [Parameter(Mandatory)][string]$Name)
+#
+# With -SharedCopy D:\shared.git, a team edits the site: that folder takes the place of GitHub.
+param([Parameter(Mandatory)][string]$Output, [Parameter(Mandatory)][string]$Name, [string]$SharedCopy = '')
 $ErrorActionPreference = 'Stop'
 $source = "$Output\Source"
 New-Item -ItemType Directory -Force $Output | Out-Null
@@ -22,4 +24,13 @@ git -C $source init -q -b main
 git -C $source add -A
 git -C $source -c user.name=Test -c user.email=test@example.invalid commit -q -m 'A test site'
 if ($LASTEXITCODE) { throw 'git failed.' }
+if ($SharedCopy) {
+  git clone -q --bare $source $SharedCopy
+  git -C $source remote add origin $SharedCopy
+  git -C $source fetch -q origin
+  if ($LASTEXITCODE) { throw 'git failed.' }
+  New-Item -ItemType Directory -Force "$Output\Config" | Out-Null
+  @{ version = "$(git -C $source rev-parse HEAD)"; open = @{}; author = @{ name = 'Ana'; email = 'ana@example.invalid' } } |
+    ConvertTo-Json | Set-Content -Encoding utf8 "$Output\Config\shared-site.json"
+}
 "Made $Output"

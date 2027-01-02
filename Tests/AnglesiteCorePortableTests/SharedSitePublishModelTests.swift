@@ -1,7 +1,6 @@
 import AnglesiteTestSupport
 import Foundation
 import Testing
-@testable import AnglesiteAppCore
 @testable import AnglesiteCore
 
 /// The publish sheet when a teammate published other text in the same place. What the answers do to a
@@ -69,7 +68,7 @@ struct SharedSitePublishModelTests {
 
     @Test("the chosen text goes in the page, and the publish goes on")
     func choose() async throws {
-        let team = try await Team(), model = SharedSitePublishModel()
+        let team = try await Team(), model = SharedSitePublishModel(fallbackMessage: { _ in "Changed" })
         defer { try? FileManager.default.removeItem(at: team.root) }
         let question = try await ask(model, team)
         #expect(question.ours.text == "June" && question.theirs.text == "April" && question.theirs.author == "Ben")
@@ -83,7 +82,7 @@ struct SharedSitePublishModelTests {
 
     @Test("Edit Text puts the chosen text in the page and publishes nothing")
     func edit() async throws {
-        let team = try await Team(), model = SharedSitePublishModel()
+        let team = try await Team(), model = SharedSitePublishModel(fallbackMessage: { _ in "Changed" })
         defer { try? FileManager.default.removeItem(at: team.root) }
         let question = try await ask(model, team)
         model.choices[question.id] = .ours
@@ -94,7 +93,7 @@ struct SharedSitePublishModelTests {
 
     @Test("a publish that the host can't build says so once, and the toolbar keeps it")
     func notLive() async throws {
-        let team = try await Team(), model = SharedSitePublishModel()
+        let team = try await Team(), model = SharedSitePublishModel(fallbackMessage: { _ in "Changed" })
         defer { try? FileManager.default.removeItem(at: team.root) }
         let report = URL(string: "https://dash.cloudflare.com/x")
         let question = try await ask(model, team, watch: { [source = team.source, config = team.config] in

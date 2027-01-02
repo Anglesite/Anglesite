@@ -134,7 +134,7 @@ final class SiteWindowModel {
     /// doesn't live in iCloud Drive — see `SyncModel.start(package:)`.
     var sync = SyncModel()
     /// What teammates publish, on a site that several people edit.
-    var team = SharedSiteModel()
+    let team = SharedSiteModel.forWindow()
     // Chat is now on both targets and backed by the on-device `FoundationModelAssistant`;
     // the panel UI is target-agnostic.
     /// `nil` until the site resolves in `loadAndStart`. The `didSet` hands a pending input-focus
