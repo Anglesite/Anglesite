@@ -508,6 +508,10 @@ public final class WYSIWYGCanvasController {
         } else {
             result = await transport.sendOp(envelope)
         }
+        if case .rejected(let reason, let message, _) = result {
+            await LogCenter.shared.append(
+                source: "wysiwyg", level: .warn, text: "edit refused: \(reason.rawValue) — \(message ?? "no detail")")
+        }
         if case .applied(let newModel) = result {
             // The page's engine renames its own selection when it gets the answer, but the dev server
             // can reload the page before that (#2831).
@@ -1103,10 +1107,11 @@ public final class WYSIWYGCanvasController {
     }
 
     /// Increase and Decrease List Level: what Tab and Shift-Tab do in the page. Beeps when it can't.
-    public func indentBlock(_ blockId: BlockId, outward: Bool) {
-        guard let page else { return }
+    @discardableResult
+    public func indentBlock(_ blockId: BlockId, outward: Bool) -> Task<Void, Never>? {
+        guard let page else { return nil }
         focusCanvas()
-        Task {
+        return Task {
             let reply = try? await page.call(
                 "return window.__anglesiteWysiwygBlockTyping?.indent(direction, id) ?? false",
                 arguments: ["direction": outward ? "out" : "in", "id": blockId], in: .page)
@@ -1133,12 +1138,13 @@ public final class WYSIWYGCanvasController {
 
     /// Makes `tag` of the text, in the page, where the owner can go on typing in it. The change comes
     /// back as an op of the engine, so it is one ⌘Z step like any other. Beeps when the page can't.
-    public func turnBlock(_ blockId: BlockId, into tag: String) {
+    @discardableResult
+    public func turnBlock(_ blockId: BlockId, into tag: String) -> Task<Void, Never>? {
         let current = textType(of: blockId)
         let tag = WYSIWYGTextType.result(ofChoosing: tag, current: current)
-        guard let page, tag != current else { return }
+        guard let page, tag != current else { return nil }
         focusCanvas()
-        Task {
+        return Task {
             let reply = try? await page.call(
                 "return window.__anglesiteWysiwygBlockTyping?.turnInto(tag, id) ?? false",
                 arguments: ["tag": tag, "id": blockId], in: .page)
@@ -1186,7 +1192,7 @@ public final class WYSIWYGCanvasController {
     public private(set) var textLayout: WYSIWYGTextLayout.State?
     @ObservationIgnored private var textLayoutRevision = -Double.infinity
     /// The last change of the selected text's layout or style (`WYSIWYGTextStyle.swift`).
-    @ObservationIgnored var layoutChange: Task<Void, Never>?
+    @ObservationIgnored public internal(set) var layoutChange: Task<Void, Never>?
 
     /// Takes one `text-layout` message. An older one that comes last is ignored.
     public func updateTextLayout(_ update: WYSIWYGTextLayout.Update) {

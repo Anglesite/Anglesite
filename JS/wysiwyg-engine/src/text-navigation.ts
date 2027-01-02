@@ -9,6 +9,12 @@ import { hasOwnSheet } from "./own-sheet.js";
  *  them. Return on the selected block still edits their text. */
 const CONTROL_TAGS = new Set(["button", "label", "option", "select", "summary", "textarea"]);
 
+/** Command-click follows a link on a Mac, where Control-click is the context menu. Elsewhere it is
+ *  Ctrl-click. */
+function followsLinks(event: MouseEvent): boolean {
+  return event.metaKey || (event.ctrlKey && !navigator.platform.startsWith("Mac"));
+}
+
 /**
  * Lets the owner edit a page's text the way a document works (#2831): one click puts the caret
  * where they clicked, and the arrow keys go from one text block to the next at its edges.
@@ -62,8 +68,8 @@ export class TextNavigation {
     if (event.button !== 0) return;
     this.#pressIsInText = false;
     const active = this.#richText.activeElement;
-    // Command-click follows a link. A browser doesn't follow one in editable text, so end the edit.
-    if (event.metaKey && active && this.#linkIn(active, event)) this.#richText.exit();
+    // A browser doesn't follow a link in editable text, so end the edit.
+    if (followsLinks(event) && active && this.#linkIn(active, event)) this.#richText.exit();
     const target = event.target as Element | null;
     const id = blockIdForElement(target);
     if (id !== null && id === this.#richText.activeBlockId) return this.#selectPressed(id);
@@ -84,7 +90,7 @@ export class TextNavigation {
   /** A click on a link in the text being edited puts the caret in it, and doesn't follow it. */
   #onClick = (event: MouseEvent): void => {
     const active = this.#richText.activeElement;
-    if (active && !event.metaKey && this.#linkIn(active, event)) event.preventDefault();
+    if (active && !followsLinks(event) && this.#linkIn(active, event)) event.preventDefault();
   };
 
   /** Whether `event` is on a link that is in `active`, or that `active` is in. */

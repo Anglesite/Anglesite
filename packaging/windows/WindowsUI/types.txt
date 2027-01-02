@@ -8,11 +8,14 @@ Microsoft.UI.Windowing.OverlappedPresenter
 Microsoft.UI.Xaml.Application
 Microsoft.UI.Xaml.Automation.AutomationProperties
 Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer
+Microsoft.UI.Xaml.Automation.Peers.MenuBarItemAutomationPeer
+Microsoft.UI.Xaml.Automation.Peers.MenuFlyoutItemAutomationPeer
 Microsoft.UI.Xaml.Controls.AppBarButton
 Microsoft.UI.Xaml.Controls.AppBarSeparator
 Microsoft.UI.Xaml.Controls.AppBarToggleButton
 Microsoft.UI.Xaml.Controls.Border
 Microsoft.UI.Xaml.Controls.Button
+Microsoft.UI.Xaml.Controls.CalendarDatePicker
 Microsoft.UI.Xaml.Controls.CheckBox
 Microsoft.UI.Xaml.Controls.ColumnDefinition
 Microsoft.UI.Xaml.Controls.ComboBox
@@ -45,8 +48,11 @@ Microsoft.UI.Xaml.Controls.TabView
 Microsoft.UI.Xaml.Controls.TabViewItem
 Microsoft.UI.Xaml.Controls.TextBlock
 Microsoft.UI.Xaml.Controls.TextBox
+Microsoft.UI.Xaml.Controls.TimePicker
 Microsoft.UI.Xaml.Controls.ToggleMenuFlyoutItem
 Microsoft.UI.Xaml.Controls.ToggleSwitch
+Microsoft.UI.Xaml.Controls.ToolTip
+Microsoft.UI.Xaml.Controls.ToolTipService
 Microsoft.UI.Xaml.Controls.TreeView
 Microsoft.UI.Xaml.Controls.TreeViewItem
 Microsoft.UI.Xaml.Controls.TreeViewNode

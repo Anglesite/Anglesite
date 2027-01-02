@@ -95,6 +95,9 @@ final class UndoBridge<Op: Sendable> {
     /// coordinator's own forwarding property), which `await` it to observe the settled stack
     /// state deterministically.
     private(set) var pendingPerform: Task<Void, Never>?
+    /// The entries that can still be on a stack.
+    private var tokens: [WeakToken] = []
+    private struct WeakToken { weak var token: Token? }
 
     init(
         perform: @escaping Perform,
@@ -118,6 +121,8 @@ final class UndoBridge<Op: Sendable> {
     ) -> Token? {
         guard let undoManager else { return nil }
         let token = Token(op)
+        tokens.removeAll { $0.token == nil }
+        tokens.append(WeakToken(token: token))
         onRegister?(op, token)
         let opensGroup = shouldOpenGroup(undoManager)
         if opensGroup { undoManager.beginUndoGrouping() }
@@ -155,6 +160,12 @@ final class UndoBridge<Op: Sendable> {
         undoManager.setActionName(actionName)
         if opensGroup { undoManager.endUndoGrouping() }
         return token
+    }
+
+    /// Removes all entries of this bridge, and leaves those of others.
+    func removeAll() {
+        for token in tokens.compactMap(\.token) { remove(token) }
+        tokens = []
     }
 
     /// Removes a still-pending entry from whichever stack it's on — a no-op once it has fired.

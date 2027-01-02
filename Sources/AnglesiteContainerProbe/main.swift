@@ -39,7 +39,7 @@ private struct PauseResumeProbeTimeout: Error {}
 //           paused must throw, and a resume-then-stop must succeed cleanly. The decision gate for
 //           the suspend-on-window-close plan.
 //   apply-edit — boots a `LocalContainerSiteRuntime`, drives a real `apply_edit` through
-//           `MCPApplyEditRouter` wired exactly like production (`PreviewModel.editPersister`:
+//           `MCPApplyEditRouter` wired exactly like production (`MCPApplyEditRouter.persister`:
 //           `persistEdit` only invoked when the reply carries a non-nil `commit`), and asserts
 //           both that the reply's `commit` is non-nil (the #718/#1066 regression — the in-guest
 //           `recordEdit` silently returning `undefined` on a missing git identity) and that the
@@ -533,7 +533,7 @@ struct AnglesiteContainerProbe {
     /// The #81 smoke matrix's "case 8" (MCP edit persistence) as an entitled CLI gate rather
     /// than a GUI walkthrough. Boots a real `LocalContainerSiteRuntime` against a throwaway git
     /// repo, drives a real `apply_edit` for its `<h1>` through a real `MCPApplyEditRouter` wired
-    /// exactly like `PreviewModel.editPersister` (`persistEdit` only invoked when the reply's
+    /// exactly like `MCPApplyEditRouter.persister` (`persistEdit` only invoked when the reply's
     /// `commit` is non-nil), and asserts:
     ///   1. the reply is `.applied` with a non-nil `commit` — the #718/#1066 regression was the
     ///      in-guest `recordEdit` silently returning `undefined` on a missing git identity, which
@@ -578,7 +578,7 @@ struct AnglesiteContainerProbe {
             return 1
         }
 
-        // Mirrors `PreviewModel.editPersister(for:)` exactly: `persistEdit` only runs when the
+        // Mirrors `MCPApplyEditRouter.persister(for:)` exactly: `persistEdit` only runs when the
         // reply carries a commit, and any thrown error there downgrades the reply to `.failed`
         // with `commit` cleared — see `MCPApplyEditRouter.apply`'s hook-ordering doc.
         let router = MCPApplyEditRouter(
@@ -616,7 +616,7 @@ struct AnglesiteContainerProbe {
                 "APPLY-EDIT: FAIL — apply_edit applied but returned no commit. This IS the #718/"
                 + "#1066 regression: the in-guest recordEdit silently failed (most likely a "
                 + "missing git identity for its commit-tree call), so production's "
-                + "editPersister never even calls persistEdit and the write never reaches host "
+                + "persister never even calls persistEdit and the write never reaches host "
                 + "Source/.")
             await runtime.stop()
             return 1
@@ -769,7 +769,7 @@ struct AnglesiteContainerProbe {
 
         let pagePath = repo.appendingPathComponent("src/pages/index.astro")
 
-        // Mirrors `PreviewModel.editPersister(for:)` exactly — same wiring `runApplyEdit` uses.
+        // Mirrors `MCPApplyEditRouter.persister(for:)` exactly — same wiring `runApplyEdit` uses.
         let router = MCPApplyEditRouter(
             mcpClient: { await runtime.mcpClient },
             persistEdit: { reply in
