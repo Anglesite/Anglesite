@@ -8,7 +8,7 @@ final class ColorButton {
     let view = Button()
     /// Shows another color while the owner looks for one.
     var preview: (String) -> Void = { _ in }
-    /// Takes the color that the owner has chosen, or `nil` when it is the same as before.
+    /// Takes the color that the owner has chosen, or `nil` when it stays the same.
     var choose: (String?) -> Void = { _ in }
 
     private let swatch = Border()
@@ -60,11 +60,16 @@ final class ColorButton {
                 self?.preview(new)
             }
         }
+        // Escape closes the picker with the color from before.
+        var isCanceled = false
+        picker.previewKeyDown.addHandler { _, args in
+            if args?.key == .escape { isCanceled = true }
+        }
         flyout.content = picker
         flyout.closed.addHandler { [weak self] _, _ in
             ui {
                 guard let self, let chosen else { return }
-                self.choose(chosen == self.color.lowercased() ? nil : chosen)
+                self.choose(isCanceled || chosen == self.color.lowercased() ? nil : chosen)
             }
         }
         try? flyout.showAt(view)

@@ -162,13 +162,13 @@ final class StyleRowView {
         }
         if hasField, field?.isSame(as: row.control, asText: editsText) == true { return }
         guard hasField || field != nil else { return layMenu(isAlone: true) }
-        let hadFocus = field.map { $0.view.focusState != .unfocused } ?? false
+        let (hadFocus, menuHadFocus) = (field.map { $0.view.focusState != .unfocused } ?? false, menu.focusState != .unfocused)
         field = hasField ? makeField() : nil
         line.children.clear()
         if let field { line.children.append(field.view) }
         line.children.append(menu)
         layMenu(isAlone: field == nil)
-        if hadFocus { _ = try? (field?.view ?? menu).focus(.programmatic) }
+        if hadFocus || menuHadFocus { _ = try? (menuHadFocus ? menu : field?.view ?? menu).focus(.programmatic) }
     }
 
     private func layMenu(isAlone: Bool) {
@@ -332,13 +332,10 @@ final class StyleRowView {
             writing = nil
             context.preview(row.id, nil)
             // The page shows an accepted value in a moment, and until then this row still has the old one.
-            guard !isAccepted else {
-                if row.value != before { updateField() }
-                return
-            }
-            isRefused = true
+            if isAccepted, row.value != before { updateField() }
+            isRefused = !isAccepted
             showNote()
-            announce(note.text, from: note)
+            if isRefused { announce(note.text, from: note) }
         }
     }
 }
