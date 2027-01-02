@@ -65,13 +65,9 @@ public final class ElementStyleModel {
     /// Reads the page again. Call it at the start and when ``pageVersion`` changes.
     public func load() async {
         controller.watchStyles(of: blockId)
-        let version = pageVersion
-        let canStyle = await controller.canStyle(blockId: blockId)
-        let page = await controller.stylesOfPage()
-        // The page changed in that time, and both answers are about the old one. The next load has the new ones.
-        guard version == pageVersion else { return }
-        self.canStyle = canStyle
-        if let page { self.page = page }
+        // No answer can mean that the page changes now. Until the next load, both stay as they are.
+        canStyle = await controller.canStyle(blockId: blockId) ?? canStyle ?? false
+        if let page = await controller.stylesOfPage() { self.page = page }
     }
 
     /// Ends the reports that ``load()`` started.
@@ -85,11 +81,15 @@ public final class ElementStyleModel {
         support = found
     }
 
-    /// Gives a property a value in ``condition``.
+    /// Gives a property a value.
     ///
+    /// - Parameters:
+    ///   - property: The name of the property.
+    ///   - value: The value, as CSS has it.
+    ///   - condition: When the element has it. Without one, in ``condition``.
     /// - Returns: `false` when CSS does not accept the value, or when the page did not change.
-    public func set(_ property: String, to value: String) async -> Bool {
-        let condition = condition
+    public func set(_ property: String, to value: String, when condition: StyleCondition? = nil) async -> Bool {
+        let condition = condition ?? self.condition
         if let page = controller.page, await !page.acceptsStyle(property, value) { return false }
         return await change { [controller, blockId] in
             await controller.submitStyle(blockId: blockId, property: property, value: value, when: condition)

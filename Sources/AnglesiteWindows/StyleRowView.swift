@@ -187,15 +187,19 @@ final class StyleRowView {
             box.spinButtonPlacementMode = .compact
             if let minimum = row.property.minimum { box.minimum = minimum }
             try? AutomationProperties.setName(box, title)
-            box.valueChanged.addHandler { [weak self] _, _ in
-                ui {
-                    // An empty field has no number, and the page keeps the one that it has.
-                    guard let self, box.value.isFinite else { return }
-                    let new = StyleControl.format(box.value)
-                    guard new != self.known else { return }
-                    self.known = new
-                    self.commit(self.row.value(typed: new))
-                }
+            let send: @MainActor (Double) -> Void = { [weak self] number in
+                // An empty field has no number, and the page keeps the one that it has.
+                guard let self, number.isFinite else { return }
+                let new = StyleControl.format(number)
+                guard new != known else { return }
+                known = new
+                commit(row.value(typed: new))
+            }
+            box.valueChanged.addHandler { _, _ in ui { send(box.value) } }
+            // The box takes what the owner typed only when they leave it.
+            sendText = {
+                guard let typed = Double(box.text.replacingOccurrences(of: ",", with: ".")) else { return }
+                send(max(typed, box.minimum))
             }
             return .number(box)
         case .color(let css) where !editsText && ColorButton.canShow(css):
@@ -301,6 +305,12 @@ final class StyleRowView {
 
     // MARK: Changes
 
+    /// Sends the words that the owner has just typed, also those of the parts.
+    func send() {
+        sendText()
+        for part in partRows { part.send() }
+    }
+
     /// Waits until the page has all changes, also the words that the owner has just typed.
     func save() async {
         sendText()
@@ -312,6 +322,7 @@ final class StyleRowView {
     private func commit(_ value: String) {
         next = value
         guard !isWriting else { return }
+        let before = row.value
         writing = Task {
             var isAccepted = true
             while let value = next {
@@ -321,7 +332,10 @@ final class StyleRowView {
             writing = nil
             context.preview(row.id, nil)
             // The page shows an accepted value in a moment, and until then this row still has the old one.
-            guard !isAccepted else { return }
+            guard !isAccepted else {
+                if row.value != before { updateField() }
+                return
+            }
             isRefused = true
             showNote()
             announce(note.text, from: note)
