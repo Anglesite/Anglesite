@@ -5,7 +5,8 @@
 #
 # <derived-data>: the -derivedDataPath of `xcodebuild` builds of the Anglesite and AnglesiteMobile
 #   schemes. Each must be a complete build from nothing: a text that no file of the build has is
-#   taken out of the catalog, or marked as stale when it has translations.
+#   taken out of the catalog, or marked as stale when it has translations. What only another build
+#   has, such as a Release build, scripts/open-string-catalog-pr.py puts back.
 # <out>: an empty or new folder. It gets the new catalogs, each with its path in the repository, and
 #   `commit`, the commit that was built. The checkout stays as it is.
 #

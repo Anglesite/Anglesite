@@ -1014,7 +1014,12 @@ Feature pull requests don't change the `Localizable.xcstrings` files
 2. **On a GitHub runner,** `scripts/open-string-catalog-pr.py` commits the two
    files to the branch `automation/string-catalogs`, opens a pull request, starts
    CI, and merges when CI passes. Each night uses the same branch, so there is
-   never more than one.
+   never more than one. It first puts back each text that the code of the app
+   still has, because the nightly is a Debug build.
+
+**A new text that only a Release build has** (`#if !DEBUG`, or the `#else` of an
+`#if DEBUG`) is not collected. Give it to a constant outside the `#if`, such as
+`String(localized: "…")`, and use the constant inside.
 
 **To hold it:** add the label "🚫 Blocked", or make it a draft.
 

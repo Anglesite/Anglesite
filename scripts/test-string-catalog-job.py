@@ -37,7 +37,7 @@ def catalog(**strings):
 def write(folder, path, content):
     file = Path(folder) / path
     file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(content if isinstance(content, str) else json.dumps(content, indent=2) + "\n", encoding="utf-8")
+    file.write_text(content if isinstance(content, str) else job.xcode_json(content), encoding="utf-8")
 
 
 def git(folder, *args):
@@ -59,6 +59,43 @@ class CompareTests(unittest.TestCase):
         changed = json.loads(json.dumps(GERMAN).replace("Hallo", "Tag"))
         for after in (catalog(), catalog(Hello={}), catalog(Hello=changed)):
             self.assertEqual(len(job.compare(catalog(Hello=GERMAN), after)[2]), 1, after)
+
+
+class PutBackTests(unittest.TestCase):
+    CODE = """
+        // Text("Comment")
+        #else
+        Text("Only in a release")
+        Text("\\(name) of “\\(list.joined(separator: ", "))”, 100%")
+        let other = "With \\"quotes\\""
+    """
+
+    def test_texts_that_the_code_still_has_come_back_where_they_were(self):
+        old = catalog(**{"First": {}, "Only in a release": GERMAN, "Comment": {}, "%@ of “%@”, 100%%": ENGLISH,
+                         "Last": {}, 'With "quotes"': {}, "Gone": {}})
+        new = catalog(**{"First": {}, "New": {}, "Last": {}})
+        with tempfile.TemporaryDirectory() as folder:
+            write(folder, "Sources/App/Views/Home.swift", self.CODE)
+            job.put_back(old, new, job.app_code(Path(folder, "Sources/App/Localizable.xcstrings")))
+        self.assertEqual(list(new["strings"]), [
+            "First", "Only in a release", "%@ of “%@”, 100%%", "New", "Last", 'With "quotes"'])
+        self.assertEqual(new["strings"]["Only in a release"], GERMAN)
+
+    def test_a_text_is_not_stale_when_the_code_has_it(self):
+        stale = {"extractionState": "stale", **GERMAN}
+        new = catalog(**{"Only in a release": stale, "Gone": stale})
+        job.put_back(catalog(**{"Only in a release": GERMAN, "Gone": GERMAN}), new, self.CODE)
+        self.assertEqual(new["strings"], {"Gone": stale, "Only in a release": GERMAN})
+
+    def test_the_first_text_comes_back_first(self):
+        new = catalog(Last={})
+        job.put_back(catalog(**{"Only in a release": {}, "Last": {}}), new, self.CODE)
+        self.assertEqual(list(new["strings"]), ["Only in a release", "Last"])
+
+    def test_the_catalogs_of_the_repository_are_written_as_they_are(self):
+        for path in job.CATALOGS:
+            text = (HERE.parent / path).read_text(encoding="utf-8")
+            self.assertTrue(job.xcode_json(json.loads(text)) == text, path)
 
 
 class FakeGitHub:
@@ -111,6 +148,12 @@ class PullRequestTests(unittest.TestCase):
         return printed.getvalue()
 
     def test_nothing_new(self):
+        hub = FakeGitHub()
+        self.assertIn("have all texts already", self.run_job(hub))
+        self.assertEqual(hub.writes, [])
+
+    def test_a_new_comment_alone_is_not_a_pull_request(self):
+        write(self.out, MAC, catalog(Hello={"comment": "A greeting.", **GERMAN}))
         hub = FakeGitHub()
         self.assertIn("have all texts already", self.run_job(hub))
         self.assertEqual(hub.writes, [])

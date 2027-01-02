@@ -7,8 +7,11 @@ The last job of .github/workflows/macos-selfhosted-nightly.yml runs this in a ch
 GH_TOKEN. <folder> is what scripts/sync-string-catalogs.sh wrote on the Mac: the new catalogs, each
 with its path in the repository, and `commit`, the commit that was built.
 
-It opens no pull request when nothing changed, or when a catalog changed on `main` after the build:
-then the next night has both. It always uses the same branch, so there is never more than one.
+It opens no pull request when no text is new or gone, or when a catalog changed on `main` after the
+build: then the next night has both. It always uses the same branch, so there is never more than one.
+
+The nightly makes a Debug build. So a text that only other builds have, such as one in the `#else` of
+an `#if DEBUG`, is gone in what the Mac made. `put_back` keeps it when the code still has it.
 
 GitHub holds back the `pull_request` runs of a branch that a workflow pushed, and it does not count
 the checks of a run that a workflow started. So this starts CI itself, waits for it, and reports the
@@ -16,7 +19,7 @@ result as a commit status, as scripts/merge-dependabot-prs.py does for Dependabo
 """
 import importlib.util
 import json
-import shutil
+import re
 import subprocess
 import sys
 import time
@@ -50,6 +53,48 @@ def compare(before, after):
     wrong += [f"{json.dumps(key, ensure_ascii=False)} was removed with its translations" for key in removed
               if set(old[key].get("localizations", {})) - {before["sourceLanguage"]}]
     return added, removed, wrong
+
+
+def app_code(catalog):
+    """The Swift code of the app that has this catalog, without the lines that are comments."""
+    files = sorted(Path(catalog).parent.rglob("*.swift"))
+    return "\n".join(re.sub(r"(?m)^[ \t]*//.*$", "", file.read_text(encoding="utf-8")) for file in files)
+
+
+def in_code(key, code):
+    """True when the code has the text as a string literal. An interpolation can be any expression."""
+    literal = json.dumps(key, ensure_ascii=False)[1:-1]
+    if "%" not in literal:
+        return f'"{literal}"' in code
+    parts = re.split(r"%(?:\d+\$)?(?:@|[a-z]+)", literal.replace("%%", "\0"))
+    return re.search('"' + r"\\\(.+?\)".join(re.escape(part.replace("\0", "%")) for part in parts) + '"', code) is not None
+
+
+def put_back(before, after, code):
+    """Puts the entries of `before` that the code still has back in `after`, where they were."""
+    old, new = before["strings"], after["strings"]
+    gone = {key for key in old if (key not in new or is_stale(new[key])) and not is_stale(old[key]) and in_code(key, code)}
+    if not gone:
+        return
+    strings = {key: entry for key, entry in new.items() if key not in gone}
+    order, previous, following = list(strings), None, {}
+    for key in old:
+        if key in gone:
+            following.setdefault(previous, []).append(key)
+        elif key in strings:
+            previous = key
+    after["strings"] = {key: {**old, **strings}[key]
+                        for place in [None, *order] for key in ([] if place is None else [place]) + following.get(place, [])}
+
+
+def is_stale(entry):
+    return entry.get("extractionState") == "stale"
+
+
+def xcode_json(catalog):
+    """The catalog as Xcode writes it, with the last newline that the repository wants."""
+    text = json.dumps(catalog, ensure_ascii=False, indent=2, separators=(",", " : "))
+    return re.sub(r"(?m)^( *)(.* : )\{\}", r"\1\2{\n\n\1}", text) + "\n"
 
 
 def translations(entry):
@@ -116,14 +161,18 @@ def main(repo, folder):
 
     changes, wrong = {}, []
     for path in CATALOGS:
-        with open(path, encoding="utf-8") as f, open(folder / path, encoding="utf-8") as g:
-            added, removed, problems = compare(json.load(f), json.load(g))
+        before = json.loads(Path(path).read_text(encoding="utf-8"))
+        after = json.loads((folder / path).read_text(encoding="utf-8"))
+        put_back(before, after, app_code(path))
+        added, removed, problems = compare(before, after)
         wrong += [f"{path}: {problem}" for problem in problems]
         changes[path] = (added, removed)
-        shutil.copyfile(folder / path, path)
+        Path(path).write_text(xcode_json(after), encoding="utf-8")
     if wrong:
         sys.exit("::error::The Mac changed translations, so nothing is committed: " + "; ".join(wrong[:10]))
-    if not git("diff", "--name-only", "--", *CATALOGS):
+    # Not for a comment alone: a text that two places use has the comment of one of them, and which one
+    # can be different each night.
+    if not any(added or removed for added, removed in changes.values()):
         print("The catalogs have all texts already.")
         return
 
