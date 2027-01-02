@@ -1,0 +1,17 @@
+# A trial: can a workflow open a pull request here? It asks for one from a branch that is not there,
+# so nothing opens. Never merge this branch.
+name: Trial, pull request by a workflow
+on:
+  push:
+    branches: [claude/trial-actions-pr]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  ask:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/pulls" -f title=trial -f head=no-such-branch -f base=main || true
