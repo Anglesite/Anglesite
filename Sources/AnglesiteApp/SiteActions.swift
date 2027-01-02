@@ -563,8 +563,35 @@ enum SiteActions {
     /// owner stops the import.
     typealias PageQuestion = @MainActor (_ exports: [(channel: WXRChannel, entries: [WXREntry])]) async throws -> PageChoice
 
+    /// What an import is about to do, before anything is written.
+    struct ImportReview: Sendable {
+        /// The name that the new site gets.
+        let siteName: String
+        let outline: ImportOutline
+        let catalog: ThemeCatalog
+        /// The themes to choose from, and the one that is chosen at first.
+        let themes: [Theme]
+        let themeID: String
+        let templateURL: URL
+    }
+
+    /// Shows the review to the owner and gets the look of the new site. Throws `CancellationError` when the
+    /// owner stops the import.
+    typealias ReviewQuestion = @MainActor (_ review: ImportReview) async throws -> ThemeChoice
+
+    /// The content of an old website, ready for a new site.
+    private struct ImportContent: Sendable {
+        var siteName: String
+        /// The address of the old website.
+        var siteURL: String
+        var resolved: ResolvedContent
+        var menu: ImportedMenu?
+        var pages = PageChoice()
+        var outline: ImportOutline
+    }
+
     /// Parses WXR (WordPress export) files of one website, scaffolds a fresh site for their content, and
-    /// writes the imported posts/pages into it (#1636). Panel-free core — `importWXR(from:question:)` below
+    /// writes the imported posts/pages into it (#1636). Panel-free core — `importWXR(from:question:review:)` below
     /// reads the files and calls this, mirroring `importDirectory`/`importPackage`'s existing split so
     /// the actual import logic is unit-testable without driving AppKit.
     ///
@@ -572,6 +599,7 @@ enum SiteActions {
     ///   - files: The `.xml` export files. Squarespace puts one blog in a file, so a site can need two.
     ///   - context: A scaffolding context (`resolveScaffoldingContext()`).
     ///   - question: Asks the owner which pages to leave out.
+    ///   - review: Shows the owner what comes and what stays behind. Without it, the site gets the default theme.
     ///   - converter: Converts each entry's HTML body to Markdown (production:
     ///     `OffscreenHTMLConverter`).
     ///   - assetDownloader: Fetches the images and files referenced in imported content.
@@ -593,7 +621,7 @@ enum SiteActions {
     ///   failed import would leave a mysterious, contentless site in the launcher.
     static func importWXR(
         files: [WXRFile], context: ScaffoldingContext, question: PageQuestion = { _ in PageChoice() },
-        converter: any ImportHTMLConverter,
+        review: ReviewQuestion? = nil, converter: any ImportHTMLConverter,
         assetDownloader: WXRAssetDownloader = WXRAssetDownloader(),
         commitGit: @escaping @Sendable (_ sourceDirectory: URL) async throws -> Void = { sourceDirectory in
             try await RepoBootstrap.live().commitAll(source: sourceDirectory)
@@ -615,78 +643,107 @@ enum SiteActions {
                 from: exports, leavingOut: Set(choice.leavingOut.map(\.id)), convert: converter)
             let menu = exports.lazy.compactMap { ImportedMenu(channel: $0.channel, entries: $0.entries) }.first
 
-            var draft = NewSiteDraft(siteType: .blog,
-                                     name: Self.candidateSiteName(channel: exports.first?.channel, fileName: fileName,
-                                                                  isNameTaken: context.isNameTaken))
-            draft.themeID = context.catalog.defaultThemeID(for: .blog)
-
-            var completedSiteID: String?
-            for await step in context.scaffolder.scaffold(draft) {
-                if case .failed(let stepName, let problem, let detail) = step {
-                    throw ScaffoldFailure(step: stepName, problem: problem, detail: detail)
-                }
-                if case .done(let id) = step { completedSiteID = id }
-            }
-            guard let siteID = completedSiteID,
-                  let site = await siteStore.sites.first(where: { $0.id == siteID })
-            else {
-                throw ScaffoldFailure(
-                    step: "registering", problem: .couldNotAddToList,
-                    detail: "The scaffold pipeline ended without a registered site.")
-            }
-
-            // From here on, a package has been scaffolded and registered — any further failure
-            // must clean up the orphan (recents entry + package directory) before rethrowing,
-            // mirroring `importDirectory`'s catch block below. `Data(contentsOf:)`'s caller
-            // already moved that read off the main actor; `ImportTransform.run` does its own
-            // per-item file I/O for potentially hundreds of posts, so it's detached here too —
-            // same reasoning as `importDirectory`'s `Task.detached` around `PackageTransfer`.
-            do {
-                let assetsDirectory = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("wxr-import-\(UUID().uuidString)", isDirectory: true)
-                defer { try? FileManager.default.removeItem(at: assetsDirectory) }
-                let images = await assetDownloader.download(urls: items.flatMap(\.images), into: assetsDirectory)
-                let linkedFiles = await assetDownloader.download(
-                    urls: items.flatMap(\.files).filter(ImportedFile.canComeOver), kind: .fileNotCopied, into: assetsDirectory)
-                let siteURL = exports.lazy.compactMap(\.channel.link).first ?? ""
-
-                let resolved = ResolvedContent(items: items, homepage: nil, skippedURLs: [], problems: extractionProblems)
-                let sourceDirectory = site.sourceDirectory
-                let configDirectory = site.configDirectory
-                let templateURL = context.templateURL
-                let report = try await Task.detached {
-                    var report = try ImportTransform.run(
-                        resolved: resolved, assets: images.assets + linkedFiles.assets, assetsDirectory: assetsDirectory,
-                        siteURL: siteURL, downloadProblems: images.problems + linkedFiles.problems,
-                        sourceDirectory: sourceDirectory, configDirectory: configDirectory,
-                        now: now, onStep: { _ in })
-                    // The lists for the post types that came with the import.
-                    try SitePageSets.addNeeded(sourceDirectory: sourceDirectory, templateDirectory: templateURL)
-                    // The old site's menu, which can have links to those lists.
-                    if let menu {
-                        menu.install(
-                            for: resolved, now: now, sourceDirectory: sourceDirectory, templateDirectory: templateURL,
-                            report: &report)
-                    }
-                    if !choice.leavingOut.isEmpty { report.switchedOffPagesLeftOut = choice.leavingOut.map(\.title) }
-                    if choice.isUnknown { report.switchedOffPagesUnknown = true }
-                    try report.save(to: configDirectory)
-                    return report
-                }.value
-
-                try await commitGit(site.sourceDirectory)
-                return (site, report)
-            } catch {
-                try? await siteStore.remove(id: site.id)
-                try? FileManager.default.removeItem(at: site.packageURL)
-                throw error
-            }
+            let resolved = ResolvedContent(items: items, homepage: nil, skippedURLs: [], problems: extractionProblems)
+            let content = ImportContent(
+                siteName: Self.candidateSiteName(channel: exports.first?.channel, fileName: fileName, isNameTaken: context.isNameTaken),
+                siteURL: exports.lazy.compactMap(\.channel.link).first ?? "", resolved: resolved, menu: menu, pages: choice,
+                outline: await Task.detached { [exports] in
+                    var outline = ImportOutline(
+                        exports: exports, content: resolved, hasMenu: menu != nil, leavingOut: choice.leavingOut, now: now)
+                    outline.switchedOffPagesUnknown = choice.isUnknown
+                    return outline
+                }.value)
+            let theme = try await chooseTheme(for: content, context: context, review: review)
+            return try await build(
+                content, theme: theme, context: context, assetDownloader: assetDownloader, commitGit: commitGit, now: now, siteStore: siteStore)
         } catch let error as WXRImportError {
             throw error
         } catch let error as CancellationError {
             throw error
         } catch {
             throw WXRImportError(fileName: fileName, underlying: error)
+        }
+    }
+
+    /// Shows the review. A ready-made design has pages of its own, so the only one here is the default,
+    /// which is a design for posts.
+    private static func chooseTheme(for content: ImportContent, context: ScaffoldingContext, review: ReviewQuestion?) async throws -> ThemeChoice {
+        let themeID = context.catalog.defaultThemeID(for: .blog)
+        guard let review else { return ThemeChoice(id: themeID) }
+        return try await review(ImportReview(
+            siteName: content.siteName, outline: content.outline, catalog: context.catalog,
+            themes: context.catalog.offered.filter { $0.category == nil || $0.id == themeID }, themeID: themeID,
+            templateURL: context.templateURL))
+    }
+
+    /// Makes the new site and writes the content into it.
+    private static func build(
+        _ content: ImportContent, theme: ThemeChoice, context: ScaffoldingContext, assetDownloader: WXRAssetDownloader,
+        commitGit: @Sendable (_ sourceDirectory: URL) async throws -> Void, now: Date, siteStore: SiteStore
+    ) async throws -> (site: SiteStore.Site, report: ImportReport) {
+        var draft = NewSiteDraft(siteType: .blog, name: content.siteName)
+        draft.themeID = theme.id
+        draft.themeColors = theme.colors
+
+        var completedSiteID: String?
+        for await step in context.scaffolder.scaffold(draft) {
+            if case .failed(let stepName, let problem, let detail) = step {
+                throw ScaffoldFailure(step: stepName, problem: problem, detail: detail)
+            }
+            if case .done(let id) = step { completedSiteID = id }
+        }
+        guard let siteID = completedSiteID,
+              let site = await siteStore.sites.first(where: { $0.id == siteID })
+        else {
+            throw ScaffoldFailure(
+                step: "registering", problem: .couldNotAddToList,
+                detail: "The scaffold pipeline ended without a registered site.")
+        }
+
+        // From here on, a package has been scaffolded and registered — any further failure
+        // must clean up the orphan (recents entry + package directory) before rethrowing,
+        // mirroring `importDirectory`'s catch block below. `Data(contentsOf:)`'s caller
+        // already moved that read off the main actor; `ImportTransform.run` does its own
+        // per-item file I/O for potentially hundreds of posts, so it's detached here too —
+        // same reasoning as `importDirectory`'s `Task.detached` around `PackageTransfer`.
+        do {
+            let assetsDirectory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("wxr-import-\(UUID().uuidString)", isDirectory: true)
+            defer { try? FileManager.default.removeItem(at: assetsDirectory) }
+            let items = content.resolved.items
+            let images = await assetDownloader.download(urls: items.flatMap(\.images), into: assetsDirectory)
+            let linkedFiles = await assetDownloader.download(
+                urls: items.flatMap(\.files).filter(ImportedFile.canComeOver), kind: .fileNotCopied, into: assetsDirectory)
+
+            let sourceDirectory = site.sourceDirectory
+            let configDirectory = site.configDirectory
+            let templateURL = context.templateURL
+            let report = try await Task.detached {
+                var report = try ImportTransform.run(
+                    resolved: content.resolved, assets: images.assets + linkedFiles.assets, assetsDirectory: assetsDirectory,
+                    siteURL: content.siteURL, downloadProblems: images.problems + linkedFiles.problems,
+                    sourceDirectory: sourceDirectory, configDirectory: configDirectory,
+                    now: now, onStep: { _ in })
+                // The lists for the post types that came with the import.
+                try SitePageSets.addNeeded(sourceDirectory: sourceDirectory, templateDirectory: templateURL)
+                // The old site's menu, which can have links to those lists.
+                if let menu = content.menu {
+                    menu.install(
+                        for: content.resolved, now: now, sourceDirectory: sourceDirectory, templateDirectory: templateURL,
+                        report: &report)
+                }
+                if !content.pages.leavingOut.isEmpty { report.switchedOffPagesLeftOut = content.pages.leavingOut.map(\.title) }
+                if content.pages.isUnknown { report.switchedOffPagesUnknown = true }
+                try report.save(to: configDirectory)
+                return report
+            }.value
+
+            try await commitGit(site.sourceDirectory)
+            return (site, report)
+        } catch {
+            try? await siteStore.remove(id: site.id)
+            try? FileManager.default.removeItem(at: site.packageURL)
+            throw error
         }
     }
 
@@ -733,14 +790,23 @@ enum SiteActions {
         return panel.runModal() == .OK ? panel.urls : []
     }
 
+    /// The search in the theme chooser of a site that doesn't exist yet.
+    static func themeSearch(catalog: ThemeCatalog, templateURL: URL) -> ThemeSearch {
+        ThemeSearch.onThisMac(
+            catalog: catalog, siteID: "new-site", siteDirectory: templateURL,
+            copyLogo: ThemeLogoFile.copy(of:),
+            log: { await LogCenter.shared.append(source: "themes", level: .warn, text: $0) })
+    }
+
     /// Resolves a scaffolding context and imports the chosen files, for the Import Website window.
     /// - Parameters:
     ///   - urls: The `.xml` files.
     ///   - question: Asks the owner which pages to leave out.
+    ///   - review: Shows the owner what comes and what stays behind, and asks for the look.
     /// - Returns: the newly created site, or `nil` if the user cancelled a MAS sites-root access grant.
     /// - Throws: `WXRImportError` if the template is missing, the theme catalog fails to load,
-    ///   or parsing/scaffolding/writing the import fails, and `CancellationError` from `question`.
-    static func importWXR(from urls: [URL], question: PageQuestion) async throws -> SiteStore.Site? {
+    ///   or parsing/scaffolding/writing the import fails, and `CancellationError` from a question.
+    static func importWXR(from urls: [URL], question: PageQuestion, review: @escaping ReviewQuestion) async throws -> SiteStore.Site? {
         guard let url = urls.first else { return nil }
 
         // `onFailure` distinguishes a real setup problem (template missing, catalog load failed —
@@ -771,7 +837,8 @@ enum SiteActions {
             let files = try await Task.detached {
                 try urls.map { WXRFile(name: $0.lastPathComponent, data: try Data(contentsOf: $0)) }
             }.value
-            let (site, report) = try await importWXR(files: files, context: context, question: question, converter: OffscreenHTMLConverter())
+            let (site, report) = try await importWXR(
+                files: files, context: context, question: question, review: review, converter: OffscreenHTMLConverter())
             presentImportSummaryAlert(for: report)
             return site
         } catch let error as WXRImportError {

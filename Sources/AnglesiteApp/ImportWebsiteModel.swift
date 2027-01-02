@@ -3,7 +3,8 @@ import Foundation
 import Observation
 
 /// The steps of the Import Website window (#1615): the address of the old website, the steps for its
-/// export file, a question about pages that are switched off, and the import.
+/// export file, a question about pages that are switched off, what comes and what stays behind, a look, and the
+/// import. Nothing is made before the last step.
 @MainActor
 @Observable
 final class ImportWebsiteModel {
@@ -11,10 +12,12 @@ final class ImportWebsiteModel {
         case address
         case file
         case pages([SwitchedOffPage])
+        case summary
+        case look
         case importing
     }
 
-    typealias ImportFiles = @MainActor ([URL], SiteActions.PageQuestion) async throws -> SiteStore.Site?
+    typealias ImportFiles = @MainActor ([URL], SiteActions.PageQuestion, @escaping SiteActions.ReviewQuestion) async throws -> SiteStore.Site?
 
     private(set) var step: Step = .address
     /// What the owner types.
@@ -28,9 +31,15 @@ final class ImportWebsiteModel {
     /// hidden on the old site stays hidden.
     var wantedPages: Set<SwitchedOffPage.ID> = []
 
+    /// What the import is about to do, from the summary on.
+    private(set) var review: SiteActions.ImportReview?
+    private(set) var themeSearch = ThemeSearch()
+    var themeChoice: ThemeChoice?
+
     private let find: @Sendable (String) async throws -> OldWebsite
     private let publicPaths: @Sendable (OldWebsite) async -> Set<String>?
     private let importFiles: ImportFiles
+    private let makeThemeSearch: @MainActor (SiteActions.ImportReview) -> ThemeSearch
     private var answer: CheckedContinuation<Void, any Error>?
     /// The search for the host that runs now. The result of an earlier one has no effect.
     private var search: Task<OldWebsite, any Error>?
@@ -38,11 +47,13 @@ final class ImportWebsiteModel {
     init(
         find: (@Sendable (String) async throws -> OldWebsite)? = nil,
         publicPaths: (@Sendable (OldWebsite) async -> Set<String>?)? = nil,
-        importFiles: ImportFiles? = nil
+        importFiles: ImportFiles? = nil,
+        makeThemeSearch: (@MainActor (SiteActions.ImportReview) -> ThemeSearch)? = nil
     ) {
         self.find = find ?? { try await OldWebsite.find($0) }
         self.publicPaths = publicPaths ?? { await $0.publicPaths() }
-        self.importFiles = importFiles ?? { try await SiteActions.importWXR(from: $0, question: $1) }
+        self.importFiles = importFiles ?? { try await SiteActions.importWXR(from: $0, question: $1, review: $2) }
+        self.makeThemeSearch = makeThemeSearch ?? { SiteActions.themeSearch(catalog: $0.catalog, templateURL: $0.templateURL) }
     }
 
     /// Whether the window can close without a loss.
@@ -86,7 +97,7 @@ final class ImportWebsiteModel {
     /// Stops what waits for the owner or for the old website when the window closes.
     func close() {
         stopLooking()
-        answerPages(goOn: false)
+        answer(goOn: false)
     }
 
     private func stopLooking() {
@@ -96,12 +107,14 @@ final class ImportWebsiteModel {
 
     /// Imports the files that the owner chose.
     /// - Returns: The new site, or `nil` when the owner stopped.
-    /// - Throws: What ``SiteActions/importWXR(from:question:)`` throws. The window then shows the steps again.
+    /// - Throws: What ``SiteActions/importWXR(from:question:review:)`` throws. The window then shows the steps again.
     func importSite(from files: [URL]) async throws -> SiteStore.Site? {
         guard !files.isEmpty, step == .file else { return nil }
         step = .importing
+        defer { review = nil }
         do {
-            let site = try await importFiles(files) { try await self.askAboutPages(of: $0) }
+            let site = try await importFiles(
+                files, { try await self.askAboutPages(of: $0) }, { try await self.show($0) })
             step = site == nil ? .file : .address
             return site
         } catch {
@@ -129,13 +142,36 @@ final class ImportWebsiteModel {
         guard !pages.isEmpty else { return .init() }
         wantedPages = []
         step = .pages(pages)
-        try await withCheckedThrowingContinuation { answer = $0 }
-        step = .importing
+        try await waitForAnswer()
         return .init(leavingOut: pages.filter { !wantedPages.contains($0.id) })
     }
 
-    /// The owner's answer about the pages, or `false` to stop the import.
-    func answerPages(goOn: Bool) {
+    /// Shows what comes and what stays behind, and then the looks for the new site.
+    private func show(_ review: SiteActions.ImportReview) async throws -> ThemeChoice {
+        self.review = review
+        themeSearch = makeThemeSearch(review)
+        let first = ThemeChoice(id: review.themeID)
+        themeChoice = first
+        step = .summary
+        try await waitForAnswer()
+        return themeChoice ?? first
+    }
+
+    private func waitForAnswer() async throws {
+        try await withCheckedThrowingContinuation { answer = $0 }
+        step = .importing
+    }
+
+    func showLooks() {
+        if step == .summary { step = .look }
+    }
+
+    func showSummary() {
+        if step == .look { step = .summary }
+    }
+
+    /// The owner goes on from the question about the pages or from the looks, or stops the import.
+    func answer(goOn: Bool) {
         answer?.resume(with: goOn ? .success(()) : .failure(CancellationError()))
         answer = nil
     }

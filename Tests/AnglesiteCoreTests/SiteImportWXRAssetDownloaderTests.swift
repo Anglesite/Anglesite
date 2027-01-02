@@ -96,6 +96,26 @@ struct SiteImportWXRAssetDownloaderTests {
         }
     }
 
+    @Test func aPictureWithAnOldAddressComesOverASecureConnection() async throws {
+        StubURLProtocol.responses = ["https://example.com/old.jpg": (200, Data("X".utf8))]
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let result = await WXRAssetDownloader(session: makeSession()).download(urls: ["http://example.com/old.jpg"], into: dir)
+        // The text still has the old address, so that is what the new site looks for.
+        #expect(result.assets.map(\.sourceURL) == ["http://example.com/old.jpg"])
+    }
+
+    @Test func theLimitIsForAllFilesTogether() async throws {
+        let urls = (1...20).map { "https://example.com/\($0).jpg" }
+        StubURLProtocol.responses = Dictionary(uniqueKeysWithValues: urls.map { ($0, (200, Data(count: 100))) })
+        let dir = try tempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let result = await WXRAssetDownloader(session: makeSession()).download(urls: urls, into: dir, limit: 500)
+        // The downloads that run when the limit is reached still end.
+        #expect((5...8).contains(result.assets.count))
+        #expect(result.assets.count + result.problems.count == 20)
+    }
+
     @Test func publicIPLiteralIsAllowedThrough() async throws {
         StubURLProtocol.responses = ["http://93.184.216.34/x.jpg": (200, Data("X".utf8))]
         let dir = try tempDir()

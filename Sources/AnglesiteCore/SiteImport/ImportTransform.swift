@@ -153,6 +153,7 @@ public enum ImportTransform {
         sourceDirectory: URL, configDirectory: URL,
         now: Date, onStep: @Sendable (ImportStep) -> Void
     ) throws -> ImportReport {
+        let assetSnapshot = assetSnapshot.indexed()
         onStep(.classifying(itemCount: resolved.items.count))
         let all = ContentClassifier.classify(resolved, now: now)
         let classified = all.filter { !$0.isLeftOut }
@@ -195,7 +196,7 @@ public enum ImportTransform {
     }
 
     /// What the import summary calls an item: its title, or its old address without one.
-    private static func name(of classified: ClassifiedItem) -> String {
+    static func name(of classified: ClassifiedItem) -> String {
         let title = classified.item.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return title.isEmpty ? classified.item.sourceURL : title
     }
