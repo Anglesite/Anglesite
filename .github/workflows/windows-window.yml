@@ -407,7 +407,7 @@ jobs:
 
             # Both change the same text, and Publish asks which one to take.
             Publish-Teammate 'about' 'Ben came back.'
-            Press-Keys '^+p^+p' # two times, as a double-click does
+            Press-Keys '^+(pp)' # two times, as a double-click does
             Focus-Item 'What did you change?'
             Save-Picture "$env:RUNNER_TEMP\21-publish.png"
             Press-Keys 'A new text about us{ENTER}'
