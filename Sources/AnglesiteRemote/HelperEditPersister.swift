@@ -95,7 +95,7 @@ public actor HelperEditPersister {
             var isSetAside = false
             if case .setAside(let paths, _)? = error as? SiteRuntimePersistenceError {
                 isSetAside = true
-                await copyFromHost(paths)
+                await copyFromHost(paths, lastSaved: commit)
             }
             return Self.errorResponse(
                 replacing: reply,
@@ -107,11 +107,11 @@ public actor HelperEditPersister {
 
     /// Puts the host's versions of `paths` into the guest. Best effort: a failure is logged, and
     /// leaves the guest with an older version, which the next edit is then refused for again.
-    private func copyFromHost(_ paths: [String]) async {
+    private func copyFromHost(_ paths: [String], lastSaved: String) async {
         let control = self.control, siteID = self.siteID, onLog = self.onLog
         do {
             let outcome = try await HostSourceSync.run(
-                paths: paths.sorted(), sourceDirectory: sourceDirectory, lastSynced: [:]
+                paths: paths.sorted(), sourceDirectory: sourceDirectory, lastSynced: [:], lastSaved: lastSaved
             ) { argv in
                 try await control.exec(
                     siteID: siteID, argv: argv, environment: [:],

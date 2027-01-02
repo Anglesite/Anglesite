@@ -1,3 +1,4 @@
+import AnglesiteBridgeCore
 import AnglesiteCore
 import Foundation
 
@@ -16,6 +17,9 @@ public final class SiteActions {
 
     /// Shows a step of Undo or Redo that failed.
     public var onFailure: (OwnerFailure) -> Void = { _ in }
+
+    /// The changes that have no step in Undo yet.
+    public let running = RunningChanges()
 
     private let source: URL
     private let creation: ContentCreationWorkflow
@@ -51,6 +55,8 @@ public final class SiteActions {
     ///   - address: Its address in the site, or nothing for one from the title.
     /// - Returns: The new page's address, or why there is none.
     public func addPage(title: String, address: String) async -> Outcome {
+        running.begin()
+        defer { running.end() }
         let address = address.trimmingCharacters(in: .whitespacesAndNewlines)
         let result = await creation.createPage(
             siteID: "", title: title, route: address.isEmpty ? nil : address, template: .standard)
@@ -59,12 +65,16 @@ public final class SiteActions {
 
     /// Adds a post, which visitors don't see before the owner shows it to them.
     public func addPost(title: String) async -> Outcome {
+        running.begin()
+        defer { running.end() }
         let result = await creation.createPost(siteID: "", title: title, collection: nil, slug: nil)
         return finish(result, as: .addPost, undo: ContentUndoCoordinator.createActionName("Post"))
     }
 
     /// Adds a copy of a page or a post.
     public func duplicate(_ item: SiteItem) async -> Outcome {
+        running.begin()
+        defer { running.end() }
         let result = if let collection = item.collection {
             await creation.duplicatePost(siteID: "", relativePath: item.file, collection: collection, title: item.title)
         } else {
@@ -93,6 +103,8 @@ public final class SiteActions {
 
     /// Deletes a page or a post. Undo brings it back.
     public func delete(_ item: SiteItem) async -> Outcome {
+        running.begin()
+        defer { running.end() }
         let before = contents(of: item.file)
         switch await creation.deleteContent(siteID: "", relativePath: item.file) {
         case .deleted:
@@ -112,6 +124,8 @@ public final class SiteActions {
 
     /// The same, with the file that it is in then.
     func relocate(_ item: SiteItem, to address: String) async -> (outcome: Outcome, file: String) {
+        running.begin()
+        defer { running.end() }
         let move: PageMover.Move?
         do {
             move = if item.collection == nil {
@@ -143,6 +157,8 @@ public final class SiteActions {
     ///   - name: What Undo calls it.
     ///   - change: Makes the new text from the text now, or `nil` when it can't.
     public func edit(_ file: String, _ name: String, _ change: (String) -> String?) async -> Outcome {
+        running.begin()
+        defer { running.end() }
         await SettingsCommitter.settled(in: source)
         guard let before = contents(of: file), let after = change(before) else {
             return .failed(ShellFailureCopy.page(.change, .notFound, reason: "no text to change in \(file)"))
@@ -160,6 +176,8 @@ public final class SiteActions {
 
     /// Shows a post to visitors from the next publish on, or hides it again.
     public func setDraft(_ isDraft: Bool, of item: SiteItem) async -> Outcome {
+        running.begin()
+        defer { running.end() }
         guard let collection = item.collection else { return .done(route: nil) }
         let before = contents(of: item.file)
         let result = isDraft
@@ -180,6 +198,11 @@ public final class SiteActions {
         undo.register(group: changes.filter { $0.before != nil || $0.after != nil }.map {
             .init(relativePath: $0.path, before: $0.before, after: $0.after, actionName: name)
         })
+    }
+
+    /// Makes one step of Undo from what a change in the Style tab wrote.
+    public func register(style changes: [AssistantEditSnapshot.FileChange]) {
+        register(changes.map { .init(path: $0.relativePath, before: $0.before, after: $0.after) }, "Change Style")
     }
 
     private func undo(_ step: ContentUndoCoordinator.Mutation) async -> ContentUndoCoordinator.ApplyOutcome {

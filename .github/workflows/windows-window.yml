@@ -306,6 +306,60 @@ jobs:
           git -C "$env:RUNNER_TEMP\Garden.anglesite\Source" log --oneline -20
           if (git -C "$env:RUNNER_TEMP\Garden.anglesite\Source" status --porcelain) { throw 'A change is not in the history of the site.' }
 
+      - name: Change the style of a text and of the site
+        if: matrix.arch == 'x64'
+        run: |
+          packaging/windows/window-test.ps1 -Arguments "$env:RUNNER_TEMP\Garden.anglesite" -Steps {
+            $source = "$env:RUNNER_TEMP\Garden.anglesite\Source\src"
+            $page = "$source\pages\about.astro"
+            Wait-Line 'the editor is on src/pages/' 300
+            Focus-Item 'About'
+            Press-Keys '{ENTER}'
+            Wait-Line 'the editor is on src/pages/about.astro' 60
+
+            # The Style tab is next to the settings, and shows the block that is selected.
+            Focus-Item 'About'
+            Press-Keys '{F6}'
+            Press-Keys '{DOWN}'
+            Focus-Item 'Style'
+            Press-Keys '{ENTER}'
+            Focus-Item 'Find a property'
+            Save-Picture "$env:RUNNER_TEMP\13-style.png"
+            Press-Keys 'Opacity'
+            Focus-Item 'Opacity: 1'
+            Press-Keys '{ENTER}'
+            Save-Picture "$env:RUNNER_TEMP\14-style-menu.png"
+            Choose-Item 'Edit as CSS'
+            Focus-Item 'Opacity'
+            Press-Keys '0.5{ENTER}'
+            Wait-File $page 'opacity: 0\.5'
+            # A value that CSS refuses changes nothing.
+            Press-Keys '^abanana{ENTER}'
+            Save-Picture "$env:RUNNER_TEMP\15-style-refused.png"
+            Wait-File $page 'banana' 0
+            Press-Keys '^a0.7{ENTER}'
+            Wait-File $page 'opacity: 0\.7'
+            Focus-Item 'About'
+            Press-Keys '^z'
+            Wait-File $page 'opacity: 0\.5'
+            Press-Keys '^z'
+            Wait-File $page 'opacity' 0
+
+            # The colors and fonts of the whole site.
+            Press-Keys '%s'
+            Press-Keys 's'
+            Focus-Item 'Headings'
+            Save-Picture "$env:RUNNER_TEMP\16-design.png"
+            Press-Keys '^aGeorgia, serif'
+            Save-Picture "$env:RUNNER_TEMP\17-design-fonts.png"
+            Press-Keys '{ENTER}'
+            Wait-Line 'the design is saved' 30
+            Wait-File "$source\styles\global.css" '--font-heading: Georgia, serif'
+            Save-Picture "$env:RUNNER_TEMP\18-design-saved.png"
+            Start-Sleep 3 # for its commit
+          }
+          if (git -C "$env:RUNNER_TEMP\Garden.anglesite\Source" status --porcelain) { throw 'A change is not in the history of the site.' }
+
       # The developers' option that shows a site from another computer. Our own container image takes
       # the place of the Mac: it has the same two servers.
       - name: Serve the template from the container image

@@ -346,8 +346,8 @@ struct LocalContainerSiteRuntimeTests {
         // `git pull --ff-only`'s fetch + fast-forward, and between them the restore of files `HostSourceSync`
         // copied in (#2242) — none yet, on a fresh boot.
         #expect(calls[0].argv == HostSourceSync.catchUpArgv(lastSynced: [:]))
-        #expect(calls[0].argv[2].hasPrefix("git fetch -q origin"))
-        #expect(calls[0].argv[2].hasSuffix("git merge --ff-only -q '@{u}'"))
+        #expect(calls[0].argv[2].contains("git fetch -q origin"))
+        #expect(calls[0].argv[2].contains("git merge --ff-only -q '@{u}'"))
         #expect(calls[0].cwd == "/workspace/site")
     }
 

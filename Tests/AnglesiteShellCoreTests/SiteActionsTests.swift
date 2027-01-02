@@ -80,6 +80,21 @@ private struct TestSite {
 
 @Suite("What the owner does with pages and posts") @MainActor
 struct SiteActionsTests {
+    @Test("Undo takes back what a change of the style wrote")
+    func style() async throws {
+        let site = try await TestSite(TestSite.files)
+        defer { site.remove() }
+        let page = "src/pages/index.astro"
+        let after = "<h1 class=\"ang-1\">Home</h1>\n"
+        try Data(after.utf8).write(to: site.source.appending(path: page))
+        site.actions.register(style: [.init(relativePath: page, before: TestSite.files[page], after: after)])
+        #expect(site.undo.undoActionName == "Change Style")
+        site.undo.undo()
+        try await site.wait { site.text(page) == TestSite.files[page] }
+        site.undo.redo()
+        try await site.wait { site.text(page) == after }
+    }
+
     @Test("a new page has its address, is in the history, and goes away with Undo")
     func addPage() async throws {
         let site = try await TestSite(TestSite.files)
@@ -219,7 +234,13 @@ struct SiteActionsTests {
     func delete() async throws {
         let site = try await TestSite(TestSite.files)
         defer { site.remove() }
-        #expect(await site.actions.delete(try site.item("/about")) == .done(route: nil))
+        let item = try site.item("/about")
+        let change = Task { await site.actions.delete(item) }
+        try await site.wait { site.text("src/pages/about.astro") == nil }
+        // The file goes before its change is in the site's history, and Undo waits for that.
+        await site.actions.running.finish()
+        #expect(site.undo.canUndo)
+        #expect(await change.value == .done(route: nil))
         #expect(site.contents.item(at: "/about") == nil)
         site.undo.undo()
         try await site.wait { site.text("src/pages/about.astro") == TestSite.about }

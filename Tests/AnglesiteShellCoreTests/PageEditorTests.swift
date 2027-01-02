@@ -177,6 +177,29 @@ struct PageEditorTests {
         #expect(parts.page.calls.last?.contains("save()") == true, "the edit of the text ends first")
     }
 
+    @Test("Undo waits for a change that still runs, and takes back that one")
+    func undoOfRunningChange() async throws {
+        let parts = parts()
+        await parts.editor.didShow(path: Self.home)
+        var undone: [String] = []
+        func step(_ name: String) {
+            parts.editor.undoManager.beginUndoGrouping()
+            parts.editor.undoManager.registerUndo(withTarget: parts.page) { _ in undone.append(name) }
+            parts.editor.undoManager.endUndoGrouping()
+        }
+        step("first")
+        let canvas = try #require(parts.editor.canvas)
+        canvas.runningChanges.begin()
+        let change = Task {
+            for _ in 0..<100 { await Task.yield() }
+            step("second")
+            canvas.runningChanges.end()
+        }
+        await parts.editor.perform(.undo)
+        await change.value
+        #expect(undone == ["second"])
+    }
+
     @Test("a right-click asks the window for a menu, and a command that can't be done beeps")
     func messages() async throws {
         let parts = parts()

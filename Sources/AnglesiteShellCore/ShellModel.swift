@@ -304,6 +304,26 @@ public actor ShellModel {
         return nil
     }
 
+    /// The list of CSS properties for the style editor, which is one of the program's parts.
+    ///
+    /// - Parameter programFolder: The folder with the program and its parts.
+    /// - Returns: `nil` when the part is not there, and then there is no style editor.
+    public static func cssProperties(programFolder: URL?) -> CSSPropertyCatalog? {
+        part("CSSProperties/properties.json", of: programFolder).flatMap { try? CSSPropertyCatalog(data: $0) }
+    }
+
+    /// The themes of the template, so that a site can have its theme's own colors back.
+    ///
+    /// - Parameter programFolder: The folder with the program and its parts.
+    public static func themes(programFolder: URL?) -> ThemeCatalog? {
+        part("Template/scripts/themes.json", of: programFolder).flatMap { try? ThemeCatalog(themes: ThemeCatalog.parse(themesJSON: $0)) }
+    }
+
+    /// A file that is next to the program, or in the repository when a developer starts it there.
+    private static func part(_ path: String, of programFolder: URL?) -> Data? {
+        [programFolder, URL(fileURLWithPath: "Resources")].lazy.compactMap { $0.flatMap { try? Data(contentsOf: $0.appending(path: path)) } }.first
+    }
+
     /// The ordered, filtered candidate paths `engineSource` tries — see its doc comment for what
     /// each one is and why it's ordered that way. Split out as its own pure function (no file
     /// I/O) specifically so the ordering/gating logic is unit-testable without needing real files

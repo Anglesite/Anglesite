@@ -1,20 +1,21 @@
+import AnglesiteCore
 import Foundation
 import Observation
-import WebKit
-import AnglesiteBridgeCore
-import AnglesiteCore
 
 /// What the Style tab shows and changes for one element of a page: the style that only this element has.
 @MainActor
 @Observable
-final class ElementStyleModel {
-    let blockId: BlockId
+public final class ElementStyleModel {
+    /// The selected block.
+    public let blockId: BlockId
     /// When the shown style applies.
-    var condition: StyleCondition = .always
+    public var condition: StyleCondition = .always
     /// Whether the element can have a style of its own. `nil` until the page's source says.
-    private(set) var canStyle: Bool?
-    /// What CSS says about each property.
-    @ObservationIgnored var catalog = ComponentEditorModel.bundledCSSProperties
+    public private(set) var canStyle: Bool?
+    /// What the page's browser has of CSS.
+    public private(set) var support = StyleSupport()
+    /// What CSS says about each property. `nil` when the app has no list of them.
+    @ObservationIgnored public var catalog: CSSPropertyCatalog?
 
     @ObservationIgnored private let controller: WYSIWYGCanvasController
     @ObservationIgnored private let sourceDirectory: URL?
@@ -23,8 +24,12 @@ final class ElementStyleModel {
     @ObservationIgnored private var lastChange: Task<Bool, Never>?
     private var page: ComponentModel?
 
-    /// - Parameter register: Makes what a change wrote one undo step.
-    init(
+    /// - Parameters:
+    ///   - controller: The editor of the page.
+    ///   - blockId: The selected block.
+    ///   - sourceDirectory: The folder with the site's source. Without one, a change is no undo step.
+    ///   - register: Makes what a change wrote one undo step.
+    public init(
         controller: WYSIWYGCanvasController, blockId: BlockId, sourceDirectory: URL?,
         register: @escaping @MainActor ([AssistantEditSnapshot.FileChange]) -> Void
     ) {
@@ -32,25 +37,24 @@ final class ElementStyleModel {
         self.blockId = blockId
         self.sourceDirectory = sourceDirectory
         self.register = register
+        catalog = controller.shell.cssProperties
     }
 
     /// Changes with each change of the page.
-    var pageVersion: String { controller.model.version }
+    public var pageVersion: String { controller.model.version }
     /// The page's file in the site.
-    var pagePath: String { controller.model.path }
+    public var pagePath: String { controller.model.path }
     /// The class that only this element has, once it has a style.
-    var marker: String? { controller.model.ownStyleClass(of: blockId) }
-    /// The page's web view, which says what CSS its browser has.
-    var webView: WKWebView? { controller.webView }
+    public var marker: String? { controller.model.ownStyleClass(of: blockId) }
 
     /// Where the values of the element come from.
-    var cascade: StyleCascade? {
+    public var cascade: StyleCascade? {
         guard let catalog, let report = controller.matchedStyles else { return nil }
         return StyleCascade(report: report, catalog: catalog)
     }
 
     /// What the element's own style sets. `nil` until the page's source is there.
-    var sections: StyleSections? {
+    public var sections: StyleSections? {
         guard let catalog, let page else { return nil }
         let style = PageElementStyle(marker: marker, page: page, condition: condition)
         return StyleSections(
@@ -59,32 +63,49 @@ final class ElementStyleModel {
     }
 
     /// Reads the page again. Call it at the start and when ``pageVersion`` changes.
-    func load() async {
+    public func load() async {
         controller.watchStyles(of: blockId)
-        canStyle = await controller.canStyle(blockId: blockId)
+        // No answer can mean that the page changes now. Until the next load, both stay as they are.
+        canStyle = await controller.canStyle(blockId: blockId) ?? canStyle ?? false
         if let page = await controller.stylesOfPage() { self.page = page }
     }
 
     /// Ends the reports that ``load()`` started.
-    func stop() {
+    public func stop() {
         controller.stopWatchingStyles(of: blockId)
     }
 
-    func set(_ property: String, to value: String) async -> Bool {
-        let condition = condition
+    /// Asks the page's browser what it has of CSS. It is the same for each element.
+    public func loadSupport() async {
+        guard let catalog, let found = await controller.page?.styleSupport(for: catalog) else { return }
+        support = found
+    }
+
+    /// Gives a property a value.
+    ///
+    /// - Parameters:
+    ///   - property: The name of the property.
+    ///   - value: The value, as CSS has it.
+    ///   - condition: When the element has it. Without one, in ``condition``.
+    /// - Returns: `false` when CSS does not accept the value, or when the page did not change.
+    public func set(_ property: String, to value: String, when condition: StyleCondition? = nil) async -> Bool {
+        let condition = condition ?? self.condition
+        if let page = controller.page, await !page.acceptsStyle(property, value) { return false }
         return await change { [controller, blockId] in
             await controller.submitStyle(blockId: blockId, property: property, value: value, when: condition)
         }
     }
 
-    func remove(_ property: String) async -> Bool {
+    /// Takes a property out of the element's style in ``condition``.
+    public func remove(_ property: String) async -> Bool {
         let condition = condition
         return await change { [controller, blockId] in
             await controller.removeStyle(blockId: blockId, property: property, when: condition)
         }
     }
 
-    func preview(_ property: String, _ value: String?) {
+    /// Shows a value without writing it. `nil` takes it away again.
+    public func preview(_ property: String, _ value: String?) {
         // The preview can't be in a condition, so it would show a change that the page does not have now.
         guard condition == .always else { return }
         controller.previewStyle(property, value, on: blockId)
@@ -99,7 +120,10 @@ final class ElementStyleModel {
                 apply, relativePaths: [pagePath], sourceDirectory: sourceDirectory, register: { await register($0) })
         }
         let previous = lastChange
+        let running = controller.runningChanges
+        running.begin()
         let task = Task { [apply] in
+            defer { running.end() }
             _ = await previous?.value
             return await apply("")
         }
