@@ -148,6 +148,8 @@ public final class JoinSiteModel {
         step = .signIn
     }
 
+    private static let refusedToken = "GitHub didn’t take that token. Create a new one, and copy all of it."
+
     /// Checks the pasted token, and keeps it only when GitHub takes it.
     public func submitToken() async {
         guard !isCheckingToken else { return }
@@ -160,7 +162,10 @@ public final class JoinSiteModel {
         case .proceed:
             token = ""
             start()
-        case .stay(let message, let detail): failure = .token(message: message, detail: detail)
+        case .stay(let message, let detail):
+            // The usual text has the steps for another kind of token than the one from this window's link.
+            let isRefused = message == GitHubTokenVerifyError.invalidToken.userMessage
+            failure = .token(message: isRefused ? Self.refusedToken : message, detail: detail)
         case .abort: break
         }
     }

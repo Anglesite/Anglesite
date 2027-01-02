@@ -21,7 +21,7 @@ struct JoinSiteModelTests {
 
     private struct Verifier: GitHubTokenVerifying {
         func verify(token: String) async -> Result<GitHubAccount, GitHubTokenVerifyError> {
-            token == "good" ? .success(GitHubAccount(login: "ana", name: nil, avatarURL: nil)) : .failure(.network)
+            token == "good" ? .success(GitHubAccount(login: "ana", name: nil, avatarURL: nil)) : .failure(.invalidToken)
         }
     }
 
@@ -57,7 +57,8 @@ struct JoinSiteModelTests {
         try await waitUntil("the sign-in") { model.step == .signIn }
         model.token = "bad"
         await model.submitToken()
-        #expect(model.failure != nil && record.token == nil && model.step == .signIn)
+        #expect(record.token == nil && model.step == .signIn)
+        #expect(model.failure == .token(message: "GitHub didn’t take that token. Create a new one, and copy all of it.", detail: nil))
         model.token = "good"
         await model.submitToken()
         try await waitForSites(model)
