@@ -221,14 +221,14 @@ jobs:
             # The picture also gives the dialog the time to close, which puts the keyboard back on the page.
             Save-Picture "$env:RUNNER_TEMP\23-published.png"
 
-            # The safety check stops an address that visitors shouldn't see.
+            # The safety check stops a key that nobody else should have. This one is from Amazon's documentation.
             Press-Keys '{F6}' # from the page to the list
             Press-Keys '{F6}'
             Press-Keys '{DOWN}{DOWN}'
             Press-Keys '{ENTER}'
-            Press-Keys '^{END} Write to ana.smith@gmail.com'
+            Press-Keys '^{END} My key is AKIAIOSFODNN7EXAMPLE'
             Press-Keys '{ESC}{ESC}'
-            Wait-File $page 'ana\.smith'
+            Wait-File $page 'AKIAIOSFODNN7EXAMPLE'
             Press-Keys '^+p'
             Focus-Item 'What did you change?'
             Press-Keys '{ENTER}'
@@ -236,7 +236,7 @@ jobs:
             Focus-Item 'Show the Page'
             Save-Picture "$env:RUNNER_TEMP\24-safety-check.png"
             Press-Keys '{ESC}'
-            if ("$(git -C $shared show main:src/pages/about.astro)" -match 'ana\.smith') { throw 'The address is public.' }
+            if ("$(git -C $shared show main:src/pages/about.astro)" -match 'AKIA') { throw 'The key is public.' }
 
             # Without a token that GitHub takes, nobody can join a site.
             Press-Keys '%f'

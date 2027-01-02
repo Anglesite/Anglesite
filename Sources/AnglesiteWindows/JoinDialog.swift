@@ -187,6 +187,7 @@ final class JoinDialog {
         failure()
         if answer.sites.isEmpty || model.failure != nil { dialog.secondaryButtonText = "Try Again" }
         nameJoin()
+        if !answer.sites.isEmpty { _ = try? list.focus(.programmatic) }
     }
 
     private func nameJoin() {

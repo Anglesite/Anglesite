@@ -82,7 +82,7 @@ public enum TeamWords {
     public static let notLiveTitle = "Your changes aren't live"
     public static let notLive = [
         "Cloudflare couldn't build the site with your changes, so visitors still see the version before. Nothing is lost: your team has your changes.",
-        "Correct the page that you changed last, then publish again. If you don't see what is wrong, send the report to the person who has the Cloudflare account.",
+        "Often the cause is an email address or a phone number on a page. Correct the page that you changed last, then publish again. If you don't see what is wrong, send the report to the person who has the Cloudflare account.",
     ]
 
     // MARK: Publish
@@ -196,7 +196,12 @@ public enum TeamWords {
         var seen = Set<String>()
         let lines = [isRestored ? nil : failure.message, failure.detail, failure.remediation, isRestored ? nil : place]
             .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty && seen.insert($0).inserted }
-        let page = failure.file.flatMap(PreDeployCheck.pageAddress(forPublishedFile:))
+        let page = failure.file.flatMap { file in
+            if let page = PreDeployCheck.pageAddress(forPublishedFile: file) { return page }
+            // A team's publish checks the site's source and not the finished pages.
+            let isPage = ["src/pages/", "src/content/"].contains { file.hasPrefix($0) }
+            return isPage ? SiteContentChunker.route(forRelativePath: file) : nil
+        }
         return Finding(
             title: title, consequence: consequence, page: page, detail: lines.isEmpty ? nil : lines.joined(separator: "\n"),
             repair: FindingRepair(
@@ -233,11 +238,6 @@ public enum TeamWords {
 
     /// The buttons of a finding, and what they say after that.
     public enum Repair {
-        public static let allowNumber = "Allow This Number…"
-        public static let allowExplanation = "Everyone can read a number that you allow, on every page of your site."
-        public static let allowed = "Allowed. This number no longer stops a publish."
-        public static let numberNotFound = "Anglesite couldn't find this number in your site's files. Choose Show the Page, then type the number there yourself or delete it."
-        public static let numberNotAllowed = "Anglesite couldn't allow this number. Try again."
         public static let removeFile = "Remove It"
         public static let removed = "Fixed. The file stays on this PC, and Anglesite won't send it. If it holds passwords or keys that were backed up or published before, change them."
         public static let notRemoved = "Anglesite couldn't remove it. Show Details says how to fix it by hand."

@@ -6,10 +6,10 @@ import WinUI
 import WindowsFoundation
 
 /// The team of a window's site, when several people edit it: what teammates publish comes in, and Publish
-/// sends this person's changes. The command bar shows both, and a site of one person shows nothing of it.
+/// sends this person's changes. The top of the window shows both, and a site of one person shows nothing of it.
 @MainActor
 final class WindowTeam {
-    /// The team's status and the publish status, for the command bar.
+    /// The team's status and the publish status, for the top of the window.
     let view = StackPanel()
     let model: SharedSiteModel
 
@@ -39,9 +39,17 @@ final class WindowTeam {
         view.children.append(status.view)
         view.children.append(own.view)
         details.spacing = 10
-        details.width = 300
+        // Not new with each status, because it can have the keyboard.
+        let checkNow = Button()
+        checkNow.content = "Check Now"
+        checkNow.onClick { [model] in model.checkNow() }
+        let content = StackPanel()
+        content.spacing = 10
+        content.width = 300
+        content.children.append(details)
+        content.children.append(checkNow)
         let flyout = Flyout()
-        flyout.content = details
+        flyout.content = content
         status.view.flyout = flyout
         own.view.onClick { [weak self] in
             guard let self else { return }
@@ -128,10 +136,6 @@ final class WindowTeam {
         if !now.openPaths.isEmpty { details.children.append(wrapped(TeamWords.sameText)) }
         if let problem = now.problem { details.children.append(TeamDetails.expander(problem)) }
         if let checkedAt = now.checkedAt { details.children.append(wrapped(TeamWords.checked(checkedAt), style: "CaptionTextBlockStyle")) }
-        let button = Button()
-        button.content = "Check Now"
-        button.onClick { [weak self] in self?.model.checkNow() }
-        details.children.append(button)
     }
 
     private func showNotLive(_ publish: SharedSitePublishModel) {
@@ -148,13 +152,13 @@ final class WindowTeam {
             if report != nil { dialog.primaryButtonText = "Open the Report" }
             dialog.closeButtonText = "OK"
             dialog.defaultButton = .close
-            // Another dialog can be open. The command bar says it too.
+            // Another dialog can be open. The top of the window says it too.
             if (try? await dialog.showAsync().get()) == .primary, let report { WindowsShell.openInBrowser(report) }
         }
     }
 }
 
-/// One status of the command bar: a symbol and some words, which are a button.
+/// One status at the top of the window: a symbol and some words, which are a button.
 @MainActor
 private final class TeamButton {
     let view = Button()

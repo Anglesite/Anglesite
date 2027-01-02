@@ -140,9 +140,10 @@ public final class PageEditor {
         await settled()
     }
 
-    /// Waits until the site has all changes that the page made itself, such as the words of a text that is
-    /// no longer being edited.
+    /// Waits until the site has all changes that run now: those that the page made itself, such as the words
+    /// of a text that is no longer being edited, and those of the settings and the styles.
     private func settled() async {
+        await canvas?.finishChanges()
         _ = try? await page?.call(PageScript.waitForChanges, arguments: [:], in: .page)
         if arriving > 0 { await withCheckedContinuation { waiting.append($0) } }
     }

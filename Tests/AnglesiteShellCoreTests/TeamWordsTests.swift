@@ -80,6 +80,8 @@ struct TeamWordsTests {
             location: .init(line: 20, column: 4, excerpt: "•••-•••-••42"), fix: .allowPhone))
         #expect(phone.title == "A phone number" && phone.page == "/contact/" && phone.repair == .allowPhone(excerpt: "•••-•••-••42"))
         #expect(phone.detail?.hasPrefix("Possible phone found\n") == true)
+        let key = TeamWords.finding(.init(category: .exposedToken, message: "Possible AWS key exposed", file: "src/pages/about.astro"))
+        #expect(key.title == "A password or access key" && key.page == "/about" && key.repair == nil)
         let restored = TeamWords.finding(.init(category: .appOwnedScriptRestored, message: "It is back.", file: "scripts/a.ts"))
         #expect(restored.consequence == "It is back." && restored.detail == nil)
     }
