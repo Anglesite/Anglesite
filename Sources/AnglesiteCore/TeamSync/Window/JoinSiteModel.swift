@@ -112,7 +112,7 @@ public final class JoinSiteModel {
     /// The site on this computer, when the person joined it before.
     public func siteHere(_ site: GitHubSharedSites.Site) -> SiteStore.Site? { sitesHere[site.id.lowercased()] }
 
-    /// Whether the window can close without a loss.
+    /// Whether a download runs, which a closed window would end.
     public var isJoining: Bool { if case .joining = step { true } else { false } }
 
     // MARK: The list

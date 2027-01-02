@@ -87,8 +87,8 @@ final class FindingsDialog {
                 place.children.clear()
                 guard !found.isEmpty else { return self.say(TeamWords.Repair.numberNotFound, in: place) }
                 self.say(TeamWords.Repair.allowExplanation, in: place)
-                for number in found {
-                    place.children.append(self.button("Allow \(number.written), in \(number.file)") {
+                let buttons = found.map { number in
+                    self.button("Allow \(number.written), in \(number.file)") {
                         Task {
                             let isAllowed: Bool
                             do { isAllowed = try await numbers.allow(number.digits) } catch { isAllowed = false }
@@ -99,8 +99,10 @@ final class FindingsDialog {
                             place.children.clear()
                             self.say(isAllowed ? TeamWords.Repair.allowed : TeamWords.Repair.numberNotAllowed, in: place)
                         }
-                    })
+                    }
                 }
+                for button in buttons { place.children.append(button) }
+                _ = try? buttons.first?.focus(.programmatic)
             }
         })
         panel.children.append(place)

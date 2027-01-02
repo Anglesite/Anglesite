@@ -161,9 +161,12 @@ final class PublishDialog {
         button.isChecked = (model.choices[question.id] ?? question.suggestion) == choice
         try? AutomationProperties.setName(button, [title, text].compactMap { $0 }.joined(separator: ". "))
         try? AutomationProperties.setAutomationId(button, "choice-\(choice)")
-        button.onClick { [weak self] in
-            guard let self, model.choices[question.id] != choice else { return }
-            model.choices[question.id] = choice
+        // Not its click, which doesn't come when a screen reader chooses.
+        button.checked.addHandler { [weak self] _, _ in
+            ui {
+                guard let self, self.model.choices[question.id] != choice else { return }
+                self.model.choices[question.id] = choice
+            }
         }
         all.children.append(button)
     }
