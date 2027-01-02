@@ -42,8 +42,8 @@ final class ImportWebsiteModel {
     private let publicPaths: @Sendable (OldWebsite) async -> Set<String>?
     private let importFiles: ImportFiles
     private let makeThemeSearch: @MainActor (SiteActions.ImportReview) -> ThemeSearch
-    /// Whether the window closed, so that nothing asks any more.
-    private var isClosed = false
+    /// The import that runs now. One that the owner stopped can end later, and has no effect.
+    private var run: Task<SiteStore.Site?, any Error>?
     private var answer: CheckedContinuation<Void, any Error>?
     /// The search for the host that runs now. The result of an earlier one has no effect.
     private var search: Task<OldWebsite, any Error>?
@@ -98,11 +98,15 @@ final class ImportWebsiteModel {
         step = .address
     }
 
-    /// Stops what waits for the owner or for the old website when the window closes.
+    /// Stops everything when the window closes. It can't close while the new site is made (``canClose``).
     func close() {
         stopLooking()
-        isClosed = true
+        guard let run, canClose else { return }
+        self.run = nil
+        run.cancel()
         answer(goOn: false)
+        review = nil
+        step = .file
     }
 
     private func stopLooking() {
@@ -116,11 +120,15 @@ final class ImportWebsiteModel {
     func importSite(from files: [URL]) async throws -> SiteStore.Site? {
         guard !files.isEmpty, step == .file else { return nil }
         step = .reading
-        isClosed = false
-        defer { review = nil }
+        let run = Task { try await importFiles(files, { try await self.askAboutPages(of: $0) }, { try await self.show($0) }) }
+        self.run = run
+        let result = await run.result
+        // The window closed, so a file that can't be read isn't a problem any more.
+        guard self.run == run else { return nil }
+        self.run = nil
+        review = nil
         do {
-            let site = try await importFiles(
-                files, { try await self.askAboutPages(of: $0) }, { try await self.show($0) })
+            let site = try result.get()
             step = site == nil ? .file : .address
             return site
         } catch {
@@ -146,6 +154,7 @@ final class ImportWebsiteModel {
               }).value
         else { return .init(isUnknown: true) }
         guard !pages.isEmpty else { return .init() }
+        try Task.checkCancellation()
         wantedPages = []
         try await waitForAnswer(at: .pages(pages))
         step = .reading
@@ -154,6 +163,7 @@ final class ImportWebsiteModel {
 
     /// Shows what comes and what stays behind, and then the looks for the new site.
     private func show(_ review: SiteActions.ImportReview) async throws -> ThemeChoice {
+        try Task.checkCancellation()
         self.review = review
         themeSearch = makeThemeSearch(review)
         let first = ThemeChoice(id: review.themeID)
@@ -164,7 +174,7 @@ final class ImportWebsiteModel {
     }
 
     private func waitForAnswer(at step: Step) async throws {
-        guard !isClosed else { throw CancellationError() }
+        try Task.checkCancellation()
         self.step = step
         try await withCheckedThrowingContinuation { answer = $0 }
     }

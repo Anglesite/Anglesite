@@ -57,7 +57,7 @@ public enum WXRRung {
     ///   - files: What ``WXRParser/parse(_:)`` read from each file.
     ///   - leavingOut: The addresses (``SwitchedOffPage/id``) that the owner doesn't want.
     ///   - convert: Converts a body's rendered HTML to Markdown + referenced image URLs.
-    /// - Returns: The items and the problems of all files.
+    /// - Returns: The items and the problems of all files. They aren't complete when the task is cancelled.
     public static func items(
         from files: [(channel: WXRChannel, entries: [WXREntry])], leavingOut: Set<String> = [], convert: any ImportHTMLConverter
     ) async -> (items: [ImportItem], problems: [ImportProblem]) {
@@ -65,14 +65,14 @@ public enum WXRRung {
         var problems: [ImportProblem] = []
         var seen: Set<String> = []
 
-        for file in files {
-            let attachments = Dictionary(
-                file.entries.compactMap { entry in entry.attachmentURL.flatMap { url in entry.id.map { ($0, (url: url, entry: entry)) } } },
-                uniquingKeysWith: { first, _ in first })
-            let blocks = Dictionary(
-                file.entries.filter { $0.postType == "wp_block" && $0.status == "publish" }.compactMap { block in block.id.map { ($0, block.contentEncoded) } },
-                uniquingKeysWith: { first, _ in first })
+        // WordPress.com splits a large site into more than one file, so a page can need something from another one.
+        let parts = files.map { Parts($0.entries) }
+        for (file, own) in zip(files, parts) {
+            let blocks = parts.reduce(own.blocks) { $0.merging($1.blocks) { first, _ in first } }
+            let attachments = parts.reduce(own.attachments) { $0.merging($1.attachments) { first, _ in first } }
             for entry in file.entries {
+                // The caller looks at this too, and uses nothing of it.
+                if Task.isCancelled { return (items, problems) }
                 guard entry.status == "publish", entry.postType == "post" || entry.postType == "page" else { continue }
                 let sourceURL = address(of: entry, in: file.channel)
                 let key = addressKey(sourceURL)
@@ -85,7 +85,8 @@ public enum WXRRung {
                     continue
                 }
 
-                let content = withGalleries(withSharedBlocks(entry.contentEncoded, blocks: blocks)) { attachments[$0].map { ($0.url, $0.entry.pictureDescription) } }
+                let shared = withSharedBlocks(entry.contentEncoded, blocks: blocks)
+                let content = withGalleries(shared.html) { attachments[$0].map { ($0.url, $0.entry.pictureDescription) } }
                 var (markdown, images) = await convert.convert(html: content)
                 if entry.postType == "post", !entry.hasPassword, let id = entry.mainPictureID, let picture = attachments[id],
                    !images.contains(where: { pictureName($0) == pictureName(picture.url) }) {
@@ -102,6 +103,9 @@ public enum WXRRung {
                                                       message: "Could not convert this entry's content to Markdown"))
                     }
                     guard entry.hasPassword else { continue }
+                } else if shared.isMissing {
+                    problems.append(ImportProblem(
+                        sourceURL: entry.link, message: "A block that is on more than one page isn't in the files", kind: .partMissing))
                 }
 
                 var excerpt: String?
@@ -122,6 +126,22 @@ public enum WXRRung {
         let channel = files.lazy.map(\.channel)
         markHomePage(in: &items, siteURL: channel.compactMap(\.link).first, siteName: channel.compactMap(\.title).first)
         return (items, problems)
+    }
+
+    /// What the pages of a file have only as a number.
+    private struct Parts {
+        /// The pictures and other files.
+        var attachments: [String: (url: String, entry: WXREntry)] = [:]
+        /// The content of the blocks that are on more than one page. One that isn't published shows nothing.
+        var blocks: [String: String] = [:]
+
+        init(_ entries: [WXREntry]) {
+            for entry in entries {
+                guard let id = entry.id else { continue }
+                if let url = entry.attachmentURL, attachments[id] == nil { attachments[id] = (url, entry) }
+                if entry.postType == "wp_block", blocks[id] == nil { blocks[id] = entry.status == "publish" ? entry.contentEncoded : "" }
+            }
+        }
     }
 
     /// The complete address of an entry, as ``ImportItem/sourceURL`` has it.
@@ -173,13 +193,19 @@ public enum WXRRung {
 
     /// `html` with the content of each block that is on more than one page. WordPress keeps it in an item of
     /// its own, and the pages have only its number.
-    static func withSharedBlocks(_ html: String, blocks: [String: String]) -> String {
+    /// - Returns: The content, and whether one of the blocks isn't in `blocks`.
+    static func withSharedBlocks(_ html: String, blocks: [String: String]) -> (html: String, isMissing: Bool) {
         var html = html
+        var isMissing = false
         // Such a block can have others in it. One that has itself in it ends here.
         for _ in 0..<3 where html.contains("<!-- wp:block {") {
-            html = html.replacing(#/<!-- wp:block \{[^}]*"ref":\s*(\d+)[^>]*?-->/#) { blocks[String($0.output.1)] ?? "" }
+            html = html.replacing(#/<!-- wp:block \{[^}]*"ref":\s*(\d+)[^>]*?-->/#) {
+                if let block = blocks[String($0.output.1)] { return block }
+                isMissing = true
+                return ""
+            }
         }
-        return html
+        return (html, isMissing)
     }
 
     /// `html` with the pictures of each WordPress `[gallery ids="1,2"]`, which names them by their numbers.

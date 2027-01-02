@@ -20,8 +20,9 @@ struct ImportHomePageTests {
         return try String(contentsOf: url, encoding: .utf8)
     }
 
-    private func item(_ path: String, hint: ImportItem.Hint = .wpPost, isHomePage: Bool = false) -> ImportItem {
-        ImportItem(sourceURL: "https://old.example" + path, title: "Title <1>", markdown: "Words.", rung: .wxr, hint: hint, isHomePage: isHomePage)
+    private func item(_ path: String, title: String = "Title <1>", hint: ImportItem.Hint = .wpPost, hadPassword: Bool = false, isHomePage: Bool = false) -> ImportItem {
+        ImportItem(
+            sourceURL: "https://old.example" + path, title: title, markdown: "Words.", rung: .wxr, hint: hint, hadPassword: hadPassword, isHomePage: isHomePage)
     }
 
     @Test("A blog shows its newest posts, and no words for an owner who starts with nothing")
@@ -64,6 +65,15 @@ struct ImportHomePageTests {
         #expect(page.contains("<li><a href=\"/about/\">Title &lt;1&gt;</a></li>"))
         #expect(page.contains("<p>Pots for every day</p>") && page.contains("description=\"Pots for every day\""))
         #expect(!page.contains("getRecentIndexItems") && !page.contains("posts"))
+    }
+
+    @Test("The name of a post with a password isn't on the home page")
+    func passwords() throws {
+        let secret = item("/secret", title: "Secret", hadPassword: true)
+        let page = try homePage("src/pages/index.astro", [item("/about", hint: .wpPage), secret])
+        #expect(page.contains("href=\"/about/\"") && !page.contains("Secret"))
+        // Nothing to link to, so the newest posts show as soon as one is published.
+        #expect(try homePage("src/pages/index.astro", [secret]).contains("posts.length > 0"))
     }
 
     @Test("A ready-made design keeps its page, with the name of the site")

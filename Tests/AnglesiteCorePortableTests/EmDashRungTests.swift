@@ -348,7 +348,7 @@ struct EmDashRungTests {
         // With no captured assets, every image is reported rather than silently left remote.
         #expect(report.writeProblems.contains { $0.sourceURL == "https://blog.example/_emdash/api/media/file/2026/09/sunrise.jpg" })
         let summary = ImportSummaryModel(plan: report.plan)
-        #expect(summary.countLines == ["3 blog posts", "1 page", "1 note", "3 images"])
+        #expect(summary.countLines == ["3 blog posts", "1 page", "1 note", "2 images"])
         #expect(summary.attentionLine == "4 pages couldn't be brought over cleanly")
     }
 

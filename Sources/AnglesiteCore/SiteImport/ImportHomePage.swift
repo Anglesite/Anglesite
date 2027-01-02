@@ -63,12 +63,12 @@ public enum ImportHomePage {
         try page.write(to: url, atomically: true, encoding: .utf8)
     }
 
-    /// A site without posts gets links to its pages.
+    /// A site without posts gets links to its pages. What had a password is a draft, so nobody sees its name.
     private static func withPages(of content: ResolvedContent, now: Date, in page: String) -> String {
-        let links = ContentClassifier.classify(content, now: now).filter { !$0.isLeftOut }.map { page in
+        let links = ContentClassifier.classify(content, now: now).filter { !$0.isLeftOut && !$0.item.hadPassword }.map { page in
             "      <li><a href=\"\(RedirectsEmitter.servedPath(for: page.destination))\">\(HomepageWriter.markup(ImportTransform.name(of: page)))</a></li>"
         }
-        guard let start = page.range(of: "  {posts.length"), let end = page.range(of: "  )}\n") else { return page }
+        guard !links.isEmpty, let start = page.range(of: "  {posts.length"), let end = page.range(of: "  )}\n") else { return page }
         var page = page
         page.replaceSubrange(start.lowerBound..<end.upperBound, with: "  <section>\n    <ul>\n\(links.joined(separator: "\n"))\n    </ul>\n  </section>\n")
         for line in [

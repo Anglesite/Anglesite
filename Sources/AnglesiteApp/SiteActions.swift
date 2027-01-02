@@ -636,6 +636,7 @@ enum SiteActions {
             var exports: [(channel: WXRChannel, entries: [WXREntry])] = []
             for file in files {
                 fileName = file.name
+                try Task.checkCancellation()
                 exports.append(try WXRParser.parse(file.data))
             }
             fileName = files.first?.name ?? ""
@@ -643,6 +644,7 @@ enum SiteActions {
             let choice = try await question(exports)
             let (items, extractionProblems) = await WXRRung.items(
                 from: exports, leavingOut: Set(choice.leavingOut.map(\.id)), convert: converter)
+            try Task.checkCancellation()
             let menu = exports.lazy.compactMap { ImportedMenu(channel: $0.channel, entries: $0.entries) }.first
 
             let resolved = ResolvedContent(items: items, homepage: nil, skippedURLs: [], problems: extractionProblems)

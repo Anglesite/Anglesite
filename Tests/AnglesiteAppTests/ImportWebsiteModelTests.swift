@@ -212,9 +212,42 @@ struct ImportWebsiteModelTests {
         try await waitUntil("the reading") { model.step == .reading }
         #expect(model.canClose)
         model.close()
+        #expect(model.step == .file)
         go.yield()
         #expect(try await task.value == nil)
         #expect(!madeSite && model.step == .file)
+    }
+
+    @Test("an import that was stopped has no effect on the next one, and its errors stay quiet")
+    func stoppedImport() async throws {
+        struct Unreadable: Error {}
+        let (goesOn, go) = AsyncStream<Void>.makeStream()
+        var runs = 0
+        var wasCancelled = false
+        let model = ImportWebsiteModel(
+            importFiles: { _, _, review in
+                runs += 1
+                guard runs == 1 else {
+                    _ = try await review(Self.review)
+                    return nil
+                }
+                // The task is cancelled by now, so the wait needs one that isn't.
+                await Task.detached { for await _ in goesOn { break } }.value
+                wasCancelled = Task.isCancelled
+                throw Unreadable()
+            }, makeThemeSearch: { _ in ThemeSearch() })
+        model.haveFile()
+        let first = Task { try await model.importSite(from: Self.files) }
+        try await waitUntil("the reading") { runs == 1 }
+        model.close()
+        let second = Task { try await model.importSite(from: Self.files) }
+        try await waitUntil("the summary") { model.step == .summary }
+        go.yield()
+        #expect(try await first.value == nil)
+        #expect(wasCancelled && model.step == .summary && model.review != nil)
+        model.close()
+        #expect(try await second.value == nil)
+        #expect(model.step == .file && model.review == nil)
     }
 
     @Test("each host that has a file has steps")

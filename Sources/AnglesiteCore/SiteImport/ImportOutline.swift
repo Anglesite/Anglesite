@@ -15,6 +15,8 @@ public struct ImportOutline: Sendable, Equatable {
         case emptyPages
         /// There is no text that can be read.
         case noText
+        /// A part of the page is missing in the files, and the rest comes.
+        case missingParts
         /// See ``PageList/Reason/askedNotTo``.
         case askedNotTo
         /// The page isn't open to every visitor.
@@ -117,35 +119,43 @@ public struct ImportOutline: Sendable, Equatable {
             case "shop_order": if entry.status != "trash" { add(.orders, count: 1) }
             case "feedback", "flamingo_inbound": if entry.status == "publish" { add(.messages, count: 1) }
             case "product", "event", "tribe_events", "ajde_events", "mec-events":
-                if isDraft { add(.notPublished, [name]) }
-                if entry.status == "publish" { add(entry.postType == "product" ? .products : .events, [name]) }
-            default: if entry.status == "publish", !title.isEmpty { add(.otherContent, [title]) }
+                // A draft of these doesn't come either, also when the owner publishes it first.
+                if isDraft || entry.status == "publish" { add(entry.postType == "product" ? .products : .events, [name]) }
+            // Some plugins, such as one for testimonials, have no titles.
+            default: if entry.status == "publish", !title.isEmpty || !Self.isEmpty(entry) { add(.otherContent, [name]) }
             }
         }
         // A problem has only the address of its item. One that is empty or has a password is in another group.
-        left.removeAll { $0.reason == .noText }
+        left.removeAll { $0.reason == .noText || $0.reason == .missingParts }
         for problem in content.problems {
-            guard let (entry, _) = entries.first(where: { $0.entry.link == problem.sourceURL }) else { add(.noText, [problem.sourceURL]); continue }
+            guard let (entry, _) = entries.first(where: { $0.entry.link == problem.sourceURL }) else { add(Self.reason(of: problem), [problem.sourceURL]); continue }
             guard !entry.hasPassword, !Self.isEmpty(entry) else { continue }
             let title = entry.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            add(.noText, [title.isEmpty ? problem.sourceURL : title])
+            add(Self.reason(of: problem), [title.isEmpty ? problem.sourceURL : title])
         }
         sort()
     }
+
+    private static func reason(of problem: ImportProblem) -> Reason { problem.kind == .partMissing ? .missingParts : .noText }
 
     private static func isEmpty(_ entry: WXREntry) -> Bool {
         entry.contentEncoded.allSatisfy(\.isWhitespace) && (entry.postType == "page" || entry.mainPictureID == nil)
     }
 
     /// Whether WordPress or a plugin keeps a setting or a part of the look in the item. Everything else is
-    /// something that the owner made.
+    /// something that the owner made. The short names are complete, because a plugin can have content with a
+    /// name such as `e-book`.
     private static func isSetting(_ entry: WXREntry) -> Bool {
         let type = entry.postType
         return [
             "attachment", "nav_menu_item", "revision", "custom_css", "customize_changeset", "oembed_cache", "user_request", "scheduled-action",
             "product_variation", "shop_coupon", "shop_order_refund", "flamingo_contact", "mc4wp-form", "safecss", "amp_validated_url",
+            "wp_block", "wp_navigation", "wp_global_styles", "e-floating-buttons", "ct_template", "ct_content_block", "gp_elements", "gp_font",
+            "et_template", "et_header_layout", "et_body_layout", "et_footer_layout", "et_theme_builder", "et_theme_options", "et_code_snippet",
+            "jet-engine", "jet-engine-booking", "jet-menu", "jet-popup", "jet-theme-core", "jet-smart-filters", "jet-form-builder", "jet-woo-builder",
+            "jp_pay_order", "jp_pay_product", "jp_mem_plan", "jp_img_sitemap", "jp_vid_sitemap", "jetpack_migration", "astra-advanced-hook",
         ].contains(type)
-            || ["wp_", "acf-", "elementor_", "e-", "wpcf7", "wpforms", "et_", "fl-", "jet-", "jp_", "jetpack_", "bricks_", "ct_", "gp_", "kadence_", "astra-"]
+            || ["wp_template", "wp_font_", "acf-", "elementor_", "wpcf7", "wpforms", "et_pb_", "fl-builder-", "fl-theme-", "jp_sitemap", "bricks_", "kadence_"]
             .contains { type.hasPrefix($0) }
     }
 
@@ -198,7 +208,7 @@ public struct ImportOutline: Sendable, Equatable {
         passwordDrafts = coming.filter(\.item.hadPassword).map(ImportTransform.name(of:))
         left = []
         add(.password, all.filter(\.isLeftOut).map(ImportTransform.name(of:)))
-        add(.noText, content.problems.map(\.sourceURL))
+        for problem in content.problems { add(Self.reason(of: problem), [problem.sourceURL]) }
         add(.files, files.filter { !ImportedFile.canComeOver($0) }.map { URL(webAddress: $0)?.lastPathComponent ?? $0 }.sorted())
         add(.menuLinks, links?.leftOut ?? [])
     }
