@@ -19,7 +19,8 @@ final class MainWindow {
     }
 
     private let window = Window()
-    /// The same window for Windows itself. It is kept here, because its events come to this object.
+    /// The same window for Windows itself. `window.appWindow` makes a new object each time, and a handler
+    /// that is added to an object which nobody keeps is never called.
     private lazy var appWindow: AppWindow = window.appWindow
     private let menu = MenuBarView()
     private let messages = InfoBar()
@@ -66,7 +67,6 @@ final class MainWindow {
         window.content = content()
         place(WindowPlacement(frame: WindowPlacement.frame(saved: nil, others: others, on: screen(at: nil), scale: scale)))
         appWindow.changed.addHandler { [weak self] _, _ in ui { self?.noteFrame() } }
-        // Not the `closing` of `AppWindow`, which doesn't come each time that Windows closes a window.
         window.closed.addHandler { [weak self] _, args in
             ui {
                 guard let self, self.closing == nil else { return }
