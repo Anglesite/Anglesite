@@ -8,11 +8,12 @@ struct ShellCommandTests {
         let inMenus = ShellMenu.bar.flatMap(\.commands)
         #expect(inMenus.count == Set(inMenus).count)
         #expect(Set(inMenus) == Set(ShellCommand.allCases))
+        #expect(Set(EditCommand.all).count == EditCommand.all.count)
     }
 
     @Test("no two commands have the same keys")
     func keysAreUnique() {
-        let all = ShellCommand.allCases.flatMap(\.shortcuts)
+        let all = ShellCommand.allCases.flatMap(\.shortcuts) + EditCommand.all.flatMap(\.shortcuts)
         #expect(all.count == Set(all).count)
     }
 
@@ -26,7 +27,8 @@ struct ShellCommandTests {
                     case .command(let command): [(command.title, command.accessKey)]
                     case .choice(let commands): commands.map { ($0.title, $0.accessKey) }
                     case .submenu(let sub): [(sub.title, sub.accessKey)]
-                    case .recentSites, .separator: []
+                    case .edit(let command, let key): [(command.title, key)]
+                    case .recentSites, .siteBlocks, .forms, .separator: []
                     }
                 }
                 #expect(Set(items.map(\.key)).count == items.count, "\(menu.title)")
@@ -62,7 +64,7 @@ struct ShellCommandTests {
         state.canGoBack = true
         #expect(!on().contains(.back), "the preview is not there yet")
         state.isReady = true
-        #expect(on().isSuperset(of: [.reload, .back, .darkAppearance]))
+        #expect(on().isSuperset(of: [.reload, .back, .darkAppearance, .editPage]))
         #expect(!on().contains(.forward))
     }
 }

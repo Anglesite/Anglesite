@@ -21,6 +21,7 @@ Add-Type -Namespace Anglesite -Name Win32 -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
 '@
 $uia = [Windows.Automation.AutomationElement]
+$walker = [Windows.Automation.TreeWalker]::ControlViewWalker
 
 function Start-App([string[]]$with, [string]$log) {
   $options = @{ FilePath = $exe; PassThru = $true; RedirectStandardOutput = "$log.out"; RedirectStandardError = $log }
@@ -43,6 +44,19 @@ function Wait-Line([string]$pattern, [int]$seconds = 30, [int]$count = 1) {
   }
 }
 
+# Waits until a file has $pattern $count times. The app saves each change of a page in the site's files.
+function Wait-File([string]$path, [string]$pattern, [int]$count = 1, [int]$seconds = 30) {
+  $start = Get-Date
+  while (($found = ([regex]::Matches("$(Get-Content -Raw $path -ErrorAction SilentlyContinue)", $pattern)).Count) -ne $count) {
+    if (((Get-Date) - $start).TotalSeconds -gt $seconds) {
+      Get-Content $path
+      throw "The file has '$pattern' $found times, and not $count."
+    }
+    Start-Sleep -Milliseconds 100
+  }
+  "SAVED | $pattern, $count times | $([math]::Round(((Get-Date) - $start).TotalSeconds, 1)) s"
+}
+
 # Waits until a file is there, or is gone.
 function Wait-Path([string]$path, [bool]$isThere, [int]$seconds = 30) {
   $end = (Get-Date).AddSeconds($seconds)
@@ -57,6 +71,19 @@ function Get-AppWindows {
   @($uia::RootElement.FindAll('Children', $own) | Where-Object { $_.Current.ClassName -eq 'WinUIDesktopWin32WindowClass' })
 }
 
+# Finds the first part that $condition is true for. Windows' own search ends at the web view, so this one
+# goes around it: the parts of the window are three levels down.
+function Find-Item($parent, $condition, [int]$depth = 0) {
+  $child = $walker.GetFirstChild($parent)
+  while ($child) {
+    if ($child.Current.ClassName -notlike '*WebView2') {
+      $item = if ($depth -lt 2) { Find-Item $child $condition ($depth + 1) } else { $child.FindFirst('Subtree', $condition) }
+      if ($item) { return $item }
+    }
+    $child = $walker.GetNextSibling($child)
+  }
+}
+
 # Gives the keyboard to the part with this name, as a screen reader says it, in the window $title.
 function Focus-Item([string]$name, [string]$title = '', [int]$seconds = 20) {
   # The title of a field has the same name as the field.
@@ -66,7 +93,7 @@ function Focus-Item([string]$name, [string]$title = '', [int]$seconds = 20) {
   $end = (Get-Date).AddSeconds($seconds)
   do {
     foreach ($window in Get-AppWindows | Where-Object { $_.Current.Name -like "$title*" }) {
-      $item = $window.FindFirst('Descendants', $named)
+      $item = Find-Item $window $named
       if ($item) {
         $null = [Anglesite.Win32]::SetForegroundWindow($window.Current.NativeWindowHandle)
         try { $item.SetFocus(); return } catch { }

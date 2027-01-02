@@ -10,6 +10,8 @@ on:
     paths:
       - 'Sources/AnglesiteWindows/**'
       - 'Sources/AnglesiteShellCore/**'
+      - 'Sources/AnglesiteBridgeCore/**'
+      - 'JS/wysiwyg-engine/src/**'
       - 'packaging/windows/**'
       - 'scripts/windows-swift.ps1'
       - '.github/workflows/windows-window.yml'
@@ -89,6 +91,15 @@ jobs:
             -Arguments 'build', '-c', 'debug', '--product', 'anglesite-windows', `
             '-Xcxx', '-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH'
 
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: scripts/node-version.txt
+          package-manager-cache: false
+
+      - name: Build the block editor's script
+        shell: bash
+        run: scripts/build-wysiwyg-engine.sh && test -s Resources/wysiwyg-engine/engine.js
+
       - name: Install the window parts
         run: |
           packaging/windows/install-runtime.ps1
@@ -154,6 +165,77 @@ jobs:
             if (-not $third.WaitForExit(30000)) { throw 'The third start did not end.' }
             Wait-Line 'the window of Garden Club is closed' 60
             Wait-Line 'preview ready' 300 3
+          }
+
+      - name: Edit a page
+        if: matrix.arch == 'x64'
+        run: |
+          packaging/windows/window-test.ps1 -Arguments "$env:RUNNER_TEMP\Garden.anglesite" -Steps {
+            $page = "$env:RUNNER_TEMP\Garden.anglesite\Source\src\pages\about.astro"
+            Wait-Line 'the editor is on src/pages/index.astro' 300
+            Focus-Item 'About'
+            Press-Keys '{ENTER}'
+            Wait-Line 'the editor is on src/pages/about.astro' 60
+
+            # The arrow keys choose a block, and Enter starts to type in it.
+            Press-Keys '{F6}'
+            Press-Keys '{DOWN}{DOWN}'
+            Press-Keys '{ENTER}'
+            Press-Keys '^{END}'
+            Press-Keys ' Typed by a test.'
+            Wait-File $page 'Typed by a test\.'
+            Press-Keys '^+{LEFT}^+{LEFT}'
+            Save-Picture "$env:RUNNER_TEMP\5-text-bar.png"
+            Press-Keys '^b'
+            Wait-File $page '<strong>'
+            Press-Keys '^z'
+            Wait-File $page '<strong>' 0
+
+            # A command of the Edit menu is for the words that are selected, and not for their block.
+            # Undo loaded the page again, so the text has to be opened again.
+            Press-Keys '{ESC}{ESC}'
+            Press-Keys '{DOWN}{DOWN}'
+            Press-Keys '{ENTER}'
+            Press-Keys '^{END}^+{LEFT}^+{LEFT}'
+            Save-Picture "$env:RUNNER_TEMP\5-words.png"
+            Press-Keys '%e'
+            Press-Keys 'd'
+            Wait-File $page 'Typed by a test' 0
+            Wait-File $page 'Typed by a'
+            Press-Keys '^z'
+            Wait-File $page 'Typed by a test'
+
+            # Commands for the whole block: its keys, the clipboard, and Undo.
+            Press-Keys '{ESC}{ESC}'
+            Press-Keys '{DOWN}{DOWN}'
+            Press-Keys '^d'
+            Wait-File $page 'Typed by a' 2
+            Press-Keys '^x'
+            Wait-File $page 'Typed by a' 1
+            Press-Keys '^v'
+            Wait-File $page 'Typed by a' 2
+            Press-Keys '^z'
+            Wait-File $page 'Typed by a' 1
+            Press-Keys '^y'
+            Wait-File $page 'Typed by a' 2
+
+            # The Insert menu, and the list for "/".
+            Press-Keys '%i'
+            Save-Picture "$env:RUNNER_TEMP\6-insert-menu.png"
+            Press-Keys 't'
+            Wait-File $page '<table'
+            Press-Keys '{ESC}^z'
+            Wait-File $page '<table' 0
+            Press-Keys '{DOWN}{ENTER}'
+            Press-Keys '^{END}{ENTER}'
+            Press-Keys '/quo'
+            Save-Picture "$env:RUNNER_TEMP\7-slash-list.png"
+            Press-Keys '{ENTER}'
+            Press-Keys 'A quote.'
+            Wait-File $page '<blockquote'
+            Press-Keys '^f'
+            Press-Keys 'person{ENTER}'
+            Save-Picture "$env:RUNNER_TEMP\8-find.png"
           }
 
       # The developers' option that shows a site from another computer. Our own container image takes
