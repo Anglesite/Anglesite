@@ -27,10 +27,7 @@ final class DesignDialog {
         heading("Fonts")
         text("Headings", \.headingFont)
         text("Body text", \.bodyFont)
-        let sizes = StackPanel()
-        sizes.spacing = 12
-        all.children.append(sizes)
-        addSizes(to: sizes)
+        addSizes()
         if model.offersPhotoColors {
             let photos = CheckBox()
             photos.content = "Match photos to the theme"
@@ -120,7 +117,7 @@ final class DesignDialog {
     }
 
     private func choice<Value: Equatable>(
-        _ name: String, _ choices: [(value: Value, title: String)], _ value: ReferenceWritableKeyPath<DesignSettingsModel, Value>, in panel: StackPanel
+        _ name: String, _ choices: [(value: Value, title: String)], _ value: ReferenceWritableKeyPath<DesignSettingsModel, Value>
     ) {
         let box = ComboBox()
         box.header = name
@@ -135,44 +132,16 @@ final class DesignDialog {
                 self.update()
             }
         }
-        panel.children.append(box)
+        all.children.append(box)
     }
 
-    /// The sizes, and for a site that is older than these, a button that adds them.
-    private func addSizes(to panel: StackPanel) {
-        panel.children.clear()
-        let held = model.heldBackSizeTokens
-        choice("Corners", DesignWords.choices(offersCustom: model.offersCustomCorners), \.corners, in: panel)
-        guard model.offersSizes else {
-            let text = TextBlock()
-            text.textWrapping = .wrap
-            text.text = "Your website was made before Anglesite could set text size, shadows and page width. To turn them on, Anglesite adds a short, marked block to the end of your website's style sheet."
-            let button = Button()
-            button.content = "Turn On Text Size, Shadows and Page Width"
-            button.onClick { [weak self] in
-                guard let self else { return }
-                model.turnOnSizes()
-                if case .writeFailed(let message)? = model.sizesFailure {
-                    problem.text = "Anglesite couldn't change your style sheet: \(message)"
-                    problem.visibility = .visible
-                    return
-                }
-                addSizes(to: panel)
-                update()
-            }
-            panel.children.append(text)
-            panel.children.append(button)
-            return
-        }
-        if held.isDisjoint(with: ["shadow-sm", "shadow-md"]) {
-            choice("Shadows", DesignWords.choices(offersCustom: model.offersCustomShadows), \.shadows, in: panel)
-        }
-        if !held.contains("font-size-body") {
-            choice("Text size", DesignWords.choices(offersCustom: model.offersCustomTextSize), \.textSize, in: panel)
-        }
-        if !held.contains("content-width") {
-            choice("Page width", DesignWords.choices(offersCustom: model.offersCustomPageWidth), \.pageWidth, in: panel)
-        }
+    /// The sizes. A style sheet that doesn't read these has only the corners.
+    private func addSizes() {
+        choice("Corners", DesignWords.choices(offersCustom: model.offersCustomCorners), \.corners)
+        guard model.offersSizes else { return }
+        choice("Shadows", DesignWords.choices(offersCustom: model.offersCustomShadows), \.shadows)
+        choice("Text size", DesignWords.choices(offersCustom: model.offersCustomTextSize), \.textSize)
+        choice("Page width", DesignWords.choices(offersCustom: model.offersCustomPageWidth), \.pageWidth)
     }
 
     // MARK: Colors
