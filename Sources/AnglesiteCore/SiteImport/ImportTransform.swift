@@ -196,7 +196,7 @@ public enum ImportTransform {
     }
 
     /// What the import summary calls an item: its title, or its old address without one.
-    private static func name(of classified: ClassifiedItem) -> String {
+    static func name(of classified: ClassifiedItem) -> String {
         let title = classified.item.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return title.isEmpty ? classified.item.sourceURL : title
     }
