@@ -339,8 +339,8 @@ public final class WYSIWYGCanvasController {
     private func submitReportingReversal(
         _ op: Op, undoActionName: String? = nil
     ) async -> (result: OpResult, freshInverse: WYSIWYGReversal?) {
-        beginChange()
-        defer { endChange() }
+        runningChanges.begin()
+        defer { runningChanges.end() }
         let (result, freshInverse) = await apply(.op(op))
         if case .applied(let newModel) = result {
             hasUncommittedOps = true
@@ -353,29 +353,8 @@ public final class WYSIWYGCanvasController {
         return (result, freshInverse)
     }
 
-    // MARK: - Changes that still run
-
-    @ObservationIgnored private var runningChanges = 0
-    @ObservationIgnored private var waitingForChanges: [CheckedContinuation<Void, Never>] = []
-
-    /// Starts a change for ``finishChanges()``. Call ``endChange()`` once, when Undo has its step.
-    func beginChange() { runningChanges += 1 }
-
-    /// Ends a change that ``beginChange()`` started.
-    func endChange() {
-        runningChanges -= 1
-        guard runningChanges == 0 else { return }
-        let waiting = waitingForChanges
-        waitingForChanges = []
-        for one in waiting { one.resume() }
-    }
-
-    /// Waits until Undo has a step for each change that runs now. An Undo before that takes back the step
-    /// before it.
-    public func finishChanges() async {
-        guard runningChanges > 0 else { return }
-        await withCheckedContinuation { waitingForChanges.append($0) }
-    }
+    /// The changes of the page that have no step in Undo yet.
+    @ObservationIgnored public let runningChanges = RunningChanges()
 
     /// Read by the undo-registration listener in `init` — see `submitReportingReversal`.
     @ObservationIgnored private var undoActionNameForNextRegistration: String?

@@ -234,7 +234,13 @@ struct SiteActionsTests {
     func delete() async throws {
         let site = try await TestSite(TestSite.files)
         defer { site.remove() }
-        #expect(await site.actions.delete(try site.item("/about")) == .done(route: nil))
+        let item = try site.item("/about")
+        let change = Task { await site.actions.delete(item) }
+        try await site.wait { site.text("src/pages/about.astro") == nil }
+        // The file goes before its change is in the site's history, and Undo waits for that.
+        await site.actions.running.finish()
+        #expect(site.undo.canUndo)
+        #expect(await change.value == .done(route: nil))
         #expect(site.contents.item(at: "/about") == nil)
         site.undo.undo()
         try await site.wait { site.text("src/pages/about.astro") == TestSite.about }
