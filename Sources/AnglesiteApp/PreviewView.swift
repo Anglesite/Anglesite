@@ -275,7 +275,11 @@ struct PreviewView: NSViewRepresentable {
             },
             onEditFormula: { [weak controller] blockId in
                 Task { @MainActor in
-                    await controller?.editEquation(blockId)
+                    if let blockId, controller?.model.blocks[blockId]?.componentName == SiteDrawing.componentName {
+                        await controller?.editDrawing(blockId)
+                    } else {
+                        await controller?.editEquation(blockId)
+                    }
                 }
             },
             // `blockId` rides along with the request rather than trusting `controller
@@ -543,6 +547,9 @@ func performWYSIWYGPaletteDrop(
     }
     if entry.id == WYSIWYGTextType.equation {
         return await controller.editEquation(at: .init(parentId: target.parentId, slot: target.slot, index: target.index), logCenter: logCenter)
+    }
+    if entry.componentName == SiteDrawing.componentName {
+        return await controller.addDrawing(at: .init(parentId: target.parentId, slot: target.slot, index: target.index), logCenter: logCenter)
     }
     let result = await controller.insertBlock(
         entry.item.block, at: .init(parentId: target.parentId, slot: target.slot, index: target.index))

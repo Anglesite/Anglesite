@@ -12779,7 +12779,13 @@
     "Add a List…" : {
 
     },
+    "Add to the Middle" : {
+
+    },
     "Address of your old website" : {
+
+    },
+    "Anglesite can change only an SVG file that is on your site. Choose another file, or add a new drawing." : {
 
     },
     "Anglesite can't import a website from %@ yet." : {
@@ -12827,6 +12833,12 @@
     "Anglesite doesn’t know the environment %@." : {
       "comment" : "Equation sheet: the value is the name in LaTeX's \\begin{…}."
     },
+    "Arrow" : {
+
+    },
+    "Change Drawing" : {
+
+    },
     "claude-code-acp" : {
 
     },
@@ -12842,6 +12854,54 @@
     "Degree of the root" : {
 
     },
+    "Discard the changes to this drawing?" : {
+
+    },
+    "Done again" : {
+
+    },
+    "Draw" : {
+      "comment" : "Drawing sheet: the tool for lines drawn by hand."
+    },
+    "Drawing" : {
+
+    },
+    "drawing.group" : {
+      "comment" : "Drawing sheet: parts of a drawing that are one part together.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Group"
+          }
+        }
+      }
+    },
+    "drawing.line" : {
+      "comment" : "Drawing sheet: a straight line, as a tool and as a part of a drawing.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Line"
+          }
+        }
+      }
+    },
+    "drawing.select" : {
+      "comment" : "Drawing sheet: the tool that selects and moves parts.",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Select"
+          }
+        }
+      }
+    },
+    "Drawing…" : {
+
+    },
     "e.g. SourdoughLab" : {
 
     },
@@ -12854,7 +12914,13 @@
     "e.g. warm, expert, playful" : {
 
     },
+    "Edit Drawing…" : {
+
+    },
     "edited" : {
+
+    },
+    "Ellipse" : {
 
     },
     "Empty" : {
@@ -12878,6 +12944,18 @@
     "For a large website, the file comes by email. Double-click it in the Finder to open it, and choose all the files in it." : {
 
     },
+    "From the file" : {
+
+    },
+    "From the Left" : {
+
+    },
+    "From the theme" : {
+
+    },
+    "From the Top" : {
+
+    },
     "gpt-4o-mini" : {
 
     },
@@ -12885,6 +12963,9 @@
 
     },
     "holding steady" : {
+
+    },
+    "How the drawing looks in light and dark mode" : {
 
     },
     "https://agent.example.com/acp" : {
@@ -12959,8 +13040,20 @@
     "Is %@ your own domain? Then the old links to your posts can go on working." : {
 
     },
+    "It is at the back." : {
+
+    },
+    "It is at the front." : {
+
+    },
     "Its MathML has a comment or something else that Anglesite would lose. You can change it in the page’s code, or delete it and add a new one." : {
 
+    },
+    "Line Width" : {
+
+    },
+    "Locked" : {
+      "comment" : "Drawing sheet: a part that can’t be changed until the owner unlocks it."
     },
     "low confidence" : {
 
@@ -12989,10 +13082,25 @@
     "name" : {
 
     },
+    "New Drawing…" : {
+
+    },
     "Not added, because your site uses the old address already, or the line leads back to it:" : {
 
     },
+    "Nothing is selected." : {
+
+    },
     "Nothing was imported." : {
+
+    },
+    "Only decoration" : {
+
+    },
+    "Outline" : {
+
+    },
+    "Own color" : {
 
     },
     "owner@example.com" : {
@@ -13001,19 +13109,34 @@
     "Paste the list from your old website, one redirect on each line. In Squarespace, it's in the Developer Tools panel, under URL Mappings." : {
 
     },
+    "People who can’t see the drawing hear the description, and the site’s search finds it." : {
+
+    },
     "property" : {
 
     },
     "Read the full steps from %@" : {
 
     },
+    "Rectangle" : {
+
+    },
     "running…" : {
+
+    },
+    "Screen readers skip a decoration. Use this only for a drawing that says nothing." : {
 
     },
     "security.txt" : {
 
     },
+    "Selected parts: %lld" : {
+      "comment" : "Drawing sheet: how many parts of the drawing are selected."
+    },
     "selector" : {
+
+    },
+    "Show the drawing in" : {
 
     },
     "Sign in to Squarespace and open the **Import & export content** panel." : {
@@ -13023,6 +13146,9 @@
 
     },
     "Sign in to your website's dashboard, and open **Tools**, then **Export**." : {
+
+    },
+    "Size" : {
 
     },
     "Something is missing: %@" : {
@@ -13049,10 +13175,25 @@
     "Symbols" : {
 
     },
+    "The same in light and dark" : {
+
+    },
     "These files are from different websites." : {
 
     },
     "They are in your file, but your old website doesn't list them for visitors. Choose the ones that you want in your new site. The others stay on your old website." : {
+
+    },
+    "This color is hard to see in dark mode, unless another part is behind it." : {
+
+    },
+    "This color is hard to see in light mode, unless another part is behind it." : {
+
+    },
+    "This color is hard to see on the page." : {
+
+    },
+    "This drawing can’t be changed here" : {
 
     },
     "This equation can’t be changed here" : {
@@ -13083,6 +13224,9 @@
 
     },
     "Wait until the file is ready, then click **Download**." : {
+
+    },
+    "What the drawing shows" : {
 
     },
     "wysiwyg.qualityGate.apply" : {
@@ -13125,6 +13269,9 @@
 
     },
     "Your pages, posts, pictures and files come into a new Anglesite site. The look doesn't come with them: you choose a new one. Your old website stays as it is." : {
+
+    },
+    "Your site doesn't change." : {
 
     },
     "Your website is on %@" : {

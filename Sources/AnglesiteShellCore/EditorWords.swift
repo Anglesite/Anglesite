@@ -6,7 +6,7 @@ import AnglesiteCore
 public enum EditorWords {
     /// What the shared editor asks for (`WYSIWYGShell`). The engine shows its own English text.
     public static let shell = WYSIWYGShellWords(
-        cut: "Cut", paste: "Paste", changeMicrodata: "Change Microdata", form: "Form",
+        cut: "Cut", paste: "Paste", changeMicrodata: "Change Microdata", changeDrawing: "Change Drawing", form: "Form",
         elements: .init(
             details: "Details", open: "Open", close: "Close", navigation: "Related pages", search: "Search",
             progress: "Progress", meter: "Level"),

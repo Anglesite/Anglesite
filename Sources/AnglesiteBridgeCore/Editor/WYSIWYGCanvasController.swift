@@ -862,6 +862,7 @@ public final class WYSIWYGCanvasController {
     /// can be a site whose `blocks.manifest.json` has no block with this name.
     public func insertBlock(_ item: WYSIWYGSlashMenuItem, logCenter: LogCenter = .shared) async {
         if item.id == WYSIWYGTextType.equation { return await editEquation(logCenter: logCenter) }
+        if item.block.componentName == SiteDrawing.componentName { return await addDrawing(logCenter: logCenter) }
         await addBlock(item.block, logCenter: logCenter)
     }
 
@@ -1270,6 +1271,111 @@ public final class WYSIWYGCanvasController {
         if result as? String == WYSIWYGLinkEdit.CommitResult.applied.rawValue { return }
         // The text changed under the sheet, such as after a reload. A new formula isn't lost.
         if context.source == nil { await addBlock(paragraph, logCenter: logCenter) } else { shell.beep() }
+    }
+
+    /// Whether the Drawing sheet is open.
+    @ObservationIgnored
+    private var isEditingDrawing = false
+
+    /// The block for drawings, and `nil` for a site that doesn't have it.
+    private var drawingBlock: WYSIWYGBlockPaletteEntry? { blockPalette.first { $0.componentName == SiteDrawing.componentName } }
+
+    /// Insert ▸ Drawing…: asks for a new drawing and adds it to the page.
+    ///
+    /// - Parameters:
+    ///   - place: Where it goes, for a drop from the block palette. `nil` is where each new block goes.
+    ///   - logCenter: Gets the reason when the page refuses the drawing.
+    public func addDrawing(at place: BlockModel.Place? = nil, logCenter: LogCenter = .shared) async {
+        guard let siteDirectory = mediaSiteDirectory, let result = await askForDrawing(nil, isDecorative: false) else { return }
+        guard let drawing = await save(result, siteDirectory: siteDirectory) else { return }
+        var block = drawing.block(in: blockPalette)
+        if result.isDecorative { block.props[drawingBlock == nil ? "alt" : "decorative"] = .string(drawingBlock == nil ? "" : "true") }
+        if let place {
+            await reportInsert(of: block.componentName, await insertBlock(block, at: place), logCenter: logCenter)
+        } else {
+            await addBlock(block, logCenter: logCenter)
+        }
+        await reconcileMedia()
+        await commitMedia([drawing.assetPath])
+    }
+
+    /// Opens the drawing of the block `blockId` in the Drawing sheet: a double click, Return, or the button in
+    /// the inspector. A block that has no drawing yet gets a new one.
+    ///
+    /// The changed drawing is a new file, and the block points to it, so that Undo on the page takes the change
+    /// back, and another page that shows the old file stays as it is. A file that no page shows any more is
+    /// taken out of the published site (``reconcileMedia()``).
+    public func editDrawing(_ blockId: BlockId) async {
+        guard let siteDirectory = mediaSiteDirectory, let page,
+              let node = model.blocks[blockId], node.componentName == SiteDrawing.componentName else { return }
+        func text(_ name: String) -> String { if case .string(let value)? = node.props[name] { value } else { "" } }
+        let source = text("src")
+        var drawing: SVGDrawing?
+        if !source.isEmpty {
+            guard let opened = SiteDrawing.open(source, siteDirectory: siteDirectory) else { return await shell.sayDrawingCannotOpen(on: page) }
+            drawing = opened
+            // The page's own description is the one that visitors hear.
+            if !text("description").isEmpty { drawing?.description = text("description") }
+        }
+        let isDecorative = node.props["decorative"].map { $0 != .string("") && $0 != .bool(false) } ?? false
+        guard let result = await askForDrawing(drawing, isDecorative: isDecorative),
+              let saved = await save(result, siteDirectory: siteDirectory) else { return }
+        // The page can be another one after a reload, and its blocks have other numbers then.
+        guard model.blocks[blockId]?.props == node.props else {
+            await reconcileMedia()
+            return shell.beep()
+        }
+        let change = await show(saved, as: result, in: node)
+        await reportInsert(of: node.componentName, change, logCenter: .shared)
+        if case .applied = change { await commitMedia([saved.assetPath]) }
+    }
+
+    /// Points a Drawing block to another file, with its description, as one undo step.
+    private func show(_ drawing: SiteDrawing, as result: DrawingEditor.Result, in node: BlockNode) async -> OpResult {
+        if case .string(let old)? = node.props["src"] { trackMedia([old]) }
+        let values: [(name: String, value: PropValue)] = [
+            ("src", .string(drawing.assetPath)), ("description", result.description.isEmpty ? .null : .string(result.description)),
+            ("decorative", result.isDecorative ? .string("true") : .null),
+        ]
+        let steps: [WYSIWYGReversal] = values.compactMap { name, value in
+            let old = node.props[name].map(Self.writable) ?? .null
+            return old == value ? nil : .op(.setProp(blockId: node.id, propName: name, value: value, previousValue: old))
+        }
+        let (change, inverse) = await applyAll(steps)
+        if case .applied = change, let inverse {
+            hasUncommittedOps = true
+            undoCoordinator.registerApplied(steps: inverse, redo: .steps(steps), actionName: shell.words.changeDrawing)
+        }
+        await reconcileMedia()
+        return change
+    }
+
+    private func askForDrawing(_ drawing: SVGDrawing?, isDecorative: Bool) async -> DrawingEditor.Result? {
+        guard !isEditingDrawing, let page, let ask = shell.drawingSheet(on: page) else { return nil }
+        isEditingDrawing = true
+        defer { isEditingDrawing = false }
+        closeFloatingPanels()
+        let css = mediaSiteDirectory.flatMap {
+            try? String(contentsOf: $0.appendingPathComponent(DesignApplyService.globalCSSRelativePath), encoding: .utf8)
+        }
+        let result = await ask(drawing, isDecorative, css.map(DrawingTheme.init(css:)) ?? .standard)
+        page.focus()
+        return result
+    }
+
+    /// Writes a drawing into the site. When that fails, the owner sees why.
+    private func save(_ result: DrawingEditor.Result, siteDirectory: URL) async -> SiteDrawing? {
+        do {
+            guard let drawing = try SiteDrawing.add(Data(result.drawing.svg.utf8), siteDirectory: siteDirectory) else {
+                reportDropFailure(shell.unsavedDrawing(nil))
+                return nil
+            }
+            trackMedia([drawing.assetPath])
+            return drawing
+        } catch {
+            reportDropFailure(shell.unsavedDrawing(error))
+            return nil
+        }
     }
 
     /// Format ▸ Remove Link — unwraps the link under the caret or selection (#2216).

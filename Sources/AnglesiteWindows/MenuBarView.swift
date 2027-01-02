@@ -1,5 +1,6 @@
 import AnglesiteCore
 import AnglesiteShellCore
+import Foundation
 import WinUI
 
 /// The menu bar of a window, made from ``ShellMenu/bar``, and the same menus in the command bar.
@@ -36,11 +37,13 @@ final class MenuBarView {
             let top = MenuBarItem()
             top.title = menu.title
             top.accessKey = String(menu.accessKey)
-            for item in make(menu) { top.items.append(item) }
+            let items = make(menu)
+            for item in items { top.items.append(item) }
             // WinUI leaves the focus on the menu bar when the menu was not opened with its own keys, and the
             // next arrow key or Enter would open the menu again.
-            top.items[0]?.loaded.addHandler { [weak self] _, _ in ui { self?.isOpen = true } }
-            top.items[0]?.unloaded.addHandler { [weak self] _, _ in
+            let first = items[0]
+            first.loaded.addHandler { [weak self] _, _ in ui { self?.isOpen = true } }
+            first.unloaded.addHandler { [weak self] _, _ in
                 ui {
                     self?.isOpen = false
                     self?.giveBackFocus()
@@ -73,9 +76,9 @@ final class MenuBarView {
     }
 
     /// Makes the items of the Edit, Insert and Format menus gray, and marks them, as the editor says.
-    func update(_ editor: PageEditor?) {
+    func update(_ editor: PageEditor?, _ undoManager: UndoManager) {
         for (command, item) in edits {
-            let isEnabled = editor?.isEnabled(command) ?? false
+            let isEnabled = editor?.isEnabled(command) ?? (command == .undo && undoManager.canUndo || command == .redo && undoManager.canRedo)
             if item.isEnabled != isEnabled { item.isEnabled = isEnabled }
             if let item = item as? ToggleMenuFlyoutItem { item.isChecked = isEnabled && editor?.isChecked(command) == true }
         }
@@ -163,7 +166,7 @@ final class MenuBarView {
         menu.items.flatMap { item -> [MenuFlyoutItemBase] in
             switch item {
             case .command(let command):
-                return [make(command, as: command == .showPages || command == .editPage ? ToggleMenuFlyoutItem() : MenuFlyoutItem())]
+                return [make(command, as: [.showPages, .showSettings, .editPage].contains(command) ? ToggleMenuFlyoutItem() : MenuFlyoutItem())]
             case .choice(let commands):
                 // The same choice in another menu is a group of its own.
                 let group = "\(menu.title) \(items[commands[0]]?.count ?? 0)"

@@ -8,6 +8,7 @@ import {
   type FeedItem,
 } from "./feeds.ts";
 import { feedItemsFor } from "./feed-items.ts";
+import { pictureCopy, withPictureCopies } from "./drawing-copy.ts";
 import { siteTypesetter, typesetFeedItem, type FeedEntryFields } from "./typeset-text.ts";
 
 // Split into `feed-items.ts` (#2133) so an EmDash site's feeds, rendered in its Worker, can map
@@ -39,7 +40,7 @@ async function renderContentHtml(entry: FeedEntry): Promise<string> {
   }
   const renderer = await getProcessor();
   const { code } = await renderer.render(body);
-  return code;
+  return withPictureCopies(code);
 }
 
 /// Map a collection's entries to feed items *without* sorting — callers that immediately re-sort
@@ -58,7 +59,8 @@ async function mapCollection(collection: string, site: string): Promise<FeedItem
     site,
     await Promise.all(
       entries.map(async (e: any) => {
-        const entry: FeedEntry = { id: e.id, collection, data: e.data, body: e.body };
+        const data = typeof e.data.image === "string" ? { ...e.data, image: pictureCopy(e.data.image) } : e.data;
+        const entry: FeedEntry = { id: e.id, collection, data, body: e.body };
         return { entry, contentHtml: await renderContentHtml(entry) };
       }),
     ),

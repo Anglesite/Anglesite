@@ -196,6 +196,19 @@ describe("KeyboardNavigation (#1589)", () => {
     expect(event.defaultPrevented).toBe(true);
   });
 
+  it("Return on a Drawing block of the site asks the host for its sheet", () => {
+    const model = fixtureModel();
+    model.blocks.b2 = { ...model.blocks.b2!, kind: "astro", componentName: "Drawing", manifestName: "Drawing" };
+    const engine = new WysiwygEngine(model, fixtureTransport());
+    const asked: string[] = [];
+    new KeyboardNavigation(engine, new RichTextEditor(engine), document, () => {}, () => {}, (id) => asked.push(id));
+    engine.selection.select("b2");
+
+    dispatchKey(document, "Enter");
+
+    expect(asked).toEqual(["b2"]);
+  });
+
   it("Escape clears block selection when not editing", () => {
     const engine = new WysiwygEngine(fixtureModel(), fixtureTransport());
     const richText = new RichTextEditor(engine);

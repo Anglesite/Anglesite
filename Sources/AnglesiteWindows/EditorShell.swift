@@ -347,6 +347,34 @@ final class EditorShell: WYSIWYGShell {
         try? flyout.showAt(page.view, options)
     }
 
+    // MARK: Drawing
+
+    /// There is no sheet for drawings on Windows yet. A double click on one says so.
+    func drawingSheet(on page: any WYSIWYGPage) -> WYSIWYGDrawingSheet? {
+        guard self.page.view.xamlRoot != nil else { return nil }
+        return { [weak self] _, _, _ in
+            await self?.say("Drawing", "You can't change a drawing in Anglesite for Windows yet. Your page is unchanged.")
+            return nil
+        }
+    }
+
+    func sayDrawingCannotOpen(on page: any WYSIWYGPage) async {
+        await say("Drawing", "Anglesite can't read this drawing's file. Your page is unchanged.")
+    }
+
+    func unsavedDrawing(_ error: (any Error)?) -> OwnerFailure {
+        OwnerFailure(summary: "The drawing was not saved. Your page is unchanged.", detail: error.map { "\($0)" })
+    }
+
+    private func say(_ title: String, _ text: String) async {
+        let dialog = ContentDialog()
+        dialog.xamlRoot = page.view.xamlRoot
+        dialog.title = title
+        dialog.content = text
+        dialog.closeButtonText = "OK"
+        _ = try? await dialog.showAsync().get()
+    }
+
     // MARK: Formula
 
     func equationSheet(on page: any WYSIWYGPage) -> WYSIWYGEquationSheet? {
