@@ -1820,8 +1820,7 @@ struct DeployModelTests {
     /// A site that is a copy of another website (#1615), with its license chosen.
     private func makeCopiedSite() throws -> URL {
         let directory = try temporaryDirectory()
-        try SiteConfigStore.write(
-            SiteSettings(copiedWebsite: CopiedWebsite(address: URL(string: "https://old.example/")!)), to: directory)
+        try SiteConfigStore.update(in: directory) { $0.copiedWebsite = CopiedWebsite(address: URL(string: "https://old.example/")!) }
         return directory
     }
 
