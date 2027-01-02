@@ -14,6 +14,7 @@ import FoundationNetworking
 /// instead of being duplicated here — this only fetches and writes.
 public struct WXRAssetDownloader: Sendable {
     private let session: URLSession
+    private let canOpen: @Sendable (URL) async -> Bool
 
     /// The most that is read of one picture. A picture can be larger than the new site publishes,
     /// because it is made smaller after the download.
@@ -21,7 +22,12 @@ public struct WXRAssetDownloader: Sendable {
     /// How many downloads run at the same time.
     private static let downloadsAtOnce = 4
 
-    public init(session: URLSession? = nil) {
+    /// - Parameters:
+    ///   - session: Sends the requests. One without cookies and a cache when it is `nil`.
+    ///   - looksUpNames: Whether to look up the name of each host too, and refuse one in the owner's own
+    ///     network. For addresses that a website chose, and not the owner's file.
+    public init(session: URLSession? = nil, looksUpNames: Bool = false) {
+        canOpen = { url in looksUpNames ? await PageFinder.canOpen(url) : Self.isSafe(url) }
         if let session {
             self.session = session
         } else {
@@ -30,7 +36,7 @@ public struct WXRAssetDownloader: Sendable {
             let config = URLSessionConfiguration.ephemeral
             config.timeoutIntervalForRequest = NetworkTimeouts.wxrAssetRequest
             config.timeoutIntervalForResource = NetworkTimeouts.wxrAssetResource
-            self.session = URLSession(configuration: config, delegate: SafeRedirects(), delegateQueue: nil)
+            self.session = URLSession(configuration: config, delegate: looksUpNames ? PageFinder.PublicRedirects() : SafeRedirects(), delegateQueue: nil)
         }
     }
 
@@ -39,21 +45,19 @@ public struct WXRAssetDownloader: Sendable {
     /// Refuses any URL whose scheme isn't `http`/`https`, or whose host is a literal
     /// loopback/private/link-local address or `localhost`, also after a redirect. A WXR file is a
     /// local, owner-picked artifact rather than something crawled from an untrusted remote site, but
-    /// a tampered one could still reference an internal address to probe the machine's own network —
-    /// and unlike the (not yet built) live-crawl rungs, there's no earlier network-gating step here to
-    /// have already caught that. This is a narrower check than the crawl-stage design's planned
-    /// DNS-resolution-based guard (`scripts/embeds/net-guard.ts`'s Swift port) — it only rejects
-    /// the address appearing as a literal IP in the URL itself, not a hostname that *resolves* to
-    /// one — which is why it belongs here rather than claiming to replace that guard.
+    /// a tampered one could still reference an internal address to probe the machine's own network.
+    /// This only rejects an address in the URL itself, and not a name that *resolves* to one.
+    /// ``PageFinder/safeTransport`` does both, for a website that Anglesite goes through.
     ///
     /// - Parameters:
     ///   - urls: The URLs to fetch, in any order; duplicates are downloaded once.
     ///   - kind: What a URL that fails costs the new site.
     ///   - directory: Where to write each successfully downloaded file — created if missing.
+    ///   - limit: The most bytes of all files together. What comes after that is a problem.
     /// - Returns: One ``CapturedAsset`` per successful download (`relativePath` is relative to
     ///   `directory`), and one ``ImportProblem`` per URL that was refused or failed to download. Both
     ///   are in the order of `urls`.
-    public func download(urls: [String], kind: ImportProblem.Kind = .imageNotCopied, into directory: URL) async
+    public func download(urls: [String], kind: ImportProblem.Kind = .imageNotCopied, into directory: URL, limit: Int = .max) async
         -> (assets: [CapturedAsset], problems: [ImportProblem]) {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         var seen: Set<String> = []
@@ -68,8 +72,15 @@ public struct WXRAssetDownloader: Sendable {
             }
             (0..<Self.downloadsAtOnce).forEach(start)
             var next = Self.downloadsAtOnce
+            var total = 0
             for await (index, result) in group {
+                if case .success(let asset) = result {
+                    let file = directory.appendingPathComponent(asset.relativePath)
+                    total += (try? FileManager.default.attributesOfItem(atPath: file.path)[.size] as? Int) ?? 0
+                }
                 results[index] = result
+                // The ones that run now still end.
+                guard total < limit else { continue }
                 start(next)
                 next += 1
             }
@@ -80,7 +91,7 @@ public struct WXRAssetDownloader: Sendable {
             switch results[index] {
             case .success(let asset)?: assets.append(asset)
             case .failure(let failure)?: problems.append(ImportProblem(sourceURL: url, message: failure.message, kind: kind))
-            case nil: break
+            case nil: problems.append(ImportProblem(sourceURL: url, message: "Not downloaded, because the site has too many files", kind: kind))
             }
         }
         return (assets, problems)
@@ -91,7 +102,7 @@ public struct WXRAssetDownloader: Sendable {
     }
 
     private func download(_ url: String, cap: Int, into directory: URL) async -> Result<CapturedAsset, Failure> {
-        guard let parsed = URL(webAddress: url), Self.isSafe(parsed) else {
+        guard let parsed = Self.secure(url), await canOpen(parsed) else {
             return .failure(Failure(message: "Download was refused (unsafe scheme or address)"))
         }
         do {
@@ -111,6 +122,14 @@ public struct WXRAssetDownloader: Sendable {
         }
     }
 
+    /// The address to ask for. An old site often still writes `http` for pictures that it also has at
+    /// `https`, and macOS refuses a request without encryption to a website.
+    private static func secure(_ url: String) -> URL? {
+        guard let address = WebAddress(url), let host = address.hostAndPort, address.scheme == "http", address.port == nil,
+              !host.hasPrefix("["), host.contains(where: \.isLetter) else { return URL(webAddress: url) }
+        return URL(webAddress: "https" + address.href.dropFirst("http".count))
+    }
+
     /// Follows a redirect only to an address that ``WXRAssetDownloader`` would also download itself.
     final class SafeRedirects: NSObject, URLSessionTaskDelegate {
         func urlSession(
@@ -122,42 +141,10 @@ public struct WXRAssetDownloader: Sendable {
     }
 
     /// `true` when `url` is safe to fetch: `http`/`https` scheme, and a host that isn't
-    /// `localhost` or a loopback/private/link-local IPv4 or IPv6 address. The host is the one that a
-    /// browser reads (``WebAddress``), so every way to write an IP address counts.
+    /// `localhost` or an IP address in the owner's own network (``NetworkAddress``). The host is the one
+    /// that a browser reads (``WebAddress``), so every way to write an IP address counts.
     static func isSafe(_ url: URL) -> Bool {
         guard let address = WebAddress(url.absoluteString), address.isWeb, let host = address.host else { return false }
-        return !isPrivateOrLoopback(host)
-    }
-
-    private static func isPrivateOrLoopback(_ host: String) -> Bool {
-        if host.hasPrefix("["), host.hasSuffix("]") { return isPrivateOrLoopback(ipv6: String(host.dropFirst().dropLast())) }
-        let name = host.hasSuffix(".") ? String(host.dropLast()) : host
-        if name == "localhost" || name.hasSuffix(".localhost") { return true }
-        let octets = name.split(separator: ".").compactMap { UInt8($0) }
-        return octets.count == 4 && isPrivateOrLoopback(octets)
-    }
-
-    private static func isPrivateOrLoopback(_ octets: [UInt8]) -> Bool {
-        switch (octets[0], octets[1]) {
-        case (127, _): true           // 127.0.0.0/8 loopback
-        case (10, _): true            // 10.0.0.0/8
-        case (192, 168): true         // 192.168.0.0/16
-        case (172, 16...31): true     // 172.16.0.0/12
-        case (169, 254): true         // 169.254.0.0/16 link-local
-        case (0, _): true             // 0.0.0.0/8
-        default: false
-        }
-    }
-
-    /// `text` is in the shortest form, as ``WebAddress`` writes it.
-    private static func isPrivateOrLoopback(ipv6 text: String) -> Bool {
-        if text == "::1" || text == "::" { return true }
-        if text.hasPrefix("::ffff:") {                              // ::ffff:0:0/96, an IPv4 address
-            let pieces = text.dropFirst("::ffff:".count).split(separator: ":").compactMap { UInt16($0, radix: 16) }
-            guard pieces.count == 2 else { return false }
-            return isPrivateOrLoopback(pieces.flatMap { [UInt8($0 >> 8), UInt8($0 & 0xFF)] })
-        }
-        guard let first = UInt16(text.prefix { $0 != ":" }, radix: 16) else { return false }
-        return first & 0xFFC0 == 0xFE80 || first & 0xFE00 == 0xFC00 // fe80::/10 link-local, fc00::/7 unique local
+        return NetworkAddress.isPublic(host: host)
     }
 }

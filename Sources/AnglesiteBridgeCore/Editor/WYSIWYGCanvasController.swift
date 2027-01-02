@@ -1680,10 +1680,11 @@ extension WYSIWYGCanvasController: WYSIWYGBlockTextAccess {
         await submitStyle(blockId: blockId, property: property, value: value, when: .always)
     }
 
-    /// Whether the element can get a style that only it has.
-    public func canStyle(blockId: String) async -> Bool {
+    /// Whether the element can get a style that only it has. `nil` when the page's source can't be read
+    /// now, as in the middle of another change.
+    public func canStyle(blockId: String) async -> Bool? {
         guard model.selectedElement(blockId)?.isPlainElement == true else { return false }
-        return await canSetAttribute(blockId: blockId, name: "class")
+        return await openingMarkup(of: blockId).map { AstroMarkup.canSetAttribute("class", onTagOf: $0) }
     }
 
     /// A rule for the element's own class, in the page's `<style>`. The element gets a class when it
@@ -1692,7 +1693,7 @@ extension WYSIWYGCanvasController: WYSIWYGBlockTextAccess {
     /// Both edits go through `apply(_:)`, which registers no undo step. The caller takes a snapshot of
     /// the page's file, and that is the one ⌘Z step.
     public func submitStyle(blockId: String, property: String, value: String, when condition: StyleCondition) async -> Bool {
-        guard await canStyle(blockId: blockId), let node = model.blocks[blockId],
+        guard await canStyle(blockId: blockId) == true, let node = model.blocks[blockId],
               let page = await stylesOfPage() else { return false }
         let cascade = await styleCascade(of: blockId)
         let previous = node.props["class"] ?? .null

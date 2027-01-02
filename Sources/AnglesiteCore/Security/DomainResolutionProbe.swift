@@ -102,6 +102,35 @@ public struct SystemDomainResolutionProbe: DomainResolutionProbing {
     #endif
 
     private static func systemResolve(host: String) throws -> Bool {
+        try withAddresses(of: host) { $0 != nil }
+    }
+
+    /// The IP addresses of `host`, each as 4 or 16 bytes. Empty when there is no such name.
+    static func addresses(of host: String) throws -> [[UInt8]] {
+        try withAddresses(of: host) { first in
+            var found: [[UInt8]] = []
+            var next = first
+            while let info = next?.pointee {
+                next = info.ai_next
+                guard let address = info.ai_addr else { continue }
+                if info.ai_family == AF_INET {
+                    address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { ip in
+                        withUnsafeBytes(of: ip.pointee.sin_addr) { found.append(Array($0)) }
+                    }
+                } else if info.ai_family == AF_INET6 {
+                    address.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { ip in
+                        withUnsafeBytes(of: ip.pointee.sin6_addr) { found.append(Array($0)) }
+                    }
+                }
+            }
+            return found
+        }
+    }
+
+    /// Looks `host` up. `read` gets the first address, or `nil` when there is no such name.
+    private static func withAddresses<Value>(
+        of host: String, _ read: (UnsafeMutablePointer<addrinfo>?) -> Value
+    ) throws -> Value {
         #if canImport(WinSDK)
         guard winsockStatus == 0 else { throw DomainLookupError.resolverError(winsockStatus) }
         #endif
@@ -119,9 +148,9 @@ public struct SystemDomainResolutionProbe: DomainResolutionProbing {
         defer { if let infoPointer { freeaddrinfo(infoPointer) } }
         switch status {
         case 0:
-            return true
+            return read(infoPointer)
         case Self.noSuchName:
-            return false
+            return read(nil)
         default:
             throw DomainLookupError.resolverError(status)
         }

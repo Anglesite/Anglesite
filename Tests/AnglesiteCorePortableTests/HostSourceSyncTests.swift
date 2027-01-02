@@ -337,8 +337,8 @@ struct HostSourceSyncTests {
         #expect(fixture.guestText("src/pages/index.md") == "# Home, guest\n")
     }
 
-    @Test("a new picture stays in the preview while the host commits the editor's work")
-    func refusedCatchUpKeepsNewFiles() async throws {
+    @Test("the preview takes the host's commit of the editor's work, and writes none of its files again")
+    func catchesUpWithEditorWork() async throws {
         let fixture = try Fixture(files: ["src/pages/about.md": "# About\n"])
         let picture = "public/images/a picture.png"
         try Fixture.write("picture", to: fixture.host.appendingPathComponent(picture))
@@ -350,13 +350,62 @@ struct HostSourceSyncTests {
         }
         try Fixture.git(["add", "-A"], in: fixture.host)
         try Fixture.git(["commit", "-q", "-m", "edit"], in: fixture.host)
+        let long = Date(timeIntervalSince1970: 1_000_000_000)
+        let files = ["src/pages/about.md", picture].map { fixture.guest.appendingPathComponent($0) }
+        for file in files { try FileManager.default.setAttributes([.modificationDate: long], ofItemAtPath: file.path) }
 
         let result = try Fixture.run(HostSourceSync.catchUpArgv(lastSynced: first.lastSynced), in: fixture.guest)
-        #expect(result.exitCode != 0)
-        #expect(result.stderr.contains("src/pages/about.md"))
-        // Not put back either, because it was never away.
-        #expect(HostSourceSync.restoredPaths(fromCatchUp: result.stdout).isEmpty)
-        #expect(fixture.guestText(picture) == "picture")
+        #expect(result.exitCode == 0, "\(result.stderr)")
+        try expectSameHead(fixture)
+        for file in files {
+            #expect(try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date == long)
+        }
+    }
+
+    @Test("a change of a page that the editor changed before reaches the preview")
+    func carriesChangesOfEditedPages() async throws {
+        let page = "src/pages/about.md"
+        let fixture = try Fixture(files: [page: "# About\n"])
+        func commit(_ text: String, guest: Bool = false) throws {
+            if guest { try Fixture.write(text, to: fixture.guest.appendingPathComponent(page)) }
+            try Fixture.write(text, to: fixture.host.appendingPathComponent(page))
+            try Fixture.git(["commit", "-q", "-am", text], in: fixture.host)
+        }
+        // Undo writes the page on the host before the preview has seen the commit of the edit.
+        try commit("# About us\n", guest: true)
+        try commit("# About\n")
+        let undone = try await fixture.sync([page])
+        #expect(undone.conflicts.isEmpty && undone.catchUpFailure == nil)
+        #expect(fixture.guestText(page) == "# About\n")
+        try expectSameHead(fixture)
+
+        // And after it has.
+        try commit("# About you\n", guest: true)
+        let seen = try await fixture.sync([page], lastSynced: undone.lastSynced)
+        #expect(seen.caughtUpWithHostCommits && seen.written.isEmpty)
+        try commit("# About a teammate\n")
+        _ = try await fixture.sync([page], lastSynced: seen.lastSynced)
+        #expect(fixture.guestText(page) == "# About a teammate\n")
+        try expectSameHead(fixture)
+    }
+
+    @Test("a page that the editor made goes when the host deletes it")
+    func deletesEditorPages() async throws {
+        let page = "src/pages/team.md"
+        let fixture = try Fixture(files: ["src/pages/about.md": "# About\n"])
+        for side in [fixture.guest, fixture.host] { try Fixture.write("# Team\n", to: side.appendingPathComponent(page)) }
+        try Fixture.git(["add", "-A"], in: fixture.host)
+        try Fixture.git(["commit", "-q", "-m", "new"], in: fixture.host)
+        try Fixture.git(["rm", "-q", page], in: fixture.host)
+        try Fixture.git(["commit", "-q", "-m", "delete"], in: fixture.host)
+        _ = try await fixture.sync([page])
+        #expect(fixture.guestText(page) == nil)
+        try expectSameHead(fixture)
+    }
+
+    private func expectSameHead(_ fixture: Fixture) throws {
+        #expect(try Fixture.git(["rev-parse", "HEAD"], in: fixture.guest) == Fixture.git(["rev-parse", "HEAD"], in: fixture.host))
+        #expect(try Fixture.git(["status", "--porcelain"], in: fixture.guest).isEmpty)
     }
 
     @Test("a restore that git can't do fails the catch-up instead of deleting the file")

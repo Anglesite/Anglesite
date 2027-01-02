@@ -116,6 +116,9 @@ final class StylePane {
     }
 
     private func clear() {
+        // The words of a field that the owner is still in.
+        for row in found { row.send() }
+        for section in sections { section.send() }
         list.children.clear()
         (sections, found) = ([], [])
     }
@@ -149,11 +152,11 @@ final class StylePane {
         }
     }
 
-    /// What a row does with the element that is selected when the row is made.
+    /// What a row does with the element, and for the condition, that are selected when the row is made.
     private var context: StyleRowView.Context {
-        let model = model
+        let (model, condition) = (model, model?.condition)
         return .init(
-            set: { await model?.set($0, to: $1) ?? false },
+            set: { await model?.set($0, to: $1, when: condition) ?? false },
             remove: { _ = await model?.remove($0) },
             preview: { model?.preview($0, $1) },
             support: { model?.support ?? StyleSupport() },
@@ -206,6 +209,8 @@ private final class SectionView {
         section = new
         if view.isExpanded { showRows() }
     }
+
+    func send() { for row in rows { row.send() } }
 
     func save() async { for row in rows { await row.save() } }
 
