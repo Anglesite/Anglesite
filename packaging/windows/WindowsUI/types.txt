@@ -38,8 +38,10 @@ Microsoft.UI.Xaml.Controls.MenuFlyoutItem
 Microsoft.UI.Xaml.Controls.MenuFlyoutSeparator
 Microsoft.UI.Xaml.Controls.MenuFlyoutSubItem
 Microsoft.UI.Xaml.Controls.NumberBox
+Microsoft.UI.Xaml.Controls.PasswordBox
 Microsoft.UI.Xaml.Controls.ProgressBar
 Microsoft.UI.Xaml.Controls.ProgressRing
+Microsoft.UI.Xaml.Controls.RadioButton
 Microsoft.UI.Xaml.Controls.RadioMenuFlyoutItem
 Microsoft.UI.Xaml.Controls.RowDefinition
 Microsoft.UI.Xaml.Controls.ScrollViewer

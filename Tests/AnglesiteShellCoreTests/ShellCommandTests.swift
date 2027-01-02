@@ -57,10 +57,12 @@ struct ShellCommandTests {
     func enabled() {
         var state = ShellState()
         func on() -> Set<ShellCommand> { Set(ShellCommand.allCases.filter { $0.isEnabled(in: state) }) }
-        #expect(on() == [.openSite, .newWindow, .closeWindow, .exit, .nextArea, .website, .about])
+        #expect(on() == [.openSite, .joinSite, .newWindow, .closeWindow, .exit, .nextArea, .website, .about])
         state.hasSite = true
         #expect(on().isSuperset(of: [.showInExplorer, .restartPreview, .showPages, .newPage, .showSettings]))
-        #expect(on().isDisjoint(with: [.newPost, .duplicatePage, .deletePage]))
+        #expect(on().isDisjoint(with: [.newPost, .duplicatePage, .deletePage, .publish]))
+        state.hasTeam = true
+        #expect(on().contains(.publish))
         #expect(!on().contains(.reload))
         state.canGoBack = true
         #expect(!on().contains(.back), "the preview is not there yet")

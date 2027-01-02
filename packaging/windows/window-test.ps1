@@ -84,11 +84,14 @@ function Find-Item($parent, $condition, [int]$depth = 0) {
   }
 }
 
-# Gives the keyboard to the part with this name, as a screen reader says it, in the window $title.
+# Gives the keyboard to the part with this name, as a screen reader says it, in the window $title. A part
+# whose name changes has an id too.
 function Focus-Item([string]$name, [string]$title = '', [int]$seconds = 20) {
   # The title of a field has the same name as the field.
   $named = [Windows.Automation.AndCondition]::new(
-    [Windows.Automation.PropertyCondition]::new($uia::NameProperty, $name),
+    [Windows.Automation.OrCondition]::new(
+      [Windows.Automation.PropertyCondition]::new($uia::NameProperty, $name),
+      [Windows.Automation.PropertyCondition]::new($uia::AutomationIdProperty, $name)),
     [Windows.Automation.PropertyCondition]::new($uia::IsKeyboardFocusableProperty, $true))
   $end = (Get-Date).AddSeconds($seconds)
   do {

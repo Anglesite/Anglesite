@@ -319,6 +319,34 @@ public actor ShellModel {
         part("Template/scripts/themes.json", of: programFolder).flatMap { try? ThemeCatalog(themes: ThemeCatalog.parse(themesJSON: $0)) }
     }
 
+    /// The template with the files that Anglesite maintains in each site. Without it the safety check can't
+    /// run, and nothing is published.
+    ///
+    /// - Parameter programFolder: The folder with the program and its parts.
+    public static func template(programFolder: URL?) -> URL? {
+        [programFolder, URL(fileURLWithPath: "Resources")].compactMap { $0?.appending(path: "Template") }.first(where: TemplateRuntime.isTemplateDirectory)
+    }
+
+    /// The version of the app, such as "0.1.0". A site that several people edit has the version of the newest
+    /// app in it.
+    ///
+    /// - Parameter programFolder: The folder with the program and its parts.
+    public static func version(programFolder: URL?) -> String? {
+        let file = programFolder?.appending(path: "version.txt")
+        let text = file.flatMap { try? String(contentsOf: $0, encoding: .utf8) }?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text?.isEmpty == false ? text : nil
+    }
+
+    /// Where the safety check of the open site runs: in the site's own container. `nil` while that one isn't
+    /// there.
+    public func safetyCheck() async -> SourcePublishGate.Runtime? {
+        guard let site = current, let source = site.sourceDirectory, let container = await site.runtime.containerCapability,
+              let running = await container.containerSnapshot() else { return nil }
+        return SourcePublishGate.containerRuntime(
+            control: running.control, siteID: running.siteID, configDirectory: AnglesitePackage(url: source.deletingLastPathComponent()).configURL,
+            syncFromHost: { try await container.syncFromHost() }, logCenter: logCenter)
+    }
+
     /// A file that is next to the program, or in the repository when a developer starts it there.
     private static func part(_ path: String, of programFolder: URL?) -> Data? {
         [programFolder, URL(fileURLWithPath: "Resources")].lazy.compactMap { $0.flatMap { try? Data(contentsOf: $0.appending(path: path)) } }.first
