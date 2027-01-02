@@ -37,6 +37,20 @@ public struct SiteDrawing: Sendable, Equatable {
         return SiteDrawing(assetPath: "/images/\(name)", description: description(of: safe.document), removed: safe.removed)
     }
 
+    /// Opens a drawing of the site, to change it.
+    ///
+    /// - Parameters:
+    ///   - assetPath: The file's address on the site.
+    ///   - siteDirectory: The site's `Source/` directory.
+    /// - Returns: The drawing without what isn't safe, or `nil` when the site has no such file or it isn't an SVG
+    ///   that can be read.
+    public static func open(_ assetPath: String, siteDirectory: URL) -> SVGDrawing? {
+        guard let path = WYSIWYGAssetLocator.sourceRelativePath(src: assetPath, siteDirectory: siteDirectory),
+              let bytes = try? Data(contentsOf: siteDirectory.appendingPathComponent(path)),
+              let safe = try? SVGCleaner.clean(bytes) else { return nil }
+        return SVGDrawing(safe.document)
+    }
+
     /// The block that shows the drawing: the template's Drawing block, or a plain picture on a site that
     /// doesn't have it.
     ///

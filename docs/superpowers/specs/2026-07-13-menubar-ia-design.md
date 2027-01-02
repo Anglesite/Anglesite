@@ -152,6 +152,8 @@ write path lands.
 - Equation… ⌥⌘E — editor sheet emitting **MathML** (native browser rendering); accepts LaTeX
   input. The owner types in the formula itself, LaTeX is a second field, and no library is used
   *(owner decision, 2026-12-31)*
+- Drawing… — editor sheet for shapes, lines and words; the site gets one SVG file with a
+  description. Our own editor, no library *(owner decision, 2026-12-31)*
 - **Advanced ▸** — lesser-used elements: Embed · Details & Summary · Dialog · Progress Bar ·
   Meter · Custom Element… *(attribute editing is NOT here — it lives in the
   Inspector's Attributes tab, §2.8)*
@@ -225,9 +227,10 @@ feature presuming the cut formula/data-table subsystem. *Format ▸ Advanced* is
 
 ### 2.7 Arrange
 
-**Contextual:** items enable only when the selection lives in a freeform-capable context
-(hero/canvas components, image overlays); disabled for flow content. Exception: **Group on
-flow content = wrap selection in a container element**, enabled everywhere. All tag `editor`.
+**Contextual:** items enable only when the selection lives in a freeform-capable context;
+disabled for flow content. **Shipped for the Drawing sheet** (Insert ▸ Drawing…), the first such
+context. Still to come, tag `editor`: hero/canvas components, image overlays, and **Group on flow
+content = wrap selection in a container element**.
 
 - Bring Forward · Bring to Front · Send Backward · Send to Back
 - Align Objects ▸ Left / Center / Right / — / Top / Middle / Bottom

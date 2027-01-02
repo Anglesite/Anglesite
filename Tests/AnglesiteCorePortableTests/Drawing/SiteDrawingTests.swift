@@ -56,4 +56,17 @@ struct SiteDrawingTests {
         #expect(try WYSIWYGImageAssetIngestor.ingest(bytes: svg, siteDirectory: site, logCenter: LogCenter())?.hasSuffix(".svg") == true)
         #expect(WYSIWYGMediaFileKind.image.accepts(fileNamed: "Stand.SVG"))
     }
+
+    @Test("A drawing of the site opens again, and nothing outside of the site does")
+    func open() throws {
+        let site = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: site) }
+        let bytes = Data(#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><script>a()</script><circle r="4"/></svg>"#.utf8)
+        let path = try #require(try SiteDrawing.add(bytes, siteDirectory: site)).assetPath
+        #expect(SiteDrawing.open(path, siteDirectory: site)?.parts.map(\.kind) == [.circle])
+        try bytes.write(to: site.appendingPathComponent("outside.svg"))
+        for other in ["/images/none.svg", "/../outside.svg", "https://example.com/a.svg", ""] {
+            #expect(SiteDrawing.open(other, siteDirectory: site) == nil)
+        }
+    }
 }

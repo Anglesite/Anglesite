@@ -19,7 +19,8 @@ final class MacWYSIWYGShell: WYSIWYGShell {
     var words: WYSIWYGShellWords {
         WYSIWYGShellWords(
             cut: String(localized: "Cut"), paste: String(localized: "Paste"),
-            changeMicrodata: String(localized: "Change Microdata"), form: String(localized: "Form"),
+            changeMicrodata: String(localized: "Change Microdata"),
+            changeDrawing: String(localized: "Change Drawing"), form: String(localized: "Form"),
             elements: WYSIWYGSlashMenuItems.elementWords, engine: WYSIWYGEngineStrings.table)
     }
 
@@ -74,6 +75,20 @@ final class MacWYSIWYGShell: WYSIWYGShell {
     func equationSheet(on page: any WYSIWYGPage) -> WYSIWYGEquationSheet? {
         guard let window = (page as? WKWebView)?.window else { return nil }
         return { await EquationSheetPresenter.ask($0, isBlock: $1, over: window) }
+    }
+
+    func drawingSheet(on page: any WYSIWYGPage) -> WYSIWYGDrawingSheet? {
+        guard let window = (page as? WKWebView)?.window else { return nil }
+        return { await DrawingSheetPresenter.ask($0, isDecorative: $1, theme: $2, over: window) }
+    }
+
+    func sayDrawingCannotOpen(on page: any WYSIWYGPage) async {
+        guard let window = (page as? WKWebView)?.window else { return }
+        await DrawingSheetPresenter.sayCannotOpen(over: window)
+    }
+
+    func unsavedDrawing(_ error: (any Error)?) -> OwnerFailure {
+        error.map { WYSIWYGDropFailure.notSaved($0, subject: .image) } ?? WYSIWYGDropFailure.notUsableImage
     }
 }
 

@@ -502,7 +502,7 @@ public actor StandardSitePublishCommand {
         guard let sourcePath = entry.coverImageSourcePath, sourcePath.hasPrefix("/") else { return nil }
         let fileURL = siteDirectory
             .appendingPathComponent(WebsiteIconAsset.publicDirectoryRelativePath, isDirectory: true)
-            .appendingPathComponent(String(sourcePath.dropFirst()))
+            .appendingPathComponent(String(DrawingCopies.picture(for: sourcePath, siteDirectory: siteDirectory).dropFirst()))
         return await prepareImageBlob(
             fileURL: fileURL, label: "\(entry.path) cover image", pdsURL: pdsURL, session: session, source: source
         )

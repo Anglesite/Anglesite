@@ -37,10 +37,8 @@ public enum DrawingColor: Hashable, Sendable {
     }
 
     static func role(of element: SVGElement, for use: Use) -> Role? {
-        classes(element).lazy.filter { $0.hasPrefix(use.prefix) }.compactMap { Role(rawValue: String($0.dropFirst(use.prefix.count))) }.first
+        element.classes.lazy.filter { $0.hasPrefix(use.prefix) }.compactMap { Role(rawValue: String($0.dropFirst(use.prefix.count))) }.first
     }
-
-    fileprivate static func classes(_ element: SVGElement) -> [String] { (element["class"] ?? "").split(whereSeparator: \.isWhitespace).map(String.init) }
 }
 
 /// The colors of a site, for its drawings.
@@ -76,6 +74,18 @@ public struct DrawingTheme: Sendable, Equatable {
         self.init(light: hex(light, Self.standard.light), dark: hex(dark, Self.standard.dark), isComplete: true)
     }
 
+    /// The theme of a site.
+    ///
+    /// - Parameter css: The site's `global.css`. A color that isn't a hex value in it is the template's.
+    public init(css: String) {
+        func roles(_ values: [String: String]) -> [DrawingColor.Role: String] {
+            Dictionary(uniqueKeysWithValues: DrawingColor.Role.allCases.compactMap { role in values["color-\(role.rawValue)"].map { (role, $0) } })
+        }
+        let light = DesignApplyService.rootVars(in: css)
+        // A color that dark mode doesn't change is the light one there too.
+        self.init(light: roles(light), dark: roles(light.merging(DesignApplyService.darkRootVars(in: css)) { $1 }))
+    }
+
     /// The color on a page.
     ///
     /// - Parameters:
@@ -91,9 +101,9 @@ public struct DrawingTheme: Sendable, Equatable {
     }
 
     func set(_ color: DrawingColor, for use: DrawingColor.Use, of element: inout SVGElement) {
-        var classes = DrawingColor.classes(element).filter { !($0.hasPrefix(use.prefix) && DrawingColor.Role(rawValue: String($0.dropFirst(use.prefix.count))) != nil) }
+        var classes = element.classes.filter { !($0.hasPrefix(use.prefix) && DrawingColor.Role(rawValue: String($0.dropFirst(use.prefix.count))) != nil) }
         if case .theme(let role) = color { classes.append(use.prefix + role.rawValue) }
-        element["class"] = classes.isEmpty ? nil : classes.joined(separator: " ")
+        element.classes = classes
         element[use.rawValue] = hex(color, isDark: false) ?? "none"
     }
 

@@ -121,3 +121,13 @@ test("with no site folder there is no share image", () => {
   assert.equal(pageShareImage("/about/", join(tmpdir(), "anglesite-no-such-site")), undefined);
   assert.equal(shareImageIn("![](/images/large.gif)", join(tmpdir(), "anglesite-no-such-site")), undefined);
 });
+
+test("a drawing gives its PNG copy, also one in the Drawing block", () => {
+  const files = { "public/images/stand.svg": "<svg/>" };
+  withSite((root) => {
+    writeFileSync(join(root, "public/images/stand.svg.png"), gif(1600, 900));
+    assert.equal(shareImageIn("![A stand](/images/stand.svg)", root), "/images/stand.svg.png");
+    assert.equal(shareImageIn('<Drawing description="A > B" src="/images/stand.svg" />', root), "/images/stand.svg.png");
+    assert.equal(shareImageIn("![Art](/images/art.svg) ![Large](/images/large.gif)", root), "/images/large.gif");
+  }, files);
+});
