@@ -238,7 +238,11 @@ struct CopiedWebsiteStoreTests {
             #expect(store.savedPageCount(of: website) == 1)
         }
         store.remove(pots)
+        // A copy that just started has no list yet.
+        let started = store.directory(for: pots).appendingPathComponent("pages")
+        try FileManager.default.createDirectory(at: started, withIntermediateDirectories: true)
         store.removeOld()
+        #expect(FileManager.default.fileExists(atPath: started.path))
         #expect(store.savedPageCount(of: pots) == 0 && store.savedPageCount(of: cups) == 1)
         store.removeOld(now: Date(timeIntervalSinceNow: WebsiteCopyStore.lifetime + 60))
         #expect(try FileManager.default.contentsOfDirectory(atPath: root.path).isEmpty)

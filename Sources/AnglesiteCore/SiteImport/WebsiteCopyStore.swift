@@ -39,8 +39,9 @@ public struct WebsiteCopyStore: Sendable {
     public func removeOld(now: Date = Date()) {
         let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         for folder in folders {
-            // The list changes after each page. A folder without one has nothing to go on with.
-            let saved = try? PageCopier.listFile(in: folder).resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            // The list changes after each page. A copy that just started doesn't have one yet.
+            let saved = [PageCopier.listFile(in: folder), folder].lazy
+                .compactMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }.first
             if now.timeIntervalSince(saved ?? .distantPast) > Self.lifetime { try? FileManager.default.removeItem(at: folder) }
         }
     }
