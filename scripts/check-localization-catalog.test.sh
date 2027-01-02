@@ -461,6 +461,10 @@ else
   fail "a fork's branch with that name should fail (status=$status)"
 fi
 
+# The nightly job that collects the texts. Here, because this lane runs for each change in scripts/.
+echo "-- scripts/sync-string-catalogs.sh and scripts/open-string-catalog-pr.py --"
+python3 "$script_dir/test-string-catalog-job.py" || overall_status=1
+
 if [[ $overall_status -eq 0 ]]; then
   echo "all check-localization-catalog.sh tests passed"
 else
