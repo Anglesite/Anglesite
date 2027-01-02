@@ -83,6 +83,40 @@ struct PageListTests {
         #expect(list.next == nil)
     }
 
+    @Test("A page that leads to a sign-in or a search isn't one, unless the site map has it")
+    func signIn() {
+        var list = list(["/members/a", "/members/b", "/found", "/mapped"])
+        list.add(["/search"], from: .list)
+        func open(_ address: String) -> Bool { list.open(landingOn: URL(string: "https://www.old.example\(address)")!) }
+        #expect(open("/"))
+        #expect(!open("/login?next=/a"))
+        #expect(!open("/login?next=/b"))
+        #expect(!open("/?s=x"))
+        #expect(open("/search"))
+        #expect(list.leftOut.mapValues(\.count) == [.notContent: 2, .neverEnding: 1])
+    }
+
+    @Test("The number of a visit isn't a part of the address")
+    func sessions() {
+        let links = ["/a?PHPSESSID=1", "/a?sid=2&PHPSESSID=3", "/a", "/b.jsp;jsessionid=AB12?x=1", "/b.jsp;JSESSIONID=CD34?x=1"]
+        #expect(list(links).pages.dropFirst() == ["https://www.old.example/a", "https://www.old.example/b.jsp?x=1"])
+    }
+
+    @Test("A page that doesn't answer gets another try after the others")
+    func tries() {
+        var list = list(["/a", "/b"])
+        list.open(landingOn: home)
+        list.postponeNext(siteAnswers: false)
+        #expect(list.next?.path == "/b")
+        list.postponeNext(siteAnswers: false)
+        list.postponeNext(siteAnswers: false)   // /a, when nothing answers.
+        #expect(list.waitingCount == 2 && list.leftOut.isEmpty)
+        list.postponeNext(siteAnswers: true)    // /b, when others do.
+        #expect(list.leftOut[.noAnswer]?.examples == ["https://www.old.example/b"])
+        list.postponeNext(siteAnswers: false)   // /a for the third time.
+        #expect(list.next == nil)
+    }
+
     @Test("It is the same after it was saved")
     func saved() throws {
         var list = list(["/a", "/b", "/?s=x"])

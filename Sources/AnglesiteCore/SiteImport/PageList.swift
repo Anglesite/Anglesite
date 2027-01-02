@@ -15,7 +15,7 @@ public struct PageList: Codable, Sendable, Equatable {
         case tooMany
         /// It leads to another website.
         case otherSite
-        /// It asks for a password.
+        /// It asks for a password, or it isn't open to every visitor.
         case locked
         /// It isn't a page: a file, or a page that is too large to read.
         case notAPage
@@ -59,6 +59,10 @@ public struct PageList: Codable, Sendable, Equatable {
     /// Each address that was seen, in the form that tells two pages apart.
     private var known: Set<String> = []
     private var queries: [String: Int] = [:]
+    /// The ones of ``known`` that the site map or a feed has.
+    private var listed: Set<String> = []
+    /// How many times each page that waits didn't answer.
+    private var failures: [String: Int] = [:]
 
     /// A list with the home page alone.
     public init(home: URL, allowance: Int = 500) {
@@ -85,7 +89,9 @@ public struct PageList: Codable, Sendable, Equatable {
         for text in addresses {
             // An empty link opens the page that it is on.
             guard text.contains(where: { !$0.isWhitespace }), let address = WebAddress(text, relativeTo: base),
-                  let page = Self.page(address, on: site), known.insert(page.key).inserted else { continue }
+                  let page = Self.page(address, on: site) else { continue }
+            if source == .list { listed.insert(page.key) }
+            guard known.insert(page.key).inserted else { continue }
             if source == .link, let reason = Self.reason(for: page) {
                 leave(page.href, for: reason)
             } else if source == .link, !page.query.isEmpty, queries[page.path, default: 0] >= Self.maximumQueries {
@@ -115,6 +121,11 @@ public struct PageList: Codable, Sendable, Equatable {
             return false
         }
         if page.key != key(pages[openedCount], on: site) {
+            // A page for members often leads to the sign-in.
+            if !listed.contains(page.key), let reason = Self.reason(for: page) {
+                leaveNext(for: reason)
+                return false
+            }
             // Two addresses of one page. Its other address can be in the list too.
             if !known.insert(page.key).inserted, let other = pages.firstIndex(where: { key($0, on: site) == page.key }) {
                 guard other > openedCount else {
@@ -135,13 +146,27 @@ public struct PageList: Codable, Sendable, Equatable {
         leave(pages.remove(at: openedCount), for: reason)
     }
 
-    /// Puts addresses that didn't answer back at the front, for when the site answers again.
-    mutating func putBack(_ addresses: [String]) {
-        guard !addresses.isEmpty else { return }
-        pages.insert(contentsOf: addresses, at: openedCount)
-        leftOut[.noAnswer]?.count -= addresses.count
-        leftOut[.noAnswer]?.examples.removeAll { addresses.contains($0) }
-        if leftOut[.noAnswer]?.count == 0 { leftOut[.noAnswer] = nil }
+    /// Says that the next page didn't answer. It gets another try after all the others. Then it is left out
+    /// if other pages do answer, and after three tries in any case.
+    mutating func postponeNext(siteAnswers: Bool) {
+        guard pages.indices.contains(openedCount) else { return }
+        let page = pages[openedCount]
+        let tries = failures[page, default: 0] + 1
+        if tries > 2 || (tries == 2 && siteAnswers) {
+            failures[page] = nil
+            leaveNext(for: .noAnswer)
+        } else {
+            failures[page] = tries
+            pages.append(pages.remove(at: openedCount))
+        }
+    }
+
+    /// The address of a file of this site with the scheme and the host of the home page, or `nil` when it is
+    /// on another site. The app can't open an `http` address.
+    func address(of file: URL) -> URL? {
+        guard let site = WebAddress(home.absoluteString), let address = WebAddress(file.absoluteString), let origin = site.origin,
+              Self.page(address, on: site) != nil else { return nil }
+        return URL(webAddress: origin + address.path + (address.query.map { "?" + $0 } ?? ""))
     }
 
     private mutating func leave(_ address: String, for reason: Reason) {
@@ -170,14 +195,15 @@ public struct PageList: Codable, Sendable, Equatable {
         let query = (address.query ?? "").split(separator: "&").map { part -> (name: String, value: String) in
             let pair = part.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
             return (String(pair[0]), pair.count > 1 ? String(pair[1]) : "")
-        }.filter { !isTracking($0.name.lowercased()) }
+        }.filter { !isTracking($0.name.lowercased()) && !isSession($0.name.lowercased()) }
         // `/about/` and `/about` are one page, and so are `/` and `/index.html`.
-        var path = address.path
+        let full = address.path.replacing(#/;jsessionid=[^\/;]*/#.ignoresCase(), with: "")
+        var path = full
         if let last = path.split(separator: "/").last, query.isEmpty,
            ["index.html", "index.htm", "index.php", "default.aspx", "default.asp"].contains(last.lowercased()), path.hasSuffix(last) {
             path = String(path.dropLast(last.count))
         }
-        let href = origin + address.path + (query.isEmpty ? "" : "?" + query.map { $0.value.isEmpty ? $0.name : "\($0.name)=\($0.value)" }.joined(separator: "&"))
+        let href = origin + full + (query.isEmpty ? "" : "?" + query.map { $0.value.isEmpty ? $0.name : "\($0.name)=\($0.value)" }.joined(separator: "&"))
         return Page(href: href, path: path.count > 1 && path.hasSuffix("/") ? String(path.dropLast()) : path, query: query)
     }
 
@@ -217,6 +243,11 @@ public struct PageList: Codable, Sendable, Equatable {
     /// What an address has for statistics. It never changes the page.
     private static func isTracking(_ name: String) -> Bool {
         name.hasPrefix("utm_") || ["fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid", "igshid", "ref", "_ga", "hslang"].contains(name)
+    }
+
+    /// What an old program puts into each link for a visitor without cookies. It is new in each answer.
+    private static func isSession(_ name: String) -> Bool {
+        name.hasPrefix("aspsessionid") || ["phpsessid", "jsessionid", "sessionid", "session_id", "sid", "oscsid", "zenid", "cfid", "cftoken"].contains(name)
     }
 
     private static func isSearchOrFilter(_ name: String) -> Bool {

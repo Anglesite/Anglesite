@@ -10,8 +10,20 @@ import FoundationNetworking
 /// `robots.txt` asks for is done. A check that wants a person stops the work, and nothing goes around it.
 ///
 /// What happens with a page is up to the caller: ``plainVisit(transport:)`` only reads its links. Cancel the
-/// task to stop. ``list`` then has everything for another finder to go on from there.
+/// task to stop. ``progress`` then has everything for another finder to go on from there.
 public actor PageFinder {
+    /// What another finder needs to go on.
+    public struct Progress: Codable, Sendable, Equatable {
+        public var list: PageList
+        /// The feeds of the site, for ``SiteProbes``.
+        public var feeds: [CapturedFeed]
+
+        public init(list: PageList, feeds: [CapturedFeed] = []) {
+            self.list = list
+            self.feeds = feeds
+        }
+    }
+
     /// What a page gave.
     public struct Visit: Sendable, Equatable {
         /// Where the address led to.
@@ -71,12 +83,13 @@ public actor PageFinder {
     private static let maximumWaits = 3
     /// After this many pages in a row without an answer, the other pages won't answer either.
     private static let maximumFailures = 5
+    /// After this many pages in a row that aren't open to visitors, the site refuses the app.
+    private static let maximumRefusals = 20
     private static let maximumSiteMaps = 50
     private static let maximumFeeds = 5
 
-    public private(set) var list: PageList
-    /// The feeds of the site, for ``SiteProbes``.
-    public private(set) var feeds: [CapturedFeed] = []
+    public private(set) var progress: Progress
+    public var list: PageList { progress.list }
 
     private let website: OldWebsite
     private let transport: OldWebsite.Transport
@@ -86,17 +99,18 @@ public actor PageFinder {
 
     /// - Parameters:
     ///   - website: The old website.
-    ///   - list: The list of an earlier run to go on with.
+    ///   - progress: What an earlier finder had, to go on with.
     ///   - transport: Sends the requests for everything but the pages. ``safeTransport`` when it is `nil`.
     /// - Throws: ``Refusal``.
-    public init(website: OldWebsite, resuming list: PageList? = nil, transport: OldWebsite.Transport? = nil) throws {
-        try self.init(website: website, resuming: list, transport: transport, sleep: nil)
+    public init(website: OldWebsite, resuming progress: Progress? = nil, transport: OldWebsite.Transport? = nil) throws {
+        try self.init(website: website, resuming: progress, transport: transport, sleep: nil)
     }
 
     /// `sleep` waits for a number of seconds. A test gives its own.
-    init(website: OldWebsite, resuming list: PageList? = nil, transport: OldWebsite.Transport? = nil, sleep: Sleep?) throws {
+    init(website: OldWebsite, resuming progress: Progress? = nil, transport: OldWebsite.Transport? = nil, sleep: Sleep?) throws {
         guard website.host.allowsAutomaticCopy else { throw Refusal.host(website.host) }
-        self.list = list.flatMap { $0.home == website.url ? $0 : nil } ?? PageList(home: website.url)
+        // A list that ended without a page is of a site that didn't answer at all.
+        self.progress = progress.flatMap { $0.list.home == website.url && ($0.list.openedCount > 0 || $0.list.next != nil) ? $0 : nil } ?? Progress(list: PageList(home: website.url))
         self.website = website
         self.transport = transport ?? Self.safeTransport
         self.sleep = sleep ?? { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }
@@ -104,7 +118,7 @@ public actor PageFinder {
 
     /// Goes on past the number of pages where ``Stop/question`` came. ``PageList/maximumPages`` stays the limit.
     public func allowMore() {
-        list.allowance = PageList.maximumPages
+        progress.list.allowance = PageList.maximumPages
     }
 
     // MARK: The pages
@@ -120,7 +134,7 @@ public actor PageFinder {
             guard try await readRules() else { return .noAnswer }
             if !list.hasReadLists {
                 try await readLists()
-                list.hasReadLists = true
+                progress.list.hasReadLists = true
             }
             return try await openPages(visit: visit, onProgress: onProgress)
         } catch VisitError.robotCheck {
@@ -133,47 +147,56 @@ public actor PageFinder {
     }
 
     private func openPages(visit: VisitPage, onProgress: @Sendable (PageList) async -> Void) async throws -> Stop {
-        var failures: [String] = []
-        var waits = 0
+        var (failures, refusals, waits) = (0, 0, 0)
+        var siteAnswers = false
         while let page = list.next {
             guard list.openedCount < list.allowance else { return .question }
             guard rules.allows(page) else {
-                list.leaveNext(for: .askedNotTo)
+                progress.list.leaveNext(for: .askedNotTo)
                 continue
             }
             try await takeTurn()
             do {
                 let answer = try await visit(page)
-                failures = []
-                waits = 0
+                (failures, refusals, waits, siteAnswers) = (0, 0, 0, true)
                 if website.contains(answer.address.absoluteString), !rules.allows(answer.address) {
-                    list.leaveNext(for: .askedNotTo)
-                } else if list.open(landingOn: answer.address) {
-                    list.add(answer.links, from: .link, base: answer.base ?? answer.address)
+                    progress.list.leaveNext(for: .askedNotTo)
+                } else if progress.list.open(landingOn: answer.address) {
+                    progress.list.add(answer.links, from: .link, base: answer.base ?? answer.address)
                 }
             } catch VisitError.askedToWait(let seconds) {
                 waits += 1
-                guard waits <= Self.maximumWaits, (seconds ?? 0) <= Self.longestWait else { throw VisitError.askedToWait(seconds) }
-                try await sleep(seconds ?? 30)
+                do {
+                    try await wait(seconds, count: waits)
+                } catch let stop as VisitError {
+                    // Another run starts with the next page, because only this one can have the problem.
+                    progress.list.postponeNext(siteAnswers: siteAnswers)
+                    throw stop
+                }
                 continue
             } catch VisitError.left(let reason) {
-                failures = []
-                list.leaveNext(for: reason)
+                failures = 0
+                refusals = reason == .locked ? refusals + 1 : 0
+                progress.list.leaveNext(for: reason)
             } catch VisitError.robotCheck {
+                progress.list.postponeNext(siteAnswers: siteAnswers)
                 throw VisitError.robotCheck
             } catch {
                 // A page that stops with the task isn't one that doesn't answer.
                 try Task.checkCancellation()
-                failures.append(page.absoluteString)
-                list.leaveNext(for: .noAnswer)
-                if failures.count == Self.maximumFailures {
-                    list.putBack(failures)
-                    return .noAnswer
-                }
+                failures += 1
+                progress.list.postponeNext(siteAnswers: siteAnswers)
             }
             await onProgress(list)
+            if list.next != nil, failures == Self.maximumFailures || refusals == Self.maximumRefusals { return .noAnswer }
         }
         return list.openedCount == 0 && list.leftOut[.noAnswer] != nil ? .noAnswer : .finished
+    }
+
+    /// Waits as long as the site asks. `count` says how many times it asked for the same page.
+    private func wait(_ seconds: TimeInterval?, count: Int) async throws {
+        guard count <= Self.maximumWaits, (seconds ?? 0) <= Self.longestWait else { throw VisitError.askedToWait(seconds) }
+        try await sleep(seconds ?? 30)
     }
 
     /// The pause between two requests.
@@ -190,10 +213,8 @@ public actor PageFinder {
     /// - Returns: `false` when the site doesn't answer. The standard then says to open nothing.
     private func readRules() async throws -> Bool {
         guard let address = URL(string: "/robots.txt", relativeTo: list.home)?.absoluteURL else { return false }
-        try await takeTurn()
         do {
-            let (data, answer) = try await transport(OldWebsite.request(address), 5 * 1024 * 1024)
-            try Self.checkForStop(data, answer)
+            let (data, answer) = try await open(address, cap: 5 * 1024 * 1024)
             switch answer.statusCode {
             case 200...299: rules = RobotsRules(String(decoding: data, as: UTF8.self))
             // Without the file, the site asks for nothing.
@@ -212,39 +233,68 @@ public actor PageFinder {
     /// Reads the site maps and the feeds, which have pages that no link leads to. A site without them still
     /// has its links.
     private func readLists() async throws {
-        var maps = rules.siteMaps.compactMap { URL(webAddress: $0, relativeTo: list.home) }
-        if maps.isEmpty { maps = ["/sitemap.xml", "/wp-sitemap.xml"].compactMap { URL(webAddress: $0, relativeTo: list.home) } }
-        var read: Set<URL> = []
-        while !maps.isEmpty, read.count < Self.maximumSiteMaps {
-            let map = maps.removeFirst()
-            guard read.insert(map).inserted, let (data, _) = try await get(map) else { continue }
-            let (isIndex, addresses) = OldWebsite.readSiteMap(String(decoding: data, as: UTF8.self))
-            if isIndex { maps += addresses.compactMap { URL(webAddress: $0, relativeTo: map) } } else { list.add(addresses, from: .list, base: map) }
-        }
-        feeds = [] // An earlier run can have stopped here.
+        let named = rules.siteMaps.compactMap { URL(webAddress: $0, relativeTo: list.home) }
+        let usual = ["/sitemap.xml", "/wp-sitemap.xml"].compactMap { URL(webAddress: $0, relativeTo: list.home) }
+        // The address in `robots.txt` can be an old one.
+        if try await !readSiteMaps(named) { _ = try await readSiteMaps(usual) }
+        progress.feeds = [] // An earlier run can have stopped here.
         let types: Set<String> = ["application/rss+xml", "application/atom+xml", "application/feed+json"]
         for feed in FeedEndpointDiscovery.feedURLs(in: website.homePage, base: list.home, types: types).prefix(Self.maximumFeeds) {
             guard let (data, answer) = try await get(feed) else { continue }
             let body = WebText.html(data, response: answer)
-            feeds.append(CapturedFeed(url: feed.absoluteString, body: body))
+            progress.feeds.append(CapturedFeed(url: feed.absoluteString, body: body))
             let entries = body.drop(while: \.isWhitespace).hasPrefix("{") ? JSONFeedParser.entries(from: body) : FeedXMLParser.entries(from: body)
-            list.add(entries.compactMap(\.url), from: .list, base: feed)
+            progress.list.add(entries.compactMap(\.url), from: .list, base: feed)
         }
     }
 
-    /// A file of the site that isn't a page, or `nil` when it doesn't have it.
-    private func get(_ url: URL) async throws -> (Data, HTTPURLResponse)? {
-        guard website.contains(url.absoluteString), rules.allows(url) else { return nil }
-        try await takeTurn()
+    /// Reads site maps, and the ones that they name.
+    /// - Returns: Whether one of them has an address.
+    private func readSiteMaps(_ first: [URL]) async throws -> Bool {
+        var maps = first
+        var read: Set<URL> = []
+        var hasAddresses = false
+        while !maps.isEmpty, read.count < Self.maximumSiteMaps {
+            let map = maps.removeFirst()
+            guard read.insert(map).inserted, let (data, _) = try await get(map) else { continue }
+            let text = GzipFile.isGzip(data) ? GzipFile.unpack(data, limit: 50 * 1024 * 1024) ?? Data() : data
+            let (isIndex, addresses) = OldWebsite.readSiteMap(String(decoding: text, as: UTF8.self))
+            if isIndex {
+                maps += addresses.compactMap { URL(webAddress: $0, relativeTo: map) }
+            } else {
+                hasAddresses = hasAddresses || !addresses.isEmpty
+                progress.list.add(addresses, from: .list, base: map)
+            }
+        }
+        return hasAddresses
+    }
+
+    /// A file of the site that isn't a page, or `nil` when the site doesn't give it. The site still has its
+    /// links, so such a file never stops the work.
+    private func get(_ file: URL) async throws -> (Data, HTTPURLResponse)? {
+        guard let url = list.address(of: file), rules.allows(url) else { return nil }
         do {
-            let (data, answer) = try await transport(OldWebsite.request(url), 20 * 1024 * 1024)
-            try Self.checkForStop(data, answer)
+            let (data, answer) = try await open(url, cap: 20 * 1024 * 1024)
             return (200...299).contains(answer.statusCode) ? (data, answer) : nil
-        } catch let stop as VisitError {
-            throw stop
         } catch {
             try Task.checkCancellation()
             return nil
+        }
+    }
+
+    /// Opens a file of the site, and waits when the site asks for it.
+    private func open(_ file: URL, cap: Int) async throws -> (Data, HTTPURLResponse) {
+        var waits = 0
+        while true {
+            try await takeTurn()
+            let (data, answer) = try await transport(OldWebsite.request(file), cap)
+            do {
+                try Self.checkForStop(data, answer)
+                return (data, answer)
+            } catch VisitError.askedToWait(let seconds) {
+                waits += 1
+                try await wait(seconds, count: waits)
+            }
         }
     }
 
@@ -260,9 +310,11 @@ public actor PageFinder {
             } catch let error as URLError where error.code == .dataLengthExceedsMaximum {
                 throw VisitError.left(.notAPage)
             }
+            let address = answer.url ?? url
+            // Another website can have its own check, or its own problem.
+            guard OldWebsite(url: url, host: .other).contains(address.absoluteString) else { throw VisitError.left(.otherSite) }
             try check(data, answer)
             let html = WebText.html(data, response: answer)
-            let address = answer.url ?? url
             return Visit(address: address, links: links(in: html), base: base(in: html, of: address))
         }
     }
@@ -276,7 +328,7 @@ public actor PageFinder {
         try checkForStop(data, answer)
         switch answer.statusCode {
         case 200...299: break
-        case 401: throw VisitError.left(.locked)
+        case 401, 403: throw VisitError.left(.locked)
         case 404, 410: throw VisitError.left(.noAnswer)
         // The site can have a problem with all of its pages.
         default: throw URLError(.badServerResponse)
@@ -298,10 +350,11 @@ public actor PageFinder {
         // Cloudflare, Vercel and SiteGround say it in a header field, AWS with one of its own.
         let fields = [("cf-mitigated", "challenge"), ("x-vercel-mitigated", "challenge"), ("sg-captcha", "challenge"), ("x-amzn-waf-action", "")]
         if fields.contains(where: { answer.value(forHTTPHeaderField: $0.0)?.lowercased().contains($0.1) == true }) { return true }
-        // Another page can also have a form with such a check, so only a page that says "no" counts.
+        // Many pages have a form with a captcha, so only the marks of a page that is nothing but a check count:
+        // those of Cloudflare, Imperva, HUMAN and DataDome.
         guard [401, 403, 405, 429, 503].contains(answer.statusCode) else { return false }
         let page = String(decoding: data.prefix(200_000), as: UTF8.self).lowercased()
-        return ["/cdn-cgi/challenge-platform/", "captcha", "_incapsula_resource", "are you a robot", "are you human"].contains { page.contains($0) }
+        return ["_cf_chl_opt", "_incapsula_resource", "px-captcha", "captcha-delivery.com"].contains { page.contains($0) }
     }
 
     /// The seconds in a `Retry-After`, which has a number or a date.
@@ -315,19 +368,21 @@ public actor PageFinder {
         return format.date(from: text).map { max(0, $0.timeIntervalSince(now)) }
     }
 
-    /// The addresses of the links on a page. A link in a comment or a script isn't one.
-    static func links(in html: String) -> [String] {
-        let page = html.replacing(#/<!--.*?-->|<(script|style)\b.*?<\/\1\s*>/#.ignoresCase().dotMatchesNewlines(), with: "")
-        return page.matches(of: #/<a\b([^>]*)>/#.ignoresCase()).compactMap { link in
-            HTMLLinkAttributeScanning.attributeValue("href", in: String(link.output.1)).map(decodeHTMLEntities)
-        }
+    /// A page without its comments, scripts and styles, which can hold markup that isn't on the page.
+    private static func withoutCode(_ html: String) -> String {
+        html.replacing(#/<!--.*?-->|<(script|style)\b.*?<\/\1\s*>/#.ignoresCase().dotMatchesNewlines(), with: "")
     }
 
+    /// The addresses of the links on a page.
+    static func links(in html: String) -> [String] { addresses(of: #/<a\b([^>]*)>/#.ignoresCase(), in: withoutCode(html)) }
+
     /// What the relative links of a page start from, when the page says it.
-    private static func base(in html: String, of address: URL) -> URL? {
-        html.firstMatch(of: #/<base\b([^>]*)>/#.ignoresCase())
-            .flatMap { HTMLLinkAttributeScanning.attributeValue("href", in: String($0.output.1)) }
-            .flatMap { URL(webAddress: decodeHTMLEntities($0), relativeTo: address) }
+    static func base(in html: String, of address: URL) -> URL? {
+        addresses(of: #/<base\b([^>]*)>/#.ignoresCase(), in: withoutCode(html)).first.flatMap { URL(webAddress: $0, relativeTo: address) }
+    }
+
+    private static func addresses(of tag: Regex<(Substring, Substring)>, in html: String) -> [String] {
+        html.matches(of: tag).compactMap { HTMLLinkAttributeScanning.attributeValue("href", in: String($0.output.1)).map(decodeHTMLEntities) }
     }
 
     // MARK: The network
