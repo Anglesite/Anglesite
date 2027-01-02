@@ -50,6 +50,8 @@ public struct WXREntry: Sendable, Equatable {
     public var attachmentURL: String?
     /// The words that describe the picture, for an item that is one.
     public var pictureDescription: String?
+    /// How many comments of visitors the old site showed under the item.
+    public var commentCount: Int
 
     /// What a `nav_menu_item` says about its link (#2945), from its `nav_menu` category, its
     /// `<wp:menu_order>` and its `_menu_item_` values.
@@ -87,7 +89,7 @@ public struct WXREntry: Sendable, Equatable {
                 published: Date?, contentEncoded: String, excerptEncoded: String?,
                 id: String? = nil, menuItem: MenuItem? = nil, hasPassword: Bool = false,
                 author: String? = nil, tags: [String] = [], mainPictureID: String? = nil,
-                attachmentURL: String? = nil, pictureDescription: String? = nil) {
+                attachmentURL: String? = nil, pictureDescription: String? = nil, commentCount: Int = 0) {
         self.title = title
         self.link = link
         self.postType = postType
@@ -103,6 +105,7 @@ public struct WXREntry: Sendable, Equatable {
         self.mainPictureID = mainPictureID
         self.attachmentURL = attachmentURL
         self.pictureDescription = pictureDescription
+        self.commentCount = commentCount
     }
 }
 
@@ -225,6 +228,8 @@ public enum WXRParser {
         private var attachmentURL: String?
         private var mainPictureID: String?
         private var pictureDescription: String?
+        private var commentCount = 0
+        private var comment = (type: "", isShown: false)
 
         func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
                    qualifiedName qName: String?, attributes attributeDict: [String: String] = [:]) {
@@ -243,7 +248,9 @@ public enum WXRParser {
                 attachmentURL = nil
                 mainPictureID = nil
                 pictureDescription = nil
+                commentCount = 0
             }
+            if elementName == "wp:comment" { comment = ("", false) }
             if elementName == "wp:author" { author = ("", "", "") }
             if elementName == "category" {
                 categoryDomain = attributeDict["domain"]
@@ -295,6 +302,11 @@ public enum WXRParser {
                 if metaKey.hasPrefix(start) { menuValues[String(metaKey.dropFirst(start.count))] = buffer }
                 if metaKey == "_thumbnail_id" { mainPictureID = buffer }
                 if metaKey == "_wp_attachment_image_alt" { pictureDescription = buffer }
+            case ("wp:comment_type", "wp:comment"): comment.type = buffer
+            case ("wp:comment_approved", "wp:comment"): comment.isShown = buffer == "1"
+            case ("wp:comment", "item"):
+                // A pingback is a link from another site, and plugins keep notes of their own here.
+                if comment.isShown, ["", "comment"].contains(comment.type) { commentCount += 1 }
             case ("wp:term_id", "wp:category"), ("wp:term_id", "wp:tag"), ("wp:term_id", "wp:term"): termID = buffer
             case ("wp:cat_name", "wp:category"), ("wp:tag_name", "wp:tag"), ("wp:term_name", "wp:term"):
                 if let termID { channel.termNames[termID] = decodeHTMLEntities(buffer) }
@@ -316,7 +328,8 @@ public enum WXRParser {
                         excerptEncoded: (c.excerpt.isEmpty ? nil : c.excerpt),
                         id: id, menuItem: menuItem, hasPassword: hasPassword,
                         author: authors[creator], tags: tags, mainPictureID: mainPictureID,
-                        attachmentURL: attachmentURL, pictureDescription: pictureDescription))
+                        attachmentURL: attachmentURL, pictureDescription: pictureDescription,
+                        commentCount: commentCount))
                 }
                 current = nil
             default: break

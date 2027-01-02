@@ -18,11 +18,13 @@ struct ImportWebsiteView: View {
             case .address: addressStep
             case .file: fileStep
             case .pages(let pages): pagesStep(pages)
+            case .summary: if let review = model.review { summaryStep(review) }
+            case .look: if let review = model.review { lookStep(review) }
             case .importing: importingStep
             }
         }
         .padding(24)
-        .frame(width: 520)
+        .frame(width: model.step == .look ? 720 : 520)
         .frame(minHeight: 300, alignment: .topLeading)
         .windowDismissBehavior(model.canClose ? .automatic : .disabled)
         .onDisappear { model.close() }
@@ -153,10 +155,76 @@ struct ImportWebsiteView: View {
         .frame(height: 200)
         HStack {
             Spacer()
-            Button("Cancel") { model.answerPages(goOn: false) }
+            Button("Cancel") { model.answer(goOn: false) }
                 .keyboardShortcut(.cancelAction)
-            Button("Import") { model.answerPages(goOn: true) }
+            Button("Continue") { model.answer(goOn: true) }
                 .keyboardShortcut(.defaultAction)
+        }
+    }
+
+    // MARK: The summary
+
+    @ViewBuilder private func summaryStep(_ review: SiteActions.ImportReview) -> some View {
+        let outline = review.outline
+        title("What Comes, and What Stays")
+        explanation("The name of your new site is “\(DisplayString.safe(review.siteName))”. Nothing is made yet, and your old website doesn't change.")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("In your new site").font(.headline).accessibilityAddTraits(.isHeader)
+                    if outline.isEmpty {
+                        StatusLabel("There are no posts or pages to import.", tone: .warning)
+                    }
+                    ForEach(ImportOutlineCopy.comes(outline), id: \.self) { line in
+                        Label { Text(line) } icon: { Image(systemName: "checkmark").foregroundStyle(.secondary) }
+                    }
+                }
+                let rows = ImportOutlineCopy.stays(outline)
+                if !rows.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Stays on your old website").font(.headline).accessibilityAddTraits(.isHeader)
+                        ForEach(rows) { row in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(row.title)
+                                Text(row.text).font(.callout).foregroundStyle(.secondary)
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(height: 260)
+        HStack {
+            Spacer()
+            Button("Cancel") { model.answer(goOn: false) }
+                .keyboardShortcut(.cancelAction)
+            Button("Continue") { model.showLooks() }
+                .keyboardShortcut(.defaultAction)
+                .disabled(outline.isEmpty)
+        }
+    }
+
+    // MARK: The look
+
+    @ViewBuilder private func lookStep(_ review: SiteActions.ImportReview) -> some View {
+        title("Choose a Theme")
+        explanation("You can change it later.")
+        ThemePicker(
+            themes: review.themes, search: model.themeSearch, selection: model.themeChoice,
+            onSelect: { model.themeChoice = $0 },
+            onOpen: { model.themeChoice = $0; model.answer(goOn: true) })
+            .frame(height: 360)
+        HStack {
+            Button("Back") { model.showSummary() }
+            Spacer()
+            Button("Cancel") { model.answer(goOn: false) }
+                .keyboardShortcut(.cancelAction)
+            Button("Import") { model.answer(goOn: true) }
+                .keyboardShortcut(.defaultAction)
+                .disabled(model.themeChoice == nil)
         }
     }
 

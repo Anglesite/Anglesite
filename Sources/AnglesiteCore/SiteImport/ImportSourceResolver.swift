@@ -63,6 +63,7 @@ public enum ImportSourceResolver {
     ///   readability fallback for unclaimed pages), the homepage, skipped archive URLs, and every
     ///   problem collected along the way.
     public static func resolve(_ snapshot: ImportSnapshot) -> ResolvedContent {
+        let snapshot = snapshot.indexed()
         // EmDash's export is the site's own content store, so it outranks even WordPress's REST
         // API — an EmDash site's pages are server-rendered from exactly that data (#2051).
         let emdashResult = EmDashRung.items(from: snapshot)

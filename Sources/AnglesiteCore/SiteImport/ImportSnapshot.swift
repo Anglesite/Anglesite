@@ -12,13 +12,46 @@ public struct ImportSnapshot: Codable, Sendable, Equatable {
     public var probes: SiteProbes
 
     /// All content pages extracted from the site.
-    public var pages: [CapturedPage]
+    public var pages: [CapturedPage] { didSet { index = Index() } }
 
     /// All downloadable assets referenced by captured content.
-    public var assets: [CapturedAsset]
+    public var assets: [CapturedAsset] { didSet { index = Index() } }
 
     /// SHA-256 hex of a UTF-8 HTML string → the Markdown the capture engine produced for it.
     public var conversions: [String: String]
+
+    private enum CodingKeys: CodingKey {
+        case siteURL, probes, pages, assets, conversions
+    }
+
+    /// The pages and assets by their addresses, after ``indexed()``.
+    private var index = Index()
+
+    private struct Index: Sendable, Equatable {
+        /// Without it, a search looks through the lists.
+        var isComplete = false
+        var pages: [String: CapturedPage] = [:]
+        var assets: [String: CapturedAsset] = [:]
+
+        /// It says nothing that the lists don't say.
+        static func == (_: Index, _: Index) -> Bool { true }
+    }
+
+    /// The same snapshot, which finds a page or an asset without a look through all of them. A site can
+    /// have thousands, and an import asks for each.
+    public func indexed() -> ImportSnapshot {
+        var new = Index(isComplete: true)
+        for page in pages where new.pages[Self.key(of: page)] == nil { new.pages[Self.key(of: page)] = page }
+        for asset in assets {
+            for address in [asset.sourceURL, Self.normalizeURL(asset.sourceURL)] where new.assets[address] == nil { new.assets[address] = asset }
+        }
+        var copy = self
+        copy.index = new
+        return copy
+    }
+
+    /// What ``page(forURL:)`` compares.
+    private static func key(of page: CapturedPage) -> String { normalizeURL(page.extraction.canonical ?? page.url) }
 
     /// Creates a snapshot with the given content and metadata.
     public init(siteURL: String, probes: SiteProbes, pages: [CapturedPage],
@@ -61,11 +94,13 @@ public struct ImportSnapshot: Codable, Sendable, Equatable {
     /// Finds a page by URL, matching against the page's canonical URL (if present) or its direct URL.
     public func page(forURL url: String) -> CapturedPage? {
         let key = Self.normalizeURL(url)
-        return pages.first { Self.normalizeURL($0.extraction.canonical ?? $0.url) == key }
+        if index.isComplete { return index.pages[key] }
+        return pages.first { Self.key(of: $0) == key }
     }
 
     /// Finds an asset by its source URL.
     public func asset(forURL url: String) -> CapturedAsset? {
+        if index.isComplete { return index.assets[url] ?? index.assets[Self.normalizeURL(url)] }
         // An import can ask thousands of times, and most of the time with the address as it was written.
         if let same = assets.first(where: { $0.sourceURL == url }) { return same }
         let key = Self.normalizeURL(url)

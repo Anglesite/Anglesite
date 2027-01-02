@@ -15,10 +15,7 @@ describe("extractPage", () => {
   it("extracts title, markdown, images, mf2, and feed links", () => {
     const dom = new JSDOM(ARTICLE, { url: "https://example.com/blog/hello/" });
     const record = extractPage(dom.window.document, "https://example.com/blog/hello/");
-    // Readability returns its own title verbatim from <title> here (the short fixture body
-    // doesn't out-rank the doc title as a "better" H1 candidate); the split-on-dash cleanup in
-    // extractPage only kicks in for the doc.title fallback path, not Readability's own title.
-    expect(record.title).toBe("Hello — My Site");
+    expect(record.title).toBe("Hello");
     expect(record.lang).toBe("en");
     expect(record.canonical).toBe("https://example.com/blog/hello");
     expect(record.markdown).toContain("First **post**.");

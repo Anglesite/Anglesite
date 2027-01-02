@@ -17,14 +17,22 @@ export interface FragmentRecord {
  * short section, which it takes for a part of a site's frame.
  */
 export function extractFragment(doc: Document): FragmentRecord {
-  const body = doc.body;
-  const formulas = takeFormulas(body);
+  return markdownOf(doc.body, true);
+}
+
+/**
+ * All the text in `body` as Markdown, with its pictures. It changes `body`.
+ *
+ * `isTyped` says that the text is as its writer typed it, and not as a website shows it.
+ */
+export function markdownOf(body: Element, isTyped: boolean): FragmentRecord {
+  const formulas = takeFormulas(body as HTMLElement);
   // What a browser without scripts shows: often the same picture a second time.
   for (const other of body.querySelectorAll("noscript")) other.remove();
   captions(body);
   // WordPress makes paragraphs from the empty lines of its classic editor only when it shows the
   // text, so the file has the text as it was typed. Its block editor writes the paragraphs itself.
-  if (!/<!--\s*wp:/.test(body.innerHTML)) paragraphs(body);
+  if (isTyped && !/<!--\s*wp:/.test(body.innerHTML)) paragraphs(body);
   openClosedSections(body);
   for (const image of body.querySelectorAll<HTMLImageElement>("img[data-src]")) {
     // The address of a picture that a script loads later. `src` has a small one until then, or nothing.
