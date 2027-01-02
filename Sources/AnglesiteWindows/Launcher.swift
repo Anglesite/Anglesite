@@ -1,3 +1,4 @@
+import AnglesiteWindowsContainer
 import Foundation
 import WinSDK
 import WinUI
@@ -6,11 +7,16 @@ import WindowsUISupport
 @main
 enum Launcher {
     static func main() throws {
+        if CommandLine.arguments.dropFirst().first == ContainerSetup.argument { ContainerSetup.runAsAdministrator() }
+
         // WebView2 does not start in COM's multithreaded apartment, and the Swift runtime can have put
         // this thread there already. Leave that one first, because a thread can't change from one to
         // the other.
         while CoInitializeEx(nil, DWORD(COINIT_APARTMENTTHREADED.rawValue)) == changedMode { CoUninitialize() }
         try WindowsAppRuntime.load()
+        // All windows are in one process, because the sites share one virtual machine.
+        if SingleInstance.handOver() { return }
+
         var app: AnglesiteWindowsApp?
         try Application.start { _ in
             app = AnglesiteWindowsApp()

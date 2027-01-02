@@ -10,12 +10,22 @@ public enum PreviewStatus: Equatable, Sendable {
     ///
     /// - Parameters:
     ///   - name: The site's name.
-    ///   - downloading: Whether it waits for the container image, which takes minutes.
-    case starting(name: String, downloading: Bool)
+    ///   - step: What takes the time now.
+    case starting(name: String, step: StartStep)
     /// The preview is at `url`.
     case ready(name: String, url: URL)
     /// The site or its preview didn't open. `message` is for the owner.
     case failed(name: String, message: String)
+
+    /// What a site waits for while it starts.
+    public enum StartStep: Equatable, Sendable {
+        /// The container image downloads, which takes minutes.
+        ///
+        /// - Parameter percent: How much is there, or `nil` when nobody knows.
+        case download(percent: Int?)
+        /// The container and the dev server start.
+        case boot
+    }
 
     /// The title of the window.
     public var windowTitle: String {
@@ -39,9 +49,9 @@ public enum PreviewStatus: Equatable, Sendable {
     public var explanation: String? {
         switch self {
         case .noSite: "Open a .anglesite package to start its preview."
-        case .starting(_, true):
+        case .starting(_, .download):
             "Downloading the tools Anglesite needs to show your site. This happens once, and again after some updates. It can take several minutes."
-        case .starting(_, false):
+        case .starting(_, .boot):
             "Booting the site container and dev server. First boot clones the site and installs dependencies."
         case .ready: nil
         case .failed(_, let message): message

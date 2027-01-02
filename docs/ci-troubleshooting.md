@@ -713,7 +713,7 @@ line too, and listed in the summary above the log tail (#2405; see the
 on a `windows-2022` runner with Swift 6.4.4 (#568). They are the same targets as
 in `linux-build-test`, without the Linux shell. It is not part of `ci.yml`, so
 the `ci` check does not include it: a red run shows on the pull request, but
-does not block the merge. There is no Windows app yet (#569), and the lane is
+does not block the merge. The Windows app is in work (#569), and the lane is
 there so that a change cannot break the shared code on Windows unseen.
 
 It runs for a change to the package, the sources, the tests or the template. It
@@ -749,14 +749,15 @@ What a red usually means:
 The test window (`ANGLESITE_WINDOWS_SHELL=1`) is not built here. To run the
 tests on your own Windows PC, see "Developing on Windows" in the README.
 
-## `windows-window` — the Windows test window (non-required, own workflow)
+## `windows-window` — the Windows app (non-required, own workflow)
 
-`.github/workflows/windows-window.yml` builds the test window in
-`Sources/AnglesiteWindows` (#568, #569) and opens it two times: with its own test
-page, and with the template from our container image in the place of a Mac. It
-keeps a picture of each in the run's `windows-window` artifact. It runs only for
-a change to the window or to `packaging/windows/`, so a change to the shared code
-can break the window unseen: start it by hand for such a change.
+`.github/workflows/windows-window.yml` builds the Windows app in
+`Sources/AnglesiteWindows` (#569) and uses it with the keyboard: on an Intel
+machine with two sites in two windows and real containers, and on an ARM machine,
+which has no WSL, the first start of a PC. It keeps pictures in the run's
+`windows-window-pictures` artifacts. It runs only for a change to the app, to
+`AnglesiteShellCore` or to `packaging/windows/`, so another change to the shared
+code can break the app unseen: start it by hand for such a change.
 
 What a red usually means:
 
@@ -767,8 +768,10 @@ What a red usually means:
 - **A compiler error in `Sources/Generated`.** The tool made code that Swift does
   not accept, usually after a change to `types.txt` or to a version. Put the type
   in `excluded-types.txt`, or repair the code in `generate.ps1`.
-- **"The window stopped with exit code …" or "did not write".** Look at the
-  picture and at the lines that start with `W|`.
+- **"The app stopped with exit code …" or "did not write".** Look at the
+  pictures and at the lines that start with `W|`, which are the app's own log.
+- **"The app did not end one minute after its last window closed".** A container
+  did not stop. The last lines of the log say how far its stop came.
 
 ## `windows-container` — a large site in our container on Windows (non-required, own workflow)
 

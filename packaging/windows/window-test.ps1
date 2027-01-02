@@ -1,57 +1,94 @@
-# Opens the Windows test window on this PC, waits for what it writes, and saves a picture of it.
+# Opens the Windows app on this PC, does the steps of a test with the keyboard, and closes the app.
 #
-#   packaging/windows/window-test.ps1                      the built-in test page
-#   packaging/windows/window-test.ps1 -LanHost 10.211.55.2 a site on another computer
+#   packaging/windows/window-test.ps1 -Arguments D:\My.anglesite -Steps {
+#     Wait-Line 'preview ready' 300
+#     Focus-Item 'About'; Press-Keys '{ENTER}'
+#     Save-Picture $env:RUNNER_TEMP\about.png
+#   }
 #
-# It is for GitHub's machines. On your own PC, `swift run anglesite-windows` is enough.
-param(
-  [string]$LanHost = '',
-  [string]$Picture = "$env:RUNNER_TEMP\window.png",
-  # A page in the tree to open with the keyboard. The name is the one that a screen reader says.
-  [string]$Open = '',
-  [string]$Expect = 'page shows answer 1: Swift on Windows got',
-  [int]$Seconds = 60
-)
+# It is for GitHub's machines, because it presses keys. On your own PC, `swift run anglesite-windows`
+# is enough.
+param([string[]]$Arguments = @(), [string]$LanHost = '', [Parameter(Mandatory)][scriptblock]$Steps)
 $ErrorActionPreference = 'Stop'
 $exe = (Get-ChildItem .build -Recurse -Filter anglesite-windows.exe | Select-Object -First 1).FullName
 $env:ANGLESITE_LAN_HOST = $LanHost
 $env:WEBVIEW2_USER_DATA_FOLDER = "$env:TEMP\anglesite-webview2"
-$log = "$env:TEMP\window.err"
-$process = Start-Process $exe -PassThru -RedirectStandardOutput "$env:TEMP\window.out" -RedirectStandardError $log
-$null = $process.Handle
-function Wait-Line([string]$pattern) {
-  $end = (Get-Date).AddSeconds($Seconds)
-  do {
-    Start-Sleep 1
-    $found = Select-String -Path $log -Pattern $pattern -Quiet
-  } until ($found -or $process.HasExited -or (Get-Date) -gt $end)
-  $found
-}
-$found = Wait-Line $Expect
-if ($found -and $Open) {
-  Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
-  $handle = (Get-Process -Id $process.Id).MainWindowHandle
-  $item = [Windows.Automation.AutomationElement]::FromHandle($handle).FindFirst('Descendants',
-    [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $Open))
-  if ($item) {
-    $item.SetFocus()
-    [Windows.Forms.SendKeys]::SendWait('{ENTER}')
-  }
-  $Expect = "$([regex]::Escape($Open)) opened"
-  $found = Wait-Line $Expect
-}
-Start-Sleep 3 # The page is drawn a moment after it says so.
-
-# The window draws itself into the picture, because Windows' own setup screen can cover it on a new
-# machine. 2 is PW_RENDERFULLCONTENT, which the web view needs.
-Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 Add-Type -Namespace Anglesite -Name Win32 -MemberDefinition @'
 [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
 [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
 [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr window, IntPtr target, uint flags);
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
 '@
-$window = (Get-Process -Id $process.Id -ErrorAction SilentlyContinue).MainWindowHandle
-if ($window) {
+$uia = [Windows.Automation.AutomationElement]
+
+function Start-App([string[]]$with, [string]$log) {
+  $options = @{ FilePath = $exe; PassThru = $true; RedirectStandardOutput = "$log.out"; RedirectStandardError = $log }
+  if ($with) { $options.ArgumentList = $with | ForEach-Object { "`"$_`"" } }
+  $started = Start-Process @options
+  $null = $started.Handle # without this, there is no exit code at the end
+  $started
+}
+
+# The number of lines with $pattern in the app's log.
+function Measure-Line([string]$pattern) { @(Select-String -Path $log -Pattern $pattern).Count }
+
+# Waits until the log has $pattern, $count times.
+function Wait-Line([string]$pattern, [int]$seconds = 30, [int]$count = 1) {
+  $end = (Get-Date).AddSeconds($seconds)
+  while ((Measure-Line $pattern) -lt $count) {
+    if ($app.HasExited) { throw "The app stopped with exit code $($app.ExitCode)." }
+    if ((Get-Date) -gt $end) { throw "The app did not write '$pattern' $count times in $seconds seconds." }
+    Start-Sleep -Milliseconds 300
+  }
+}
+
+# Waits until a file is there, or is gone.
+function Wait-Path([string]$path, [bool]$isThere, [int]$seconds = 30) {
+  $end = (Get-Date).AddSeconds($seconds)
+  while ((Test-Path $path) -ne $isThere) {
+    if ((Get-Date) -gt $end) { throw "'$path' is $(if ($isThere) { 'not there' } else { 'still there' })." }
+    Start-Sleep -Milliseconds 200
+  }
+}
+
+function Get-AppWindows {
+  $own = [Windows.Automation.PropertyCondition]::new($uia::ProcessIdProperty, $app.Id)
+  @($uia::RootElement.FindAll('Children', $own) | Where-Object { $_.Current.ClassName -eq 'WinUIDesktopWin32WindowClass' })
+}
+
+# Gives the keyboard to the part with this name, as a screen reader says it, in the window $title.
+function Focus-Item([string]$name, [string]$title = '', [int]$seconds = 20) {
+  # The title of a field has the same name as the field.
+  $named = [Windows.Automation.AndCondition]::new(
+    [Windows.Automation.PropertyCondition]::new($uia::NameProperty, $name),
+    [Windows.Automation.PropertyCondition]::new($uia::IsKeyboardFocusableProperty, $true))
+  $end = (Get-Date).AddSeconds($seconds)
+  do {
+    foreach ($window in Get-AppWindows | Where-Object { $_.Current.Name -like "$title*" }) {
+      $item = $window.FindFirst('Descendants', $named)
+      if ($item) {
+        $null = [Anglesite.Win32]::SetForegroundWindow($window.Current.NativeWindowHandle)
+        try { $item.SetFocus(); return } catch { }
+      }
+    }
+    Start-Sleep -Milliseconds 500
+  } until ((Get-Date) -gt $end)
+  $canFocus = [Windows.Automation.PropertyCondition]::new($uia::IsKeyboardFocusableProperty, $true)
+  $names = foreach ($window in Get-AppWindows) { $window.FindAll('Descendants', $canFocus) | ForEach-Object { "'$($_.Current.Name)'" } }
+  throw "The window has nothing with the name '$name' that can have the focus. It has $($names -join ', ')."
+}
+
+function Press-Keys([string]$keys) {
+  [Windows.Forms.SendKeys]::SendWait($keys)
+  Start-Sleep -Milliseconds 500
+}
+
+# The window draws itself into the picture, because Windows' own setup screen can cover it on a new
+# machine. 2 is PW_RENDERFULLCONTENT, which the web view needs.
+function Save-Picture([string]$path, [string]$title = '') {
+  Start-Sleep 2 # A page is drawn a moment after it says so.
+  $window = [IntPtr](Get-AppWindows | Where-Object { $_.Current.Name -like "$title*" } | Select-Object -First 1).Current.NativeWindowHandle
   $rect = [Anglesite.Win32+Rect]::new()
   $null = [Anglesite.Win32]::GetWindowRect($window, [ref]$rect)
   $bitmap = [Drawing.Bitmap]::new($rect.Right - $rect.Left, $rect.Bottom - $rect.Top)
@@ -59,10 +96,29 @@ if ($window) {
   $target = $graphics.GetHdc()
   $null = [Anglesite.Win32]::PrintWindow($window, $target, 2)
   $graphics.ReleaseHdc($target)
-  $bitmap.Save($Picture, [Drawing.Imaging.ImageFormat]::Png)
+  $bitmap.Save($path, [Drawing.Imaging.ImageFormat]::Png)
 }
-$running = -not $process.HasExited
-if ($running) { taskkill /T /F /PID $process.Id | Out-Null }
-Get-Content "$env:TEMP\window.out", $log | ForEach-Object { "W| $_" }
-if (-not $running) { throw "The window stopped with exit code $($process.ExitCode)." }
-if (-not $found) { throw "The window did not write '$Expect' in $Seconds seconds." }
+
+function Close-Window([string]$title = '') {
+  Get-AppWindows | Where-Object { $_.Current.Name -like "$title*" } |
+    ForEach-Object { $_.GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close() }
+}
+
+$log = "$env:TEMP\anglesite-window.log"
+$app = Start-App $Arguments $log
+try {
+  . $Steps
+  # Each window closes, and the app ends by itself, with no container left.
+  Close-Window
+  if (-not $app.WaitForExit(60000)) { throw 'The app did not end one minute after its last window closed.' }
+  if ($app.ExitCode) { throw "The app ended with exit code $($app.ExitCode)." }
+  'The app ended.'
+} catch {
+  $focused = $uia::FocusedElement.Current
+  "The keyboard is at '$($focused.Name)' ($($focused.ClassName)) of process $($focused.ProcessId), and the app is $($app.Id)."
+  if (-not $app.HasExited) { Save-Picture "$env:RUNNER_TEMP\9-failure.png" }
+  throw
+} finally {
+  if (-not $app.HasExited) { taskkill /T /F /PID $app.Id | Out-Null }
+  Get-Content "$log.out", $log | ForEach-Object { "W| $_" }
+}

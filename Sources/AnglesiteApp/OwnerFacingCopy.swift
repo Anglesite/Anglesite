@@ -170,7 +170,8 @@ enum OwnerFacingCopy {
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "This Mac can't run a local preview."),
                 safe: safe)
-        case .runtimeUnavailable:
+        case .runtimeUnavailable, .blockedByOrganization:
+            // Nothing on the Mac gives the second kind.
             summary = OwnerPhrasing.compose(
                 happened: String(localized: "This Mac can't run the preview."),
                 safe: safe)

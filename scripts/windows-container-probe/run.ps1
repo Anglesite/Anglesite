@@ -20,8 +20,7 @@ packaging/windows/get-wslc-sdk.ps1
 scripts/windows-swift.ps1 -Log "$Work\swift.log" -Minutes 14 -Tries 3 -Arguments `
   'build', '-c', 'debug', '--product', 'anglesite-windows-container-probe', '-Xcxx', '-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH'
 if ($LASTEXITCODE) { throw 'The build failed.' }
-packaging/windows/get-git.ps1 -Output .build\debug
-Copy-Item Sources\CWslc\sdk\lib\wslcsdk.dll .build\debug
+packaging/windows/add-parts.ps1 -Output .build\debug
 $probe = "$repo\.build\debug\anglesite-windows-container-probe.exe"
 
 $site = "$Work\Probe.anglesite\Source"
@@ -32,8 +31,8 @@ if (-not (Test-Path $site)) {
 }
 Remove-Item -Recurse -Force "$Work\storage" -ErrorAction SilentlyContinue
 
-# One close of a site in 81 never came to its end, and nobody knows why yet (#569). So when the
-# probe writes nothing for four minutes, this shows where each of its threads is, and stops it.
+# URLSession could lose a request to the container, and the probe then had no end (#569). If it writes
+# nothing for four minutes again, this shows where each of its threads is, and stops it.
 $result = "$Work\result.txt"
 $process = Start-Process -PassThru -NoNewWindow -FilePath $probe -ArgumentList 'open', $site, "$Work\storage" `
   -RedirectStandardOutput $result -RedirectStandardError "$Work\errors.txt"
