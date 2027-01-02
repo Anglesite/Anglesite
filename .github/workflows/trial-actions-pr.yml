@@ -1,5 +1,5 @@
 # A trial: can a workflow open a pull request here? It asks for one from a branch that is not there,
-# so nothing opens. Never merge this branch.
+# so nothing opens. Never merge this branch. Second run, after the setting changed on Jan 1.
 name: Trial, pull request by a workflow
 on:
   push:
