@@ -1,8 +1,3 @@
-// UndoManager is a Darwin-only Foundation type, so this bridge — used only by the app target's
-// SiteWindowModel/SiteNavigatorModel — compiles out elsewhere, exactly like `UndoBridge`.
-// See the cross-platform port design doc §5: a portable in-memory undo stack can slot in behind the
-// same public API if/when a Linux/Windows GUI shell needs one.
-#if canImport(Darwin)
 import Foundation
 
 /// Bridges *structural* content operations — New Page/Post/Collection entry/Component, Duplicate,
@@ -200,4 +195,3 @@ public final class ContentUndoCoordinator {
         return trimmed.isEmpty ? "Item" : "\u{201C}\(trimmed)\u{201D}"
     }
 }
-#endif
