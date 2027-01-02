@@ -5,11 +5,11 @@ import Foundation
 import WinUI
 import WindowsFoundation
 
-/// The pane with the settings of the page, and of the block that is selected on it. There is no Save: a
-/// change is there when the owner leaves its field, as one step of Undo.
+/// The pane with the settings of the page and of the block that is selected on it, and with the block's style.
+/// There is no Save: a change is there when the owner leaves its field, as one step of Undo.
 @MainActor
 final class SettingsPane {
-    let view = ScrollViewer()
+    let view = Grid()
 
     /// Asks the owner for a file of a kind.
     var chooseFile: @MainActor (WYSIWYGMediaFileKind) async -> URL? = { _ in nil }
@@ -18,6 +18,13 @@ final class SettingsPane {
     /// Shows why a change didn't happen.
     var onFailure: (OwnerFailure) -> Void = { _ in }
 
+    /// The Style tab.
+    let stylePane = StylePane()
+
+    private let tabs = SelectorBar()
+    private var tabItems: [SelectorBarItem] = []
+    private let scroll = ScrollViewer()
+    private let fieldsPart = StackPanel()
     private let page = Section()
     private let block = Section()
     private let nothing = TextBlock()
@@ -29,15 +36,43 @@ final class SettingsPane {
     init() {
         nothing.text = "Open a page to see its settings."
         nothing.textWrapping = .wrap
+        fieldsPart.spacing = 24
+        for part in [nothing, block.view, page.view] as [FrameworkElement] { fieldsPart.children.append(part) }
+        stylePane.view.visibility = .collapsed
         let all = StackPanel()
-        all.spacing = 24
-        all.margin = Thickness(left: 16, top: 12, right: 16, bottom: 24)
-        for part in [nothing, block.view, page.view] as [FrameworkElement] { all.children.append(part) }
-        view.content = all
-        view.verticalScrollBarVisibility = .auto
+        all.margin = Thickness(left: 12, top: 12, right: 12, bottom: 24)
+        all.children.append(fieldsPart)
+        all.children.append(stylePane.view)
+        scroll.content = all
+        scroll.verticalScrollBarVisibility = .auto
+        for (row, height) in [GridUnitType.auto, .star].enumerated() {
+            let definition = RowDefinition()
+            definition.height = GridLength(value: 1, gridUnitType: height)
+            view.rowDefinitions.append(definition)
+            let part: FrameworkElement = row == 0 ? tabs : scroll
+            try? Grid.setRow(part, Int32(row))
+            view.children.append(part)
+        }
+        for name in ["Settings", "Style"] {
+            let item = SelectorBarItem()
+            item.text = name
+            tabItems.append(item)
+            tabs.items.append(item)
+        }
+        tabs.selectedItem = tabItems[0]
+        tabs.selectionChanged.addHandler { [weak self] _, _ in ui { self?.showTab() } }
         try? AutomationProperties.setName(view, "Settings")
         page.show(nil, [])
         block.show(nil, [])
+    }
+
+    /// Whether the Style tab is open.
+    private var showsStyle: Bool { tabs.selectedItem == tabItems[1] }
+
+    private func showTab() {
+        fieldsPart.visibility = showsStyle ? .collapsed : .visible
+        stylePane.view.visibility = showsStyle ? .visible : .collapsed
+        stylePane.changed()
     }
 
     /// Sends the words of a field that the owner is still in, and waits until the page has those of the block.
@@ -45,6 +80,7 @@ final class SettingsPane {
         block.save()
         page.save()
         await fields?.settled()
+        await stylePane.save()
     }
 
     // MARK: The page
@@ -92,6 +128,7 @@ final class SettingsPane {
     /// Shows the fields of the selected block, and again after each change of the page.
     func show(_ editor: PageEditor?) {
         let canvas = editor?.canvas
+        stylePane.show(showsStyle && view.visibility == .visible ? canvas : nil)
         let selected = canvas?.selectedBlockId
         if fields?.controller !== canvas || fields?.blockId != selected {
             // The words of a field that the owner is still in belong to the block before.

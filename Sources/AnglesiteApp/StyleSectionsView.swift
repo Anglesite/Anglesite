@@ -227,18 +227,18 @@ private struct StyleRowView: View {
         switch row.control {
         case _ where editsText:
             textField
-        case .measure(let number, let unit):
+        case .measure(let number, _):
             TextField(text: text(StyleControl.format(number))) { Text(verbatim: title) }
                 .labelsHidden()
                 .multilineTextAlignment(.trailing)
                 .frame(width: 56)
-                .onSubmit { commitNumber(unit: unit) }
+                .onSubmit { commitNumber() }
             Stepper {
                 Text(verbatim: title)
             } onIncrement: {
-                step(number, unit, by: 1)
+                step(by: 1)
             } onDecrement: {
-                step(number, unit, by: -1)
+                step(by: -1)
             }
             .labelsHidden()
         case .color(let value):
@@ -305,7 +305,7 @@ private struct StyleRowView: View {
             if !units.isEmpty {
                 Section("Number") {
                     ForEach(units, id: \.self) { unit in
-                        Button { commit(StyleControl.format(startNumber(for: unit)) + unit) } label: {
+                        Button { commit(row.value(in: unit)) } label: {
                             unit.isEmpty ? Text("No unit") : Text(verbatim: unit)
                         }
                     }
@@ -356,30 +356,14 @@ private struct StyleRowView: View {
         if !isRefused { draft = nil }
     }
 
-    private func commitNumber(unit: String) {
-        guard let draft = draft?.trimmingCharacters(in: .whitespaces) else { return }
-        // "2" keeps the unit, and "2px", "auto" or "calc(…)" is a value of its own.
-        commit(Double(draft) == nil ? draft : draft + unit)
+    private func commitNumber() {
+        guard let draft else { return }
+        commit(row.value(typed: draft))
     }
 
-    private func step(_ number: Double, _ unit: String, by direction: Double) {
-        let next = number + direction * row.property.step(unit: unit)
-        commit(StyleControl.format(max(next, row.property.minimum ?? -.infinity)) + unit)
-    }
-
-    /// The number to start with in another unit. A new unit gives a new size, so only zero can stay.
-    private func startNumber(for unit: String) -> Double {
-        if case .measure(let number, let current) = row.control, current == unit || number == 0 { return number }
-        return switch unit {
-        case "%", "vw", "vh", "dvh", "cqi": 100
-        // A line is thin, and a round corner is not.
-        case "px": row.id.contains("radius") ? 16 : 1
-        case "ch": 60
-        case "deg": 0
-        case "ms": 200
-        case "": row.id == "font-weight" ? 400 : 1
-        default: 1
-        }
+    private func step(by direction: Double) {
+        guard let next = row.stepped(by: direction) else { return }
+        commit(next)
     }
 
     private func pick(_ color: Color) {

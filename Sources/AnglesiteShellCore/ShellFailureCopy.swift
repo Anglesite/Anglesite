@@ -56,6 +56,31 @@ public enum ShellFailureCopy {
             detail: detail)
     }
 
+    /// Design Settings couldn't save. The form and its Save button stay.
+    public static func design(_ error: DesignApplyError) -> Failure {
+        switch error {
+        case .missingGlobalCSS, .missingRootBlock:
+            return Failure(
+                summary: OwnerPhrasing.compose(
+                    happened: "Anglesite couldn't find where your site keeps its colors and fonts, so it didn't apply the design.",
+                    safe: "Your site is unchanged.",
+                    next: "If your site was edited outside Anglesite, undo that change. Then click Save to try again."),
+                detail: "\(error): \(DesignApplyService.globalCSSRelativePath)")
+        case .writeFailed(let message, let written) where written.isEmpty:
+            return Failure(
+                summary: OwnerPhrasing.compose(
+                    happened: "Anglesite couldn't save the design.", safe: "Your site is unchanged.",
+                    next: "Your changes are still in the form. Click Save to try again."),
+                detail: message)
+        case .writeFailed(let message, let written):
+            // The style sheet is written first, so some of the site has changed.
+            return Failure(
+                summary: OwnerPhrasing.compose(
+                    happened: "Anglesite applied only part of the design, then stopped.", next: "Click Save again to finish."),
+                detail: "\(message). Already written: \(written.joined(separator: ", "))")
+        }
+    }
+
     /// What the owner does with a page or a post (``SiteActions``).
     enum PageAction {
         case addPage, addPost, duplicate, delete, move, change, undo

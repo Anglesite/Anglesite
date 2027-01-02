@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import AnglesiteBridge
 import AnglesiteBridgeCore
 import AnglesiteCore
 
@@ -32,7 +33,10 @@ struct ComponentStyleInspectorPane: View {
             }
             .padding(10)
         }
-        .task(id: webView.map(ObjectIdentifier.init)) { support = await webView?.styleSupport() ?? support }
+        .task(id: webView.map(ObjectIdentifier.init)) {
+            guard let catalog = model.cssProperties else { return }
+            support = await webView?.styleSupport(for: catalog) ?? support
+        }
     }
 
     // MARK: - The values of one rule

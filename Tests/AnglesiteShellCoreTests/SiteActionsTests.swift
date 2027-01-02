@@ -80,6 +80,21 @@ private struct TestSite {
 
 @Suite("What the owner does with pages and posts") @MainActor
 struct SiteActionsTests {
+    @Test("Undo takes back what a change of the style wrote")
+    func style() async throws {
+        let site = try await TestSite(TestSite.files)
+        defer { site.remove() }
+        let page = "src/pages/index.astro"
+        let after = "<h1 class=\"ang-1\">Home</h1>\n"
+        try Data(after.utf8).write(to: site.source.appending(path: page))
+        site.actions.register(style: [.init(relativePath: page, before: TestSite.files[page], after: after)])
+        #expect(site.undo.undoActionName == "Change Style")
+        site.undo.undo()
+        try await site.wait { site.text(page) == TestSite.files[page] }
+        site.undo.redo()
+        try await site.wait { site.text(page) == after }
+    }
+
     @Test("a new page has its address, is in the history, and goes away with Undo")
     func addPage() async throws {
         let site = try await TestSite(TestSite.files)

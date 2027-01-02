@@ -100,6 +100,8 @@ final class MainWindow {
         if Self.engine == nil { app.log("the block editor's script is missing, so pages only show", level: .error) }
         list.open = { [weak self] route in self?.leavePage { self?.preview.open(route: route) } }
         list.showMenu = { [weak self] in self?.showMenu(of: $0, at: $1) }
+        settings.stylePane.changed = { [weak self] in self?.editor.watch() }
+        settings.stylePane.register = { [weak self] in self?.actions?.register(style: $0) }
         settings.change = { [weak self] in self?.act($0) }
         settings.onFailure = { [weak self] in self?.say("The page did not change", $0.summary, .warning) }
         settings.chooseFile = { [weak self] in await self?.chooseFile($0) }
@@ -207,9 +209,10 @@ final class MainWindow {
         list.view.visibility = isThere ? .visible : .collapsed
         menu.setChecked(.showPages, showsPages)
         let hasSettings = showsSettings && site != nil
-        settingsColumn.width = GridLength(value: hasSettings ? 300 : 0, gridUnitType: .pixel)
+        settingsColumn.width = GridLength(value: hasSettings ? 320 : 0, gridUnitType: .pixel)
         settings.view.visibility = hasSettings ? .visible : .collapsed
         menu.setChecked(.showSettings, showsSettings)
+        editor.watch()
     }
 
     private func button(_ label: String, _ symbol: Symbol) -> AppBarButton {
@@ -672,6 +675,7 @@ final class MainWindow {
             }
         case .duplicatePage, .deletePage: if let page = state.page { perform(command, on: page) }
         case .showSettings: showsSettings.toggle()
+        case .designSettings: Task { await showDesign() }
         case .openSite: Task { await chooseSite() }
         case .newWindow: app.open(nil, from: nil)
         case .showInExplorer: if let site { WindowsShell.showInExplorer(site.package.url) }
@@ -727,6 +731,12 @@ final class MainWindow {
             app.log("the folder picker did not open: \(error)", level: .error)
             say("Windows did not show its folders", "Try again.", .error)
         }
+    }
+
+    private func showDesign() async {
+        guard let package = site?.package else { return }
+        let model = DesignSettingsModel(package: package, themes: ShellModel.themes(programFolder: WindowsShell.programFolder))
+        if await DesignDialog.show(model, in: window) { app.log("the design is saved") }
     }
 
     private func showAbout() async {

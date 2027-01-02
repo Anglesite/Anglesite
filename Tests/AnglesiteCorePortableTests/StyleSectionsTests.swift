@@ -47,6 +47,22 @@ struct StyleControlTests {
         #expect([1.0, 0.1 + 0.2, -0.25, 1e-9].map(StyleControl.format) == ["1", "0.3", "-0.25", "0"])
     }
 
+    @Test("a step, a typed number and another unit give a value that CSS takes")
+    func changes() throws {
+        func row(_ property: String, _ value: String) throws -> StyleRow {
+            StyleSections(catalog: catalog, declarations: [declaration(property, value)]).row(for: try #require(catalog[property]))
+        }
+        #expect(try row("width", "1.5rem").stepped(by: 1) == "1.75rem")
+        #expect(try row("width", "0.1rem").stepped(by: -1) == "0rem")
+        #expect(try row("margin-top", "0rem").stepped(by: -1) == "-0.25rem")
+        #expect(try row("width", "auto").stepped(by: 1) == nil)
+        #expect(try ["2", " 2px", "auto"].map(row("width", "1.5rem").value(typed:)) == ["2rem", "2px", "auto"])
+        #expect(try row("width", "1.5rem").value(in: "%") == "100%")
+        #expect(try row("width", "0rem").value(in: "%") == "0%")
+        #expect(try row("width", "1.5rem").value(in: "rem") == "1.5rem")
+        #expect(try ["border-top-left-radius", "border-top-width"].map { try row($0, "none").value(in: "px") } == ["16px", "1px"])
+    }
+
     @Test("the site's own values fit the property")
     func siteValues() throws {
         let variables = [

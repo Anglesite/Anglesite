@@ -182,6 +182,11 @@ public final class SiteActions {
         })
     }
 
+    /// Makes one step of Undo from what a change in the Style tab wrote.
+    public func register(style changes: [AssistantEditSnapshot.FileChange]) {
+        register(changes.map { .init(path: $0.relativePath, before: $0.before, after: $0.after) }, "Change Style")
+    }
+
     private func undo(_ step: ContentUndoCoordinator.Mutation) async -> ContentUndoCoordinator.ApplyOutcome {
         await SettingsCommitter.settled(in: source)
         let problem: (String, ContentFailureKind)
