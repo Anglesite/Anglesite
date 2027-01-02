@@ -7,8 +7,8 @@ permissions:
   contents: read
 jobs:
   trial:
-    runs-on: xcode-27
-    timeout-minutes: 75
+    runs-on: [self-hosted, macOS, ARM64, anglesite-ci]
+    timeout-minutes: 40
     env:
       XCODEGEN_VERSION: 2.45.4
       XCODEGEN_SHA256: 090ec29491aad50aec10631bf6e62253fed733c50f3aab0f5ffc86bc170bdbef
@@ -17,10 +17,10 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: scripts/node-version.txt
+          package-manager-cache: false
       - name: Tools
         run: |
           set -euo pipefail
-          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
           xcodebuild -version
           curl -fsSL "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip" -o "$RUNNER_TEMP/xcodegen.zip"
           echo "${XCODEGEN_SHA256}  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 --check
@@ -43,6 +43,7 @@ jobs:
         run: |
           set -uo pipefail
           out="$RUNNER_TEMP/out"; mkdir -p "$out"
+          scripts/sync-string-catalogs.sh "$RUNNER_TEMP/app-build" "$out/real"; echo "the real script: exit $?"
           cd "$RUNNER_TEMP/app-build/Build/Intermediates.noindex"
           find . -name '*.stringsdata' | sed 's#/[^/]*$##' | sort | uniq -c | tee "$out/folders.txt"
           tar czf "$out/stringsdata.tgz" $(find . -name '*.stringsdata' | grep -E '/Anglesite(Mobile)?\.build/' )
@@ -58,7 +59,7 @@ jobs:
               mkdir -p "$RUNNER_TEMP/$mode/$dir"; cp "Sources/$dir/Localizable.xcstrings" "$RUNNER_TEMP/$mode/$dir/"
               args=(); while IFS= read -r f; do args+=(--stringsdata "$f"); done < "$out/$target.list"
               [ "$mode" = stale ] || args+=(--skip-marking-strings-stale)
-              xcrun xcstringstool sync "$RUNNER_TEMP/$mode/$dir/Localizable.xcstrings" "${args[@]}"; echo "$target $mode exit $?"
+              xcrun xcstringstool sync "$RUNNER_TEMP/$mode/$dir/Localizable.xcstrings" "${args[@]}" 2>&1 | head -20; echo "$target $mode exit $?"
               cp "$RUNNER_TEMP/$mode/$dir/Localizable.xcstrings" "$out/$mode/$dir.xcstrings"
             done
           done
