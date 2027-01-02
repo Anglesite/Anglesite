@@ -50,14 +50,7 @@ const EXPECTED_IDS = [
   "liminal",
   "cutecore",
   "femboy",
-  "classic",
-  "elegant",
-  "warm",
-  "bold",
   "community",
-  "studio",
-  "coastal",
-  "minimal",
   "astrowind",
   "starfolio",
   "cactus",
@@ -138,8 +131,8 @@ test("pack entries are complete: category, thumbnail, and credit are all present
 test("each theme that the chooser offers has a group and a picture for light and for dark", () => {
   const plain = THEME_RECORDS.filter((theme) => !theme.pack);
   for (const theme of plain) {
-    if (theme.retired) {
-      assert.equal(theme.look, undefined, `${theme.id}: a retired theme has no style file`);
+    if (theme.unlisted) {
+      assert.equal(theme.look, undefined, `${theme.id}: a theme that is not offered has no style file`);
       continue;
     }
     assert.ok(THEME_GROUPS.includes(theme.group ?? ""), `${theme.id}: group "${theme.group}"`);
@@ -147,7 +140,7 @@ test("each theme that the chooser offers has a group and a picture for light and
       assert.ok(file && existsSync(join(TEMPLATE_ROOT, file)), `${theme.id}: picture "${file}"`);
     }
   }
-  assert.ok(!THEME_RECORDS[0]!.retired, "the default theme is one that the chooser offers");
+  assert.ok(!THEME_RECORDS[0]!.unlisted, "the default theme is one that the chooser offers");
 });
 
 // A theme's primary can be light in dark mode, so white words on it are not always easy to read.

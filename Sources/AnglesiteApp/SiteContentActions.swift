@@ -180,7 +180,7 @@ final class SiteContentActions {
     }
 
     /// Opens the New Item sheet or, on a site whose content config has no items, the New Collection
-    /// sheet: a site from before items keeps its price list in a collection of its own, if anywhere.
+    /// sheet: an imported site keeps its price list in a collection of its own, if anywhere.
     func presentNewItem() async {
         await presentNewEntry(typeID: "item")
     }
@@ -325,26 +325,22 @@ final class SiteContentActions {
 
     /// Saves a change to which pages are translations of each other (#2947): one commit, and one ⌘Z.
     ///
-    /// `layout` is the template's change to an older site's layout, without which its pages don't show
-    /// the links. It is saved with the change that needs it but isn't undone with it, because a layout
-    /// with the links in it shows nothing on a page that has no translation.
     /// - Returns: Why nothing was saved, or `nil` when it was.
     func saveTranslations(
-        _ changes: [PageTranslationsEditor.Change], layout: PageTranslationsEditor.Change?, connects: Bool
+        _ changes: [PageTranslationsEditor.Change], connects: Bool
     ) async -> OwnerFacingCopy.Failure? {
         guard let site = openSite() else { return ContentActionFailure.plain(Self.siteNotFoundMessage) }
         let source = site.sourceDirectory
-        let all = changes + [layout].compactMap { $0 }
-        guard !all.isEmpty else { return nil }
+        guard !changes.isEmpty else { return nil }
         // A setting that was just saved can still be on its way into the site's history (#2679).
         await SettingsCommitter.settled(in: source)
         do {
-            try await Task.detached(priority: .userInitiated) { try PageTranslationsEditor.write(all, under: source) }.value
+            try await Task.detached(priority: .userInitiated) { try PageTranslationsEditor.write(changes, under: source) }.value
         } catch {
             return ContentActionFailure.failure(.translate, reason: OwnerPhrasing.technicalDetail(for: error), kind: .other)
         }
         await SettingsCommitter.run(
-            all.map(\.relativePath), in: source,
+            changes.map(\.relativePath), in: source,
             message: connects ? "anglesite: connect translations" : "anglesite: disconnect a translation")
         await contentDidChange()
         let actionName = ContentUndoCoordinator.translationActionName(connects: connects)

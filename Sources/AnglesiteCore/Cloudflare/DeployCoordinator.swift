@@ -345,7 +345,7 @@ public enum DeployCoordinator {
     /// the live site.
     ///
     /// The published address (``SiteAddress/published(in:)``) wins: the custom domain once it's
-    /// confirmed attached, else the host the last deploy recorded. A `DOMAIN`/`SITE_DOMAIN` that
+    /// confirmed attached, else the host the last deploy recorded. A `DOMAIN` that
     /// isn't confirmed is never trusted over a known-working host, which would silently break
     /// federation until the domain resolves. It's used only as a last resort, before any deploy
     /// has ever recorded an address — the best guess available at that point. `nil` before any
@@ -356,8 +356,7 @@ public enum DeployCoordinator {
         if let address = SiteAddress.published(in: config) {
             return address
         }
-        if let domain = WebsiteAnalyticsAsset.configValue("DOMAIN", in: config)
-            ?? WebsiteAnalyticsAsset.configValue("SITE_DOMAIN", in: config) {
+        if let domain = WebsiteAnalyticsAsset.configValue("DOMAIN", in: config) {
             let trimmed = domain.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? nil : "https://\(trimmed)"
         }

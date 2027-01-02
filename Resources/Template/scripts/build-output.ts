@@ -83,16 +83,9 @@ export function resolveBuildOutput(root: string): BuildOutput {
   };
 }
 
-/**
- * The public directory for a script's optional directory argument. With none, the build's own.
- * An older EmDash site's package.json may pass `dist/client`, where its builds used to put those
- * files; it means the same thing.
- */
+/** The public directory for a script's optional directory argument. With none, the build's own. */
 export function publicDirectoryFor(argument: string | undefined, root: string): string {
-  const output = resolveBuildOutput(root);
-  if (argument === undefined) return output.publicDir;
-  if (argument === "dist/client" && output.layout === "build-output-v1") return output.publicDir;
-  return argument;
+  return argument ?? resolveBuildOutput(root).publicDir;
 }
 
 // Run as `npx tsx scripts/build-output.ts`: prints the build's public directory, relative to the

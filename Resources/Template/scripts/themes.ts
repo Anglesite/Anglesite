@@ -46,8 +46,8 @@ export interface Theme {
   thumbnailDark?: string;
   /** Where the theme chooser files the theme; absent for a pack. */
   group?: ThemeGroup;
-  /** The chooser no longer offers this theme. It stays here for the sites that have it. */
-  retired?: boolean;
+  /** The chooser doesn't offer this theme: the app uses it for a new community site. */
+  unlisted?: boolean;
   /** Original-theme attribution (pack entries only). */
   credit?: ThemeCredit;
 }

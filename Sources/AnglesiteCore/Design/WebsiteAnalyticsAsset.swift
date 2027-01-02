@@ -141,12 +141,10 @@ public enum WebsiteAnalyticsAsset {
     }
 
     /// The canonical way to resolve a site's host from its `.site-config`. The app writes the
-    /// `DOMAIN` key; `SITE_DOMAIN` is only accepted as a legacy fallback — resolve hosts through
-    /// this method rather than reading either key directly, so every caller agrees on the
-    /// precedence.
+    /// `DOMAIN` key. Resolve hosts through this method rather than reading the key directly, so every
+    /// caller agrees on the fallback.
     public static func bestHost(from config: String, fallback: String) -> String {
         let domain = configValue("DOMAIN", in: config)
-            ?? configValue("SITE_DOMAIN", in: config)
             ?? fallback
         return domain.trimmingCharacters(in: .whitespacesAndNewlines)
     }

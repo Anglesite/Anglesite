@@ -117,7 +117,7 @@ public enum SitePageSets {
             try SiteConfigFile.update(in: sourceDirectory) { contents in
                 let names = (ledger(in: contents) ?? []) + recorded
                 var entries = [(key: ledgerKey, value: names.joined(separator: ","))]
-                // A site from before this key existed gets it with its first event.
+                // An imported site has no such key, and gets it with its first event.
                 if recorded.contains("events"), SiteConfigFile.value(forKey: timeZoneKey, in: contents) == nil {
                     entries.append((key: timeZoneKey, value: TimeZone.current.identifier))
                 }

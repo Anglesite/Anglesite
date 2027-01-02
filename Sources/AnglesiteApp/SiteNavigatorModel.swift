@@ -231,7 +231,7 @@ final class SiteNavigatorModel {
     /// Publish/Unpublish (#798) apply to a post whose collection has a `draft` field: the typed
     /// post family, events, reviews and announcements, a collection the site brought itself, and
     /// `blog`, where a new post starts as a draft and needs a way out of it. Members and the
-    /// blogroll have no `draft` and get neither, and so does a collection of an older site that
+    /// blogroll have no `draft` and get neither, and so does a collection of an imported site that
     /// refuses the field. Asks the same question as `NativeContentOperations.publish`/
     /// `.unpublish`, so a gating bug here can't surface as a confusing failure toast instead of
     /// simply not offering the verb.

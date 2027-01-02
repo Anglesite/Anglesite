@@ -66,7 +66,7 @@ struct TemplateScriptsPruneTests {
         // Finder's leftover doesn't keep the emptied folder around.
         try Self.write("", to: "scripts/retired/.DS_Store", in: site.sourceURL)
 
-        let report = await ExistingSiteMigration.runNoninteractively(
+        let report = await ExistingSiteMigration.run(
             sourceDirectory: site.sourceURL, configDirectory: site.configURL, templateDirectory: template,
             source: "test", logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" })
 
@@ -96,7 +96,7 @@ struct TemplateScriptsPruneTests {
         try Self.write("// owner's\n", to: "scripts/redirects.ts", in: site.sourceURL)
         try Self.write("SECURITY_TXT_MODE=disabled\n", to: ".site-config", in: site.sourceURL)
 
-        let report = await ExistingSiteMigration.runNoninteractively(
+        let report = await ExistingSiteMigration.run(
             sourceDirectory: site.sourceURL, configDirectory: site.configURL, templateDirectory: template,
             source: "test", logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" })
 

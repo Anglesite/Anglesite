@@ -17,10 +17,7 @@ import FoundationNetworking
 /// `vouch_url`, `vouch_verified`) being entirely `NULL` — the shape written by `@dwk/webmention`
 /// versions published before the mf2-enrichment pass (issue #417 upstream) landed. Once a site
 /// redeploys against a version that populates them, the same query returns richer rows with no
-/// app-side change needed. A *missing* `vouch_url`/`vouch_verified` column (as opposed to a
-/// `NULL` value) — the case for a site whose Worker hasn't been redeployed against the version
-/// that added those columns — is a separate, harder failure and is handled by
-/// ``listVerifiedMentions()``'s fallback-to-legacy-columns retry, not by NULL-tolerance.
+/// app-side change needed.
 public struct WebmentionInboxD1Client: Sendable {
     /// A verified mention row as read from the `webmentions` D1 table — field names mirror
     /// `@dwk/webmention`'s `VerifiedMention` (`packages/webmention/src/inbox.ts`), flattened
@@ -122,14 +119,6 @@ public struct WebmentionInboxD1Client: Sendable {
     author_photo, content, published_at, vouch_url, vouch_verified FROM webmentions ORDER BY verified_at DESC
     """
 
-    /// Column set from before vouch support existed. Used as a fallback when a site's D1
-    /// database hasn't been migrated yet — see `listVerifiedMentions()`'s deploy-ordering
-    /// handling below.
-    private static let listVerifiedSQLLegacy = """
-    SELECT id, source, target, verified_at, interaction_type, author_name, author_url, \
-    author_photo, content, published_at FROM webmentions ORDER BY verified_at DESC
-    """
-
     private let baseURL: String
     private let accountID: String
     private let databaseID: String
@@ -158,23 +147,11 @@ public struct WebmentionInboxD1Client: Sendable {
     /// the `id` column existed, per the upstream package's migration notes) is skipped rather than
     /// re-deriving the id — that would require reimplementing `@dwk/mf2`'s FNV-1a hash in Swift
     /// for a case that can't occur on an inbox created by the current package version.
-    ///
-    /// Queries the vouch columns first; if the site's D1 database hasn't been migrated to include
-    /// them yet, that `SELECT` fails with a "no such column" error rather than returning `NULL`
-    /// (see the type-level doc comment), so this retries once against the legacy column set. That
-    /// keeps interaction sync working — minus vouch data — for a site that hasn't redeployed,
-    /// instead of `ReceivedInteractionSync.pullAndCommit` silently treating every call as "nothing
-    /// to sync" because this throws.
     public func listVerifiedMentions() async throws -> [Mention] {
-        do {
-            return try await queryMentions(sql: Self.listVerifiedSQL, includeVouch: true)
-        } catch CloudflareError.api(let message)
-        where message.localizedCaseInsensitiveContains("no such column") {
-            return try await queryMentions(sql: Self.listVerifiedSQLLegacy, includeVouch: false)
-        }
+        try await queryMentions(sql: Self.listVerifiedSQL)
     }
 
-    private func queryMentions(sql: String, includeVouch: Bool) async throws -> [Mention] {
+    private func queryMentions(sql: String) async throws -> [Mention] {
         let url = URL(string: "\(baseURL)/accounts/\(accountID)/d1/database/\(databaseID)/query")
         guard let url else { throw CloudflareError.malformedResponse }
         var request = URLRequest(url: url)
@@ -188,9 +165,8 @@ public struct WebmentionInboxD1Client: Sendable {
         guard (200..<300).contains(http.statusCode) else {
             // A non-2xx status from D1's REST API can still carry a decodable `{success, errors}`
             // envelope (e.g. a SQL error like "no such column" returned as 400/500 rather than
-            // 200 + success:false) — inspect the body before giving up on it, so
-            // `listVerifiedMentions()`'s "no such column" fallback can still trigger regardless
-            // of which shape the real API happens to use for that error.
+            // 200 + success:false) — inspect the body before giving up on it, so the error says
+            // what was wrong.
             if let envelope = try? JSONDecoder().decode(Envelope.self, from: data), !envelope.success {
                 throw CloudflareError.api(message: envelope.errors?.first?.message ?? "unknown D1 error")
             }
@@ -210,8 +186,7 @@ public struct WebmentionInboxD1Client: Sendable {
                 interactionType: row.interaction_type, authorName: row.author_name,
                 authorURL: row.author_url, authorPhoto: row.author_photo, content: row.content,
                 publishedAt: row.published_at,
-                vouchURL: includeVouch ? row.vouch_url : nil,
-                vouchVerified: includeVouch ? row.vouch_verified.map { $0 != 0 } : nil)
+                vouchURL: row.vouch_url, vouchVerified: row.vouch_verified.map { $0 != 0 })
         }
     }
 }

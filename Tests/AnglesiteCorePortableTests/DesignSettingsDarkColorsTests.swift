@@ -87,10 +87,10 @@ struct DesignSettingsDarkColorsTests {
         }
     }
 
-    @Test("a retired theme and a theme pack open with no false warning in dark mode")
-    func olderThemesAndPacks() throws {
+    @Test("an unlisted theme and a theme pack open with no false warning in dark mode")
+    func unlistedThemeAndPacks() throws {
         let catalog = try Self.catalog()
-        for theme in catalog.themes where theme.isRetired {
+        for theme in catalog.themes where theme.isUnlisted {
             let model = DesignSettingsModel(package: try Self.site(theme.id).package, themes: catalog)
             // Only the link color was chosen for a dark page, so links have a field of their own.
             #expect(model.darkColors.map(\.token).contains("color-link-dark"), "\(theme.id)")

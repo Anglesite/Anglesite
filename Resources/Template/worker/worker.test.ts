@@ -4857,20 +4857,6 @@ test("tools/call search_posts: returns a blog hit from the built search index", 
   expect(text).toContain("/blog/welcome-to-your-blog");
 });
 
-test("tools/call search_posts: reports no results rather than throwing on an unparseable index", async () => {
-  const config: McpConfigArtifact = { enabled: true, feedPaths: ["/rss.xml"] };
-  const handleMcp = createHandleMcp(config);
-  // With the feature off, a site made with an older template ships a 0-byte mcp-search-index.json
-  // with a 200 status.
-  const env = {
-    ...testEnv,
-    SOCIAL_KV: makeFakeKV(),
-    ASSETS: makeFakeAssets({ "/mcp-search-index.json": { status: 200, body: "" } }),
-  };
-  const text = await callMcpTool(handleMcp, env, "search_posts", { query: "welcome" });
-  expect(text).toBe('No results for "welcome".');
-});
-
 test("tools/call list_feeds: returns the build-time feed path list", async () => {
   const config: McpConfigArtifact = { enabled: true, feedPaths: ["/rss.xml", "/blog/rss.xml"] };
   const handleMcp = createHandleMcp(config);

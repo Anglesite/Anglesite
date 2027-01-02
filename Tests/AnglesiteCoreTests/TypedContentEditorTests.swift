@@ -205,7 +205,7 @@ struct TypedContentEditorTests {
         ]))
     }
 
-    @Test("template about.md reads as businessProfile with marker preserved")
+    @Test("a page reads as businessProfile with marker preserved")
     func aboutPage() {
         let profile = ContentTypeRegistry().descriptor(id: "businessProfile")!
         let src = """

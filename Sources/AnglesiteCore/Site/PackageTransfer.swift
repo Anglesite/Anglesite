@@ -181,10 +181,14 @@ public enum PackageTransfer {
 
         let siteConfig = pkg.sourceURL.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
         if !fileManager.fileExists(atPath: siteConfig.path) {
-            let entries = [
+            var entries = [
                 (key: "SITE_NAME", value: SiteScaffolder.safeConfigValue(displayName)),
                 (key: SiteLanguageAsset.configKey, value: language),
             ]
+            // The site's own file, so Anglesite makes none and the publish check expects this one.
+            if fileManager.fileExists(atPath: pkg.sourceURL.appendingPathComponent("public/.well-known/security.txt").path) {
+                entries.append((key: "SECURITY_TXT_MODE", value: SecurityReportingAsset.Mode.manual.rawValue))
+            }
             try SiteConfigFile.upsert(entries, into: "").write(to: siteConfig, atomically: true, encoding: .utf8)
         }
 

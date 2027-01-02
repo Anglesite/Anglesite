@@ -73,13 +73,6 @@ const iso = view.publishDate?.toISOString();
 const human = view.publishDate?.toLocaleDateString("en-US", {
   year: "numeric", month: "long", day: "numeric", timeZone: "UTC",
 });
-// The app updates this page on every EmDash site, but the layout is the site's own and can be older.
-// `astro check`, which every build runs, refuses a prop that the layout doesn't declare, unless it
-// is spread. So a prop that BaseLayout got after the first EmDash sites (2026-09-30) goes here, and
-// an older layout leaves it out of the page (#2768).
-const newerLayoutProps = {
-  modifiedTime: view.updated, // 2026-12-22 (#1995)
-};
 ---
 
 <BaseLayout
@@ -89,7 +82,7 @@ const newerLayoutProps = {
   image={view.image}
   ogType="article"
   publishedTime={view.publishDate}
-  {...newerLayoutProps}
+  modifiedTime={view.updated}
 >
   {jsonLd && <Schema slot="head" item={jsonLd} />}
   {documentURI && <link slot="head" rel="site.standard.document" href={documentURI} />}

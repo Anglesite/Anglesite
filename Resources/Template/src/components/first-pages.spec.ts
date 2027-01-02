@@ -151,7 +151,7 @@ describe("the menu", () => {
     });
   });
 
-  it("shows once: in the header, or at the older menu's place when an older header doesn't have it", async () => {
+  it("shows once: in the header, or at the older menu's place when the owner's own header doesn't have it", async () => {
     await withConfig({}, async () => {
       const { headerMenu, navMenu } = await import("../lib/site-menu-astro.ts");
       expect(navMenu([news], undefined)).toEqual([news]);
@@ -162,7 +162,7 @@ describe("the menu", () => {
     });
   });
 
-  it("of an older site has the links of its settings", async () => {
+  it("of the settings has the links of the settings", async () => {
     const container = await AstroContainer.create();
     // A new site has this file too, but not `integrations/`, so an `import` would stop its build.
     const navs = import.meta.glob<{ default: Parameters<typeof container.renderToString>[0] }>("../../integrations/components/Nav.astro");

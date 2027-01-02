@@ -1651,121 +1651,16 @@
     }
   },
   {
-    "id": "classic",
-    "displayName": "Classic",
-    "description": "Traditional, trustworthy, professional",
-    "bestFor": ["legal", "finance", "consulting"],
-    "retired": true,
-    "vars": {
-      "color-primary": "#1e3a5f",
-      "color-accent": "#846d2a",
-      "dark-color-accent": "#c8a951",
-      "color-link-dark": "#7f9fcb",
-      "font-heading": "Georgia, 'Times New Roman', serif",
-      "font-body": "system-ui, -apple-system, sans-serif"
-    }
-  },
-  {
-    "id": "elegant",
-    "displayName": "Elegant",
-    "description": "Refined and sophisticated with a modern edge",
-    "bestFor": ["photography", "luxury", "personal"],
-    "retired": true,
-    "vars": {
-      "color-primary": "#2d2d2d",
-      "color-accent": "#886b40",
-      "dark-color-accent": "#b08d57",
-      "color-link-dark": "#9d9d9d",
-      "font-heading": "'Palatino Linotype', 'Book Antiqua', serif",
-      "font-body": "system-ui, -apple-system, sans-serif"
-    }
-  },
-  {
-    "id": "warm",
-    "displayName": "Warm",
-    "description": "Friendly, inviting, approachable",
-    "bestFor": ["blog", "cafe", "bakery", "lifestyle"],
-    "retired": true,
-    "vars": {
-      "color-primary": "#8b4513",
-      "color-accent": "#a45e2f",
-      "dark-color-accent": "#d4956a",
-      "color-link-dark": "#d78b5d",
-      "font-heading": "Georgia, 'Times New Roman', serif",
-      "font-body": "system-ui, -apple-system, sans-serif"
-    }
-  },
-  {
-    "id": "bold",
-    "displayName": "Bold",
-    "description": "High contrast, confident, striking",
-    "bestFor": ["portfolio", "agency", "startup"],
-    "retired": true,
-    "vars": {
-      "color-primary": "#1a1a2e",
-      "color-accent": "#dc1a3a",
-      "dark-color-accent": "#ed657b",
-      "color-link-dark": "#999ab5",
-      "font-heading": "system-ui, -apple-system, sans-serif",
-      "font-body": "system-ui, -apple-system, sans-serif"
-    }
-  },
-  {
     "id": "community",
     "displayName": "Community",
     "description": "Open, inclusive, collaborative",
     "bestFor": ["nonprofit", "organization", "club"],
-    "retired": true,
+    "unlisted": true,
     "vars": {
       "color-primary": "#2e7d32",
       "color-accent": "#a85e00",
       "dark-color-accent": "#ff8f00",
       "color-link-dark": "#5fad60",
-      "font-heading": "system-ui, -apple-system, sans-serif",
-      "font-body": "system-ui, -apple-system, sans-serif"
-    }
-  },
-  {
-    "id": "studio",
-    "displayName": "Studio",
-    "description": "Dark mode for creative coders",
-    "bestFor": ["generative-art", "developer", "creative"],
-    "retired": true,
-    "vars": {
-      "color-primary": "#007a4d",
-      "color-accent": "#007f44",
-      "dark-color-accent": "#00ff88",
-      "color-link-dark": "#00ff88",
-      "font-heading": "monospace",
-      "font-body": "monospace"
-    }
-  },
-  {
-    "id": "coastal",
-    "displayName": "Coastal",
-    "description": "Calm, breezy, ocean-inspired",
-    "bestFor": ["wellness", "travel", "retreat"],
-    "retired": true,
-    "vars": {
-      "color-primary": "#1a5276",
-      "color-accent": "#257c6b",
-      "dark-color-accent": "#48c9b0",
-      "color-link-dark": "#6ba2ca",
-      "font-heading": "system-ui, -apple-system, sans-serif",
-      "font-body": "system-ui, -apple-system, sans-serif"
-    }
-  },
-  {
-    "id": "minimal",
-    "displayName": "Minimal",
-    "description": "Clean, focused, distraction-free",
-    "bestFor": ["writer", "researcher", "documentation"],
-    "retired": true,
-    "vars": {
-      "color-primary": "#333333",
-      "color-accent": "#0066cc",
-      "dark-color-accent": "#2994ff",
-      "color-link-dark": "#9d9d9d",
       "font-heading": "system-ui, -apple-system, sans-serif",
       "font-body": "system-ui, -apple-system, sans-serif"
     }

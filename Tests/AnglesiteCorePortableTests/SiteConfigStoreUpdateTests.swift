@@ -91,21 +91,6 @@ struct SiteConfigStoreUpdateTests {
         #expect(raw["provisionedWorkerResources"] == nil)
     }
 
-    @Test("an update drops the fields that this version replaced")
-    func updateDropsRetiredFields() throws {
-        let dir = try tempConfigDir()
-        defer { try? FileManager.default.removeItem(at: dir.deletingLastPathComponent()) }
-        try writeRaw([
-            "inboxCaptureAccountID": "acct-1", "inboxCaptureKVNamespaceID": "ns-1",
-            "webmentionReceivePaidPlanAcknowledged": true,
-        ], in: dir)
-
-        let saved = try SiteConfigStore.update(in: dir) { $0.inboxCaptureEnabled = true }
-
-        #expect(saved.provisionedWorkerResources?.inboxAccountID == "acct-1")
-        #expect(Set(try rawSettings(in: dir).keys) == ["inboxCaptureEnabled", "provisionedWorkerResources"])
-    }
-
     @Test("one field that this version can't read costs no other field, and stays in the file", arguments: [
         // A field that a newer version stores as another type: at the top level, in a record, in a list.
         (["displayName": 3] as [String: any Sendable], "displayName"),

@@ -195,9 +195,7 @@ public enum IntegrationPlanner {
         for case .createFile(let path, let contents) in steps where contents.contains("/inbox") {
             let url = sourceDirectory.appendingPathComponent(path)
             guard let existing = try? String(contentsOf: url, encoding: .utf8) else { continue }
-            if !existing.contains("/inbox"), !IntegrationScaffolder.isUneditedEarlierVersion(existing, of: path) {
-                return path
-            }
+            if !existing.contains("/inbox") { return path }
         }
         return nil
     }

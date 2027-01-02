@@ -341,10 +341,6 @@ final class SiteWindowModel {
             lastPublished: deploy.lastPublished?.date, hasPublishedBefore: deploy.hasPublishedBefore,
             updatedAt: siteUpdatedAt) == true
     }
-    /// Non-nil ⟺ the security.txt Adopt/Preserve sheet is presented (`.sheet(item:)`), set by the
-    /// detection hook in `loadAndStart()` when `SecurityTxtMigrationChecker` finds an unmarked
-    /// legacy file needing a decision (#745).
-    var securityTxtMigrationModel: SecurityTxtMigrationModel?
     /// Website ▸ Effects… (#768, formerly Animations #1007). The gallery is self-contained (owns
     /// its own `EffectsGalleryModel`, resolves the bundled template itself) so a plain Bool is
     /// enough — no per-site data to carry, unlike the `.sheet(item:)` models above.
@@ -593,8 +589,8 @@ final class SiteWindowModel {
             await self.saveAllEdits()
             return !self.hasUnsavedEdits
         }
-        translations.save = { [weak self] changes, layout, connects in
-            await self?.contentActions.saveTranslations(changes, layout: layout, connects: connects)
+        translations.save = { [weak self] changes, connects in
+            await self?.contentActions.saveTranslations(changes, connects: connects)
         }
         translations.drafts.configDirectory = { [weak self] in self?.site?.configDirectory }
         translations.drafts.show = { [weak self] page in
@@ -1314,19 +1310,6 @@ final class SiteWindowModel {
             offers, sourceDirectory: sourceDirectory, configDirectory: configDirectory,
             runningAppVersion: runningAppVersion())) != nil else { return }
         preview.isUpdatingDependencies = true
-    }
-
-    /// Presents the `security.txt` Adopt/Preserve sheet (#745) and suspends until the owner
-    /// answers — the one migration decision still put to the owner, asked through
-    /// `ExistingSiteMigration.run`'s `securityTxtDecision` seam so the windowed and headless
-    /// paths share the rest of the migration verbatim (#1962).
-    private func askSecurityTxtDecision() async -> SecurityTxtMigrationApplier.Decision {
-        await withCheckedContinuation { (continuation: CheckedContinuation<SecurityTxtMigrationApplier.Decision, Never>) in
-            securityTxtMigrationModel = SecurityTxtMigrationModel { [weak self] decision in
-                self?.securityTxtMigrationModel = nil
-                continuation.resume(returning: decision)
-            }
-        }
     }
 
     /// The site-update banner's dismiss control (#1962).
@@ -2946,17 +2929,12 @@ final class SiteWindowModel {
         // Available", "Site Scripts Customized") asked the owner to adjudicate semver ranges and
         // raw file paths; #1053 already says the app knows the answer for these.
         //
-        // App-owned files are created, refreshed or restored. Only the one genuinely ambiguous
-        // item, a hand-authored `security.txt` the checker can't classify, is a question: the
-        // Adopt/Preserve sheet (#745).
+        // App-owned files are created, refreshed or restored.
         let migration = await ExistingSiteMigration.run(
             sourceDirectory: resolved.sourceDirectory,
             configDirectory: resolved.configDirectory,
             templateDirectory: TemplateRuntime.resolve().url,
             runningAppVersion: runningAppVersion(),
-            securityTxtDecision: { [weak self] in
-                await self?.askSecurityTxtDecision() ?? .preserve
-            },
             source: "site:\(resolved.id):open"
         )
         dependencySyncOffers = migration.dependencyOffers ?? DependencySyncOffers()

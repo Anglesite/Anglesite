@@ -140,18 +140,18 @@ struct ThemeFinderTests {
         #expect(result.colors == ThemeColors(main: "#0b7285"))
     }
 
-    @Test("a retired theme and a pack are never suggested, and the site's own theme can stay")
+    @Test("an unlisted theme and a pack are never suggested, and the site's own theme can stay")
     func offeredOnly() async throws {
         let (catalog, words) = try Self.template()
-        let looks = ["classic", "cactus", "formal"].map { ThemeWordList.Look(
+        let looks = ["community", "cactus", "formal"].map { ThemeWordList.Look(
                 id: $0, letters: "serif", shape: .straight, weight: .thin, palettes: [.deep], words: ["old library"]) }
         let list = ThemeWordList(looks: looks, colors: words.colors, pages: [])
         let finder = ThemeFinder(catalog: catalog, words: list, choose: nil)
         let result = try #require(await finder.suggestion(for: "An old library"))
         #expect(result.theme.id == "formal" && result.others.isEmpty)
-        let classic = try #require(catalog.theme(id: "classic"))
-        #expect(classic.isRetired)
-        #expect(await finder.suggestion(for: "purple", current: classic)?.theme.id == "classic")
+        let community = try #require(catalog.theme(id: "community"))
+        #expect(community.isUnlisted)
+        #expect(await finder.suggestion(for: "purple", current: community)?.theme.id == "community")
     }
 
     @Test("a failure leaves the words' answer and a line in the log")

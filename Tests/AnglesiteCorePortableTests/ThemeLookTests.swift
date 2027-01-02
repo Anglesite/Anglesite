@@ -79,16 +79,16 @@ struct ThemeLookTests {
 
     @Test("nothing of a style stays when the site takes a plain theme")
     func leavesTheStyle() throws {
-        let classic = try Self.theme("classic")
+        let plainTheme = try Self.theme("community")
         for look in try ThemeCatalog.load(templateURL: Self.template).themes where look.look != nil {
             try Self.withNewSite { site in
                 try ThemeApplier.apply(look, siteDirectory: site)
-                let applied = try Self.change(site, to: classic)
+                let applied = try Self.change(site, to: plainTheme)
                 #expect(applied.writtenFiles.contains("src/styles/look.css"))
                 #expect(try Self.text("src/styles/look.css", in: site) == Self.text("src/styles/look.css"))
                 let css = try Self.text("src/styles/global.css", in: site)
                 try Self.withNewSite { plain in
-                    try Self.change(plain, to: classic)
+                    try Self.change(plain, to: plainTheme)
                     let fresh = try Self.text("src/styles/global.css", in: plain)
                     #expect(DesignApplyService.rootVars(in: css) == DesignApplyService.rootVars(in: fresh), "\(look.id)")
                     #expect(DesignApplyService.darkRootVars(in: css) == DesignApplyService.darkRootVars(in: fresh), "\(look.id)")
@@ -102,7 +102,7 @@ struct ThemeLookTests {
         try Self.withNewSite { site in
             let css = try Self.text("src/styles/global.css").replacingOccurrences(of: "--radius-md: 0.5rem;", with: "--radius-md: 2rem;")
             try css.write(to: site.appendingPathComponent("src/styles/global.css"), atomically: true, encoding: .utf8)
-            let applied = try Self.change(site, to: Self.theme("classic"))
+            let applied = try Self.change(site, to: Self.theme("community"))
             #expect(!applied.writtenFiles.contains("src/styles/look.css"))
             #expect(DesignApplyService.rootVars(in: try Self.text("src/styles/global.css", in: site))["radius-md"] == "2rem")
         }
@@ -127,7 +127,7 @@ struct ThemeLookTests {
             .replacingOccurrences(of: Self.layeredImportRule, with: "").replacingOccurrences(of: ThemeFiles.layerOrder, with: "")
         for css in [old, "@charset \"utf-8\";\n" + old] {
             try Self.withSite(css: css, look: nil) { site in
-                try Self.change(site, to: Self.theme("classic"))
+                try Self.change(site, to: Self.theme("community"))
                 #expect(!FileManager.default.fileExists(atPath: site.appendingPathComponent("src/styles/look.css").path))
                 for _ in 1...2 {
                     try Self.change(site, to: formal)

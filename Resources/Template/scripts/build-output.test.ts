@@ -64,13 +64,11 @@ test("the installed adapter decides the layout, whatever is on disk", (t) => {
   assert.equal(resolveBuildOutput(site).publicDir, join(site, V1, "assets"));
 });
 
-test("publicDirectoryFor: dist/client means the v1 assets on a server-rendered site", (t) => {
+test("publicDirectoryFor: the build's own directory, or the one that the script names", (t) => {
   const site = tempSite(t);
   installAdapter(site, "15.0.0");
   assert.equal(publicDirectoryFor(undefined, site), join(site, V1, "assets"));
-  assert.equal(publicDirectoryFor("dist/client", site), join(site, V1, "assets"));
   assert.equal(publicDirectoryFor("public", site), "public");
-  assert.equal(publicDirectoryFor("dist/client", tempSite(t)), "dist/client");
 });
 
 test("run as a script, it prints the public directory relative to the site", (t) => {
