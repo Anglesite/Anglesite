@@ -181,7 +181,8 @@ public struct PublishSequence: Sendable {
             return await refuse(Self.otherHostReason, siteID: site.id)
         }
         // Before the steps below make anything in the owner's Cloudflare account.
-        if let reason = SharedSiteUpdater.refusalOfOwnPublish(configDirectory: site.configDirectory) {
+        if let reason = SharedSiteUpdater.refusalOfOwnPublish(configDirectory: site.configDirectory)
+            ?? WebsiteProof.refusalOfPublish(configDirectory: site.configDirectory) {
             return await refuse(reason, siteID: site.id)
         }
         let configStore = SiteConfigStore(configDirectory: site.configDirectory)

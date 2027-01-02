@@ -246,7 +246,8 @@ public actor DeployCommand {
         }
 
         // Below every screen, so that no way around it is left.
-        if let reason = SharedSiteUpdater.refusalOfOwnPublish(configDirectory: configDirectory) {
+        if let reason = SharedSiteUpdater.refusalOfOwnPublish(configDirectory: configDirectory)
+            ?? WebsiteProof.refusalOfPublish(configDirectory: configDirectory) {
             return .failed(reason: reason, exitCode: nil)
         }
 

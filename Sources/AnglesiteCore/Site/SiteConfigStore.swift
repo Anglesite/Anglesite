@@ -271,6 +271,11 @@ public struct SiteSettings: Sendable, Codable, Equatable {
         }
     }
 
+    /// The website that this site was copied from, page by page (#1615), and whether the owner showed that it is
+    /// theirs, which every publish needs (``WebsiteProof``). `nil` for every other site, also for one that came
+    /// from an export file, which only the owner can get.
+    public var copiedWebsite: CopiedWebsite?
+
     /// Memberwise creation. Every parameter defaults to `nil`, matching the type-level
     /// forward-compat rule that all fields stay optional — `SiteSettings()` is the canonical
     /// "no settings yet" value ``SiteConfigStore/load()`` falls back to.
@@ -310,7 +315,8 @@ public struct SiteSettings: Sendable, Codable, Equatable {
         pendingEmailForwarding: EmailForwardingSetup.Request? = nil,
         answeredSetupSteps: Set<String>? = nil,
         lastPublished: LastPublished? = nil,
-        lastBlockedPublish: LastBlockedPublish? = nil
+        lastBlockedPublish: LastBlockedPublish? = nil,
+        copiedWebsite: CopiedWebsite? = nil
     ) {
         self.displayName = displayName
         self.mastodonBaseURL = mastodonBaseURL
@@ -348,6 +354,7 @@ public struct SiteSettings: Sendable, Codable, Equatable {
         self.answeredSetupSteps = answeredSetupSteps
         self.lastPublished = lastPublished
         self.lastBlockedPublish = lastBlockedPublish
+        self.copiedWebsite = copiedWebsite
     }
 }
 
