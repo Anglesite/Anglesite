@@ -70,6 +70,11 @@ public struct GitHubTokenOnboarding {
     }
 
     /// The token verified, but the Keychain write threw (#2292). The error goes in `detail`.
+    #if os(Windows)
+    // The Windows app asks for a token only to join a team's site.
+    public static let notSavedMessage = "Your token works, but Anglesite couldn't save it on this PC. Try again."
+    #else
     public static let notSavedMessage =
         "Your token works, but Anglesite couldn't save it on this Mac. Nothing was published. Try again."
+    #endif
 }
