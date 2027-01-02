@@ -1,7 +1,7 @@
+import AnglesiteBridgeCore
 import AnglesiteCore
 import Foundation
 import Testing
-@testable import AnglesiteBridgeCore
 @testable import AnglesiteShellCore
 
 @MainActor
@@ -189,11 +189,11 @@ struct PageEditorTests {
         }
         step("first")
         let canvas = try #require(parts.editor.canvas)
-        canvas.beginChange()
+        canvas.runningChanges.begin()
         let change = Task {
             for _ in 0..<100 { await Task.yield() }
             step("second")
-            canvas.endChange()
+            canvas.runningChanges.end()
         }
         await parts.editor.perform(.undo)
         await change.value

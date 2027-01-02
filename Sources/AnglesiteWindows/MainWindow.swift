@@ -390,8 +390,8 @@ final class MainWindow {
         window.title = "\(site?.name ?? "") - Anglesite"
         show(starting(.starting(name: site?.name ?? "", step: .boot)))
         let undoManager = UndoManager()
-        editor.start(undoManager)
         let actions = SiteActions(source: package.sourceURL, undoManager: undoManager)
+        editor.start(undoManager, pageChanges: actions.running)
         actions.onFailure = { [weak self] in self?.say("The page did not change", $0.summary, .warning) }
         self.actions = actions
         watching.append(Task {

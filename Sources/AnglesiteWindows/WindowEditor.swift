@@ -27,6 +27,7 @@ final class WindowEditor {
     /// Asks the owner for a file of a kind.
     var chooseFile: @MainActor (WYSIWYGMediaFileKind) async -> URL? = { _ in nil }
     private var undoManager = UndoManager()
+    private var pageChanges: RunningChanges?
     private var editor: PageEditor?
     private var failure: OwnerFailure?
     /// Counts the times that this looked at the editor, because only the last one goes on.
@@ -91,10 +92,13 @@ final class WindowEditor {
 
     /// Starts with no steps to undo, for another site.
     ///
-    /// - Parameter undoManager: The steps of the window, also of its pages and posts.
-    func start(_ undoManager: UndoManager) {
+    /// - Parameters:
+    ///   - undoManager: The steps of the window, also of its pages and posts.
+    ///   - pageChanges: The changes of pages and posts that Undo waits for.
+    func start(_ undoManager: UndoManager, pageChanges: RunningChanges) {
         stop()
         self.undoManager = undoManager
+        self.pageChanges = pageChanges
         update()
     }
 
@@ -105,16 +109,17 @@ final class WindowEditor {
     }
 
     func perform(_ command: EditCommand) {
-        guard let editor else {
-            // Without a preview there can still be a page to bring back.
-            switch command {
-            case .undo where undoManager.canUndo: undoManager.undo()
-            case .redo where undoManager.canRedo: undoManager.redo()
-            default: shell.beep()
-            }
-            return update()
-        }
         Task {
+            if command == .undo || command == .redo { await pageChanges?.finish() }
+            guard let editor else {
+                // Without a preview there can still be a page to bring back.
+                switch command {
+                case .undo where undoManager.canUndo: undoManager.undo()
+                case .redo where undoManager.canRedo: undoManager.redo()
+                default: shell.beep()
+                }
+                return update()
+            }
             await LogCenter.shared.append(source: "window", level: .info, text: "command: \(command.id)")
             await editor.perform(command)
             // An item changes its own mark at a click, also when the page then refuses the command.
