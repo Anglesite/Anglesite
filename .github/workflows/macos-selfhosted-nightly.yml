@@ -9,7 +9,11 @@ name: macOS self-hosted nightly
 # - The full Mac app build (#1825). ci.yml leaves the container out of its builds and has no
 #   `xcodebuild` of the `Anglesite` scheme, so nothing there builds the app with its container,
 #   the Anglesite Remote helper or the Quick Look, Share and Safari extensions. The iPhone
-#   app is not built here: ci.yml's ios-build lane does that on every Swift PR.
+#   app is built after it, only for its texts: ci.yml's ios-build lane tests that build.
+# - The texts of both apps, for their translation. The compiler writes them beside each file of a
+#   build, and a second job puts the new ones in the String Catalogs with a pull request of its own.
+#   Feature pull requests leave those files alone (CONTRIBUTING.md ▸ "Leave the String Catalogs
+#   alone"). In words: docs/ci-troubleshooting.md ▸ "The pull request with the app's texts".
 #
 # Two test steps, split as in ci.yml's build-test job: everything except the timing-sensitive
 # suites, then those suites in a process of their own (scripts/lib/timing-sensitive-tests.sh).
@@ -53,6 +57,8 @@ jobs:
     permissions:
       contents: read
       issues: write
+    outputs:
+      texts: ${{ steps.texts.outputs.collected }}
     env:
       # A test program that runs longer than this is stopped (scripts/swift-test.sh). Higher than in
       # ci.yml, because the container suites boot real VMs and the model stream does ten rounds.
@@ -199,6 +205,32 @@ jobs:
         if: failure() && steps.app-build.outcome == 'failure'
         run: scripts/annotate-swift-log.sh "$RUNNER_TEMP/nightly-app-build.log" "macOS self-hosted nightly ▸ Build the full Mac app"
 
+      # In the same DerivedData, because the script below looks for both apps there.
+      - name: Build the iPhone app
+        id: ios-build
+        if: ${{ !cancelled() && steps.app-build.outcome == 'success' }}
+        run: |
+          scripts/build-app.sh -project Anglesite.xcodeproj -scheme AnglesiteMobile -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/app-build" build
+
+      # A failed test doesn't matter here: both builds are complete, and that is what has the texts.
+      - name: Collect the texts of both apps
+        id: texts
+        if: ${{ !cancelled() && steps.ios-build.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          scripts/sync-string-catalogs.sh "$RUNNER_TEMP/app-build" "$RUNNER_TEMP/string-catalogs"
+          echo "collected=true" >> "$GITHUB_OUTPUT"
+
+      - name: Hand the texts to the next job
+        if: ${{ !cancelled() && steps.texts.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: string-catalogs
+          path: ${{ runner.temp }}/string-catalogs
+          if-no-files-found: error
+          retention-days: 7
+
       # Swift Testing marks a failure with an SF Symbol on macOS, not with the "✘" it prints on
       # Linux, so match its words. Many passing tests have "failed" or "error:" in their names,
       # so leave out every line that says a test started or passed (#2840).
@@ -267,3 +299,36 @@ jobs:
           else
             gh issue create --title "$TRACKING_TITLE" --body "$body" --label "🧪 CI & Tests"
           fi
+
+  # Not on the Mac: this job's token can write to the repository, and that Mac is never wiped. It
+  # takes only the two catalogs from there, and stops when a translation in them changed.
+  texts:
+    name: Pull request with the app's new texts
+    needs: full-suite
+    # Only for `main`'s copy of this file, as the tracking issue above.
+    if: ${{ !cancelled() && needs.full-suite.outputs.texts == 'true' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 170 # it waits for CI, whose Mac jobs wait for other pull requests
+    permissions:
+      contents: write # push the branch, merge
+      pull-requests: write # open, merge
+      actions: write # start CI on the branch, and on main after the merge
+      checks: read # CI's result
+      statuses: write # report a passed CI run that GitHub does not count by itself
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: string-catalogs
+          path: ${{ runner.temp }}/string-catalogs
+
+      - name: Open the pull request, and merge it when CI passes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          python3 scripts/open-string-catalog-pr.py "$GITHUB_REPOSITORY" "$RUNNER_TEMP/string-catalogs" \
+            | tee -a "$GITHUB_STEP_SUMMARY"

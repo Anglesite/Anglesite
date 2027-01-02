@@ -831,7 +831,9 @@ One Apple-silicon Mac, registered to this repository with the label
   carry the virtualization entitlement, so they run only through
   `scripts/run-container-probe.sh`. It never
   blocks a PR; a failure opens or updates the issue titled "CI: macOS
-  self-hosted nightly failing (Xcode 27 + container suites)".
+  self-hosted nightly failing (Xcode 27 + container suites)". Then it builds the
+  iPhone app too, and collects the texts of both apps: see
+  ["The pull request with the app's texts"](#the-pull-request-with-the-apps-texts).
 - **Any of `ci.yml`'s four macOS jobs that the `SELFHOSTED_MAC_JOBS`
   repository variable names**, for pushes to `main`, for pull requests
   from branches in this repository, Dependabot's included, and for the runs
@@ -998,6 +1000,38 @@ not counted.
 
 To see what it would do without a change, run it by hand with "Only say what it
 would do" (Actions ▸ Dependabot nightly ▸ Run workflow).
+
+## The pull request with the app's texts
+
+Feature pull requests don't change the `Localizable.xcstrings` files
+(`CONTRIBUTING.md` ▸ "Leave the String Catalogs alone"). The Mac nightly
+(`.github/workflows/macos-selfhosted-nightly.yml`) does that, in two steps:
+
+1. **On the Mac,** `scripts/sync-string-catalogs.sh` gives the `.stringsdata`
+   files of the two complete builds to Apple's `xcstringstool sync`. New texts go
+   in. A text that is no longer in the code goes out, or is marked as stale when
+   it has translations. The translations stay.
+2. **On a GitHub runner,** `scripts/open-string-catalog-pr.py` commits the two
+   files to the branch `automation/string-catalogs`, opens a pull request, starts
+   CI, and merges when CI passes. Each night uses the same branch, so there is
+   never more than one.
+
+**To hold it:** add the label "🚫 Blocked", or make it a draft.
+
+**No pull request came:** the log of "Pull request with the app's new texts" says
+why. All texts can be there already. Or a catalog changed on `main` after the
+build, and then the next night has both. Or a build failed: then the nightly's
+issue is open. "GitHub Actions is not permitted to create or approve pull
+requests" means that Settings ▸ Actions ▸ General ▸ "Allow GitHub Actions to
+create and approve pull requests" is off.
+
+**CI failed on it:** the pull request stays open, and the next night replaces its
+commit. A `warning:` about owner vocabulary in the `localization-catalog` lane
+never fails it: rewrite that text in the code.
+
+**The checks say "Expected" or wait for approval:** GitHub holds back the runs of
+a branch that a workflow pushed. The job starts CI itself and reports the result
+as a commit status, as [Dependabot nightly](#dependabot-nightly) does.
 
 ## Cache-key troubleshooting (all lanes)
 
