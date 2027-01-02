@@ -6,7 +6,7 @@ public struct ImportPlan: Codable, Sendable, Equatable {
     /// Destination → count, e.g. `["blog": 42, "pages": 6, "notes": 3]`.
     public var counts: [String: Int]
 
-    /// Total image URLs referenced across every classified item.
+    /// How many different images the classified items have.
     public var imageCount: Int
 
     /// URLs whose content could not be extracted or converted (owner checklist material).
@@ -47,7 +47,7 @@ public enum ImportPlanBuilder {
     /// Builds a plan summarizing a batch of classified import content.
     ///
     /// `counts` keys are the collection name for a `.collection` destination, or `"pages"` for a
-    /// `.page` destination. `imageCount` sums `item.images.count` across every classified item.
+    /// `.page` destination. `imageCount` is the number of different images in all classified items.
     /// `rungBreakdown` tallies each item's `ImportItem.rung.rawValue`. `problems` and
     /// `skippedURLs` pass through from `resolved` unchanged — classification never resolves or
     /// discards them.
@@ -63,7 +63,8 @@ public enum ImportPlanBuilder {
                             seeds: SiteConfigSeeds) -> ImportPlan {
         var counts: [String: Int] = [:]
         var rungBreakdown: [String: Int] = [:]
-        var imageCount = 0
+        // One picture can be in more than one post.
+        var images: Set<String> = []
 
         for classifiedItem in classified {
             let key: String
@@ -75,10 +76,10 @@ public enum ImportPlanBuilder {
             }
             counts[key, default: 0] += 1
             rungBreakdown[classifiedItem.item.rung.rawValue, default: 0] += 1
-            imageCount += classifiedItem.item.images.count
+            images.formUnion(classifiedItem.item.images)
         }
 
-        return ImportPlan(counts: counts, imageCount: imageCount, problems: resolved.problems,
+        return ImportPlan(counts: counts, imageCount: images.count, problems: resolved.problems,
                           skippedURLs: resolved.skippedURLs, rungBreakdown: rungBreakdown,
                           seeds: seeds)
     }

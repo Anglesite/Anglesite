@@ -20,6 +20,7 @@ struct ImportWebsiteView: View {
             case .pages(let pages): pagesStep(pages)
             case .summary: if let review = model.review { summaryStep(review) }
             case .look: if let review = model.review { lookStep(review) }
+            case .reading: readingStep
             case .importing: importingStep
             }
         }
@@ -215,7 +216,7 @@ struct ImportWebsiteView: View {
         ThemePicker(
             themes: review.themes, search: model.themeSearch, selection: model.themeChoice,
             onSelect: { model.themeChoice = $0 },
-            onOpen: { model.themeChoice = $0; model.answer(goOn: true) })
+            onOpen: { model.themeChoice = $0; model.answer(goOn: true) }, suggestedID: review.themeID)
             .frame(height: 360)
         HStack {
             Button("Back") { model.showSummary() }
@@ -229,6 +230,18 @@ struct ImportWebsiteView: View {
     }
 
     // MARK: The import
+
+    @ViewBuilder private var readingStep: some View {
+        title("Reading your file…")
+        explanation("Then you see what comes into your new site. This can take a few minutes for a large website.")
+        ProgressView().progressViewStyle(.linear)
+        Spacer()
+        HStack {
+            Spacer()
+            Button("Cancel") { dismiss() }
+                .keyboardShortcut(.cancelAction)
+        }
+    }
 
     @ViewBuilder private var importingStep: some View {
         title("Importing your website…")

@@ -11,6 +11,8 @@ public struct ImportOutline: Sendable, Equatable {
         case password
         /// Drafts, posts for later and private posts.
         case notPublished
+        /// The page is empty in the file. Some programs fill such a page themselves, with posts or products.
+        case emptyPages
         /// There is no text that can be read.
         case noText
         /// See ``PageList/Reason/askedNotTo``.
@@ -30,11 +32,21 @@ public struct ImportOutline: Sendable, Equatable {
         /// A cart, a sign-in, a search or a calendar.
         case partOfTheProgram
         case products
+        case orders
         case events
+        /// Shops, events and more, which Squarespace never puts in its file. Nothing says whether the site has
+        /// them, so the count says nothing either.
+        case notInSquarespaceFile
         /// Another kind of content, which a plugin made.
         case otherContent
         case forms
+        /// What visitors sent with a form.
+        case messages
         case comments
+        /// Films, sound and other files of a kind that the new site can't have.
+        case files
+        /// Links of the menu to something that isn't in the new site.
+        case menuLinks
         /// Lists of posts. The new site makes its own.
         case lists
     }
@@ -74,51 +86,73 @@ public struct ImportOutline: Sendable, Equatable {
     /// - Parameters:
     ///   - exports: The files of one website.
     ///   - content: What ``WXRRung`` made of them.
-    ///   - hasMenu: Whether the files have a menu.
+    ///   - menu: The menu in the files.
     ///   - leavingOut: The switched-off pages that the owner leaves on the old site.
     ///   - now: The time that the import uses.
     public init(
-        exports: [(channel: WXRChannel, entries: [WXREntry])], content: ResolvedContent, hasMenu: Bool, leavingOut: [SwitchedOffPage] = [], now: Date
+        exports: [(channel: WXRChannel, entries: [WXREntry])], content: ResolvedContent, menu: ImportedMenu?, leavingOut: [SwitchedOffPage] = [], now: Date
     ) {
-        self.init(content: content, hasMenu: hasMenu, now: now)
+        self.init(content: content, menu: menu, now: now)
         add(.switchedOff, leavingOut.map(\.title))
-        // The files of one website can have the same items.
+        if SwitchedOffPage.isPossible(in: exports) { add(.notInSquarespaceFile, count: 1) }
+        // The files of one website can have the same items. One that is published wins.
         var seen = Set(leavingOut.map(\.id))
-        for export in exports {
-            for entry in export.entries {
-                let address = WXRRung.address(of: entry, in: export.channel)
-                guard seen.insert(WXRRung.addressKey(address)).inserted else { continue }
-                let title = entry.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                let name = title.isEmpty ? address : title
-                switch entry.postType {
-                case "post", "page":
-                    if ["draft", "pending", "future", "private"].contains(entry.status) { add(.notPublished, [name]) }
-                    guard entry.status == "publish", !entry.hasPassword else { continue }
-                    if Self.hasForm(entry.contentEncoded) { add(.forms, [name]) }
-                    add(.comments, count: entry.commentCount)
-                case _ where entry.status != "publish": continue
-                case "product": add(.products, [name])
-                case "event", "tribe_events", "ajde_events", "mec-events": add(.events, [name])
-                // WordPress and its plugins also keep settings here. Those have no page of their own.
-                case "attachment", "nav_menu_item", _ where entry.postType.hasPrefix("wp_") || address.contains("?") || entry.contentEncoded.isEmpty: continue
-                default: add(.otherContent, [name])
-                }
+        let entries = exports.flatMap { export in export.entries.map { (entry: $0, address: WXRRung.address(of: $0, in: export.channel)) } }
+            .filter { !Self.isSetting($0.entry) }
+        for (entry, address) in entries.filter({ $0.entry.status == "publish" }) + entries.filter({ $0.entry.status != "publish" }) {
+            // An order has the same address as another one on some sites.
+            guard seen.insert(WXRRung.addressKey(address) + (entry.postType == "shop_order" ? entry.id ?? "" : "")).inserted else { continue }
+            let title = entry.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let name = title.isEmpty ? address : title
+            let isDraft = ["draft", "pending", "future", "private"].contains(entry.status)
+            switch entry.postType {
+            case "post", "page":
+                if isDraft { add(.notPublished, [name]) }
+                guard entry.status == "publish" else { continue }
+                add(.comments, count: entry.commentCount)
+                guard !entry.hasPassword else { continue }
+                if Self.hasForm(entry.contentEncoded) { add(.forms, [name]) }
+                if Self.isEmpty(entry) { add(.emptyPages, [name]) }
+            // The names of people who bought or wrote something stay out of the summary.
+            case "shop_order": if entry.status != "trash" { add(.orders, count: 1) }
+            case "feedback", "flamingo_inbound": if entry.status == "publish" { add(.messages, count: 1) }
+            case "product", "event", "tribe_events", "ajde_events", "mec-events":
+                if isDraft { add(.notPublished, [name]) }
+                if entry.status == "publish" { add(entry.postType == "product" ? .products : .events, [name]) }
+            default: if entry.status == "publish", !title.isEmpty { add(.otherContent, [title]) }
             }
         }
-        // A problem has only the address of its item.
-        let titles = Dictionary(
-            exports.flatMap(\.entries).compactMap { entry in entry.title.map { (entry.link, $0) } }, uniquingKeysWith: { first, _ in first })
-        for index in left.indices where left[index].reason == .noText {
-            left[index].names = left[index].names.map { titles[$0].flatMap { $0.isEmpty ? nil : $0 } ?? $0 }
+        // A problem has only the address of its item. One that is empty or has a password is in another group.
+        left.removeAll { $0.reason == .noText }
+        for problem in content.problems {
+            guard let (entry, _) = entries.first(where: { $0.entry.link == problem.sourceURL }) else { add(.noText, [problem.sourceURL]); continue }
+            guard !entry.hasPassword, !Self.isEmpty(entry) else { continue }
+            let title = entry.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            add(.noText, [title.isEmpty ? problem.sourceURL : title])
         }
         sort()
     }
 
-    /// Whether a page of WordPress has a form of one of the usual plugins. Its answers go to the old host.
+    private static func isEmpty(_ entry: WXREntry) -> Bool {
+        entry.contentEncoded.allSatisfy(\.isWhitespace) && (entry.postType == "page" || entry.mainPictureID == nil)
+    }
+
+    /// Whether WordPress or a plugin keeps a setting or a part of the look in the item. Everything else is
+    /// something that the owner made.
+    private static func isSetting(_ entry: WXREntry) -> Bool {
+        let type = entry.postType
+        return [
+            "attachment", "nav_menu_item", "revision", "custom_css", "customize_changeset", "oembed_cache", "user_request", "scheduled-action",
+            "product_variation", "shop_coupon", "shop_order_refund", "flamingo_contact", "mc4wp-form", "safecss", "amp_validated_url",
+        ].contains(type)
+            || ["wp_", "acf-", "elementor_", "e-", "wpcf7", "wpforms", "et_", "fl-", "jet-", "jp_", "jetpack_", "bricks_", "ct_", "gp_", "kadence_", "astra-"]
+            .contains { type.hasPrefix($0) }
+    }
+
+    /// Whether a page of WordPress has a form. Its answers go to the old host.
     private static func hasForm(_ html: String) -> Bool {
         // "fluentfom" is how that plugin writes its own name.
-        html.contains(#/\[(contact-form|contact-form-7|gravityforms?|wpforms|ninja_forms?|formidable|fluentform)\b/#)
-            || html.contains(#/<!-- wp:(jetpack/contact-form|contact-form-7/|gravityforms/|wpforms/|ninja-forms/|formidable/|fluentfom/)/#)
+        html.contains(#/\[(?:[\w-]*[_-])?\w*forms?\b|\[(?:forminator|formidable|contact-form)/#) || html.contains(#/<!-- wp:(?:[\w/-]*forms?\b|fluentfom|forminator)/#)
             || html.contains(#/<form\b/#)
     }
 
@@ -130,7 +164,7 @@ public struct ImportOutline: Sendable, Equatable {
     ///   - content: What ``CopiedSite/content()`` made of the pages.
     ///   - now: The time that the import uses.
     public init(copy: CopiedSite, list: PageList, content: ResolvedContent, now: Date) {
-        self.init(content: content, hasMenu: copy.menu != nil, now: now)
+        self.init(content: content, menu: copy.menu, now: now)
         for (reason, leftOut) in list.leftOut {
             let new: Reason = switch reason {
             case .askedNotTo: .askedNotTo
@@ -151,18 +185,22 @@ public struct ImportOutline: Sendable, Equatable {
 
     // MARK: Both
 
-    private init(content: ResolvedContent, hasMenu: Bool, now: Date) {
+    private init(content: ResolvedContent, menu: ImportedMenu?, now: Date) {
         let all = ContentClassifier.classify(content, now: now)
         let coming = all.filter { !$0.isLeftOut }
         plan = ImportPlanBuilder.plan(resolved: content, classified: coming, seeds: SiteConfigSeeds())
-        // One picture can be on more than one page.
-        plan.imageCount = Set(coming.flatMap(\.item.images)).count
-        fileCount = Set(coming.flatMap(\.item.files).filter(ImportedFile.canComeOver)).count
-        self.hasMenu = hasMenu
+        let files = Set(coming.flatMap(\.item.files))
+        fileCount = files.filter(ImportedFile.canComeOver).count
+        // The lists that the new site makes for this content, and the template's own pages.
+        let routes = Set(["/", "/about/", "/blog/", "/tags/"] + plan.counts.keys.filter { $0 != "pages" }.map { "/\($0)/" })
+        let links = menu?.resolved(for: all, routes: routes)
+        hasMenu = links?.menu.items.isEmpty == false
         passwordDrafts = coming.filter(\.item.hadPassword).map(ImportTransform.name(of:))
         left = []
         add(.password, all.filter(\.isLeftOut).map(ImportTransform.name(of:)))
         add(.noText, content.problems.map(\.sourceURL))
+        add(.files, files.filter { !ImportedFile.canComeOver($0) }.map { URL(webAddress: $0)?.lastPathComponent ?? $0 }.sorted())
+        add(.menuLinks, links?.leftOut ?? [])
     }
 
     private mutating func add(_ reason: Reason, _ names: [String] = [], count: Int? = nil) {

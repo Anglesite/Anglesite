@@ -16,6 +16,8 @@ struct ThemePicker: View {
     let onSelect: (ThemeChoice?) -> Void
     /// Double-click: choose the theme and go on.
     let onOpen: (ThemeChoice) -> Void
+    /// A theme to show first, for a window that starts with one from the end of the list.
+    var suggestedID: String?
 
     @State private var isChoosingLogo = false
     /// The logo's picture, read once from the copy.
@@ -46,10 +48,12 @@ struct ThemePicker: View {
                             group(String(localized: "Suggested themes"), of: [suggestion.theme] + suggestion.others,
                                   colors: suggestion.colors)
                         }
+                        let first = sections.flatMap(\.themes).first { $0.id == suggestedID }
+                        if let first { group(String(localized: "Suggested for your website"), of: [first], colors: search.colors) }
                         ForEach(sections) { section in
                             // With a logo, the suggested themes already have the colors that these have.
                             let others = section.themes.filter {
-                                !search.isSuggested(ThemeChoice(id: $0.id, colors: search.colors))
+                                $0.id != suggestedID && !search.isSuggested(ThemeChoice(id: $0.id, colors: search.colors))
                             }
                             if !others.isEmpty {
                                 group(section.group.map { Self.title($0) }, of: others, colors: search.colors)

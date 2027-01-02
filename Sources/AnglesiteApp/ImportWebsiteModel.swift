@@ -14,6 +14,8 @@ final class ImportWebsiteModel {
         case pages([SwitchedOffPage])
         case summary
         case look
+        /// The app reads the files. Nothing is made yet.
+        case reading
         case importing
     }
 
@@ -40,6 +42,8 @@ final class ImportWebsiteModel {
     private let publicPaths: @Sendable (OldWebsite) async -> Set<String>?
     private let importFiles: ImportFiles
     private let makeThemeSearch: @MainActor (SiteActions.ImportReview) -> ThemeSearch
+    /// Whether the window closed, so that nothing asks any more.
+    private var isClosed = false
     private var answer: CheckedContinuation<Void, any Error>?
     /// The search for the host that runs now. The result of an earlier one has no effect.
     private var search: Task<OldWebsite, any Error>?
@@ -97,6 +101,7 @@ final class ImportWebsiteModel {
     /// Stops what waits for the owner or for the old website when the window closes.
     func close() {
         stopLooking()
+        isClosed = true
         answer(goOn: false)
     }
 
@@ -110,7 +115,8 @@ final class ImportWebsiteModel {
     /// - Throws: What ``SiteActions/importWXR(from:question:review:)`` throws. The window then shows the steps again.
     func importSite(from files: [URL]) async throws -> SiteStore.Site? {
         guard !files.isEmpty, step == .file else { return nil }
-        step = .importing
+        step = .reading
+        isClosed = false
         defer { review = nil }
         do {
             let site = try await importFiles(
@@ -141,8 +147,8 @@ final class ImportWebsiteModel {
         else { return .init(isUnknown: true) }
         guard !pages.isEmpty else { return .init() }
         wantedPages = []
-        step = .pages(pages)
-        try await waitForAnswer()
+        try await waitForAnswer(at: .pages(pages))
+        step = .reading
         return .init(leavingOut: pages.filter { !wantedPages.contains($0.id) })
     }
 
@@ -152,14 +158,15 @@ final class ImportWebsiteModel {
         themeSearch = makeThemeSearch(review)
         let first = ThemeChoice(id: review.themeID)
         themeChoice = first
-        step = .summary
-        try await waitForAnswer()
+        try await waitForAnswer(at: .summary)
+        step = .importing
         return themeChoice ?? first
     }
 
-    private func waitForAnswer() async throws {
+    private func waitForAnswer(at step: Step) async throws {
+        guard !isClosed else { throw CancellationError() }
+        self.step = step
         try await withCheckedThrowingContinuation { answer = $0 }
-        step = .importing
     }
 
     func showLooks() {

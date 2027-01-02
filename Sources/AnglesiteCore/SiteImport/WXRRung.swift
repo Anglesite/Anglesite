@@ -69,6 +69,9 @@ public enum WXRRung {
             let attachments = Dictionary(
                 file.entries.compactMap { entry in entry.attachmentURL.flatMap { url in entry.id.map { ($0, (url: url, entry: entry)) } } },
                 uniquingKeysWith: { first, _ in first })
+            let blocks = Dictionary(
+                file.entries.filter { $0.postType == "wp_block" && $0.status == "publish" }.compactMap { block in block.id.map { ($0, block.contentEncoded) } },
+                uniquingKeysWith: { first, _ in first })
             for entry in file.entries {
                 guard entry.status == "publish", entry.postType == "post" || entry.postType == "page" else { continue }
                 let sourceURL = address(of: entry, in: file.channel)
@@ -82,7 +85,7 @@ public enum WXRRung {
                     continue
                 }
 
-                let content = withGalleries(entry.contentEncoded) { attachments[$0].map { ($0.url, $0.entry.pictureDescription) } }
+                let content = withGalleries(withSharedBlocks(entry.contentEncoded, blocks: blocks)) { attachments[$0].map { ($0.url, $0.entry.pictureDescription) } }
                 var (markdown, images) = await convert.convert(html: content)
                 if entry.postType == "post", !entry.hasPassword, let id = entry.mainPictureID, let picture = attachments[id],
                    !images.contains(where: { pictureName($0) == pictureName(picture.url) }) {
@@ -166,6 +169,17 @@ public enum WXRRung {
     private static func pictureName(_ url: String) -> String {
         let name = (URLComponents(string: url)?.path ?? url).split(separator: "/").suffix(3).joined(separator: "/")
         return name.replacing(#/-(\d+x\d+|scaled)(?=\.[A-Za-z]+$)/#, with: "").lowercased()
+    }
+
+    /// `html` with the content of each block that is on more than one page. WordPress keeps it in an item of
+    /// its own, and the pages have only its number.
+    static func withSharedBlocks(_ html: String, blocks: [String: String]) -> String {
+        var html = html
+        // Such a block can have others in it. One that has itself in it ends here.
+        for _ in 0..<3 where html.contains("<!-- wp:block {") {
+            html = html.replacing(#/<!-- wp:block \{[^}]*"ref":\s*(\d+)[^>]*?-->/#) { blocks[String($0.output.1)] ?? "" }
+        }
+        return html
     }
 
     /// `html` with the pictures of each WordPress `[gallery ids="1,2"]`, which names them by their numbers.

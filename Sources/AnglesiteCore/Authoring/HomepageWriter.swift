@@ -79,11 +79,13 @@ public enum HomepageWriter {
             .write(to: url, atomically: true, encoding: .utf8)
     }
 
-    /// Escape for HTML text content.
-    private static func markup(_ s: String) -> String {
+    /// Escape for the text of an `.astro` page, where a brace starts code.
+    static func markup(_ s: String) -> String {
         s.replacingOccurrences(of: "&", with: "&amp;")
          .replacingOccurrences(of: "<", with: "&lt;")
          .replacingOccurrences(of: ">", with: "&gt;")
          .replacingOccurrences(of: "\"", with: "&quot;")
+         .replacingOccurrences(of: "{", with: "&#123;")
+         .replacingOccurrences(of: "}", with: "&#125;")
     }
 }

@@ -584,6 +584,8 @@ enum SiteActions {
         var siteName: String
         /// The address of the old website.
         var siteURL: String
+        /// Its own line about itself.
+        var tagline = ""
         var resolved: ResolvedContent
         var menu: ImportedMenu?
         var pages = PageChoice()
@@ -646,10 +648,11 @@ enum SiteActions {
             let resolved = ResolvedContent(items: items, homepage: nil, skippedURLs: [], problems: extractionProblems)
             let content = ImportContent(
                 siteName: Self.candidateSiteName(channel: exports.first?.channel, fileName: fileName, isNameTaken: context.isNameTaken),
-                siteURL: exports.lazy.compactMap(\.channel.link).first ?? "", resolved: resolved, menu: menu, pages: choice,
+                siteURL: exports.lazy.compactMap(\.channel.link).first ?? "",
+                tagline: exports.lazy.compactMap(\.channel.tagline).first ?? "", resolved: resolved, menu: menu, pages: choice,
                 outline: await Task.detached { [exports] in
                     var outline = ImportOutline(
-                        exports: exports, content: resolved, hasMenu: menu != nil, leavingOut: choice.leavingOut, now: now)
+                        exports: exports, content: resolved, menu: menu, leavingOut: choice.leavingOut, now: now)
                     outline.switchedOffPagesUnknown = choice.isUnknown
                     return outline
                 }.value)
@@ -684,6 +687,7 @@ enum SiteActions {
         var draft = NewSiteDraft(siteType: .blog, name: content.siteName)
         draft.themeID = theme.id
         draft.themeColors = theme.colors
+        draft.tagline = content.tagline
 
         var completedSiteID: String?
         for await step in context.scaffolder.scaffold(draft) {
@@ -724,6 +728,9 @@ enum SiteActions {
                     siteURL: content.siteURL, downloadProblems: images.problems + linkedFiles.problems,
                     sourceDirectory: sourceDirectory, configDirectory: configDirectory,
                     now: now, onStep: { _ in })
+                // The old site can show its posts there, which no file says.
+                try ImportHomePage.addIfMissing(
+                    for: content.resolved, now: now, siteName: content.siteName, tagline: content.tagline, sourceDirectory: sourceDirectory)
                 // The lists for the post types that came with the import.
                 try SitePageSets.addNeeded(sourceDirectory: sourceDirectory, templateDirectory: templateURL)
                 // The old site's menu, which can have links to those lists.
