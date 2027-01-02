@@ -246,7 +246,7 @@ struct SiteActionsImportWXRTests {
         let post = try String(contentsOf: site.sourceDirectory.appendingPathComponent("src/content/blog/hello.md"), encoding: .utf8)
         #expect(post.contains("Hi there."))
         let config = try String(contentsOf: site.sourceDirectory.appendingPathComponent(".site-config"), encoding: .utf8)
-        #expect(config.contains("Cups from Reno"))
+        #expect(config.contains("Cups from Reno") && config.contains("COPIED_FROM=https://old-blog.example/"))
         #expect(WebsiteProof.missing(configDirectory: site.configDirectory)?.address == OldSite.home)
     }
 

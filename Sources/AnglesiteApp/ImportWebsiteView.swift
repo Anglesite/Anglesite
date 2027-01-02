@@ -228,6 +228,7 @@ struct ImportWebsiteView: View {
         failureLabel
         Spacer()
         HStack {
+            Button("Back") { model.goBack() }
             Spacer()
             Button("Close") { dismiss() }
                 .keyboardShortcut(.cancelAction)

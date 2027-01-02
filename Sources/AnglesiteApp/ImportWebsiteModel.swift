@@ -78,6 +78,10 @@ final class ImportWebsiteModel {
     private var pageCopy: PageCopy?
     /// The copy that runs now. One that ends after its window closed has no effect.
     private var copyRun: Task<PageFinder.Stop, any Error>?
+    /// The copy whose window closed. It can still save the page that it has open.
+    private var lastRun: Task<PageFinder.Stop, any Error>?
+    /// The next copy first deletes the pages that are here.
+    private var startsAgain = false
     private var answer: CheckedContinuation<Void, any Error>?
     /// The search for the host that runs now. The result of an earlier one has no effect.
     private var search: Task<OldWebsite, any Error>?
@@ -107,8 +111,6 @@ final class ImportWebsiteModel {
 
     /// Finds out what the website runs on, and goes to its steps.
     func lookUp() async {
-        let copies = copies
-        Task.detached(priority: .utility) { copies.removeOld() }
         guard !isLooking, !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         failure = nil
         let search = Task { [find, address] in try await find(address) }
@@ -144,14 +146,17 @@ final class ImportWebsiteModel {
         switch (step, website?.host) {
         case (.file, let host?) where host.allowsAutomaticCopy && !host.hasExportFile: showCopy()
         case (.copy, let host?) where host.hasExportFile: step = .file
+        // From a stop too: another website must be possible.
         default: step = .address
         }
     }
 
     private func use(_ website: OldWebsite?) {
-        if website != self.website {
+        // The home page can change between two looks.
+        if website?.url != self.website?.url {
             pageCopy = nil
             isOwner = false
+            waitsUntil = nil
         }
         self.website = website
         failure = nil
@@ -162,8 +167,9 @@ final class ImportWebsiteModel {
         stopLooking()
         if let copyRun {
             self.copyRun = nil
-            // The copier still ends its last page, so the next copy gets one of its own.
+            // The copier still ends its last page, and the next copy gets one of its own.
             pageCopy = nil
+            lastRun = copyRun
             copyRun.cancel()
             showCopy()
         }
@@ -228,17 +234,16 @@ final class ImportWebsiteModel {
     private func showCopy() {
         guard let website else { return }
         failure = nil
+        startsAgain = false
         savedPageCount = copies.savedPageCount(of: website)
-        step = .copy
+        // The time that the website asked for is still the one to wait for.
+        step = canGoOn || pageCopy == nil ? .copy : .stopped(.askedToWait(waitsUntil?.timeIntervalSince(now()) ?? 0))
     }
 
-    /// Deletes the pages of an earlier copy, for a website that changed.
+    /// Makes the next copy start with the first page, for a website that changed.
     func startAgain() {
-        guard let website, copyRun == nil else { return }
-        pageCopy = nil
-        copies.remove(website)
-        (copiedCount, foundCount) = (0, 0)
-        showCopy()
+        guard step == .copy else { return }
+        (startsAgain, savedPageCount) = (true, 0)
     }
 
     /// Whether the copy can go on. The old website can ask for a pause.
@@ -248,29 +253,22 @@ final class ImportWebsiteModel {
     /// - Returns: The new site, or `nil` when there is none yet.
     /// - Throws: As ``importSite(from:)``.
     func copyPages() async throws -> SiteStore.Site? {
-        guard let website, copyRun == nil, canGoOn else { return nil }
+        guard let website, copyRun == nil else { return nil }
         var wantsMore = false
         switch step {
         case .copy where isOwner: break
-        case .stopped(let stop) where stop != .finished: wantsMore = stop == .question
+        case .stopped(let stop) where stop != .finished && canGoOn: wantsMore = stop == .question
         default: return nil
         }
         failure = nil
-        let copy: PageCopy
-        do {
-            copy = try pageCopy ?? makeCopy(website)
-        } catch {
-            failure = OwnerFacingCopy.failure(
-                String(localized: "Anglesite can't copy your website because part of the app is missing."),
-                next: String(localized: "Reinstall Anglesite, then try again."), error: error)
-            return nil
-        }
-        pageCopy = copy
-        (waitsUntil, isPausing) = (nil, false)
+        (copiedCount, foundCount, isPausing) = (0, 0, false)
         step = .copying
+        waitsUntil = nil
         // A large website takes hours, and the Mac must not sleep in the meantime.
         let activity = ActivityAssertion.begin(reason: "Copying a website")
-        let run = Task { [weak self] in
+        let run = Task { [weak self, lastRun] in
+            _ = await lastRun?.result
+            guard !Task.isCancelled, let copy = try self?.startedCopy(of: website) else { return PageFinder.Stop.paused }
             if wantsMore { await copy.copier.allowMore() }
             await self?.show(copy.copier.list)
             return try await copy.copier.run(reader: copy.reader) { [weak self] in await self?.show($0) }
@@ -285,12 +283,37 @@ final class ImportWebsiteModel {
             if case .askedToWait(let seconds) = stop { waitsUntil = now().addingTimeInterval(seconds) }
             step = .stopped(stop)
             return stop == .finished ? try await usePages() : nil
+        case .failure(let error as CantStart):
+            failure = OwnerFacingCopy.failure(
+                String(localized: "Anglesite can't copy your website because part of the app is missing."),
+                next: String(localized: "Reinstall Anglesite, then try again."), error: error.reason)
+            step = .copy
+            return nil
         case .failure(let error):
             failure = OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't save the pages of your website."),
                 next: String(localized: "Check that your Mac has free space, then try again."), error: error)
             step = .stopped(.paused)
             return nil
+        }
+    }
+
+    private struct CantStart: Error {
+        let reason: any Error
+    }
+
+    private func startedCopy(of website: OldWebsite) throws -> PageCopy {
+        if startsAgain {
+            pageCopy = nil
+            copies.remove(website)
+            startsAgain = false
+        }
+        do {
+            let copy = try pageCopy ?? makeCopy(website)
+            pageCopy = copy
+            return copy
+        } catch {
+            throw CantStart(reason: error)
         }
     }
 
@@ -308,15 +331,12 @@ final class ImportWebsiteModel {
     /// Makes a site from the pages that are copied. The summary names the others.
     /// - Returns: The new site, or `nil` when the owner stopped.
     /// - Throws: As ``importSite(from:)``.
+    ///
+    /// The pages stay on this Mac for a while, because some pictures can fail and the owner can want to try again.
     func usePages() async throws -> SiteStore.Site? {
         guard let website, let copier = pageCopy?.copier, case .stopped = step else { return nil }
         failure = nil
-        let site = try await runImport(from: step) { try await self.importCopy(copier, website, { try await self.show($0) }) }
-        if site != nil {
-            pageCopy = nil
-            copies.remove(website)
-        }
-        return site
+        return try await runImport(from: step) { try await self.importCopy(copier, website, { try await self.show($0) }) }
     }
 
     /// Only Squarespace puts pages that are switched off in its file with no mark.

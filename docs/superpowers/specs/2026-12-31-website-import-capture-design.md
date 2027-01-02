@@ -116,8 +116,9 @@ copy.
   the part that Readability finds. Closed sections stay. Hidden text stays too, if the page doesn't
   show the same text. Lists of posts stay behind, because the new site makes its own.
 - **The pages on disk:** one file for each page and a list, so that a copy goes on after a pause or a
-  restart. Each website has a folder in Application Support (`WebsiteCopyStore`). The app deletes it
-  when the site is made, and after a week without a new page.
+  restart. Each website has a folder in Application Support (`WebsiteCopyStore`). The app deletes
+  it after a week without a new page. It stays after the site is made, so that an owner can try again
+  when some pictures didn't come.
 - **The window:** WordPress shows the steps for its file first, because the file has more than the
   pages show, and the copy is there for an owner who can't get the file. Blogger and other servers
   start with the copy. The copy needs a tick from the owner, shows how many pages are here, and can
@@ -143,6 +144,10 @@ goes on after the proof. A backup to GitHub goes to a private repository, so it 
 Two things are left out. The host could confirm the owner with a sign-in of its own, which needs an
 agreement with each host. And a site that came from an export file needs no proof, because only a
 person who can sign in to the old website gets that file. An export file is not a proof for a copy.
+
+`.site-config` also names the old website (`COPIED_FROM`), so a copy that is exported and imported again
+still needs the proof. The proof isn't in the export, so the question comes again there. Nothing here
+stops a person who edits these files by hand: the app asks for a proof, and it isn't a lock.
 
 A command that starts shared editing doesn't exist yet. It has to ask for the proof too, because such a
 site is published from its shared copy and not by `DeployCommand`.

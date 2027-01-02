@@ -188,6 +188,8 @@ public enum PackageTransfer {
             try SiteConfigFile.upsert(entries, into: "").write(to: siteConfig, atomically: true, encoding: .utf8)
         }
 
+        try WebsiteProof.takeMark(from: pkg.sourceURL, configDirectory: pkg.configURL)
+
         try pkg.writeMarker(.init(displayName: displayName), fileManager: fileManager)
         succeeded = true
         return pkg

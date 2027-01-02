@@ -99,6 +99,38 @@ struct WebsiteProofTests {
         #expect(try SiteConfigStore.read(from: other).copiedWebsite == nil)
     }
 
+    @Test("a copy that is exported and imported again is still a copy")
+    func exported() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("website-proof-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let (first, second) = (root.appendingPathComponent("1"), root.appendingPathComponent("2"))
+        for site in [first, second] {
+            try FileManager.default.createDirectory(at: site.appendingPathComponent("Source"), withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: site.appendingPathComponent("Config"), withIntermediateDirectories: true)
+        }
+        try Data("SITE_NAME=Pots\n".utf8).write(to: first.appendingPathComponent("Source/.site-config"))
+        try WebsiteProof.mark(website, sourceDirectory: first.appendingPathComponent("Source"), configDirectory: first.appendingPathComponent("Config"))
+        #expect(WebsiteProof.missing(configDirectory: first.appendingPathComponent("Config")) == website)
+        #expect(try String(contentsOf: first.appendingPathComponent("Source/.site-config"), encoding: .utf8).contains("SITE_NAME=Pots\n"))
+
+        try WebsiteProof.takeMark(from: first.appendingPathComponent("Source"), configDirectory: second.appendingPathComponent("Config"))
+        #expect(WebsiteProof.missing(configDirectory: second.appendingPathComponent("Config"))?.address == website.address)
+        // Another site stays as it is.
+        try FileManager.default.removeItem(at: second.appendingPathComponent("Config/settings.plist"))
+        try WebsiteProof.takeMark(from: second.appendingPathComponent("Source"), configDirectory: second.appendingPathComponent("Config"))
+        #expect(WebsiteProof.refusalOfPublish(configDirectory: second.appendingPathComponent("Config")) == nil)
+    }
+
+    @Test("settings that can't be read stop a publish")
+    func unreadable() throws {
+        let config = try makeConfig(website)
+        defer { try? FileManager.default.removeItem(at: config) }
+        let file = config.appendingPathComponent("settings.plist")
+        try FileManager.default.removeItem(at: file)
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+        #expect(WebsiteProof.refusalOfPublish(configDirectory: config) != nil)
+    }
+
     /// Every way to put a site or a draft on the internet ends here.
     @Test("a copy without the proof is refused before anything is read, built or sent")
     func deployRefuses() async throws {

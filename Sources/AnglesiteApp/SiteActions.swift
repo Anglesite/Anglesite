@@ -686,7 +686,7 @@ enum SiteActions {
     ///   - list: The list of the pages, which says what was left out.
     static func importCopy(
         _ copy: CopiedSite, list: PageList, context: ScaffoldingContext, review: ReviewQuestion? = nil,
-        assetDownloader: WXRAssetDownloader = WXRAssetDownloader(),
+        assetDownloader: WXRAssetDownloader = WXRAssetDownloader(looksUpNames: true),
         commitGit: @escaping @Sendable (_ sourceDirectory: URL) async throws -> Void = { sourceDirectory in
             try await RepoBootstrap.live().commitAll(source: sourceDirectory)
         },
@@ -762,15 +762,16 @@ enum SiteActions {
         do {
             if let copied = content.copiedWebsite {
                 // First of all, so that no other step can leave a copy that can be published.
-                try await SiteConfigStore(configDirectory: site.configDirectory).update { @Sendable in $0.copiedWebsite = copied }
+                try WebsiteProof.mark(copied, sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory)
             }
             let assetsDirectory = FileManager.default.temporaryDirectory
                 .appendingPathComponent("wxr-import-\(UUID().uuidString)", isDirectory: true)
             defer { try? FileManager.default.removeItem(at: assetsDirectory) }
             let items = content.resolved.items
-            let images = await assetDownloader.download(urls: items.flatMap(\.images), into: assetsDirectory)
+            let limit = content.copiedWebsite == nil ? .max : PageCopier.maximumBytesOfFiles
+            let images = await assetDownloader.download(urls: items.flatMap(\.images), into: assetsDirectory, limit: limit)
             let linkedFiles = await assetDownloader.download(
-                urls: items.flatMap(\.files).filter(ImportedFile.canComeOver), kind: .fileNotCopied, into: assetsDirectory)
+                urls: items.flatMap(\.files).filter(ImportedFile.canComeOver), kind: .fileNotCopied, into: assetsDirectory, limit: limit)
 
             let sourceDirectory = site.sourceDirectory
             let configDirectory = site.configDirectory
@@ -902,7 +903,7 @@ enum SiteActions {
     /// Runs an import with a scaffolding context, and shows what it brought over.
     /// - Returns: `nil` if the user cancelled a MAS sites-root access grant.
     private static func importing(
-        _ name: String, isCopy: Bool = false, _ work: (ScaffoldingContext) async throws -> (site: SiteStore.Site, report: ImportReport)
+        _ name: String, isCopy: Bool = false, _ work: @MainActor (ScaffoldingContext) async throws -> (site: SiteStore.Site, report: ImportReport)
     ) async throws -> SiteStore.Site? {
         // `onFailure` distinguishes a real setup problem (template missing, catalog load failed —
         // worth an alert) from the MAS access-grant panel simply being cancelled (silent) —

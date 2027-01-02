@@ -288,7 +288,7 @@ struct ImportWebsiteModelTests {
     private final class Copies {
         let store = WebsiteCopyStore(
             root: FileManager.default.temporaryDirectory.appendingPathComponent("import-copies-\(UUID().uuidString)", isDirectory: true))
-        var now = Date(timeIntervalSince1970: 0)
+        let now = LockedValue(Date(timeIntervalSince1970: 0))
         /// The pages that came into the import, each time.
         var imported: [[String]] = []
         var stopsImport = false
@@ -306,13 +306,14 @@ struct ImportWebsiteModelTests {
             try CodableFileStore<PageFinder.Progress>.json(fileURL: PageCopier.listFile(in: copies.store.directory(for: Self.pots)))
                 .save(PageFinder.Progress(list: list))
         }
+        let clock = copies.now
         let model = ImportWebsiteModel(
-            find: { _ in OldWebsite(url: Self.pots.url, host: host) },
+            find: { text in OldWebsite(url: text == "cups.example" ? URL(string: "https://cups.example/")! : Self.pots.url, host: host) },
             makeCopy: { old in
                 let copier = try PageCopier(
                     website: old, directory: copies.store.directory(for: old),
                     transport: { request, _ in (Data(), HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!) },
-                    sleep: { _ in })
+                    sleep: { _ in }, now: { clock.value })
                 return .init(copier: copier, reader: website)
             },
             importCopy: { copier, _, _ in
@@ -320,7 +321,7 @@ struct ImportWebsiteModelTests {
                 if copies.stopsImport { throw CancellationError() }
                 return copies.site
             },
-            copies: copies.store, now: { copies.now })
+            copies: copies.store, now: { clock.value })
         model.address = "old.example"
         await model.lookUp()
         return model
@@ -346,7 +347,8 @@ struct ImportWebsiteModelTests {
         copies.stopsImport = false
         copies.site = SiteStore.Site(id: "s", name: "Pots", packageURL: URL(fileURLWithPath: "/tmp/Pots.anglesite"), isValid: true, missingSentinels: [], lastSeen: Date())
         #expect(try await model.usePages()?.id == "s")
-        #expect(copies.imported.count == 2 && copies.store.savedPageCount(of: Self.pots) == 0)
+        // The owner can try again when some of the pictures didn't come.
+        #expect(copies.imported.count == 2 && copies.store.savedPageCount(of: Self.pots) == 3)
     }
 
     @Test("a pause keeps the pages, and the copy goes on or uses the ones that are here")
@@ -380,13 +382,18 @@ struct ImportWebsiteModelTests {
         let task = Task { try await model.copyPages() }
         try await waitUntil("the second page") { await website.isWaiting() }
         model.close()
+        #expect(model.step == .copy && model.savedPageCount == 1 && copies.imported.isEmpty)
+
+        // The first copy still ends its page, which must not come back into the new one.
+        model.startAgain()
+        #expect(model.savedPageCount == 0 && model.step == .copy)
+        _ = try await model.copyPages()
         #expect(try await task.value == nil)
-        #expect(model.step == .copy && model.savedPageCount >= 1 && copies.imported.isEmpty)
+        #expect(copies.imported == [["/", "/a", "/b"]])
+        #expect(await website.opened.filter { $0 == "/" }.count == 2)
 
         let next = try await makeCopyModel(Website(), copies)
-        #expect(next.savedPageCount >= 1)
-        next.startAgain()
-        #expect(next.savedPageCount == 0 && next.step == .copy)
+        #expect(next.savedPageCount == 3)
     }
 
     @Test("a check for robots and a large website ask the owner, and nothing goes around them")
@@ -415,7 +422,22 @@ struct ImportWebsiteModelTests {
         _ = try await model.copyPages()
         #expect(model.step == .stopped(.askedToWait(600)))
         #expect(await website.opened == ["/"])
-        copies.now += 600
+
+        // No other way in the window leads around it, and another website has nothing to wait for.
+        model.goBack()
+        #expect(model.step == .address)
+        await model.lookUp()
+        guard case .stopped(.askedToWait) = model.step else { Issue.record("got \(model.step)"); return }
+        let again = try await makeCopyModel(website, copies)
+        again.isOwner = true
+        _ = try await again.copyPages()
+        #expect(again.step == .stopped(.askedToWait(600)))
+        again.goBack()
+        again.address = "cups.example"
+        await again.lookUp()
+        #expect(again.step == .copy && again.canGoOn && !again.isOwner)
+
+        copies.now.value += 600
         _ = try await model.copyPages()
         #expect(model.step == .stopped(.finished))
     }

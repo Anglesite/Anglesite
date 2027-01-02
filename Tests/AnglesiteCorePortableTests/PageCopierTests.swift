@@ -71,6 +71,19 @@ struct PageCopierTests {
         }
     }
 
+    @Test("A list without its pages starts again")
+    func lostPages() async throws {
+        try await withDirectory { directory in
+            let reader = Reader([page("/", links: ["/a"]), page("/a")])
+            #expect(try await copier(in: directory).run(reader: reader) == .finished)
+            try FileManager.default.removeItem(at: directory.appendingPathComponent("pages"))
+            let second = try copier(in: directory)
+            #expect(await second.list.openedCount == 0)
+            #expect(try await second.run(reader: reader) == .finished)
+            #expect(await second.copiedSite().pages.count == 2)
+        }
+    }
+
     @Test("It stops when a page can't be saved")
     func fullDisk() async throws {
         try await withDirectory { directory in

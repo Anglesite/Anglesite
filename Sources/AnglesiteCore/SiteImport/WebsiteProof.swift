@@ -149,11 +149,38 @@ public struct WebsiteProof: Sendable {
         return copied
     }
 
+    /// The line of `.site-config` with the address of the old website. It stays with the site's own files, so an
+    /// export that somebody imports again is still a copy.
+    static let configKey = "COPIED_FROM"
+
+    /// Says in the site's settings and files that the site is a copy.
+    public static func mark(_ website: CopiedWebsite, sourceDirectory: URL, configDirectory: URL) throws {
+        try SiteConfigStore.update(in: configDirectory) { $0.copiedWebsite = website }
+        let file = sourceDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
+        let text = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+        try SiteConfigFile.upsert([(configKey, website.address.absoluteString)], into: text).write(to: file, atomically: true, encoding: .utf8)
+    }
+
+    /// Gives the settings of a site that was made from a folder the mark that the folder has. The proof isn't in
+    /// the folder, so the question comes again.
+    static func takeMark(from sourceDirectory: URL, configDirectory: URL) throws {
+        let file = sourceDirectory.appendingPathComponent(WebsiteAnalyticsAsset.configRelativePath)
+        guard let text = try? String(contentsOf: file, encoding: .utf8),
+              let address = SiteConfigFile.value(forKey: configKey, in: text).flatMap({ URL(webAddress: $0) }) else { return }
+        try SiteConfigStore.update(in: configDirectory) { settings in
+            if settings.copiedWebsite == nil { settings.copiedWebsite = CopiedWebsite(address: address) }
+        }
+    }
+
     /// Why a site can't be published yet, or `nil` when it can. It is asked where every publish and every shared
     /// draft begins.
     static func refusalOfPublish(configDirectory: URL) -> String? {
-        missing(configDirectory: configDirectory) == nil
-            ? nil : "This site is a copy of another website. Choose Publish Site in Anglesite to show that the website is yours."
+        do {
+            guard let copied = try SiteConfigStore.read(from: configDirectory).copiedWebsite, copied.provenAt == nil else { return nil }
+        } catch {
+            return "Anglesite couldn't read the settings of this site. Close the site, open it again, then publish again."
+        }
+        return "This site is a copy of another website. Choose Publish Site in Anglesite to show that the website is yours."
     }
 
     /// Saves that the website is the owner's.

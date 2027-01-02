@@ -79,6 +79,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             await MainActor.run { self?.semanticRanker = provider.map { SemanticRanker(provider: $0, cache: nil) } }
         }
 
+        // Copies of old websites that nobody went on with for a week (#1615).
+        Task.detached(priority: .utility) { WebsiteCopyStore.inApplicationSupport.removeOld() }
+
         // Begin mirroring the site registry so the File ▸ Open Recent submenu is populated
         // and stays current. Idempotent; safe on the main actor.
         Task { @MainActor in RecentSitesModel.shared.start() }

@@ -1562,7 +1562,7 @@ struct SiteWindow: View {
             LicenseGateSheetView(model: model.deploy)
                 .interactiveDismissDisabled()
         }
-        .sheet(isPresented: $bindableModel.deploy.websiteProof.isPresented) {
+        .sheet(isPresented: Bindable(model.deploy.websiteProof).isPresented) {
             WebsiteProofSheetView(model: model.deploy.websiteProof)
                 .interactiveDismissDisabled()
         }
