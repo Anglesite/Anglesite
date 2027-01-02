@@ -112,4 +112,8 @@
 # beside it in the log took 180-250 s. That PR adds `SharedCopyTests`, which starts many real `git`
 # processes and so makes the shared thread pool busier. The suite passed in every other Windows run
 # of that evening. No other suite's name contains this one.
-export TIMING_SENSITIVE_TEST_FILTER='VsockTCPProxyTests|E2EServerReadinessTests|AuditCommandTests|MCPClientTests|LoopbackMCPBridgeTests|LocalContainerSiteRuntimeReindexTests|ProcessSupervisorShutdownTests|HMRRelayTests|ProcessSupervisorRunLoggingTests|ProcessSupervisorRunLoggingPortableTests|DeployCommandTests|\.HTTPTransportTests/|SafariMCPBridgeDetectorTests|SafariMCPBridgeClientTests|MCPClientHTTPEndToEndTests|AppliesEditEndToEndTests|GitHTTPSTransportTests|ExternalLinkProbeTests'
+#
+# SharedSiteModelTests (PR #3074): it waits at most 120 s for a first check that starts real `git`
+# processes. On the Windows runner it timed out in one full-parallel run (run 53257554193), in which
+# tests that start one process took 280 s and the whole run 563 s. It passes in under a second alone.
+export TIMING_SENSITIVE_TEST_FILTER='VsockTCPProxyTests|E2EServerReadinessTests|AuditCommandTests|MCPClientTests|LoopbackMCPBridgeTests|LocalContainerSiteRuntimeReindexTests|ProcessSupervisorShutdownTests|HMRRelayTests|ProcessSupervisorRunLoggingTests|ProcessSupervisorRunLoggingPortableTests|DeployCommandTests|\.HTTPTransportTests/|SafariMCPBridgeDetectorTests|SafariMCPBridgeClientTests|MCPClientHTTPEndToEndTests|AppliesEditEndToEndTests|GitHTTPSTransportTests|ExternalLinkProbeTests|SharedSiteModelTests'
