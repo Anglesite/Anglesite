@@ -690,6 +690,9 @@ enum SiteActions {
         draft.themeID = theme.id
         draft.themeColors = theme.colors
         draft.tagline = content.tagline
+        // The name would go into the template's home page, and `ImportHomePage` couldn't see any more that
+        // nobody changed that page.
+        draft.headline = ""
 
         var completedSiteID: String?
         for await step in context.scaffolder.scaffold(draft) {
