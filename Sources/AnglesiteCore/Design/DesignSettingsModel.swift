@@ -140,12 +140,6 @@ public final class DesignSettingsModel: Identifiable {
         }
     }
 
-    /// Why ``turnOnSizes()`` didn't turn on the text size, shadows and page width fields.
-    public enum SizesFailure: Equatable, Sendable {
-        /// Reading or writing the stylesheet failed; `message` says why.
-        case writeFailed(message: String)
-    }
-
     /// One colour field: the template token it sets and its current value.
     public struct ColorField: Identifiable, Sendable, Equatable {
         /// The template token, e.g. `color-primary` or `dark-color-primary`; also the identity.
@@ -196,24 +190,16 @@ public final class DesignSettingsModel: Identifiable {
     /// `true` when the site's radii matched none of the choices when the pane opened, so the
     /// "as in your design file" choice stays on offer after the owner tries another one.
     public private(set) var offersCustomCorners: Bool
-    /// The same for the text size. Read again after ``turnOnSizes()``, from the values it wrote.
+    /// The same for the text size.
     public private(set) var offersCustomTextSize: Bool
     /// The same for the page width.
     public private(set) var offersCustomPageWidth: Bool
     /// The same for the shadows.
     public private(set) var offersCustomShadows: Bool
     /// `true` when the site's `global.css` has the rules that read the text size, page width and
-    /// shadow tokens. A site made before they were added (#2555) has its own copy of the
-    /// stylesheet without them, so the pane hides those fields rather than offer settings that
-    /// change nothing, and offers ``turnOnSizes()`` instead.
-    public internal(set) var offersSizes: Bool
-    /// Why the last ``turnOnSizes()`` didn't turn the fields on; `nil` when it did, or before it
-    /// was called.
-    public internal(set) var sizesFailure: SizesFailure?
-    /// Size tokens the site's stylesheet keeps to itself on a site made before #2573: rules
-    /// inside `@media` or `@layer`, or a `font` shorthand Anglesite can't read, set them, so the
-    /// size-rules block left them out and the pane hides their choices.
-    public internal(set) var heldBackSizeTokens: Set<String>
+    /// shadow tokens. The stylesheet of an imported site can have none of them, so the pane hides
+    /// those fields rather than offer settings that change nothing.
+    public let offersSizes: Bool
     /// `true` when the theme changes the colors of a photo on the site, or when the owner turned that
     /// off, so that the pane offers ``matchesPhotos``.
     public let offersPhotoColors: Bool
@@ -248,11 +234,8 @@ public final class DesignSettingsModel: Identifiable {
     /// The text edits start from: the site's `DESIGN.md`, or — when it has none — one rendered
     /// from its current tokens, so a first save writes a whole design file, not a bare stub.
     private let baseMarkdown: String
-    /// The template values the form opened with, to tell which ones the owner changed. The size
-    /// values are read again after ``turnOnSizes()`` writes them.
-    private(set) var originalVars: [String: String]
-    /// The template values `DESIGN.md` gives, which fill any token `global.css` lacks.
-    private let designVars: [String: String]
+    /// The template values the form opened with, to tell which ones the owner changed.
+    let originalVars: [String: String]
     private let originalName: String
     private let originalSummary: String
     private let originalAlways: [String]
@@ -279,7 +262,6 @@ public final class DesignSettingsModel: Identifiable {
         let css = (try? String(
             contentsOf: package.sourceURL.appendingPathComponent(DesignApplyService.globalCSSRelativePath),
             encoding: .utf8)) ?? ""
-        designVars = mapping.cssVars
         let vars = Self.currentVars(design: mapping.cssVars, css: css)
         originalVars = vars
         baseMarkdown = markdown ?? DesignContextDocument.render(
@@ -311,7 +293,6 @@ public final class DesignSettingsModel: Identifiable {
         self.matchesPhotos = matchesPhotos
         offersPhotoColors = !matchesPhotos || PhotoColorRules.applies(to: package.sourceURL)
         offersSizes = Self.readsSizeTokens(css)
-        heldBackSizeTokens = Self.heldBackSizeTokens(in: css)
         let textSize = TextSize.matching(vars["font-size-body"])
         self.textSize = textSize
         offersCustomTextSize = textSize == .custom
@@ -347,10 +328,9 @@ public final class DesignSettingsModel: Identifiable {
             vars["radius-lg"] = radii.lg
         }
         if offersSizes {
-            let heldBack = heldBackSizeTokens
-            if let size = textSize.value, !heldBack.contains("font-size-body") { vars["font-size-body"] = size }
-            if let width = pageWidth.value, !heldBack.contains("content-width") { vars["content-width"] = width }
-            if let values = shadows.values, heldBack.isDisjoint(with: ["shadow-sm", "shadow-md"]) {
+            if let size = textSize.value { vars["font-size-body"] = size }
+            if let width = pageWidth.value { vars["content-width"] = width }
+            if let values = shadows.values {
                 vars["shadow-sm"] = values.sm
                 vars["shadow-md"] = values.md
             }
@@ -359,16 +339,14 @@ public final class DesignSettingsModel: Identifiable {
     }
 
     /// What the pane shows for each token: `global.css` is what the site shows, so it wins —
-    /// its top-level `:root` and dark block, then the defaults of ``DesignSizeRules``' block — and `DESIGN.md`
-    /// fills what `global.css` lacks. A size token that only points at another
+    /// its top-level `:root` and dark block — and `DESIGN.md` fills what `global.css` lacks. A size token that only points at another
     /// (`var(--ap-measure)`) is read as the value it stands for, so the pickers can match it.
     nonisolated static func currentVars(design: [String: String], css: String) -> [String: String] {
         // `siteVars` also reads the dark block, under the `dark-` keys.
         let fromCSS = DesignApplyService.siteVars(in: css)
-            .merging(DesignSizeRules.blockVars(in: css)) { site, _ in site }
         var vars = design.merging(fromCSS) { _, fromCSS in fromCSS }
-        for token in DesignSizeRules.tokens.map({ $0.name }) {
-            if let value = fromCSS[token] { vars[token] = DesignSizeRules.resolved(value, in: css) }
+        for token in DesignSizeTokens.names {
+            if let value = fromCSS[token] { vars[token] = DesignSizeTokens.resolved(value, in: css) }
         }
         return vars
     }
@@ -411,63 +389,10 @@ public final class DesignSettingsModel: Identifiable {
         offersCustomShadows = offersCustomShadows || shadows == .custom
     }
 
-    /// Adds the rules that read the text size, shadow and page width tokens to the end of a site's
-    /// `global.css` made before the template had them (``DesignSizeRules``), then shows those
-    /// fields. No existing line of the file changes, and each default it adds is the value the
-    /// file used before, so the site keeps its look until the owner picks a size. A block that
-    /// was partly deleted gets its missing parts back. The size fields are then read again from
-    /// the file, so they show what the site uses; unsaved changes to the other fields are kept.
-    /// Lands any failure in ``sizesFailure``.
-    public func turnOnSizes() {
-        let cssURL = package.sourceURL.appendingPathComponent(DesignApplyService.globalCSSRelativePath)
-        do {
-            var css = try String(contentsOf: cssURL, encoding: .utf8)
-            // `nil` when the file already reads the tokens: another window or an agent added
-            // them since the pane opened.
-            if let updated = DesignSizeRules.appending(to: css) {
-                try updated.write(to: cssURL, atomically: true, encoding: .utf8)
-                css = updated
-                SettingsCommitter.commitDesign(
-                    .success(AppliedDesign(updatedVars: [:], writtenFiles: [DesignApplyService.globalCSSRelativePath])),
-                    in: package.sourceURL)
-            }
-            offersSizes = Self.readsSizeTokens(css)
-            heldBackSizeTokens = Self.heldBackSizeTokens(in: css)
-            sizesFailure = nil
-            reloadSizes(from: css)
-        } catch {
-            sizesFailure = .writeFailed(message: (error as NSError).localizedDescription)
-        }
-    }
-
-    /// Sets the text size, page width and shadow fields, and the values they count changes
-    /// from, to what `css` gives. The other fields keep what the owner typed.
-    private func reloadSizes(from css: String) {
-        let vars = Self.currentVars(design: designVars, css: css)
-        for token in DesignSizeRules.tokens.map({ $0.name }) {
-            originalVars[token] = vars[token]
-        }
-        textSize = TextSize.matching(vars["font-size-body"])
-        offersCustomTextSize = textSize == .custom
-        pageWidth = PageWidth.matching(vars["content-width"])
-        offersCustomPageWidth = pageWidth == .custom
-        shadows = Shadows.matching(sm: vars["shadow-sm"], md: vars["shadow-md"])
-        offersCustomShadows = shadows == .custom
-    }
-
     /// `true` when `css` has a rule that reads each of the body text size, the page width and
     /// the card shadow.
     nonisolated static func readsSizeTokens(_ css: String) -> Bool {
-        let heldBack = heldBackSizeTokens(in: css)
-        return ["font-size-body", "content-width", "shadow-md"].allSatisfy {
-            css.contains("var(--\($0)") || heldBack.contains($0)
-        }
-    }
-
-    /// The size tokens ``DesignSizeRules``' block left out of `css`, because the file sets them
-    /// in a way the block would override; empty when the file has no block.
-    nonisolated static func heldBackSizeTokens(in css: String) -> Set<String> {
-        DesignSizeRules.hasBlock(css) ? Set(DesignSizeRules.heldBackTokens(in: css).keys) : []
+        ["font-size-body", "content-width", "shadow-md"].allSatisfy { css.contains("var(--\($0)") }
     }
 
     /// The values the owner changed since the pane opened. A size the site doesn't set yet

@@ -14,23 +14,13 @@ public enum AppOwnedFileDescription {
         case "scripts/csp.ts": return "Content security policy"
         case "scripts/well-known.ts": return "Well-known site files"
         case "scripts/redirects.ts": return "Redirects"
-        case EnvSchemaFile.path: return "List of the secrets this site can use"
         // An EmDash site's overlay routes (#2177): what its readers see of each article.
         case "src/pages/articles/[slug].astro", "src/pages/articles/index.astro": return "Article pages"
         case "src/pages/tags/index.astro", "src/pages/tags/[tag]/index.astro": return "Tag pages"
         case "src/lib/syndication-plugin.ts": return "Sharing new articles with followers"
         case "astro.config.ts", "tsconfig.json": return "Site build settings"
-        case ProfileLinksLayoutMigration.layoutPath, "src/layouts/BlogPost.astro", "src/layouts/Hentry.astro",
-             "src/layouts/Hreview.astro": return "Page layout"
-        case EntrySettingsMigration.configPath: return "Settings for your entries"
-        case PopUpPartsRepair.Part.consentBanner.componentPath, PopUpPartsRepair.Part.consentBanner.scriptPath:
-            return "Cookie banner"
-        case PopUpPartsRepair.Part.installPrompt.componentPath, PopUpPartsRepair.Part.installPrompt.scriptPath:
-            return "Install prompt"
         default:
-            if relativePath.hasPrefix("worker/") { return "Server code" }
-            // Their motion stops by itself now (#2753).
-            return relativePath.hasPrefix(EffectComponentsRefresh.directory + "/") ? "Moving effects" : nil
+            return relativePath.hasPrefix("worker/") ? "Server code" : nil
         }
     }
 
@@ -153,34 +143,10 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
             }
         }
 
-        // A silent security.txt backfill/adopt (or a `.gitignore`/`.site-config` touch that
-        // rides along with it) only ever lands in `otherTouchedPaths` — never `refreshedPaths` or
-        // `restoredPaths` — so without this it can be the *only* thing a pass did and still leave
-        // `details` empty (#1975 review): the banner would say something was updated with nothing
-        // to show behind Details. `securityTxtPreserved` already covers the one case that's
-        // named specifically (the owner's file was left alone); everything else in
-        // `otherTouchedPaths` rolls up generically, same as any other app-owned file.
-        if !migration.otherTouchedPaths.isEmpty && !migration.securityTxtPreserved {
+        // Named here too, or the banner would say that something was updated with nothing behind Details.
+        if !migration.otherTouchedPaths.isEmpty {
             details.append("Updated: "
                 + AppOwnedFileDescription.summary(for: migration.otherTouchedPaths).joined(separator: ", ") + ".")
-        }
-        if migration.securityTxtPreserved {
-            details.append("Your hand-written security contact file was left as yours to maintain.")
-        }
-        if migration.typographyTurnedOn {
-            details.append("Quotes, dashes and other punctuation in your pages now follow each page's language.")
-        }
-        if migration.profileLinksAdded {
-            details.append("Your home page now links to the profiles in your Fediverse profile. Publish your site to bring this online.")
-        }
-        for part in migration.popUpsThatClose {
-            let closes = switch part {
-            case .consentBanner: "Your cookie banner now closes when a visitor answers it."
-            case .installPrompt: "Your install prompt now closes when a visitor answers it."
-            }
-            details.append(closes
-                + (migration.popUpsWithOwnersChanges.contains(part) ? " Your own changes to it are still there." : "")
-                + " Publish your site to bring this online.")
         }
         if !migration.committed {
             details.append("The changes are on disk but couldn't be recorded in the site's history yet — Anglesite will retry the next time this site opens.")

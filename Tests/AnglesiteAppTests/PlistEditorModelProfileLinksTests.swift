@@ -35,7 +35,7 @@ struct PlistEditorModelProfileLinksTests {
         #expect(model.profileLinks.map(\.advice)
             == [.gravatarSteps(address: "https://www.news.example/", homePage: "https://news.example/")])
         // This site has no layout of the template's.
-        #expect(model.profileLinksLayout == .ownersOwn)
+        #expect(!model.homePageHasProfileLinks)
     }
 
     @Test("a site with no profile links shows none")

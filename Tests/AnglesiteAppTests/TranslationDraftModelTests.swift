@@ -28,7 +28,7 @@ struct TranslationDraftModelTests {
             self.root = root
             translations = TranslationsModel(contentGraph: graph)
             translations.openSite = { ("site-a", root.appendingPathComponent("Source"), true) }
-            translations.save = { [weak self] changes, _, _ in
+            translations.save = { [weak self] changes, _ in
                 if let failure = self?.failure { return failure }
                 try? PageTranslationsEditor.write(changes, under: root.appendingPathComponent("Source"))
                 return nil

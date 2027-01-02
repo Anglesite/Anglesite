@@ -78,7 +78,7 @@ public enum StaticSiteWorker {
         }
         try update(tsconfigPath, excludingWorker)
         try update(packagePath, writingWorkerImports)
-        try update(".gitignore") { EmDashBuildMigration.addingIgnoreEntries(ignoreEntries, to: $0) }
+        try update(".gitignore") { ProjectFileEdits.addingIgnoreEntries(ignoreEntries, to: $0) }
         try addDataFiles(sourceDirectory: sourceDirectory, changed: &changed)
     }
 
@@ -241,9 +241,9 @@ public enum StaticSiteWorker {
     private static let importWriters = ["scripts/experiments-artifact.ts", "scripts/mcp-artifact.ts"]
 
     private static let ignoreEntries = [
-        EmDashBuildMigration.IgnoreEntry(
+        ProjectFileEdits.IgnoreEntry(
             entry: "worker/experiments.json", header: "# Generated at prebuild by scripts/experiments-artifact.ts."),
-        EmDashBuildMigration.IgnoreEntry(
+        ProjectFileEdits.IgnoreEntry(
             entry: "worker/mcp-config.json", header: "# Generated at prebuild by scripts/mcp-artifact.ts."),
     ]
 
@@ -265,8 +265,8 @@ public enum StaticSiteWorker {
         guard !old.isEmpty else { return nil }
         let missing = importWriters.filter { !old.contains($0) }
         if missing.isEmpty { return package }
-        return EmDashBuildMigration.updatingScripts(
-            [EmDashBuildMigration.ScriptChange(
+        return ProjectFileEdits.updatingScripts(
+            [ProjectFileEdits.ScriptChange(
                 name: "prebuild", old: old, new: "\(old) && \(importCommands(missing))")],
             in: package)
     }

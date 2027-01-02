@@ -431,9 +431,7 @@ public actor SiteConfigStore {
         try Self.update(in: configDirectory, fileManager: fileManager, body)
     }
 
-    /// ``update(_:)`` for synchronous call sites (`DeployStateRelocation`, which runs inside the
-    /// synchronous existing-site migration pass). Same blocking-I/O caveat as
-    /// ``read(from:fileManager:)``.
+    /// ``update(_:)`` for synchronous call sites. Same blocking-I/O caveat as ``read(from:fileManager:)``.
     ///
     /// - Parameters:
     ///   - configDirectory: The package's `Config/` directory.

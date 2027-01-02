@@ -154,7 +154,7 @@ import Foundation
         let form = source.appendingPathComponent(path)
         try FileManager.default.createDirectory(at: form.deletingLastPathComponent(), withIntermediateDirectories: true)
 
-        // An older form (mailto or Formspree) that the owner changed.
+        // A form (mailto or Formspree) that the owner changed.
         try #"<form action={endpoint}><label>Your name, please</label></form>"#.write(to: form, atomically: true, encoding: .utf8)
         let refused = await ops.plan(integrationID: .contact, answers: ["provider": "cloudflare"], siteID: "s1")
         #expect(refused == .failure(.editedContactForm(path: path)))

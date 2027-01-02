@@ -83,7 +83,7 @@ public actor IntegrationScaffolder {
                 do {
                     if fileManager.fileExists(atPath: url.path) {
                         let existing = try String(contentsOf: url, encoding: .utf8)
-                        if existing != contents, !Self.isUneditedEarlierVersion(existing, of: rel) {
+                        if existing != contents {
                             emit(.warning(step: "writingFiles", message: "Left your edited \(rel) untouched."))
                             continue
                         }
@@ -173,23 +173,6 @@ public actor IntegrationScaffolder {
             }
         }
         return nil
-    }
-
-    /// SHA-256 of the versions of a staged file that earlier releases shipped, for the files whose
-    /// new version a setup needs: with the old contact form, a site that moves from Formspree to its
-    /// own Worker would show a form that goes nowhere, and with the old menu, a site's folders of links
-    /// would not show. With the old script of the cookie banner, its preferences would not open.
-    private static let earlierVersions: [String: Set<String>] = [
-        "src/components/ContactForm.astro": ["d6fb17cafaa5e0a92c6764840c3193171890b366859b9fa5a887ab7fd355ad83"],
-        "src/components/Nav.astro": ["a8c4fb2199808faa18f5fd3f87cf4ebbee8e83ead29a33f924930f437fb757c4"],
-        PopUpPartsRepair.Part.consentBanner.scriptPath: PopUpPartsRepair.Part.consentBanner.earlierScripts,
-    ]
-
-    /// Whether `contents` is byte for byte a file that Anglesite shipped before, so replacing it loses
-    /// no edit of the owner's.
-    static func isUneditedEarlierVersion(_ contents: String, of relativePath: String) -> Bool {
-        guard let known = earlierVersions[relativePath] else { return false }
-        return known.contains(PortableSHA256.hexDigest(of: Array(contents.utf8)))
     }
 
     private func humanize(_ error: Error) -> String { OwnerPhrasing.technicalDetail(for: error) }

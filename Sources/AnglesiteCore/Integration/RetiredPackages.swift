@@ -64,7 +64,7 @@ enum RetiredPackages {
         if name == wrangler {
             // A project that was imported can deploy with Wrangler by itself. No template had a
             // script that runs it, and no site gets its config file in Source/ any more.
-            return EmDashBuildMigration.scriptsObject(packageText)?.values.contains { $0.contains(name) } != false
+            return ProjectFileEdits.scriptsObject(packageText)?.values.contains { $0.contains(name) } != false
                 || ["wrangler.toml", "wrangler.json", "wrangler.jsonc"].contains {
                     FileManager.default.fileExists(atPath: sourceDirectory.appendingPathComponent($0).path)
                 }

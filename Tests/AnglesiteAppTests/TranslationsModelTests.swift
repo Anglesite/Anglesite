@@ -22,17 +22,17 @@ struct TranslationsModelTests {
         let source: URL
         var savesEdits = true
         var failure: OwnerFacingCopy.Failure?
-        private(set) var saves: [(files: [String], layout: String?, connects: Bool)] = []
+        private(set) var saves: [(files: [String], connects: Bool)] = []
 
         init(source: URL, graph: SiteContentGraph, hasPosts: Bool) {
             self.source = source
             model = TranslationsModel(contentGraph: graph)
             model.openSite = { ("site-a", source, hasPosts) }
             model.saveEdits = { [weak self] in self?.savesEdits ?? false }
-            model.save = { [weak self] changes, layout, connects in
-                self?.saves.append((changes.map(\.relativePath), layout?.relativePath, connects))
+            model.save = { [weak self] changes, connects in
+                self?.saves.append((changes.map(\.relativePath), connects))
                 if let failure = self?.failure { return failure }
-                try? PageTranslationsEditor.write(changes + [layout].compactMap { $0 }, under: source)
+                try? PageTranslationsEditor.write(changes, under: source)
                 return nil
             }
         }
@@ -146,7 +146,7 @@ struct TranslationsModelTests {
             await window.connect(about, to: acerca)
             #expect(window.model.adding == nil)
             #expect(window.saves.map(\.files) == [[PageTranslations.relativePath]])
-            #expect(window.saves.first?.connects == true && window.saves.first?.layout == nil)
+            #expect(window.saves.first?.connects == true)
 
             await window.model.load(about)
             #expect(window.model.rows.map(\.title) == ["Acerca de"])
