@@ -62,12 +62,6 @@ public struct SiteLook: Codable, Sendable, Equatable {
         self.headingFont = headingFont
         self.bodyFont = bodyFont
     }
-
-    /// The same colors for a theme of the new site. Empty when the old one has no color of its own.
-    public var themeColors: ThemeColors {
-        let isDark = background.flatMap(WCAGContrast.hexToRGB).map { WCAGContrast.relativeLuminance($0) < 0.179 }
-        return ThemeColors(main: accent, paper: isDark == false ? background : nil, night: isDark == true ? background : nil)
-    }
 }
 
 /// A form of an old website. It stays behind, because its answers go to the old host, but the owner can

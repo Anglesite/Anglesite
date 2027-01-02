@@ -17,7 +17,9 @@ document. The others, and the open decisions that they need, are proposals.
 - The transform stage is on `main`: the source ladder, the classifier, the emitter, redirects,
   the menu and the import report (`Sources/AnglesiteCore/SiteImport/`).
 - **File ▸ Import Website…** finds the host from the address, shows the steps for its export file,
-  and asks about pages that are switched off on Squarespace. An export file is the only way in.
+  and asks about pages that are switched off on Squarespace. Before the site is made, it shows what
+  comes and what stays behind (`ImportOutline`), and the owner chooses a theme. An export file is the
+  only way in.
 - The page finder (`PageFinder`, `PageList`, `RobotsRules`) goes through a live website, and the page
   copier (`PageCopier`, `OffscreenPageReader`, `JS/import-engine`) saves the content of each page.
   `CopiedSite` makes the items, the menu, the colors and the forms of it. Nothing in the app uses

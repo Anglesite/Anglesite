@@ -104,11 +104,8 @@ public final class ThemeSearch {
     /// Whether the chooser also takes a logo.
     public var readsLogos: Bool { readLogo != nil }
 
-    /// The colors for each theme when there is no logo, such as those of an owner's old website.
-    public var baseColors = ThemeColors()
-
-    /// The colors that each theme of the chooser gets: the logo's, or ``baseColors``.
-    public var colors: ThemeColors { logo?.look.themeColors ?? baseColors }
+    /// The colors that each theme of the chooser gets: the logo's, or none.
+    public var colors: ThemeColors { logo?.look.themeColors ?? ThemeColors() }
 
     /// Whether `choice` is one of the suggested themes.
     public func isSuggested(_ choice: ThemeChoice) -> Bool {

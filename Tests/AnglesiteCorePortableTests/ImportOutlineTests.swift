@@ -90,11 +90,4 @@ struct ImportOutlineTests {
             .init(reason: .lists, count: 1, names: ["https://old.example/journal"]),
         ])
     }
-
-    @Test("The colors of an old website for a theme")
-    func colors() {
-        #expect(SiteLook(background: "#fffaf0", accent: "#aa3300").themeColors == ThemeColors(main: "#aa3300", paper: "#fffaf0"))
-        #expect(SiteLook(background: "#101010").themeColors == ThemeColors(night: "#101010"))
-        #expect(SiteLook().themeColors.isEmpty)
-    }
 }
