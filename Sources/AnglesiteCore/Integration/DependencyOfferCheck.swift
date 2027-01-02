@@ -110,7 +110,7 @@ enum DependencyOfferCheck {
             updates: updates, additions: additions,
             heldUpdates: heldUpdates.sorted { $0.offer.name < $1.offer.name },
             heldAdditions: heldAdditions.sorted { $0.offer.name < $1.offer.name },
-            overrides: offers.overrides, retired: offers.retired)
+            overrides: offers.overrides)
     }
 
     /// `blockers` with one entry for each of the site's packages.

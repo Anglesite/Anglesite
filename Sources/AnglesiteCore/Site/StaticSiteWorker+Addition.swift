@@ -17,7 +17,7 @@ extension StaticSiteWorker {
         /// The Worker can be added. `replacing` has the site's own files, by `Source/`-relative path,
         /// that are where the Worker's go and that differ from them.
         case available(replacing: [String])
-        /// The site can't run today's Worker code.
+        /// The site can't run the template's Worker code.
         case blocked(Blocker)
     }
 
@@ -48,8 +48,7 @@ extension StaticSiteWorker {
         guard case .anglesite = SiteEditingSurfaces.forSourceDirectory(sourceDirectory).kind,
               !hasWorker(sourceDirectory: sourceDirectory) else { return .notNeeded }
         guard let templateDirectory else { return .blocked(.packages([])) }
-        if let blocker = blocker(
-            sourceDirectory: sourceDirectory, templateRoot: templateDirectory, applying: DependencySyncOffers()) {
+        if let blocker = blocker(sourceDirectory: sourceDirectory, templateRoot: templateDirectory) {
             return .blocked(blocker)
         }
         let own = TemplateScriptsManifest.workerFiles(templateRoot: templateDirectory).filter { file in

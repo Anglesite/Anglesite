@@ -42,10 +42,7 @@ public enum ExistingSiteMigration {
         /// `.site-config`. Apart from `otherTouchedPaths`, because the owner is told about them by
         /// package name.
         public var packagePaths: [String] = []
-        /// Why this pass kept the site's own Worker code and its packages (#2642). `nil` when it didn't,
-        /// and when an earlier pass gave the same reason.
-        public var workerBlocker: StaticSiteWorker.Blocker?
-        /// Non-script paths this pass touched (`.site-config`, `.gitignore`).
+        /// Non-script paths this pass touched (`.site-config`).
         public var otherTouchedPaths: [String] = []
         /// `false` only when something was written and the git commit for it failed (a durable
         /// retry record is left in `Config/`, see `ExistingSiteMigrationCommitter`).
@@ -216,16 +213,10 @@ public enum ExistingSiteMigration {
     /// What ``run(sourceDirectory:configDirectory:templateDirectory:runningAppVersion:source:logCenter:gitCommitBatch:)``
     /// changes in a site's packages.
     struct PackagePlan {
-        /// The updates, less the Worker's own when there is a `blocker`.
-        var offers: DependencySyncOffers
+        /// The updates.
+        let offers: DependencySyncOffers
         /// The directory whose `package.json` the updates come from.
         let template: URL
-        /// Whether the site has a Worker that these packages must agree with (``StaticSiteWorker``).
-        let hasStaticWorker: Bool
-        /// Whether it is an EmDash site, whose `tsconfig.json` the file sync brings.
-        let isEmDash: Bool
-        /// Why the site keeps its Worker code, and the packages that go with it.
-        var blocker: StaticSiteWorker.Blocker?
     }
 
     /// The ``PackagePlan`` for a site. An import asks about the same updates first
@@ -236,30 +227,14 @@ public enum ExistingSiteMigration {
         let kind = SiteEditingSurfaces.forSourceDirectory(sourceDirectory).kind
         if case .unrecognized = kind { return nil }
         let packageTemplate = EmDashScaffold.packageTemplateDirectory(templateURL: templateDirectory, kind: kind)
-        var plan = PackagePlan(
+        return PackagePlan(
             offers: DependencySyncChecker.check(
                 sourceDirectory: sourceDirectory, configDirectory: configDirectory, templateDirectory: packageTemplate),
-            template: packageTemplate,
-            hasStaticWorker: kind != .emdash && StaticSiteWorker.hasWorker(sourceDirectory: sourceDirectory),
-            isEmDash: kind == .emdash)
-        // #2642: Worker code from before December 2026 doesn't build with today's packages, and
-        // today's code doesn't build with the older ones. So they change together or not at all.
-        if plan.hasStaticWorker,
-           let blocker = StaticSiteWorker.blocker(
-               sourceDirectory: sourceDirectory, templateRoot: templateDirectory, applying: plan.offers) {
-            plan.blocker = blocker
-            // Checked again: what fits beside the template's packages may not fit beside the older ones.
-            plan.offers = DependencySyncChecker.check(
-                sourceDirectory: sourceDirectory, configDirectory: configDirectory,
-                templateDirectory: packageTemplate, keepsOlderWorker: true)
-        }
-        return plan
+            template: packageTemplate)
     }
 
     /// Brings the site's `package.json` up to the template's and records the result in `report`.
-    /// A static site with a Worker is also made ready for the template's Worker code, which the
-    /// file sync that follows then brings. A file that can't be written stays as it was; the next
-    /// pass finds the same updates.
+    /// A file that can't be written stays as it was; the next pass finds the same updates.
     private static func updatePackages(
         in report: inout Report,
         sourceDirectory: URL,
@@ -272,28 +247,8 @@ public enum ExistingSiteMigration {
         guard let plan = packagePlan(
             sourceDirectory: sourceDirectory, configDirectory: configDirectory, templateDirectory: templateDirectory)
         else { return }
-        var baseline = TemplateScriptsBaseline.load(from: configDirectory)
-        let keptReason = plan.blocker.map { "\($0)" }
-        if baseline.keptWorkerReason != keptReason {
-            report.workerBlocker = plan.blocker
-            baseline.keptWorkerReason = keptReason
-            try? baseline.save(to: configDirectory)
-            if let keptReason {
-                await logCenter.append(
-                    source: source, level: .info,
-                    text: "Existing-site migration kept the site's worker/ and its packages as they are: \(keptReason).")
-            }
-        }
+        if plan.offers.isEmpty { return }
         do {
-            if plan.hasStaticWorker, plan.blocker == nil {
-                try StaticSiteWorker.prepare(sourceDirectory: sourceDirectory, changed: &report.otherTouchedPaths)
-            } else if plan.isEmDash, StaticSiteWorker.hasWorker(sourceDirectory: templateDirectory) {
-                try StaticSiteWorker.addDataFiles(sourceDirectory: sourceDirectory, changed: &report.otherTouchedPaths)
-            }
-            if plan.offers.isEmpty { return }
-            try RetiredPackages.renameInSettings(
-                plan.offers.retired, sourceDirectory: sourceDirectory,
-                ownsTypeScriptSettings: !plan.isEmDash, changed: &report.otherTouchedPaths)
             let applied = try DependencySyncApplier.apply(
                 plan.offers, sourceDirectory: sourceDirectory, configDirectory: configDirectory,
                 templateDirectory: plan.template, runningAppVersion: runningAppVersion)

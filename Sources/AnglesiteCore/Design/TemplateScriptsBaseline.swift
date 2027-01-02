@@ -38,10 +38,6 @@ public struct TemplateScriptsBaseline: Codable, Equatable, Sendable {
     /// checker backfills it on first encounter.
     public var files: [String: Entry]
 
-    /// Why the site last kept its own Worker code (``StaticSiteWorker/Blocker``), in a form to
-    /// compare, so that the owner is told once and not at each open (#2642).
-    var keptWorkerReason: String?
-
     /// Creates a baseline; the empty default is the never-recorded state ``load(from:)`` also
     /// falls back to.
     public init(files: [String: Entry] = [:]) {

@@ -4,22 +4,22 @@ import Testing
 @testable import AnglesiteCore
 import AnglesiteSiteModel
 
-/// #2642: a static site's Worker code follows the template's, together with the packages and the
-/// settings it needs, or not at all.
+/// #2642: a static site's Worker code follows the template's. #2773: an imported site gets it when
+/// its owner says so.
 @Suite struct StaticSiteWorkerTests {
     private static let template = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("Resources/Template", isDirectory: true)
 
-    /// A site as the app made it in the summer of 2026, with a real git history: the template's
-    /// files today, less what that version didn't have.
-    private struct OlderSite {
+    /// A site with what the Worker code needs and a change of the owner's in it, with a real git
+    /// history.
+    private struct Site {
         let source: URL
         let config: URL
 
         /// - Parameter changes: Files to have in place of those, by path. One that is `nil` is left out.
         init(_ changes: [String: String?] = [:]) throws {
-            let root = FileManager.default.temporaryDirectory.appendingPathComponent("older-worker-\(UUID().uuidString)")
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent("worker-site-\(UUID().uuidString)")
             try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
             let (package, _) = try AnglesitePackage.createSkeleton(
                 at: root.appendingPathComponent("Site.anglesite", isDirectory: true), displayName: "Site", kind: .anglesite)
@@ -28,14 +28,14 @@ import AnglesiteSiteModel
             for directory in [source, config] {
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             }
-            let current = try String(contentsOf: template.appendingPathComponent("package.json"), encoding: .utf8)
             var files: [String: String?] = [
                 ".site-config": "SECURITY_TXT_MODE=disabled\nANGLESITE_VERSION=0.1.0\n",
                 ".gitignore": "node_modules/\n",
-                "tsconfig.json": "{\n  \"extends\": \"astro/tsconfigs/strict\"\n}\n",
-                "package.json": try Self.older(current),
+                "tsconfig.json": try current("tsconfig.json"),
+                "package.json": try current("package.json"),
+                "utm-codes.json": "[]\n",
+                "forms.json": "[]\n",
                 "worker/worker.ts": "// the owner's change\n",
-                "worker/workers-version.json": StaticSiteWorkerTests.earlierVersionFile,
                 "worker/subscribe-worker.js": "// an integration's\n",
             ]
             files.merge(changes) { _, new in new }
@@ -47,23 +47,13 @@ import AnglesiteSiteModel
         }
 
         /// A copy of `site`, history and all.
-        init(copying site: OlderSite) throws {
+        init(copying site: Site) throws {
             let package = site.source.deletingLastPathComponent()
             let copy = FileManager.default.temporaryDirectory
-                .appendingPathComponent("older-worker-\(UUID().uuidString).anglesite", isDirectory: true)
+                .appendingPathComponent("worker-site-\(UUID().uuidString).anglesite", isDirectory: true)
             try FileManager.default.copyItem(at: package, to: copy)
             source = copy.appendingPathComponent(site.source.lastPathComponent, isDirectory: true)
             config = copy.appendingPathComponent(site.config.lastPathComponent, isDirectory: true)
-        }
-
-        /// The packages and the `prebuild` script of July 2026.
-        private static func older(_ package: String) throws -> String {
-            let indieauth = try #require(PackageJSONDependencies.extract(from: package)["@dwk/indieauth"])
-            return package
-                .replacingOccurrences(of: "\"@dwk/indieauth\": \"\(indieauth)\"", with: "\"@dwk/indieauth\": \"1.0.0-beta.1\"")
-                .replacingOccurrences(
-                    of: " && npx tsx scripts/experiments-artifact.ts && npx tsx scripts/mcp-artifact.ts\",\n    \"build\"",
-                    with: "\",\n    \"build\"")
         }
 
         @discardableResult
@@ -90,27 +80,6 @@ import AnglesiteSiteModel
         }
     }
 
-    /// `worker/workers-version.json` as the template had it once.
-    private static let earlierVersionFile = """
-        {
-          "$schema": "https://json-schema.org/draft/2020-12/schema",
-          "description": "Pinned @dwk/workers version range for this template. Read by Anglesite during scaffold and social-feature enablement. Updated when a new @dwk/workers release ships.",
-          "version": "0.0.0",
-          "range": "^0.0.0",
-          "note": "@dwk/workers is pre-release (0.0.0). Social features (V-2+) are gated on conformance; this pin tracks the monorepo version the template was tested against.",
-          "packages": {
-            "@dwk/indieauth": "^0.0.0",
-            "@dwk/webmention": "^0.0.0",
-            "@dwk/micropub": "^0.0.0",
-            "@dwk/websub": "^0.0.0",
-            "@dwk/microsub": "^0.0.0",
-            "@dwk/webfinger": "^0.0.0",
-            "@dwk/activitypub": "^0.0.0"
-          }
-        }
-
-        """
-
     private static func current(_ path: String) throws -> String {
         try String(contentsOf: template.appendingPathComponent(path), encoding: .utf8)
     }
@@ -130,51 +99,19 @@ import AnglesiteSiteModel
         #expect(StaticSiteWorker.typePackages.isSubset(of: template.keys))
     }
 
-    /// A site from before the template's test package changed its name (#2081) has the Worker's
-    /// other packages already. It gets the new one with the Worker code, and the old one goes.
-    @Test func aSiteWithTheOldTestPackageGetsTheNewOneAndTheTemplatesLockfile() async throws {
-        let new = "@cloudflare/vitest-plugin", old = "@cloudflare/vitest-pool-workers"
-        let package = try Self.current("package.json").replacingOccurrences(
-            of: #""\#(new)": "[^"]+","#, with: "\"\(old)\": \"0.23.0\",", options: .regularExpression)
-        let before = try PackageJSONDependencies.extract(from: package)
-        try #require(before[new] == nil && before[old] != nil)
-        let site = try OlderSite([
-            "package.json": package, "package-lock.json": "{}\n", "tsconfig.json": try Self.current("tsconfig.json"),
-            "utm-codes.json": "[]\n", "forms.json": "[]\n",
-        ])
-        #expect(!StaticSiteWorker.isAppOwned(sourceDirectory: site.source, templateRoot: Self.template))
-
-        let report = await site.migrate()
-
-        #expect(report.workerBlocker == nil)
-        let ranges = try PackageJSONDependencies.extract(from: try #require(site.read("package.json")))
-        let template = try PackageJSONDependencies.extract(from: Self.current("package.json"))
-        #expect(ranges == template)
-        #expect(site.read("package-lock.json") == (try Self.current("package-lock.json")))
-        #expect(site.read("worker/tsconfig.json") == (try Self.current("worker/tsconfig.json")))
-        #expect(StaticSiteWorker.isAppOwned(sourceDirectory: site.source, templateRoot: Self.template))
-    }
-
-    @Test func anOlderSiteGetsTheWorkerCodeAndAllItNeedsInOneCommit() async throws {
-        let site = try OlderSite()
+    @Test func aSiteGetsTheWorkerCodeInOneCommit() async throws {
+        let site = try Site()
         // Not in the history yet: the owner saved it in another app.
         try PublishCheckoutTests.Fixture.write("// the owner's last change\n", site.source, "worker/worker.ts")
 
         let report = await site.migrate()
 
         #expect(report.failedPaths.isEmpty)
-        #expect(report.workerBlocker == nil)
         #expect(site.read("worker/worker.ts") == (try Self.current("worker/worker.ts")))
         #expect(site.read("worker/migrations/0003_mcp_dpop_replay.sql") != nil)
-        #expect(site.read("package.json") == (try Self.current("package.json")))
-        #expect(StaticSiteWorker.excludesWorker(try #require(site.read("tsconfig.json"))))
-        #expect(site.read("utm-codes.json") == "[]\n")
-        #expect(site.read("forms.json") == "[]\n")
-        #expect(site.read(".gitignore")?.contains("\nworker/experiments.json\n") == true)
         #expect(site.read("worker/subscribe-worker.js") == "// an integration's\n")
         // Only the file that the owner changed is reported as changed.
         #expect(report.restoredPaths == ["worker/worker.ts"])
-        #expect(report.refreshedPaths.contains("worker/workers-version.json"))
         let notice = try #require(SiteOpenUpdateNotice.build(migration: report))
         #expect(notice.details.first == "Restored, because this copy had been changed: Server code.")
 
@@ -188,7 +125,7 @@ import AnglesiteSiteModel
     }
 
     @Test func theNextTemplateRefreshesTheCodeAndThePublishCheckKeepsIt() async throws {
-        let site = try OlderSite()
+        let site = try Site()
         _ = await site.migrate()
         try PublishCheckoutTests.Fixture.write("// changed again\n", site.source, "worker/worker.ts")
 
@@ -201,83 +138,23 @@ import AnglesiteSiteModel
             == "This site's server code had been changed. Anglesite keeps it up to date, so it has put its own copy back.")
     }
 
-    /// Today's code doesn't build with these, so the site keeps what works.
-    @Test(arguments: [
-        ("package.json", #""@dwk/indieauth": "1.0.0-beta.1""#, #""@dwk/indieauth": "file:../mine""#,
-         StaticSiteWorker.Blocker.packages(["@dwk/indieauth"])),
-        ("tsconfig.json", "{\n", "{ \"exclude\": \"packs\",\n", .typeScriptSettings),
-        ("package.json", #""prebuild": ""#, #""prebuild": 1, "before": ""#, .buildScript),
-    ])
-    func aSiteThatIsNotReadyKeepsItsCodeAndItsPackages(
-        path: String, old: String, new: String, blocker: StaticSiteWorker.Blocker
-    ) async throws {
-        let site = try OlderSite()
-        let changed = try #require(site.read(path)).replacingOccurrences(of: old, with: new)
-        #expect(changed != site.read(path))
-        try PublishCheckoutTests.Fixture.write(changed, site.source, path)
-        // Not the Worker's, and scripts/ and src/lib/ need it.
-        let current = try PackageJSONDependencies.extract(from: Self.current("package.json"))
-        let astro = try #require(current["astro"]), older = "\"astro\": \"^7.0.0\""
-        try PublishCheckoutTests.Fixture.write(
-            try #require(site.read("package.json")).replacingOccurrences(of: "\"astro\": \"\(astro)\"", with: older),
-            site.source, "package.json")
-        let package = try #require(site.read("package.json"))
-        #expect(package.contains(older))
-
-        let report = await site.migrate()
-
-        #expect(report.workerBlocker == blocker)
-        #expect(report.dependencyOffers?.updates.map(\.name) == ["astro"])
+    /// The template's code is written for its own version of this package, so the site keeps its code,
+    /// and the publish check leaves it alone too.
+    @Test func aSiteWithItsOwnVersionOfAWorkerPackageKeepsItsCode() async throws {
+        let site = try Site([
+            "package.json": Self.current("package.json").replacingOccurrences(
+                of: #""@dwk/indieauth": "[^"]+""#, with: #""@dwk/indieauth": "file:../mine""#, options: .regularExpression),
+        ])
+        _ = await site.migrate()
         #expect(site.read("worker/worker.ts") == "// the owner's change\n")
-        #expect(site.read("package.json") == package.replacingOccurrences(of: older, with: "\"astro\": \"\(astro)\""))
         #expect(site.read("scripts/pre-deploy-check.ts") != nil)
-        #expect(SiteOpenUpdateNotice.build(migration: report)?.details
-            .contains { $0.hasPrefix("Kept this site's server code") } == true)
-        // Said once, and the publish check leaves the site's code alone too.
-        #expect(await site.migrate().workerBlocker == nil)
         #expect(await site.gate() == .intact)
-    }
-
-    /// Every site publishes with `cf` (#2081), also one that keeps its own Worker code.
-    @Test func aSiteThatKeepsItsCodeStillGetsWhatItPublishesWith() async throws {
-        let site = try OlderSite()
-        let lines = try #require(site.read("package.json"))
-            .replacingOccurrences(of: #""@dwk/indieauth": "1.0.0-beta.1""#, with: #""@dwk/indieauth": "file:../mine""#)
-            .components(separatedBy: "\n")
-        let package = lines.filter { line in
-            !StaticSiteWorker.publishPackages.contains { line.contains("\"\($0)\":") }
-        }
-        #expect(lines.count - package.count == StaticSiteWorker.publishPackages.count)
-        try PublishCheckoutTests.Fixture.write(package.joined(separator: "\n"), site.source, "package.json")
-
-        let report = await site.migrate()
-
-        #expect(report.workerBlocker == .packages(["@dwk/indieauth"]))
-        #expect(Set(report.dependencyOffers?.additions.map(\.name) ?? []) == StaticSiteWorker.publishPackages)
-    }
-
-    /// #2776: that site keeps its test tool too, and `html-validate` doesn't work with one that old.
-    @Test func aNewPackageMustFitTheOlderPackagesOfASiteThatKeepsItsCode() async throws {
-        let site = try OlderSite()
-        let current = try #require(site.read("package.json"))
-        let vitest = try #require(PackageJSONDependencies.extract(from: current)["vitest"])
-        let package = current
-            .replacingOccurrences(of: #""@dwk/indieauth": "1.0.0-beta.1""#, with: #""@dwk/indieauth": "file:../mine""#)
-            .replacingOccurrences(of: "\"vitest\": \"\(vitest)\"", with: #""vitest": "2.1.9""#)
-            .components(separatedBy: "\n").filter { !$0.contains("\"html-validate\":") }
-        try PublishCheckoutTests.Fixture.write(package.joined(separator: "\n"), site.source, "package.json")
-
-        let offers = try #require(await site.migrate().dependencyOffers)
-
-        #expect(offers.updates.isEmpty && offers.additions.isEmpty)
-        #expect(offers.heldAdditions.map(\.offer.name) == ["html-validate"])
-        #expect(offers.heldAdditions.first?.blockers.map(\.dependentName) == ["vitest"])
     }
 
     /// The commit that saves the owner's text can fail, for example while another app holds the
     /// repository. The text must then outlive the next open too.
     @Test func textThatCouldNotBeSavedIsNotReplacedUntilItIs() async throws {
-        let site = try OlderSite()
+        let site = try Site()
         let text = "// not in the history\n"
         try PublishCheckoutTests.Fixture.write(text, site.source, "worker/worker.ts")
 
@@ -294,44 +171,15 @@ import AnglesiteSiteModel
             .split(separator: "\n").count == 2)
     }
 
-    /// Another package of the site can hold an update back, and an app with no template of its own
-    /// can't compare: only the first is about the site.
-    @Test func theNoticeSaysWhyOnlyWhenItIsAboutTheSite() {
-        var report = ExistingSiteMigration.Report()
-        report.workerBlocker = .packages(["@dwk/micropub"])
-        #expect(SiteOpenUpdateNotice.build(migration: report)?.details == [
-            "Kept this site's server code as it is, because this site doesn't have the version that Anglesite needs of: @dwk/micropub.",
-        ])
-        report.workerBlocker = .packages([])
-        #expect(SiteOpenUpdateNotice.build(migration: report) == nil)
-    }
-
     @Test func aSiteWithoutTheWorkerGetsNone() async throws {
-        let site = try OlderSite()
-        try FileManager.default.removeItem(at: site.source.appendingPathComponent("worker/worker.ts"))
+        let site = try Site(["worker/worker.ts": nil, "utm-codes.json": nil, "forms.json": nil])
 
-        let report = await site.migrate()
+        _ = await site.migrate()
 
-        #expect(report.dependencyOffers?.updates.map(\.name) == ["@dwk/indieauth"])
         #expect(site.read("worker/worker.ts") == nil)
         #expect(site.read("worker/mcp-server.ts") == nil)
         #expect(site.read("utm-codes.json") == nil)
         #expect(site.read("forms.json") == nil)
-    }
-
-    /// The Worker imports the owner's lists. A list that is there is the owner's, so it stays.
-    @Test func aSiteGetsOnlyTheListsThatItDoesNotHave() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("data-files-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let campaigns = folder.appendingPathComponent("utm-codes.json")
-        try "[{}]\n".write(to: campaigns, atomically: true, encoding: .utf8)
-        var changed: [String] = []
-        try StaticSiteWorker.addDataFiles(sourceDirectory: folder, changed: &changed)
-        try StaticSiteWorker.addDataFiles(sourceDirectory: folder, changed: &changed)
-        #expect(changed == ["forms.json"])
-        #expect(try String(contentsOf: campaigns, encoding: .utf8) == "[{}]\n")
-        #expect(try String(contentsOf: folder.appendingPathComponent("forms.json"), encoding: .utf8) == "[]\n")
     }
 
     @Test(arguments: [
@@ -356,22 +204,22 @@ import AnglesiteSiteModel
     /// settings that the first open gives it already, because that open starts git many times, and
     /// on Windows that is slow enough to run other suites past their time limits. For the same
     /// reason each test gets a copy of one site.
-    private static func importedSite() throws -> OlderSite {
-        try OlderSite(copying: imported.get())
+    private static func importedSite() throws -> Site {
+        try Site(copying: imported.get())
     }
 
     private static let imported = Result {
-        try OlderSite([
+        try Site([
             "package.json": current("package.json").replacingOccurrences(
                 of: #"    "prebuild": .*\n"#, with: "", options: .regularExpression),
             "tsconfig.json": current("tsconfig.json"),
             "worker/tsconfig.json": "{}\n",
-            "worker/worker.ts": nil, "worker/workers-version.json": nil, "worker/subscribe-worker.js": nil,
+            "worker/worker.ts": nil, "worker/subscribe-worker.js": nil, "utm-codes.json": nil,
         ])
     }
 
     private static func add(
-        to site: OlderSite, replacing: [String] = ["worker/tsconfig.json"],
+        to site: Site, replacing: [String] = ["worker/tsconfig.json"],
         gitCommitBatch: (@Sendable (URL, [String], String) async -> String?)? = nil
     ) async throws {
         try await StaticSiteWorker.add(
@@ -381,7 +229,7 @@ import AnglesiteSiteModel
 
     @Test func anImportedSiteGetsTheWorkerWhenItsOwnerSaysSo() async throws {
         // A blog that comes from elsewhere, with a Worker of its own.
-        let site = try OlderSite([
+        let site = try Site([
             "package.json": """
                 {
                   "name": "blog",
@@ -395,9 +243,11 @@ import AnglesiteSiteModel
                 }
 
                 """,
+            "tsconfig.json": "{\n  \"extends\": \"astro/tsconfigs/strict\"\n}\n",
+            "forms.json": "[{}]\n",
             "worker/index.ts": "// the blog's own Worker\n",
             "worker/tsconfig.json": "{}\n",
-            "worker/worker.ts": nil, "worker/workers-version.json": nil, "worker/subscribe-worker.js": nil,
+            "worker/worker.ts": nil, "worker/subscribe-worker.js": nil, "utm-codes.json": nil,
         ])
         // The first open gives it the app's packages and scripts, and leaves its `worker/` alone.
         _ = await site.migrate()
@@ -418,6 +268,11 @@ import AnglesiteSiteModel
             of: "    \"build\"",
             with: "    \"prebuild\": \"npx tsx scripts/experiments-artifact.ts && npx tsx scripts/mcp-artifact.ts\",\n    \"build\""))
         #expect(site.read("worker/index.ts") == "// the blog's own Worker\n")
+        // The Worker imports both lists. The one that is there is the owner's.
+        #expect(site.read("utm-codes.json") == "[]\n")
+        #expect(site.read("forms.json") == "[{}]\n")
+        #expect(site.read(".gitignore")?.contains("\nworker/experiments.json\n") == true)
+        #expect(StaticSiteWorker.excludesWorker(try #require(site.read("tsconfig.json"))))
         #expect(try site.git(["show", "HEAD~1:worker/tsconfig.json"]) == "{}\n")
         // Everything is in one commit, because a publish builds only what is in the history (#2255).
         #expect(try site.git(["status", "--porcelain"]).isEmpty)
@@ -518,7 +373,7 @@ import AnglesiteSiteModel
     }
 
     @Test func aSiteWithAWorkerOrAnEmDashSiteNeedsNone() throws {
-        let site = try OlderSite()
+        let site = try Site()
         #expect(StaticSiteWorker.addition(sourceDirectory: site.source, templateDirectory: nil) == .notNeeded)
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("emdash-\(UUID().uuidString).anglesite")
         defer { try? FileManager.default.removeItem(at: url) }

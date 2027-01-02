@@ -39,10 +39,6 @@ The five slices below did this in December 2026.
 - A site so old that only its `wrangler.toml` holds the resource IDs loses them. The app then tries to
   make the resources, which fails on the name, and looks for the ones with that name in the account.
   It uses these.
-- When a site opens, the app takes `wrangler` and `@cloudflare/vitest-pool-workers` out of its
-  `package.json` (`RetiredPackages`), and the site gets the template's lockfile again. A package stays
-  when the owner changed its version, or when a script, a Wrangler config file or test settings of the
-  owner's use it.
 - A site with a Durable Object (ActivityPub, Solid pod, WebDAV) changes from `[[migrations]]` to
   `exports` at its first publish with `cf`. The change
   [moves no data](https://developers.cloudflare.com/durable-objects/reference/durable-objects-migrations/#migrate-from-the-legacy-migrations-flow),

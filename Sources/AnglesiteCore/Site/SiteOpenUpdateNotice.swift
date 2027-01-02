@@ -109,20 +109,8 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
                 : "\(count) files couldn't be updated and will be retried the next time this site opens.")
         }
 
-        // With no names, the app's own template couldn't be read: nothing about this site.
-        let workerBlocker = migration.workerBlocker == .packages([]) ? nil : migration.workerBlocker
-        if let workerBlocker {
-            let kept = "Kept this site's server code as it is, because "
-            switch workerBlocker {
-            case .packages(let names):
-                details.append(kept + "this site doesn't have the version that Anglesite needs of: \(names.joined(separator: ", ")).")
-            case .typeScriptSettings, .buildScript:
-                details.append(kept + "its build settings are its own.")
-            }
-        }
-
         let dependenciesApplied = (dependencyOffers?.updates.count ?? 0) + (dependencyOffers?.additions.count ?? 0)
-            + (dependencyOffers?.overrides.count ?? 0) + (dependencyOffers?.retired.count ?? 0)
+            + (dependencyOffers?.overrides.count ?? 0)
         if let offers = dependencyOffers {
             // An override often comes with the package it is for; name that package once.
             let updatedNames = Set(
@@ -130,10 +118,6 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
             ).sorted()
             if !updatedNames.isEmpty {
                 details.append("Updated the site's building blocks: " + updatedNames.joined(separator: ", ") + ".")
-            }
-            if !offers.retired.isEmpty {
-                details.append("Removed building blocks that Anglesite no longer uses: "
-                    + offers.retired.joined(separator: ", ") + ".")
             }
             for held in offers.heldUpdates {
                 details.append(DependencySyncCopy.heldCopy(for: held))
@@ -157,8 +141,7 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
         // when nothing was written.
         let heldOnly = !wroteSomething
             && (!(dependencyOffers?.heldUpdates.isEmpty ?? true) || !(dependencyOffers?.heldAdditions.isEmpty ?? true)
-                || !migration.releasedPaths.isEmpty
-                || workerBlocker != nil)
+                || !migration.releasedPaths.isEmpty)
         guard wroteSomething || heldOnly || !migration.failedPaths.isEmpty else { return nil }
 
         let message: String
