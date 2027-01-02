@@ -477,48 +477,47 @@ do this — edit `project.yml` and regenerate). Run
 
 ## `localization-catalog` — String Catalog checks (ubuntu-latest)
 
-**What it runs:** `scripts/check-localization-catalog.sh` (a static
-heuristic scan for `Text`/`Button`/`Label`/`String(localized:)` call sites
-with no matching catalog key, plus — since
-[#1963](https://github.com/Anglesite/Anglesite/issues/1963) — an
-owner-vocabulary lint over the catalog's keys, and a check that no
-catalog of the repo has a key two times), its fixture tests in
-`scripts/check-localization-catalog.test.sh`, and
-`scripts/check-xcstrings-newline.sh`.
+**What it runs:** `scripts/check-localization-catalog.sh`, its fixture tests
+in `scripts/check-localization-catalog.test.sh`, and
+`scripts/check-xcstrings-newline.sh`. The first one reads the user-facing texts
+in the code (`Text`/`Button`/`.help`/`String(localized:)` and similar call
+sites) and:
 
-**Why a static heuristic, and not the real Xcode merge:**
-`SWIFT_EMIT_LOC_STRINGS`'s String Catalog merge only happens inside the
-**interactive Xcode IDE** — a CLI-only `xcodebuild build` (the only option
-in CI or any headless/agent workflow) emits `.stringsdata` per file but
-never merges it into `Localizable.xcstrings`. This lane is a substitute
-that needs no Xcode at all, so it runs on `ubuntu-latest`. See
-[#811](https://github.com/Anglesite/Anglesite/issues/811).
+- lints them for owner vocabulary
+  ([#1963](https://github.com/Anglesite/Anglesite/issues/1963)),
+- flags an error property that gets a bare string,
+- checks that no catalog of the repo has a key two times, and
+- on a pull request, runs `scripts/check-catalog-edits.py`, which compares the
+  `Localizable.xcstrings` files with the base branch.
 
-**What a red usually means:** you added/changed user-visible text without
-running the local `.xcstrings` sync recipe (`CONTRIBUTING.md` ▸ Development
-setup, "Commit String Catalog updates") and committing the result, or
-two changes added the same key and git merged both (keep one), or the
-committed catalog's trailing newline got stripped by an interactive Xcode
-save outside the pre-commit hook (`scripts/check-xcstrings-newline.sh`
-catches this — see [#970](https://github.com/Anglesite/Anglesite/issues/970)
-for a past bypass). This heuristic doesn't type-check call sites, so it can
-still miss some extraction vectors Xcode itself would catch — a clean run
-here is necessary, not sufficient.
+It needs no Xcode, so it runs on `ubuntu-latest`. It doesn't type-check call
+sites, so a clean run here is necessary, not sufficient.
 
-**"key(s) use git/npm/wrangler/MCP/file-layout vocabulary":** a catalog key
-names git, commits, pushes, branches, SHAs, packfiles/bundles, npm, semver,
+**"changes more than translations":** the pull request adds, removes or moves
+texts in a String Catalog. Nobody does that by hand
+(`CONTRIBUTING.md` ▸ "Leave the String Catalogs alone"): merge `main`, then put
+the files back with the command in the message. An Xcode build is the usual
+cause. A text that isn't in the catalog yet is not an error, and the app shows
+it as it is in the code.
+
+**Other reds:** two changes added the same key and git merged both (keep one),
+or an interactive Xcode save stripped the catalog's trailing newline
+(`scripts/check-xcstrings-newline.sh`, see
+[#970](https://github.com/Anglesite/Anglesite/issues/970)).
+
+**"text(s) use git/npm/wrangler/MCP/file-layout vocabulary":** a text names git, commits, pushes, branches, SHAs, packfiles/bundles, npm, semver,
 `package.json`, wrangler, MCP, "dev server", Astro, a `.git`/`.json`/`.toml`
 file, `Source/`/`Config/`, or an exit code — vocabulary decision D1
 ([`docs/specs/2026-09-08-product-direction-review-decisions.md`](specs/2026-09-08-product-direction-review-decisions.md))
 keeps off the owner-facing surface. Rewrite the string in terms of what
 happened to the owner's *site* and keep the technical reason under a
 "Details" disclosure (`FailureDetailsView`) or route it to the Debug pane
-via `LogCenter`. Keys whose only call sites are `DebugPaneView*.swift` are
-exempt automatically; a genuinely developer-only string elsewhere (the
+via `LogCenter`. `DebugPaneView*.swift` is exempt automatically; a genuinely developer-only string elsewhere (the
 Advanced settings' MCP ports, say) goes in
 `scripts/lib/owner-vocabulary-allowlist.txt` with a comment saying why. A
 `warning:` about stale allowlist entries never fails the lane — prune them
-when you see it.
+when you see it. Nor does a `warning:` about a catalog key with such a word that
+the script can't find in the code: rewrite that text in the code.
 
 ## `test-userdefaults-suite-lint` — no direct `UserDefaults(suiteName:)` literals (ubuntu-latest)
 
@@ -832,7 +831,9 @@ One Apple-silicon Mac, registered to this repository with the label
   carry the virtualization entitlement, so they run only through
   `scripts/run-container-probe.sh`. It never
   blocks a PR; a failure opens or updates the issue titled "CI: macOS
-  self-hosted nightly failing (Xcode 27 + container suites)".
+  self-hosted nightly failing (Xcode 27 + container suites)". Then it builds the
+  iPhone app too, and collects the texts of both apps: see
+  ["The pull request with the app's texts"](#the-pull-request-with-the-apps-texts).
 - **Any of `ci.yml`'s four macOS jobs that the `SELFHOSTED_MAC_JOBS`
   repository variable names**, for pushes to `main`, for pull requests
   from branches in this repository, Dependabot's included, and for the runs
@@ -999,6 +1000,38 @@ not counted.
 
 To see what it would do without a change, run it by hand with "Only say what it
 would do" (Actions ▸ Dependabot nightly ▸ Run workflow).
+
+## The pull request with the app's texts
+
+Feature pull requests don't change the `Localizable.xcstrings` files
+(`CONTRIBUTING.md` ▸ "Leave the String Catalogs alone"). The Mac nightly
+(`.github/workflows/macos-selfhosted-nightly.yml`) does that, in two steps:
+
+1. **On the Mac,** `scripts/sync-string-catalogs.sh` gives the `.stringsdata`
+   files of the two complete builds to Apple's `xcstringstool sync`. New texts go
+   in. A text that is no longer in the code goes out, or is marked as stale when
+   it has translations. The translations stay.
+2. **On a GitHub runner,** `scripts/open-string-catalog-pr.py` commits the two
+   files to the branch `automation/string-catalogs`, opens a pull request, starts
+   CI, and merges when CI passes. Each night uses the same branch, so there is
+   never more than one.
+
+**To hold it:** add the label "🚫 Blocked", or make it a draft.
+
+**No pull request came:** the log of "Pull request with the app's new texts" says
+why. All texts can be there already. Or a catalog changed on `main` after the
+build, and then the next night has both. Or a build failed: then the nightly's
+issue is open. "GitHub Actions is not permitted to create or approve pull
+requests" means that Settings ▸ Actions ▸ General ▸ "Allow GitHub Actions to
+create and approve pull requests" is off.
+
+**CI failed on it:** the pull request stays open, and the next night replaces its
+commit. A `warning:` about owner vocabulary in the `localization-catalog` lane
+never fails it: rewrite that text in the code.
+
+**The checks say "Expected" or wait for approval:** GitHub holds back the runs of
+a branch that a workflow pushed. The job starts CI itself and reports the result
+as a commit status, as [Dependabot nightly](#dependabot-nightly) does.
 
 ## Cache-key troubleshooting (all lanes)
 
