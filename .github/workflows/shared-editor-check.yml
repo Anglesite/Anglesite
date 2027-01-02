@@ -3,14 +3,14 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: temporary-keys-1798854471.5029206
+  group: temporary-keys-1798854729.881242
   cancel-in-progress: true
 env:
   SWIFT_VERSION: 6.4.4
   ANGLESITE_WINDOWS_SHELL: '1'
 jobs:
   windows-window:
-    name: Windows (app, ${{ matrix.arch }})
+    name: Try ${{ matrix.nr }}
     strategy:
       fail-fast: false
       matrix:
@@ -18,6 +18,35 @@ jobs:
         - arch: x64
           os: windows-2025
           platform: windows10
+          nr: 1
+        - arch: x64
+          os: windows-2025
+          platform: windows10
+          nr: 2
+        - arch: x64
+          os: windows-2025
+          platform: windows10
+          nr: 3
+        - arch: x64
+          os: windows-2025
+          platform: windows10
+          nr: 4
+        - arch: x64
+          os: windows-2025
+          platform: windows10
+          nr: 5
+        - arch: x64
+          os: windows-2025
+          platform: windows10
+          nr: 6
+        - arch: x64
+          os: windows-2025
+          platform: windows10
+          nr: 7
+        - arch: x64
+          os: windows-2025
+          platform: windows10
+          nr: 8
     runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     defaults:
@@ -40,19 +69,20 @@ jobs:
         .build/program/install-runtime.ps1
         packaging/windows/make-test-site.ps1 -Output "$env:RUNNER_TEMP\Garden.anglesite" -Name "Garden Club"
     - name: Try edit
-      timeout-minutes: 8
+      timeout-minutes: 9
       continue-on-error: true
       run: |
         $site = "$env:RUNNER_TEMP\Garden.anglesite"
         $watch = @'
-        Start-Sleep 210
-        "WATCH still there after 210 s $(Get-Date -Format HH:mm:ss)" | Out-File C:\watch.txt
+        Start-Sleep 270
+        "WATCH still there after 270 s $(Get-Date -Format HH:mm:ss)" | Out-File C:\watch.txt
         $p = Get-Process anglesite-windows -ErrorAction SilentlyContinue
+        Get-Process | Where-Object { $_.ProcessName -match 'wsl|vm|anglesite|webview' } | Format-Table Id, ProcessName, CPU, Responding, StartTime | Out-File -Append C:\watch.txt
         $p | Format-List Id, Responding, CPU, MainWindowTitle | Out-File -Append C:\watch.txt
         $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe'
         "cdb $(Test-Path $cdb)" | Out-File -Append C:\watch.txt
-        if ($p -and (Test-Path $cdb)) { & $cdb -pv -p $p.Id -c '~0k 80; qd' 2>&1 | Select-Object -Last 90 | Out-File -Append C:\watch.txt }
-        Get-Content "$env:TEMP\anglesite-window.log" -Tail 25 | Out-File -Append C:\watch.txt
+        if ($p -and (Test-Path $cdb)) { & $cdb -pv -p $p.Id -c '~*k 40; qd' 2>&1 | Select-Object -Last 700 | Out-File -Append C:\watch.txt }
+        Get-Content "$env:TEMP\anglesite-window.log" -Tail 60 | Out-File -Append C:\watch.txt
         taskkill /T /F /IM anglesite-windows.exe | Out-File -Append C:\watch.txt
         Start-Sleep 60
         taskkill /F /IM pwsh.exe
@@ -173,18 +203,9 @@ jobs:
 
         Stop-Process $w.Id -ErrorAction SilentlyContinue
         if (Test-Path C:\watch.txt) { Get-Content C:\watch.txt | ForEach-Object { "X| $_" } }
-    - name: Print the pictures
+    - name: Print the watch
       if: always()
-      run: |
-        Add-Type -AssemblyName System.Drawing
-        foreach ($f in Get-ChildItem $env:RUNNER_TEMP\*.png) {
-          $p = [Drawing.Image]::FromFile($f.FullName); $j = "$($f.FullName).jpg"
-          $c = [Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
-          $e = [Drawing.Imaging.EncoderParameters]::new(1); $e.Param[0] = [Drawing.Imaging.EncoderParameter]::new([Drawing.Imaging.Encoder]::Quality, [long]60)
-          $p.Save($j, $c, $e)
-          $t = [Convert]::ToBase64String([IO.File]::ReadAllBytes($j))
-          for ($i = 0; $i -lt $t.Length; $i += 4000) { "P|$($f.BaseName)|" + $t.Substring($i, [Math]::Min(4000, $t.Length - $i)) }
-        }
+      run: if (Test-Path C:\watch.txt) { Get-Content C:\watch.txt | ForEach-Object { "Y| $_" } }
 'on':
   push:
     branches:
