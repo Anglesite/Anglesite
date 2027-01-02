@@ -36,7 +36,7 @@ struct ImportWebsiteModelTests {
             },
             // The other website has no page that is switched off.
             publicPaths: { $0 == other ? ["/about", "/old-prices"] : publicPaths },
-            importFiles: { _, question in
+            importFiles: { _, question, _ in
                 answer.choice = try await question(exports)
                 return nil
             })
@@ -75,7 +75,7 @@ struct ImportWebsiteModelTests {
             let page = SwitchedOffPage(id: "old.example/old-prices", title: "Old prices")
             #expect(try await waitForPages(model) == [page])
             if wanted { model.wantedPages = [page.id] }
-            model.answerPages(goOn: true)
+            model.answer(goOn: true)
             _ = try await task.value
             #expect(answer.choice?.leavingOut == (wanted ? [] : [page]))
             #expect(answer.choice?.isUnknown == false)
@@ -89,7 +89,7 @@ struct ImportWebsiteModelTests {
         model.haveFile()
         let task = Task { try await model.importSite(from: Self.files) }
         #expect(try await waitForPages(model).count == 1)
-        model.answerPages(goOn: false)
+        model.answer(goOn: false)
         #expect(try await task.value == nil)
         #expect(model.step == .file && answer.choice == nil)
     }
@@ -120,7 +120,7 @@ struct ImportWebsiteModelTests {
         #expect(model.website == other)
         let task = Task { try await model.importSite(from: Self.files) }
         #expect(try await waitForPages(model).count == 1)
-        model.answerPages(goOn: false)
+        model.answer(goOn: false)
         _ = try await task.value
 
         // Its own one doesn't answer, or has a new website by now.
@@ -146,7 +146,7 @@ struct ImportWebsiteModelTests {
                 return await Task.detached { for await site in answers { return site }; return website }.value
             },
             publicPaths: { _ in ["/about"] },
-            importFiles: { _, question in
+            importFiles: { _, question, _ in
                 _ = try await question(exports)
                 return nil
             })
@@ -162,6 +162,38 @@ struct ImportWebsiteModelTests {
         #expect(pages.count == 1 && model.step == .pages(pages) && model.website == nil)
         model.close()
         #expect(try await task.value == nil)
+    }
+
+    private static let review = SiteActions.ImportReview(
+        siteName: "Pots",
+        outline: ImportOutline(exports: [], content: ResolvedContent(items: [], homepage: nil, skippedURLs: [], problems: []), hasMenu: false, now: Date()),
+        catalog: ThemeCatalog(themes: []), themes: [], themeID: "astropaper", templateURL: URL(fileURLWithPath: "/tmp"))
+
+    @Test("the summary and the themes come before the import, and the chosen theme goes into it")
+    func review() async throws {
+        for goesOn in [true, false] {
+            var chosen: ThemeChoice?
+            let model = ImportWebsiteModel(
+                importFiles: { _, _, review in
+                    chosen = try await review(Self.review)
+                    return nil
+                }, makeThemeSearch: { _ in ThemeSearch() })
+            model.haveFile()
+            let task = Task { try await model.importSite(from: Self.files) }
+            try await waitUntil("the summary") { model.step == .summary }
+            #expect(model.review?.siteName == "Pots" && model.canClose)
+            #expect(model.themeChoice == ThemeChoice(id: "astropaper"))
+            model.showLooks()
+            #expect(model.step == .look)
+            model.themeChoice = ThemeChoice(id: "neon")
+            model.showSummary()
+            #expect(model.step == .summary)
+            model.showLooks()
+            model.answer(goOn: goesOn)
+            _ = try await task.value
+            #expect(chosen == (goesOn ? ThemeChoice(id: "neon") : nil))
+            #expect(model.step == .file && model.review == nil)
+        }
     }
 
     @Test("each host that has a file has steps")

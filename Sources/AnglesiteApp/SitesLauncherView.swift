@@ -619,10 +619,7 @@ struct SitesLauncherView: View {
         guard let context = await SiteActions.resolveScaffoldingContext(onFailure: { loadError = $0 }) else { return }
         sitesRootScopedURL = context.sitesRootAccess
         let kinds = await SiteActions.siteKinds(templateURL: context.templateURL)
-        let themeSearch = ThemeSearch.onThisMac(
-            catalog: context.catalog, siteID: "new-site", siteDirectory: context.templateURL,
-            copyLogo: ThemeLogoFile.copy(of:),
-            log: { await LogCenter.shared.append(source: "themes", level: .warn, text: $0) })
+        let themeSearch = SiteActions.themeSearch(catalog: context.catalog, templateURL: context.templateURL)
         let model = NewSiteWizardModel(
             catalog: context.catalog, kindCatalog: kinds?.catalog, kindsWithPages: kinds?.withPages ?? [],
             makeKindFinder: { offered in

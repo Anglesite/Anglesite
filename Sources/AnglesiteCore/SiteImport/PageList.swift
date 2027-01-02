@@ -76,6 +76,11 @@ public struct PageList: Codable, Sendable, Equatable {
     public var next: URL? { pages.indices.contains(openedCount) ? URL(string: pages[openedCount]) : nil }
     public var waitingCount: Int { pages.count - openedCount }
 
+    /// What tells `page` from the other pages of the site, or `nil` when it is on another one.
+    func key(of page: URL) -> String? {
+        WebAddress(home.absoluteString).flatMap { key(page.absoluteString, on: $0) }
+    }
+
     // MARK: Adding addresses
 
     /// Adds the addresses that are pages of this website and that aren't in the list yet.
