@@ -91,30 +91,40 @@ export function textLength(element: Element): number {
 
 /** Gives each link and picture its complete address, and each picture the one that is large enough. */
 function completeAddresses(page: Document, base: string): void {
-  const complete = (address: string) => {
+  const complete = (address: string, kinds: string[]) => {
     try {
-      return new URL(address, base).href;
+      const url = new URL(address, base);
+      return kinds.includes(url.protocol) ? url.href : null;
     } catch {
-      return address;
+      return null;
     }
   };
-  for (const link of page.querySelectorAll("a[href]")) link.setAttribute("href", complete(link.getAttribute("href")!));
+  const web = ["http:", "https:"];
+  for (const link of page.querySelectorAll("a[href]")) {
+    const address = complete(link.getAttribute("href")!, [...web, "mailto:", "tel:", "sms:"]);
+    // A link that runs a script does nothing in the new site.
+    if (address) link.setAttribute("href", address);
+    else link.removeAttribute("href");
+  }
   for (const frame of page.querySelectorAll("iframe[src]")) {
-    if (frame.getAttribute("src")) frame.setAttribute("src", complete(frame.getAttribute("src")!));
+    const address = complete(frame.getAttribute("src") || "about:blank", web);
+    if (address) frame.setAttribute("src", address);
+    else frame.removeAttribute("src");
   }
   for (const image of page.querySelectorAll("img")) {
-    const address = pictureAddress(image);
+    const address = complete(pictureAddress(image) || "data:", web);
     image.removeAttribute("srcset");
     image.removeAttribute("data-src");
-    if (address && !/^data:/i.test(address)) image.setAttribute("src", complete(address));
+    if (address) image.setAttribute("src", address);
     else image.remove();
   }
   // A picture behind the text of a part.
   for (const part of page.querySelectorAll<HTMLElement>('[style*="background"]')) {
-    const address = /background(?:-image)?\s*:[^;]*url\(\s*(["']?)(.*?)\1\s*\)/i.exec(part.getAttribute("style") ?? "")?.[2];
-    if (!address || /^data:/i.test(address) || part.querySelector("img")) continue;
+    const found = /background(?:-image)?\s*:[^;]*url\(\s*(["']?)(.*?)\1\s*\)/i.exec(part.getAttribute("style") ?? "")?.[2];
+    const address = found ? complete(found, web) : null;
+    if (!address || part.querySelector("img")) continue;
     const image = page.createElement("img");
-    image.setAttribute("src", complete(address));
+    image.setAttribute("src", address);
     image.setAttribute("alt", part.getAttribute("aria-label") ?? "");
     part.prepend(image);
   }

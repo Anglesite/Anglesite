@@ -44,6 +44,14 @@ describe("the content of a live page", () => {
     expect(extraction.markdown).toBe("We have cups.");
   });
 
+  it("takes only addresses that open something on the web", () => {
+    const { extraction } = capture(`<html><body><main><p>We have cups. <a href="javascript:show()">More</a> <a href="mailto:ana@old.example">Write</a>
+      <img src="javascript:x" alt="A"><img src="" alt="B"><img src="/cup.jpg" alt="Cup"></p><iframe src="data:text/html,x"></iframe></main></body></html>`);
+    expect(extraction.markdown).toContain("More [Write](mailto:ana@old.example)");
+    expect(extraction.images).toEqual(["https://old.example/cup.jpg"]);
+    expect(extraction.markdown).not.toMatch(/javascript|data:|about\/\)/);
+  });
+
   it("keeps closed sections, and leaves out hidden copies of what the page shows", () => {
     const { extraction } = capture(`<html><head><style>.closed, .phone { display: none }</style></head><body><main><p>We are open all week, also in winter.</p>
       <div class="phone"><p>We are open all week, also in winter.</p></div><div class="tab closed"><p>Parking is free.</p></div><div class="tab closed"><p>Open</p></div>
