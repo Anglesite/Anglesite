@@ -134,6 +134,12 @@ class PullRequestTests(unittest.TestCase):
         self.run_job(hub)
         self.assertEqual(hub.paths()[0], "pulls/7")
 
+    def test_a_refused_pull_request_says_where_the_texts_are(self):
+        write(self.out, MAC, catalog(Hello=GERMAN, New={}))
+        hub = FakeGitHub()
+        hub.api = unittest.mock.Mock(side_effect=[[], job.github.APIError("GitHub Actions is not permitted.")])
+        self.assertIn("The texts are on the branch automation/string-catalogs", self.run_job(hub))
+
     def test_a_failed_ci_run_is_not_merged(self):
         write(self.out, MAC, catalog(Hello=GERMAN, New={}))
         hub = FakeGitHub(conclusion="failure")

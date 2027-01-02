@@ -135,7 +135,11 @@ def main(repo, folder):
         "-m", "Collected by .github/workflows/macos-selfhosted-nightly.yml from a full build of both apps.")
     git("push", "--quiet", "--force", "origin", BRANCH)
     head = git("rev-parse", "HEAD")
-    pr = update_pull_request(repo, pull_request_text(changes, built))
+    try:
+        pr = update_pull_request(repo, pull_request_text(changes, built))
+    except github.APIError as error:
+        sys.exit(f"::error::The texts are on the branch {BRANCH}, but there is no pull request: {error} "
+                 "See docs/ci-troubleshooting.md, \"The pull request with the app's texts\".")
     print(f"{pr['html_url']}: {count} new texts")
 
     github.api(f"repos/{repo}/actions/workflows/ci.yml/dispatches", "-f", f"ref={BRANCH}")
