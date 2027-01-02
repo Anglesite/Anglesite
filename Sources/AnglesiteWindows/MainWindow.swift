@@ -121,7 +121,7 @@ final class MainWindow {
         }
         preview.pageChanged = { [weak self] in self?.pageChanged() }
         for area in [list.view, preview.view, status.view, settings.view] as [UIElement] {
-            area.gotFocus.addHandler { [weak self] _, _ in ui { self?.focusedArea = area; self?.app.log("TMP focus in \(type(of: area))") } }
+            area.gotFocus.addHandler { [weak self] _, _ in ui { self?.focusedArea = area } }
         }
         placeList()
         showNoSite()
@@ -755,8 +755,7 @@ final class MainWindow {
         let current = areas.firstIndex { $0 == focusedArea } ?? -1
         let next = areas[(current + 1) % areas.count]
         let target = (try? FocusManager.findFirstFocusableElement(next)) as? UIElement ?? next
-        let did = try? target.focus(.keyboard)
-        app.log("TMP area \(current) of \(areas.count), ready \(state.isReady), to \(type(of: target)) \(String(describing: did))")
+        _ = try? target.focus(.keyboard)
     }
 
     private func chooseSite() async {

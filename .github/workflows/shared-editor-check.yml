@@ -222,7 +222,7 @@ jobs:
             Save-Picture "$env:RUNNER_TEMP\23-published.png"
 
             # The safety check stops an address that visitors shouldn't see.
-            Focus-Item 'About'
+            Press-Keys '{F6}' # from the page to the list
             Press-Keys '{F6}'
             Press-Keys '{DOWN}{DOWN}'
             Press-Keys '{ENTER}'
