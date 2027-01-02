@@ -6,15 +6,18 @@
 # did, most of them conflicted with each other (CONTRIBUTING.md, "Leave the String Catalogs alone").
 # So this script doesn't ask for a text to be in the catalog. It reads the texts in the code.
 #
-# This is a static, heuristic check (not a real extraction): it scans Sources/AnglesiteApp for
-# common SwiftUI call sites whose first positional argument is a LocalizedStringKey-typed string
-# literal (see CALL_NAMES and MODIFIER_NAMES below) plus explicit String(localized:),
-# LocalizedStringKey(...) and LocalizedStringResource calls. It does NOT type-check call sites (so a
-# same-named local type/function would false-positive) and does NOT catch every extraction vector
-# Xcode recognizes (e.g. a custom view whose init parameter happens to be typed
-# LocalizedStringKey). It also only recognizes standard double-quoted literals, not multi-line
-# (`"""..."""`) or raw (`#"..."#`) ones. Treat a pass here as necessary, not sufficient. What it
-# can't see in the code, it sees in the catalog later, and then it prints a warning (see "First").
+# This is a static, heuristic check (not a real extraction). It scans Sources/AnglesiteApp for:
+# - common SwiftUI call sites whose first argument is a LocalizedStringKey (CALL_NAMES and
+#   MODIFIER_NAMES below), String(localized:), AttributedString(localized:), LocalizedStringKey(...)
+#   and LocalizedStringResource(...);
+# - the app's own views, functions, argument labels and properties with such a type, which it finds by
+#   their declarations.
+# It reads both branches of a ternary there. It does NOT type-check, so a function with the same name
+# and another type is scanned too, and it does NOT catch every extraction vector Xcode recognizes. On
+# Jan 1, 2027 it saw about 4,130 of the 4,280 texts in the catalog, which also has some that no code uses
+# any more. It only recognizes standard double-quoted literals, not multi-line (`"""..."""`) or raw
+# (`#"..."#`) ones. Treat a pass here as necessary, not sufficient. What it can't see in the code, it
+# sees in the catalog later, and then it prints a warning (see "First").
 #
 # First, it lints the texts for owner-surface vocabulary the product direction forbids
 # (#1963, decision D1 in docs/specs/2026-09-08-product-direction-review-decisions.md): git,
@@ -61,6 +64,7 @@ python3 "$script_dir/check-catalog-edits.py" || status=1
 
 python3 - "$sources_root" "$catalog" "$allowlist" <<'PY' || status=1
 import json
+import os
 import re
 import subprocess
 import sys
@@ -107,6 +111,8 @@ CALL_NAMES = [
     "Menu", "Section", "Picker", "GroupBox", "ContentUnavailableView",
     "Link", "LabeledContent", "DisclosureGroup", "ProgressView", "DatePicker", "Stepper",
     "ColorPicker", "CommandMenu", "Window", "WindowGroup",
+    # App Intents: the sentence of an action in Shortcuts, and its description.
+    "Summary", "IntentDescription",
     # The app's own status message view (#2294); its literal init takes a LocalizedStringKey.
     "StatusLabel",
 ]
@@ -115,16 +121,9 @@ MODIFIER_NAMES = [
     "accessibilityLabel", "accessibilityHint", "accessibilityValue", "help", "alert",
     "confirmationDialog", "navigationTitle", "navigationSubtitle",
 ]
-# These only match up to and including the opening quote - the scanner below (which
-# understands nested string literals inside `\(...)` interpolations, e.g.
-# `\(x.joined(separator: ", "))`) finds the true end of the literal.
-TEXT_PATTERNS = [
-    re.compile(r'\b(?:' + "|".join(CALL_NAMES) + r')\(\s*"'),
-    re.compile(r'\.(?:' + "|".join(MODIFIER_NAMES) + r')\(\s*"'),
-    re.compile(r'\bString\(\s*localized:\s*"'),
-    re.compile(r'\bLocalizedStringKey\(\s*"'),
-    re.compile(r'\bLocalizedStringResource(?:\(\s*|\s*=\s*)"'),
-]
+# The types of a parameter or a property that takes a text. The app's own views and helpers that have
+# one are found by it: see `own_names` below.
+TEXT_TYPE = r"(?:LocalizedStringKey|LocalizedStringResource|String\.LocalizationValue)\b"
 
 # Model-layer error/status properties assigned a bare string literal instead of
 # String(localized: "...") are invisible to every pattern above (they're not one of the
@@ -235,6 +234,100 @@ def scan_interpolation(text, start):
     return text[start:i], i
 
 
+def own_names(texts):
+    """(functions and views, argument labels) of the app's own code that take a text."""
+    calls, labels = set(), set()
+    for text in texts:
+        for m in re.finditer(r"\b(?:func\s+(\w+)[^(\n]*|init)\(\s*_\s+\w+:\s*" + TEXT_TYPE, text):
+            owner = m.group(1)
+            if owner is None:  # an initializer is called by the name of its type
+                types = re.findall(r"^\s*(?:\w+\s+)*(?:struct|class|extension)\s+(\w+)", text[:m.start()], re.M)
+                owner = types[-1] if types else None
+            if owner:
+                calls.add(owner)
+        labels |= set(re.findall(r"(?:[(,]|\blet|\bvar)\s*(\w+)(?:\s+\w+)?:\s*" + TEXT_TYPE, text)) - {"_"}
+    return calls, labels
+
+
+def value_literals(text, start, ends_with_line=False):
+    """The literals that the expression at text[start] can be: itself, or a branch of `a ? b : c`.
+
+    Yields the index after each opening quote. Stops at the `,`, `)` or `}` that ends the expression,
+    or, for an assignment, at the end of a line that doesn't go on with `?` or `:` in the next one.
+    """
+    depth, in_ternary, is_value, i, n = 0, False, True, start, len(text)
+    while i < n:
+        c = text[i]
+        if c == '"':
+            if depth == 0 and is_value:
+                yield i + 1
+            _tokens, end = scan_literal(text, i + 1)
+            i, is_value = end + 1, False
+            continue
+        if c == "/" and text[i:i + 2] == "//":
+            i = text.find("\n", i) if "\n" in text[i:] else n
+            continue
+        if c in "([{":
+            depth += 1
+        elif c in ")]}":
+            depth -= 1
+            if depth < 0:
+                return
+        elif depth == 0 and c == ",":
+            return
+        elif depth == 0 and c == "?":
+            if text[i + 1:i + 2] in ("?", "."):  # `a ?? b` and `a?.b`
+                i, is_value = i + 2, False
+                continue
+            in_ternary = is_value = True
+            i += 1
+            continue
+        elif depth == 0 and c == ":" and in_ternary:
+            is_value = True
+            i += 1
+            continue
+        elif c == "\n" and depth == 0 and ends_with_line and text[i:].lstrip()[:1] not in ("?", ":"):
+            return
+        if not c.isspace():
+            is_value = False
+        i += 1
+
+
+def body_literals(text, start):
+    """The literals that a `{ … }` returns, when text[start] is the character after its `{`."""
+    depth, i, n = 1, start, len(text)
+    while i < n and depth:
+        c = text[i]
+        if c == '"':
+            if re.search(r"(?:[{?:]|\breturn|\bin)\s*$", text[max(0, i - 200):i]):
+                yield i + 1
+            _tokens, end = scan_literal(text, i + 1)
+            i = end + 1
+            continue
+        if c == "/" and text[i:i + 2] == "//":
+            i = text.find("\n", i) if "\n" in text[i:] else n
+            continue
+        depth += {"{": 1, "}": -1}.get(c, 0)
+        i += 1
+
+
+def text_literals(text, calls, labels):
+    """The index after the opening quote of each literal in `text` that the app shows, in order."""
+    found = set()
+    for pattern in (
+        r"\b(?:" + "|".join(CALL_NAMES + sorted(calls)) + r")\(\s*",
+        r"\.(?:" + "|".join(MODIFIER_NAMES) + r")\(\s*",
+        r"\b(?:Attributed)?String\(\s*localized:\s*",
+        r"\bLocalizedString(?:Key|Resource)\(\s*",
+        r"\b(?:" + "|".join(sorted(labels) or ["(?!)"]) + r"):\s*",
+    ):
+        for m in re.finditer(pattern, text):
+            found.update(value_literals(text, m.end()))
+    for m in re.finditer(r"(?::|->)\s*" + TEXT_TYPE + r"\??\s*(=(?!=)\s*|\{)", text):
+        found.update(body_literals(text, m.end()) if m.group(1) == "{" else value_literals(text, m.end(), True))
+    return sorted(found)
+
+
 def render(tokens):
     """Best-effort human-readable reconstruction of a token list, for error messages."""
     return "".join(val if kind == "text" else f"\\({val})" for kind, val in tokens)
@@ -268,24 +361,23 @@ bare_assignments = []
 # needs no second message.
 seen = []
 in_code = set()  # the allowlist entries that the code still has
-for path in sorted(sources_root.rglob("*.swift")):
-    is_debug_pane_file = path.match(DEBUG_PANE_GLOB)
-    text = path.read_text(encoding="utf-8")
-    for pattern in TEXT_PATTERNS:
-        for m in pattern.finditer(text):
-            tokens, _end = scan_literal(text, m.end())
-            # Each part by itself: a word can't go across an interpolation, and the code inside one
-            # is not shown to the owner.
-            word = next((hit for kind, val in tokens if kind == "text" and (hit := OWNER_VOCABULARY.search(val))), None)
-            if word is None:
-                continue
-            key = key_pattern(tokens)
-            seen.append(key)
-            reviewed = {entry for entry in allowlisted if key.fullmatch(entry)}
-            in_code |= reviewed
-            if not reviewed and not is_debug_pane_file:
-                line = text.count("\n", 0, m.start()) + 1
-                vocabulary_hits.append((str(path), line, word.group(0), render(tokens)))
+sources = {path: path.read_text(encoding="utf-8") for path in sorted(sources_root.rglob("*.swift"))}
+own_calls, own_labels = own_names(sources.values())
+for path, text in sources.items():
+    for start in text_literals(text, own_calls, own_labels):
+        tokens, _end = scan_literal(text, start)
+        # Each part by itself: a word can't go across an interpolation, and the code inside one
+        # is not shown to the owner.
+        word = next((hit for kind, val in tokens if kind == "text" and (hit := OWNER_VOCABULARY.search(val))), None)
+        if word is None:
+            continue
+        key = key_pattern(tokens)
+        seen.append(key)
+        reviewed = {entry for entry in allowlisted if key.fullmatch(entry)}
+        in_code |= reviewed
+        if not reviewed and not path.match(DEBUG_PANE_GLOB):
+            line = text.count("\n", 0, start) + 1
+            vocabulary_hits.append((str(path), line, word.group(0), render(tokens)))
     for m in BARE_ERROR_ASSIGN_PATTERN.finditer(text):
         tokens, _end = scan_literal(text, m.end())
         if is_empty(tokens):
@@ -344,13 +436,17 @@ if vocabulary_hits:
     )
 
 if unseen_keys:
-    print(
-        f"warning: {len(unseen_keys)} {catalog_path} key(s) use the same vocabulary, in code that this "
+    lines = [
+        f"{len(unseen_keys)} {catalog_path} key(s) use the same vocabulary, in code that this "
         "script can't read as a text. Rewrite the text in the code:",
-        file=sys.stderr,
-    )
-    for key, word in unseen_keys:
-        print(f"  {word!r} in {json.dumps(key, ensure_ascii=False)}", file=sys.stderr)
+        *(f"  {word!r} in {json.dumps(key, ensure_ascii=False)}" for key, word in unseen_keys),
+    ]
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        # An annotation shows on the run's page and on the pull request. The log of a green job
+        # does not. %0A is a new line there, and a `%` of a text needs its own code.
+        print("::warning title=Owner vocabulary::" + "%0A".join(line.replace("%", "%25") for line in lines))
+    else:
+        print("warning: " + "\n".join(lines), file=sys.stderr)
 
 if stale_allowlist:
     print(
