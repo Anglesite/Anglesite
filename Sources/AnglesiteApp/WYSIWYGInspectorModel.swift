@@ -26,8 +26,6 @@ final class WYSIWYGInspectorModel {
     private let sourceDirectory: URL?
     private let collection: LicensableCollection?
     private let licensingPolicy: LicensingPolicy
-    /// The site's stylesheet as it was when the block was selected, for `isHardToRead(_:)`.
-    private let globalCSS: String
 
     /// What the license section (#1672) should render for the selected block right now. Stored
     /// (not computed) and refreshed explicitly by `refreshLicenseSection()` — both on `init` and
@@ -55,9 +53,7 @@ final class WYSIWYGInspectorModel {
         self.sourceDirectory = sourceDirectory
         self.collection = LicensableCollection(routePath: routePath)
         self.licensingPolicy = sourceDirectory.flatMap { try? LicensingStore(sourceDirectory: $0).load() } ?? LicensingPolicy()
-        self.globalCSS = sourceDirectory.flatMap {
-            try? String(contentsOf: $0.appendingPathComponent(DesignApplyService.globalCSSRelativePath), encoding: .utf8)
-        } ?? ""
+        fields = WYSIWYGBlockFields(controller: controller, blockId: blockId, sourceDirectory: sourceDirectory)
         refreshLicenseSection()
         if node?.componentName == "Embed" {
             embedText = controller.pendingEmbeds[blockId]?.text ?? stringValue(for: "src")
@@ -65,18 +61,15 @@ final class WYSIWYGInspectorModel {
         }
     }
 
-    private var node: BlockNode? { controller.model.blocks[blockId] }
+    /// The block's own fields, which the other apps show too.
+    private let fields: WYSIWYGBlockFields
+    private var node: BlockNode? { fields.node }
 
     /// Whether the block shows a drawing, which the Drawing sheet can change.
     var isDrawing: Bool { node?.componentName == SiteDrawing.componentName }
 
     /// The editable props for this block's kind, from the site's list of blocks.
-    var descriptors: [WYSIWYGPropDescriptor] {
-        guard let node else { return [] }
-        let hasCaptions = !stringValue(for: "captions").isEmpty
-        return WYSIWYGBlockPalette.props(of: node.componentName, in: controller.blockPalette)
-            .filter { $0.kind != .language || hasCaptions }
-    }
+    var descriptors: [WYSIWYGPropDescriptor] { fields.descriptors }
 
     // MARK: - The element (Metadata)
 
@@ -91,11 +84,7 @@ final class WYSIWYGInspectorModel {
     }
 
     /// The HTML tag, or `nil` for a block of the site and for words with no element of their own.
-    var elementTag: String? {
-        guard let node, node.manifestName == nil, let first = node.componentName.first,
-              first.isLowercase, !node.componentName.contains("-") else { return nil }
-        return node.componentName
-    }
+    var elementTag: String? { fields.elementTag }
 
     /// What the owner calls the element: "Heading 1", or the block's own name.
     var elementName: String {
@@ -129,99 +118,18 @@ final class WYSIWYGInspectorModel {
         }
     }
 
-    func stringValue(for name: String) -> String {
-        guard case .string(let value)? = node?.props[name] else { return "" }
-        return value
-    }
-
-    /// The value of a pop-up button's prop: what the page's source says, or what the component uses
-    /// while the source says nothing.
-    func choice(for descriptor: WYSIWYGPropDescriptor) -> String {
-        let value = stringValue(for: descriptor.name)
-        return value.isEmpty ? descriptor.defaultValue ?? "" : value
-    }
-
-    /// `true` when `descriptor`'s color is hard to read on the color it names in `readableOn`, in the
-    /// light or the dark version of the site.
-    func isHardToRead(_ descriptor: WYSIWYGPropDescriptor) -> Bool {
-        guard let behind = descriptors.first(where: { $0.name == descriptor.readableOn }),
-              let letters = ThemeColorToken(rawValue: choice(for: descriptor)),
-              let wall = ThemeColorToken(rawValue: choice(for: behind)) else { return false }
-        return !ThemeColorToken.isLargeTextReadable(letters, on: wall, css: globalCSS)
-    }
-
-    func setString(_ value: String, for name: String) {
-        Task { await commit(name: name, value: .string(value)) }
-    }
-
-    /// The descriptions that the page doesn't have yet, by prop.
-    private var sentDescriptions: [String: ImageDescription] = [:]
-
-    func imageDescription(for name: String) -> ImageDescription {
-        sentDescriptions[name] ?? ImageDescription(alt: node?.props[name])
-    }
-
-    func setImageDescription(_ description: ImageDescription, for name: String) {
-        // Not only what the page has: the owner can take back a change that is still on its way.
-        guard description != imageDescription(for: name) else { return }
-        sentDescriptions[name] = description
-        Task {
-            await commit(name: name, value: description.alt)
-            if sentDescriptions[name] == description { sentDescriptions[name] = nil }
-        }
-    }
-
-    func numberValue(for name: String) -> Double {
-        guard case .number(let value)? = node?.props[name] else { return 0 }
-        return value
-    }
-
-    /// The value of a stepper: what the page's source says, or what the component uses while the source
-    /// says nothing.
-    func number(for descriptor: WYSIWYGPropDescriptor) -> Double {
-        switch node?.props[descriptor.name] {
-        case .number(let value)?: return value
-        case .string(let text)?: if let value = Double(text) { return value }
-        default: break
-        }
-        return descriptor.defaultValue.flatMap(Double.init) ?? 0
-    }
-
-    func setNumber(_ value: Double, for name: String) {
-        // The attribute of an HTML element is text.
-        let isAttribute = node?.kind == .element
-        let text = value.formatted(.number.grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
-        Task { await commit(name: name, value: isAttribute ? .string(text) : .number(value)) }
-    }
-
-    /// Whether a switch of a block is on. The page's source has the attribute then, with a value or without:
-    /// to a component, `"false"` is a text like each other, so it is on too.
-    func boolValue(for name: String) -> Bool {
-        switch node?.props[name] {
-        case nil, .string("")?, .bool(false)?: false
-        default: true
-        }
-    }
-
-    /// Turns a switch of a block on, or takes its attribute away.
-    func setBool(_ value: Bool, for name: String) {
-        Task { await commit(name: name, value: value ? .string("true") : .null) }
-    }
-
-    @ObservationIgnored private var lastCommit: Task<Void, Never>?
-
-    /// Changes one after the other: the page refuses a change made from the version before the last one,
-    /// so a second change sent too early would be lost.
-    private func commit(name: String, value: PropValue) async {
-        let earlier = lastCommit
-        let task = Task {
-            await earlier?.value
-            let previous = node?.props[name] ?? .null
-            await controller.submit(.setProp(blockId: blockId, propName: name, value: value, previousValue: previous))
-        }
-        lastCommit = task
-        await task.value
-    }
+    func stringValue(for name: String) -> String { fields.stringValue(for: name) }
+    func choice(for descriptor: WYSIWYGPropDescriptor) -> String { fields.choice(for: descriptor) }
+    func isHardToRead(_ descriptor: WYSIWYGPropDescriptor) -> Bool { fields.isHardToRead(descriptor) }
+    func setString(_ value: String, for name: String) { fields.setString(value, for: name) }
+    func imageDescription(for name: String) -> ImageDescription { fields.imageDescription(for: name) }
+    func setImageDescription(_ description: ImageDescription, for name: String) { fields.setImageDescription(description, for: name) }
+    func numberValue(for name: String) -> Double { fields.numberValue(for: name) }
+    func number(for descriptor: WYSIWYGPropDescriptor) -> Double { fields.number(for: descriptor) }
+    func setNumber(_ value: Double, for name: String) { fields.setNumber(value, for: name) }
+    func boolValue(for name: String) -> Bool { fields.boolValue(for: name) }
+    func setBool(_ value: Bool, for name: String) { fields.setBool(value, for: name) }
+    private func commit(name: String, value: PropValue) async { await fields.commit(name: name, value: value) }
 
     // MARK: - Embeds (#2944)
 
@@ -398,9 +306,7 @@ final class WYSIWYGInspectorModel {
 
     /// What the prop's current value is: nothing yet, a file on the site, a missing file, or one
     /// the published page refuses.
-    func fileStatus(for name: String) -> WYSIWYGMediaFileStatus {
-        WYSIWYGMediaFileStatus.check(value: stringValue(for: name), siteDirectory: sourceDirectory)
-    }
+    func fileStatus(for name: String) -> WYSIWYGMediaFileStatus { fields.fileStatus(for: name) }
 
     /// Copies the file at `url` into the site and points the prop at the copy, as one undo step
     /// ("Undo Choose File"). The copy is off the main actor: a video is converted, and can be large.
@@ -412,42 +318,14 @@ final class WYSIWYGInspectorModel {
     func chooseFile(
         at url: URL, for descriptor: WYSIWYGPropDescriptor, undoActionName: String = String(localized: "Choose File")
     ) async -> Bool {
-        guard let kind = descriptor.fileKind else { return false }
-        guard let sourceDirectory else {
-            fileChoiceProblems[descriptor.name] = String(localized: "Open a site to add files to it.")
-            return false
-        }
-        let path: String
         do {
-            path = try await Task.detached(priority: .userInitiated) {
-                let didAccess = url.startAccessingSecurityScopedResource()
-                defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
-                return try await WYSIWYGMediaAssetImporter.importFile(at: url, kind: kind, siteDirectory: sourceDirectory)
-            }.value
+            try await fields.chooseFile(at: url, for: descriptor, undoActionName: undoActionName)
+            fileChoiceProblems[descriptor.name] = nil
+            return true
         } catch {
-            if !(error is WYSIWYGMediaAssetImporter.ImportError) {
-                log("couldn't add \(url.lastPathComponent) to the site: \(error.localizedDescription)") // owner-error-text: not shown (Debug pane)
-            }
-            fileChoiceProblems[descriptor.name] = Self.problemText(for: error, kind: kind)
+            fileChoiceProblems[descriptor.name] = Self.text(for: error, kind: descriptor.fileKind)
             return false
         }
-        let previous = node?.props[descriptor.name] ?? .null
-        var tracked = [path]
-        if case .string(let replaced) = previous, replaced.hasPrefix("/audio/") || replaced.hasPrefix("/video/") {
-            tracked.append(replaced)
-        }
-        controller.trackMedia(tracked)
-        let result = await controller.submit(
-            .setProp(blockId: blockId, propName: descriptor.name, value: .string(path), previousValue: previous),
-            undoActionName: undoActionName)
-        await controller.reconcileMedia()
-        guard case .applied = result else {
-            fileChoiceProblems[descriptor.name] = String(localized: "The file couldn't be added. Try again.")
-            return false
-        }
-        fileChoiceProblems[descriptor.name] = nil
-        await controller.commitMedia([path])
-        return true
     }
 
     // MARK: - Captions
@@ -490,8 +368,16 @@ final class WYSIWYGInspectorModel {
         return false
     }
 
-    private static func problemText(for error: Error, kind: WYSIWYGMediaFileKind) -> String {
-        switch error as? WYSIWYGMediaAssetImporter.ImportError {
+    private static func text(for problem: WYSIWYGBlockFields.FileProblem, kind: WYSIWYGMediaFileKind?) -> String {
+        switch problem {
+        case .noSite: String(localized: "Open a site to add files to it.")
+        case .failed: String(localized: "The file couldn't be added. Try again.")
+        case .refused(let refusal): text(for: refusal, kind: kind ?? .image)
+        }
+    }
+
+    private static func text(for refusal: WYSIWYGMediaAssetImporter.ImportError, kind: WYSIWYGMediaFileKind) -> String {
+        switch refusal {
         case .unsupportedFile:
             switch kind {
             case .audio: String(localized: "Choose a sound file, such as an MP3 or M4A file.")
@@ -507,8 +393,6 @@ final class WYSIWYGInspectorModel {
             String(localized: "This file is too big to publish. Choose a file smaller than 25 MB.")
         case .videoNotConverted:
             String(localized: "This video can't be used on your site. Try a different one.")
-        case nil:
-            String(localized: "The file couldn't be added. Try again.")
         }
     }
 

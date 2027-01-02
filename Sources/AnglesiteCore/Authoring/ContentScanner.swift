@@ -197,6 +197,16 @@ public enum ContentScanner {
             ?? stringField(frontmatter, "itemReviewed")
     }
 
+    /// The title in the text of a page's or an entry's file, and whether it is a draft, as ``scan(projectRoot:siteID:)``
+    /// has them. The title is `nil` when the text has none.
+    public static func titleAndDraft(inText text: String, isEntry: Bool) -> (title: String?, isDraft: Bool) {
+        let frontmatter = Frontmatter.parse(text)
+        return (isEntry ? entryTitle(frontmatter) : pageTitle(inText: text), isEntry && frontmatter["draft"] == .bool(true))
+    }
+
+    /// The address that an entry's own text gives it, in place of the one of its file's name.
+    static func ownSlug(inText text: String) -> String? { stringField(Frontmatter.parse(text), "slug") }
+
     /// Whether the file at `path`, relative to `Source/`, is a page with an address of its own: not a
     /// template for several pages (`[slug].astro`).
     static func isPageFile(_ path: String) -> Bool {
