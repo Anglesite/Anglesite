@@ -57,10 +57,10 @@ final class FindingsDialog {
             })
         }
         switch finding.repair {
-        case .allowPhone(let excerpt)?: addNumbers(excerpt, to: all)
         case .ignoreFile(let path)?: addRemoval(of: path, to: all)
-        // The Mac app has more repairs. Here, the text says what to do.
-        case .linkEmail?, .typesetSource?, .snapshotBackup?, nil: break
+        // A team's publish checks only the site's source, which has no number or address of a page. For the
+        // others, the text says what to do.
+        case .allowPhone?, .linkEmail?, .typesetSource?, .snapshotBackup?, nil: break
         }
         return all
     }
@@ -73,40 +73,6 @@ final class FindingsDialog {
     }
 
     // MARK: Repairs
-
-    /// The check doesn't tell the number, so the button first finds it in the site's files. The person sees
-    /// which number everyone will be able to read before they allow it.
-    private func addNumbers(_ excerpt: String?, to panel: StackPanel) {
-        let place = StackPanel()
-        place.spacing = 8
-        let numbers = PublicPhoneNumbers(sourceDirectory: source)
-        place.children.append(button(TeamWords.Repair.allowNumber) { [weak self] in
-            Task {
-                let found = await Task.detached { numbers.candidates(excerpt: excerpt) }.value
-                guard let self else { return }
-                place.children.clear()
-                guard !found.isEmpty else { return self.say(TeamWords.Repair.numberNotFound, in: place) }
-                self.say(TeamWords.Repair.allowExplanation, in: place)
-                let buttons = found.map { number in
-                    self.button("Allow \(number.written), in \(number.file)") {
-                        Task {
-                            let isAllowed: Bool
-                            do { isAllowed = try await numbers.allow(number.digits) } catch { isAllowed = false }
-                            // Not the number, because the log can leave the PC.
-                            await LogCenter.shared.append(
-                                source: "safety-check", level: isAllowed ? .info : .error,
-                                text: "Allow This Number: a number in \(number.file) \(isAllowed ? "is now public" : "wasn't added")")
-                            place.children.clear()
-                            self.say(isAllowed ? TeamWords.Repair.allowed : TeamWords.Repair.numberNotAllowed, in: place)
-                        }
-                    }
-                }
-                for button in buttons { place.children.append(button) }
-                _ = try? buttons.first?.focus(.programmatic)
-            }
-        })
-        panel.children.append(place)
-    }
 
     private func addRemoval(of path: String, to panel: StackPanel) {
         let place = StackPanel()
