@@ -1562,6 +1562,10 @@ struct SiteWindow: View {
             LicenseGateSheetView(model: model.deploy)
                 .interactiveDismissDisabled()
         }
+        .sheet(isPresented: Bindable(model.deploy.websiteProof).isPresented) {
+            WebsiteProofSheetView(model: model.deploy.websiteProof)
+                .interactiveDismissDisabled()
+        }
         .sheet(isPresented: $bindableModel.deploy.workersPlanQuestionPresented) {
             EmDashWorkersPlanSheetView(model: model.deploy)
                 .interactiveDismissDisabled()

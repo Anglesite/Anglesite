@@ -72,6 +72,28 @@ public struct CopiedSite: Sendable, Equatable {
         return result
     }
 
+    /// The name of the website. The title of the home page has it, often with a line about the site or with a
+    /// word such as "Home", and the titles of the other pages repeat only the name.
+    public var name: String? {
+        guard let home else { return nil }
+        let parts = ImportSiteConfig.titleSegments(of: home.documentTitle).filter { !Self.isPlainTitle($0) }
+        let others = pages.filter { $0.address != home.address }.map { ImportSiteConfig.titleSegments(of: $0.documentTitle) }
+        func count(_ part: String) -> Int { others.filter { $0.contains(part) }.count }
+        // The first one of those with the same count.
+        return parts.reduce(nil) { best, part in best.map { count(part) > count($0) ? part : $0 } ?? part }
+    }
+
+    /// The line that the website says about itself to search engines, if it is short enough for one.
+    public var tagline: String? {
+        guard let home, let line = home.extraction.excerpt?.trimmingCharacters(in: .whitespacesAndNewlines), !line.isEmpty, line.count <= 200,
+              // Without such a line, this is the start of the page.
+              !home.extraction.markdown.contains(line.prefix(20)) else { return nil }
+        return line
+    }
+
+    /// Search engines show the title, and "Home" says nothing.
+    private static func isPlainTitle(_ title: String) -> Bool { ["", "home", "home page", "homepage"].contains(title.lowercased()) }
+
     /// The main menu: the one of the home page, or of the first page that shows one.
     public var menu: ImportedMenu? {
         let links = home.map(\.menu).flatMap { $0.isEmpty ? nil : $0 } ?? pages.lazy.map(\.menu).first { !$0.isEmpty }
@@ -164,13 +186,10 @@ public struct CopiedSite: Sendable, Equatable {
     }
 
     private func homeItem(_ page: PageCapture) -> ImportItem {
-        let name = ImportSiteConfig.seeds(fromHomepage: CapturedPage(url: page.address, extraction: ExtractionRecord(title: page.documentTitle, markdown: ""))).siteName
         let title = page.extraction.title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        // Search engines show the title, and "Home" says nothing.
-        let isPlain = ["", "home", "home page", "homepage"].contains(title.lowercased())
         return withFiles(
             ImportItem(
-                sourceURL: ImportSnapshot.normalizeURL(url.absoluteString), title: isPlain ? name : title, markdown: page.extraction.markdown,
+                sourceURL: ImportSnapshot.normalizeURL(url.absoluteString), title: Self.isPlainTitle(title) ? name : title, markdown: page.extraction.markdown,
                 excerpt: page.extraction.excerpt, rung: .readability, hint: .wpPage, isHomePage: true),
             images: page.extraction.images)
     }

@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import Testing
 @testable import AnglesiteCore
 
@@ -179,5 +182,69 @@ struct CopiedSiteTests {
             """
         let page = try JSONDecoder().decode(PageCapture.self, from: Data(json.utf8))
         #expect(page.menu[0].links[0].label == "B" && page.look.bodyFont == "Open Sans" && page.forms[0].fields[0].isRequired)
+    }
+}
+
+/// What a new site is called after a copy, and where copies wait.
+@Suite("A copy that becomes a site")
+struct CopiedWebsiteStoreTests {
+    private func site(_ titles: [String], excerpt: String? = nil, text: String = "Welcome to the shop.") -> CopiedSite {
+        CopiedSite(url: URL(string: "https://old.example/")!, pages: titles.enumerated().map { index, title in
+            PageCapture(
+                extraction: ExtractionRecord(title: nil, markdown: text, excerpt: excerpt),
+                address: "https://old.example/\(index == 0 ? "" : "page-\(index)")", documentTitle: title)
+        })
+    }
+
+    @Test("the name is what the titles of the pages share", arguments: [
+        (["Old Pots — Cups from Reno", "About | Old Pots"], "Old Pots"),
+        (["Cups from Reno | Old Pots", "About | Old Pots", "Kiln | Old Pots"], "Old Pots"),
+        (["Home - Old Pots"], "Old Pots"),
+        (["Old Pots"], "Old Pots"),
+        (["Home"], nil),
+        ([], nil),
+    ] as [([String], String?)])
+    func name(titles: [String], name: String?) {
+        #expect(site(titles).name == name)
+    }
+
+    @Test("the start of the page isn't the line about the site")
+    func tagline() {
+        #expect(site(["Old Pots"], excerpt: " Cups from Reno ").tagline == "Cups from Reno")
+        #expect(site(["Old Pots"], excerpt: "Welcome to the shop.").tagline == nil)
+        #expect(site(["Old Pots"], excerpt: String(repeating: "Cups ", count: 50)).tagline == nil)
+    }
+
+    private struct Reader: PageReading {
+        func read(_ page: URL) async throws -> PageCapture {
+            PageCapture(extraction: ExtractionRecord(title: "Home", markdown: "Words"), address: page.absoluteString)
+        }
+    }
+
+    @Test("a copy waits a week, and each website has its own")
+    func store() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("website-copies-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = WebsiteCopyStore(root: root)
+        let pots = OldWebsite(url: URL(string: "https://old.example/")!, host: .other)
+        let cups = OldWebsite(url: URL(string: "https://cups.example/")!, host: .other)
+        #expect(store.savedPageCount(of: pots) == 0)
+        for website in [pots, cups] {
+            let copier = try PageCopier(
+                website: website, directory: store.directory(for: website),
+                transport: { request, _ in (Data(), HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!) },
+                sleep: { _ in })
+            #expect(try await copier.run(reader: Reader()) == .finished)
+            #expect(store.savedPageCount(of: website) == 1)
+        }
+        store.remove(pots)
+        // A copy that just started has no list yet.
+        let started = store.directory(for: pots).appendingPathComponent("pages")
+        try FileManager.default.createDirectory(at: started, withIntermediateDirectories: true)
+        store.removeOld()
+        #expect(FileManager.default.fileExists(atPath: started.path))
+        #expect(store.savedPageCount(of: pots) == 0 && store.savedPageCount(of: cups) == 1)
+        store.removeOld(now: Date(timeIntervalSinceNow: WebsiteCopyStore.lifetime + 60))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.path).isEmpty)
     }
 }

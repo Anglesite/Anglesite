@@ -18,7 +18,7 @@ struct ImportSummaryCopyTests {
             writtenPaths: [], installedImagePaths: [], redirects: [], writeProblems: writeProblems)
     }
 
-    private static let next = String(localized: "To try again, import the same export again. That makes another new site, so this one stays as it is. Show Details lists what went wrong.")
+    private static let next = String(localized: "To try again, import the website again. That makes another new site, so this one stays as it is. Show Details lists what went wrong.")
 
     @Test("a clean import keeps the complete title and has no Show Details")
     func cleanImport() {
@@ -54,7 +54,7 @@ struct ImportSummaryCopyTests {
         let alert = ImportSummaryCopy.alert(for: Self.report(writeProblems: problems))
         #expect(alert.text.contains("2 images couldn't be copied, so some posts still show images from your old site."))
         #expect(alert.text.contains(String(localized: "Links to your old posts may not reach the new pages.")))
-        #expect(alert.text.contains(String(localized: "Your site's name and settings from the export weren't saved.")))
+        #expect(alert.text.contains(String(localized: "Your site's name and settings weren't saved.")))
         #expect(!alert.text.contains("post couldn't be saved"))
         #expect(!alert.text.contains("redirects.json"))
         #expect(!alert.text.contains(".site-config"))

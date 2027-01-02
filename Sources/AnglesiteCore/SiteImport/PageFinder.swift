@@ -17,6 +17,8 @@ public actor PageFinder {
         public var list: PageList
         /// The feeds of the site, for ``SiteProbes``.
         public var feeds: [CapturedFeed]
+        /// The time that the site asked to wait for, when that is too long to wait in a run.
+        public var waitsUntil: Date?
 
         public init(list: PageList, feeds: [CapturedFeed] = []) {
             self.list = list
@@ -74,6 +76,7 @@ public actor PageFinder {
         case host(WebsiteHost)
     }
 
+    typealias Clock = @Sendable () -> Date
     typealias Sleep = @Sendable (TimeInterval) async throws -> Void
 
     /// The pause between two requests, in seconds, and the longest one that a site gets for its `Crawl-delay`.
@@ -94,6 +97,7 @@ public actor PageFinder {
     private let website: OldWebsite
     private let transport: OldWebsite.Transport
     private let sleep: Sleep
+    private let now: Clock
     private var rules = RobotsRules()
     private var isFirstRequest = true
 
@@ -103,16 +107,17 @@ public actor PageFinder {
     ///   - transport: Sends the requests for everything but the pages. ``safeTransport`` when it is `nil`.
     /// - Throws: ``Refusal``.
     public init(website: OldWebsite, resuming progress: Progress? = nil, transport: OldWebsite.Transport? = nil) throws {
-        try self.init(website: website, resuming: progress, transport: transport, sleep: nil)
+        try self.init(website: website, resuming: progress, transport: transport, sleep: nil, now: nil)
     }
 
     /// `sleep` waits for a number of seconds. A test gives its own.
-    init(website: OldWebsite, resuming progress: Progress? = nil, transport: OldWebsite.Transport? = nil, sleep: Sleep?) throws {
+    init(website: OldWebsite, resuming progress: Progress? = nil, transport: OldWebsite.Transport? = nil, sleep: Sleep?, now: Clock? = nil) throws {
         guard website.host.allowsAutomaticCopy else { throw Refusal.host(website.host) }
         // A list that ended without a page is of a site that didn't answer at all.
         self.progress = progress.flatMap { $0.list.home == website.url && ($0.list.openedCount > 0 || $0.list.next != nil) ? $0 : nil } ?? Progress(list: PageList(home: website.url))
         self.website = website
         self.transport = transport ?? Self.safeTransport
+        self.now = now ?? { Date() }
         self.sleep = sleep ?? { try await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }
     }
 
@@ -129,6 +134,8 @@ public actor PageFinder {
     ///   - visit: Opens a page.
     ///   - onProgress: Gets the list after each page, to show it and to save it.
     public func run(visit: VisitPage, onProgress: @Sendable (PageList) async -> Void) async -> Stop {
+        if let end = progress.waitsUntil, end > now() { return .askedToWait(end.timeIntervalSince(now())) }
+        progress.waitsUntil = nil
         do {
             // The file can change, so each run reads it again.
             guard try await readRules() else { return .noAnswer }
@@ -140,7 +147,9 @@ public actor PageFinder {
         } catch VisitError.robotCheck {
             return .robotCheck
         } catch VisitError.askedToWait(let seconds) {
-            return .askedToWait(seconds ?? Self.longestWait)
+            let wait = seconds ?? Self.longestWait
+            progress.waitsUntil = now().addingTimeInterval(wait)
+            return .askedToWait(wait)
         } catch {
             return .paused
         }

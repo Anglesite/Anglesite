@@ -61,7 +61,7 @@ enum ImportSummaryCopy {
         lines.append(OwnerPhrasing.compose(
             happened: happened(notSaved),
             safe: String(localized: "Everything else is in your new site."),
-            next: String(localized: "To try again, import the same export again. That makes another new site, so this one stays as it is. Show Details lists what went wrong.")))
+            next: String(localized: "To try again, import the website again. That makes another new site, so this one stays as it is. Show Details lists what went wrong.")))
         return Alert(title: String(localized: "Import finished with problems"),
                      text: lines.joined(separator: "\n"), detail: detail)
     }
@@ -103,7 +103,7 @@ enum ImportSummaryCopy {
             sentences.append(String(localized: "Links to your old posts may not reach the new pages."))
         }
         if notSaved.settings {
-            sentences.append(String(localized: "Your site's name and settings from the export weren't saved."))
+            sentences.append(String(localized: "Your site's name and settings weren't saved."))
         }
         if notSaved.menu {
             sentences.append(String(localized: "The menu of your old site isn't in the new one."))

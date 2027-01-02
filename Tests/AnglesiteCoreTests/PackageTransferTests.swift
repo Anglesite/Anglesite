@@ -41,6 +41,16 @@ struct PackageTransferTests {
         #expect(fm.fileExists(atPath: src.appendingPathComponent(".anglesite/chat-history.jsonl").path))
     }
 
+    @Test("an exported copy of a website still needs the proof that it's the owner's after an import (#1615)")
+    func importKeepsTheMarkOfACopy() throws {
+        let root = try tempDir(); defer { try? FileManager.default.removeItem(at: root) }
+        var files = Dictionary(uniqueKeysWithValues: ProjectValidator.requiredSentinels.map { ($0, "{}") })
+        files[".site-config"] = "SITE_NAME=Pots\nCOPIED_FROM=https://old.example/\n"
+        let folder = try makeFolder("export", files: files, in: root)
+        let pkg = try PackageTransfer.importDirectory(folder, toPackageAt: root.appendingPathComponent("Pots.anglesite"), displayName: "Pots")
+        #expect(WebsiteProof.missing(configDirectory: pkg.configURL)?.address.absoluteString == "https://old.example/")
+    }
+
     @Test("import throws when the source is not a directory")
     func importRejectsNonDirectory() throws {
         let fm = FileManager.default

@@ -114,6 +114,28 @@ struct PublishSequenceTests {
         #expect(!OwnerPhrasing.operationKind(for: reason).needsCloudflareSignIn)
     }
 
+    @Test("a copy of a website that isn't proven to be the owner's makes nothing in Cloudflare (#1615)")
+    func unprovenCopy() async throws {
+        let copied = CopiedWebsite(address: URL(string: "https://example.com/")!)
+        let site = try await Fixture(
+            siteConfig: "CF_PROJECT_NAME=news\n", settings: SiteSettings(activeWorkerIDs: ["guestbook"], copiedWebsite: copied),
+            workers: [Self.worker("guestbook")])
+        defer { site.remove() }
+
+        guard case .refused(let reason) = await site.publish() else {
+            Issue.record("expected the publish to stop")
+            return
+        }
+        #expect(reason.contains("copy of another website"))
+        #expect(site.executor.steps.isEmpty)
+
+        try await WebsiteProof.record(configDirectory: site.config)
+        guard case .finished = await site.publish() else {
+            Issue.record("expected the publish to go ahead")
+            return
+        }
+    }
+
     @Test("two Workers that claim the same route stop the publish before the build")
     func overlappingRoutes() async throws {
         let claim = WorkerRouteClaim(path: "/inbox", match: .exact, methods: ["POST"], handler: "handler")

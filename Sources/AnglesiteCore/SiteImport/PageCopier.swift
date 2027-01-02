@@ -5,6 +5,9 @@ import Foundation
 ///
 /// Nothing here makes a new site: ``copiedSite()`` gives the content for that.
 public actor PageCopier {
+    /// The most bytes of the pictures of a website, and of its other files.
+    public static let maximumBytesOfFiles = 1024 * 1024 * 1024
+
     private let website: OldWebsite
     private let directory: URL
     private let finder: PageFinder
@@ -14,13 +17,13 @@ public actor PageCopier {
     ///   - directory: The folder for the copy. A copy of the same website in it goes on.
     /// - Throws: ``PageFinder/Refusal`` for a host that doesn't let a program read its websites.
     public init(website: OldWebsite, directory: URL) throws {
-        try self.init(website: website, directory: directory, transport: nil, sleep: nil)
+        try self.init(website: website, directory: directory, transport: nil, sleep: nil, now: nil)
     }
 
-    init(website: OldWebsite, directory: URL, transport: OldWebsite.Transport?, sleep: PageFinder.Sleep?) throws {
+    init(website: OldWebsite, directory: URL, transport: OldWebsite.Transport?, sleep: PageFinder.Sleep?, now: PageFinder.Clock? = nil) throws {
         self.website = website
         self.directory = directory
-        finder = try PageFinder(website: website, resuming: try? Self.progress(in: directory).load(), transport: transport, sleep: sleep)
+        finder = try PageFinder(website: website, resuming: Self.savedProgress(in: directory), transport: transport, sleep: sleep, now: now)
     }
 
     /// The pages that are copied, that wait, and that are left out.
@@ -90,13 +93,30 @@ public actor PageCopier {
         try? Self.progress(in: directory).save(await finder.progress)
     }
 
-    private nonisolated var pagesDirectory: URL { directory.appendingPathComponent("pages", isDirectory: true) }
+    private nonisolated var pagesDirectory: URL { Self.pagesDirectory(in: directory) }
+    private nonisolated func file(for key: String) -> URL { Self.file(for: key, in: directory) }
 
-    private nonisolated func file(for key: String) -> URL {
-        pagesDirectory.appendingPathComponent(ImportSnapshot.htmlKey(key) + ".json")
+    private static func pagesDirectory(in directory: URL) -> URL { directory.appendingPathComponent("pages", isDirectory: true) }
+
+    private static func file(for key: String, in directory: URL) -> URL {
+        pagesDirectory(in: directory).appendingPathComponent(ImportSnapshot.htmlKey(key) + ".json")
     }
 
+    /// The list of the pages in the folder of a copy.
+    static func savedList(in directory: URL) -> PageList? { savedProgress(in: directory)?.list }
+
+    /// What another copier saved. A copier that ends after somebody deleted its folder saves its list once more,
+    /// and the pages of that list aren't here any more.
+    private static func savedProgress(in directory: URL) -> PageFinder.Progress? {
+        guard let saved = try? progress(in: directory).load() else { return nil }
+        guard saved.list.openedCount > 0 else { return saved }
+        let first = saved.list.pages.first.flatMap(URL.init(string:)).flatMap(saved.list.key(of:))
+        return first.map { FileManager.default.fileExists(atPath: file(for: $0, in: directory).path) } == true ? saved : nil
+    }
+
+    static func listFile(in directory: URL) -> URL { directory.appendingPathComponent("progress.json") }
+
     private static func progress(in directory: URL) -> CodableFileStore<PageFinder.Progress> {
-        .json(fileURL: directory.appendingPathComponent("progress.json"))
+        .json(fileURL: listFile(in: directory))
     }
 }

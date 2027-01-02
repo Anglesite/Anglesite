@@ -1,8 +1,11 @@
-import AnglesiteCore
 import AnglesiteTestSupport
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 import Testing
 @testable import AnglesiteAppCore
+@testable import AnglesiteCore
 
 @Suite("Import Website window (#1615)")
 @MainActor
@@ -248,6 +251,225 @@ struct ImportWebsiteModelTests {
         model.close()
         #expect(try await second.value == nil)
         #expect(model.step == .file && model.review == nil)
+    }
+
+    // MARK: - The copy from the address
+
+    nonisolated private static let pots = OldWebsite(url: URL(string: "https://old.example/")!, host: .other)
+
+    /// A website in memory that a test holds at a page.
+    private actor Website: PageReading {
+        /// What happens instead at the first visit of a page.
+        private var problems: [String: PageFinder.VisitError]
+        private let held: String?
+        private var isHeld = false
+        private(set) var opened: [String] = []
+
+        init(problems: [String: PageFinder.VisitError] = [:], held: String? = nil) {
+            self.problems = problems
+            self.held = held
+        }
+
+        func isWaiting() -> Bool { isHeld }
+
+        func read(_ page: URL) async throws -> PageCapture {
+            if let problem = problems.removeValue(forKey: page.path) { throw problem }
+            if page.path == held, !opened.contains(page.path) {
+                isHeld = true
+                while !Task.isCancelled { await Task.yield() }
+            }
+            opened.append(page.path)
+            return PageCapture(
+                extraction: ExtractionRecord(title: page.path, markdown: "Words"), address: page.absoluteString, links: ["/", "/a", "/b"])
+        }
+    }
+
+    /// The copy and the import of a test.
+    private final class Copies {
+        let store = WebsiteCopyStore(
+            root: FileManager.default.temporaryDirectory.appendingPathComponent("import-copies-\(UUID().uuidString)", isDirectory: true))
+        let now = LockedValue(Date(timeIntervalSince1970: 0))
+        /// The pages that came into the import, each time.
+        var imported: [[String]] = []
+        var stopsImport = false
+        var site: SiteStore.Site?
+
+        func remove() {
+            try? FileManager.default.removeItem(at: store.directory(for: ImportWebsiteModelTests.pots).deletingLastPathComponent())
+        }
+    }
+
+    private func makeCopyModel(_ website: Website, _ copies: Copies, host: WebsiteHost = .other, allowance: Int? = nil) async throws -> ImportWebsiteModel {
+        if let allowance {
+            // The question comes after 500 pages.
+            let list = PageList(home: Self.pots.url, allowance: allowance)
+            try CodableFileStore<PageFinder.Progress>.json(fileURL: PageCopier.listFile(in: copies.store.directory(for: Self.pots)))
+                .save(PageFinder.Progress(list: list))
+        }
+        let clock = copies.now
+        let model = ImportWebsiteModel(
+            find: { text in OldWebsite(url: text == "cups.example" ? URL(string: "https://cups.example/")! : Self.pots.url, host: host) },
+            makeCopy: { old in
+                let copier = try PageCopier(
+                    website: old, directory: copies.store.directory(for: old),
+                    transport: { request, _ in (Data(), HTTPURLResponse(url: request.url!, statusCode: 404, httpVersion: nil, headerFields: nil)!) },
+                    sleep: { _ in }, now: { clock.value })
+                return .init(copier: copier, reader: website)
+            },
+            importCopy: { copier, _, _ in
+                copies.imported.append(await copier.copiedSite().pages.map { URL(string: $0.address)!.path })
+                if copies.stopsImport { throw CancellationError() }
+                return copies.site
+            },
+            copies: copies.store, now: { clock.value })
+        model.address = "old.example"
+        await model.lookUp()
+        return model
+    }
+
+    @Test("the copy starts after the owner says that the website is theirs, and its pages become the site")
+    func copy() async throws {
+        let copies = Copies()
+        defer { copies.remove() }
+        let model = try await makeCopyModel(Website(), copies)
+        #expect(model.step == .copy && model.savedPageCount == 0)
+        #expect(try await model.copyPages() == nil)
+        #expect(model.step == .copy && copies.imported.isEmpty)
+
+        // The owner stops at the summary, and the pages are still here.
+        model.isOwner = true
+        copies.stopsImport = true
+        #expect(try await model.copyPages() == nil)
+        #expect(copies.imported == [["/", "/a", "/b"]])
+        #expect(model.step == .stopped(.finished) && model.copiedCount == 3 && model.foundCount == 3)
+        #expect(copies.store.savedPageCount(of: Self.pots) == 3)
+
+        copies.stopsImport = false
+        copies.site = SiteStore.Site(id: "s", name: "Pots", packageURL: URL(fileURLWithPath: "/tmp/Pots.anglesite"), isValid: true, missingSentinels: [], lastSeen: Date())
+        #expect(try await model.usePages()?.id == "s")
+        // The owner can try again when some of the pictures didn't come.
+        #expect(copies.imported.count == 2 && copies.store.savedPageCount(of: Self.pots) == 3)
+    }
+
+    @Test("a pause keeps the pages, and the copy goes on or uses the ones that are here")
+    func pause() async throws {
+        let copies = Copies()
+        defer { copies.remove() }
+        let website = Website(held: "/a")
+        let model = try await makeCopyModel(website, copies)
+        model.isOwner = true
+        let task = Task { try await model.copyPages() }
+        try await waitUntil("the second page") { await website.isWaiting() }
+        #expect(model.step == .copying && model.canClose)
+        model.pause()
+        #expect(model.isPausing)
+        _ = try await task.value
+        #expect(model.step == .stopped(.paused) && !copies.imported.contains { $0.count == 3 })
+
+        _ = try await model.usePages()
+        #expect(copies.imported.count == 1 && model.step == .stopped(.paused))
+        _ = try await model.copyPages()
+        #expect(copies.imported.last == ["/", "/a", "/b"])
+    }
+
+    @Test("a window that closes during the copy keeps the pages for the next time, or for a new start")
+    func closeWhileCopying() async throws {
+        let copies = Copies()
+        defer { copies.remove() }
+        let website = Website(held: "/a")
+        let model = try await makeCopyModel(website, copies)
+        model.isOwner = true
+        let task = Task { try await model.copyPages() }
+        try await waitUntil("the second page") { await website.isWaiting() }
+        model.close()
+        #expect(model.step == .copy && model.savedPageCount == 1 && copies.imported.isEmpty)
+
+        // The first copy still ends its page, which must not come back into the new one.
+        model.startAgain()
+        #expect(model.savedPageCount == 0 && model.step == .copy)
+        _ = try await model.copyPages()
+        #expect(try await task.value == nil)
+        #expect(copies.imported == [["/", "/a", "/b"]])
+        #expect(await website.opened.filter { $0 == "/" }.count == 2)
+
+        let next = try await makeCopyModel(Website(), copies)
+        #expect(next.savedPageCount == 3)
+    }
+
+    @Test("a check for robots and a large website ask the owner, and nothing goes around them")
+    func stops() async throws {
+        let copies = Copies()
+        defer { copies.remove() }
+        let model = try await makeCopyModel(Website(problems: ["/a": .robotCheck]), copies, allowance: 2)
+        model.isOwner = true
+        #expect(try await model.copyPages() == nil)
+        #expect(model.step == .stopped(.robotCheck) && copies.imported.isEmpty)
+        #expect(try await model.copyPages() == nil)
+        #expect(model.step == .stopped(.question) && model.copiedCount == 2 && model.foundCount == 3)
+        _ = try await model.copyPages()
+        #expect(model.step == .stopped(.finished) && copies.imported.last?.count == 3)
+    }
+
+    @Test("the copy doesn't go on before the time that the old website asks for")
+    func waits() async throws {
+        let copies = Copies()
+        defer { copies.remove() }
+        let website = Website(problems: ["/a": .askedToWait(600)])
+        let model = try await makeCopyModel(website, copies)
+        model.isOwner = true
+        _ = try await model.copyPages()
+        #expect(model.step == .stopped(.askedToWait(600)) && !model.canGoOn)
+        _ = try await model.copyPages()
+        #expect(model.step == .stopped(.askedToWait(600)))
+        #expect(await website.opened == ["/"])
+
+        // No other way in the window leads around it, and another website has nothing to wait for.
+        model.goBack()
+        #expect(model.step == .address)
+        await model.lookUp()
+        guard case .stopped(.askedToWait) = model.step else { Issue.record("got \(model.step)"); return }
+        let again = try await makeCopyModel(website, copies)
+        again.isOwner = true
+        _ = try await again.copyPages()
+        #expect(again.step == .stopped(.askedToWait(600)))
+        again.goBack()
+        again.address = "cups.example"
+        await again.lookUp()
+        #expect(again.step == .copy && again.canGoOn && !again.isOwner)
+
+        copies.now.value += 600
+        _ = try await model.copyPages()
+        #expect(model.step == .stopped(.finished))
+    }
+
+    @Test("a host with a file shows its steps first, and one that forbids a copy never offers it")
+    func hosts() async throws {
+        let copies = Copies()
+        defer { copies.remove() }
+        let wordPress = try await makeCopyModel(Website(), copies, host: .wordPress)
+        #expect(wordPress.step == .file)
+        wordPress.copyInstead()
+        #expect(wordPress.step == .copy)
+        wordPress.goBack()
+        #expect(wordPress.step == .file)
+        wordPress.goBack()
+        #expect(wordPress.step == .address)
+
+        for host in WebsiteHost.allCases where !host.allowsAutomaticCopy {
+            let model = try await makeCopyModel(Website(), copies, host: host)
+            model.isOwner = true
+            model.copyInstead()
+            #expect(try await model.copyPages() == nil)
+            #expect(model.step == .file && copies.imported.isEmpty)
+        }
+
+        let other = try await makeCopyModel(Website(), copies)
+        other.useFile()
+        #expect(other.step == .file)
+        other.goBack()
+        #expect(other.step == .copy)
+        other.goBack()
+        #expect(other.step == .address)
     }
 
     @Test("each host that has a file has steps")

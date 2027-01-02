@@ -482,11 +482,13 @@ enum SiteActions {
         }
     }
 
-    /// Surfaced when importing a WXR export fails at any stage — parse, scaffold, or write. The
+    /// Surfaced when importing a website fails at any stage — parse, scaffold, or write. The
     /// owner copy is ``failure`` (#2292); the underlying error goes only in its `detail`.
     struct WXRImportError: OwnerPresentableError {
+        /// The name of the export file, or the domain of a website that was copied from its address.
         let fileName: String
         let underlying: Error
+        var isCopy = false
         /// Copy that already describes the failure better than the generic import sentence — the
         /// setup failure from `resolveScaffoldingContext`, which keeps its own Show Details text.
         var setupFailure: OwnerFacingCopy.Failure?
@@ -503,7 +505,9 @@ enum SiteActions {
             }
             return OwnerFacingCopy.failure(
                 String(localized: "Anglesite couldn't import “\(fileName)”."),
-                safe: String(localized: "The export file is unchanged."),
+                safe: isCopy
+                    ? String(localized: "Your old website is unchanged, and its copied pages are still on this Mac.")
+                    : String(localized: "The export file is unchanged."),
                 next: underlying is WXRParseError
                     ? String(localized: "Check that it's the export file of your website, then try again.")
                     : String(localized: "Try again."),
@@ -590,6 +594,9 @@ enum SiteActions {
         var menu: ImportedMenu?
         var pages = PageChoice()
         var outline: ImportOutline
+        /// The website that the content was copied from, page by page. Its owner has to prove that it is
+        /// theirs before the new site is published (``WebsiteProof``).
+        var copiedWebsite: CopiedWebsite?
     }
 
     /// Parses WXR (WordPress export) files of one website, scaffolds a fresh site for their content, and
@@ -649,7 +656,8 @@ enum SiteActions {
 
             let resolved = ResolvedContent(items: items, homepage: nil, skippedURLs: [], problems: extractionProblems)
             let content = ImportContent(
-                siteName: Self.candidateSiteName(channel: exports.first?.channel, fileName: fileName, isNameTaken: context.isNameTaken),
+                siteName: Self.candidateSiteName(
+                    title: exports.first?.channel.title, fallback: (fileName as NSString).deletingPathExtension, isNameTaken: context.isNameTaken),
                 siteURL: exports.lazy.compactMap(\.channel.link).first ?? "",
                 tagline: exports.lazy.compactMap(\.channel.tagline).first ?? "", resolved: resolved, menu: menu, pages: choice,
                 outline: await Task.detached { [exports] in
@@ -667,6 +675,42 @@ enum SiteActions {
             throw error
         } catch {
             throw WXRImportError(fileName: fileName, underlying: error)
+        }
+    }
+
+    /// Makes a new site from the pages of an old website that were copied from its address. Panel-free core of
+    /// ``importCopy(_:of:review:)``, with the same steps as ``importWXR(files:context:question:review:converter:assetDownloader:commitGit:now:siteStore:)``.
+    ///
+    /// - Parameters:
+    ///   - copy: The pages that were copied.
+    ///   - list: The list of the pages, which says what was left out.
+    static func importCopy(
+        _ copy: CopiedSite, list: PageList, context: ScaffoldingContext, review: ReviewQuestion? = nil,
+        assetDownloader: WXRAssetDownloader = WXRAssetDownloader(looksUpNames: true),
+        commitGit: @escaping @Sendable (_ sourceDirectory: URL) async throws -> Void = { sourceDirectory in
+            try await RepoBootstrap.live().commitAll(source: sourceDirectory)
+        },
+        now: Date = Date(),
+        siteStore: SiteStore = .shared
+    ) async throws -> (site: SiteStore.Site, report: ImportReport) {
+        let website = CopiedWebsite(address: copy.url)
+        do {
+            let (resolved, menu, outline) = await Task.detached {
+                let resolved = copy.content()
+                return (resolved, copy.menu, ImportOutline(copy: copy, list: list, content: resolved, now: now))
+            }.value
+            try Task.checkCancellation()
+            let content = ImportContent(
+                siteName: Self.candidateSiteName(title: copy.name, fallback: website.name, isNameTaken: context.isNameTaken),
+                siteURL: copy.url.absoluteString, tagline: copy.tagline ?? "", resolved: resolved, menu: menu, outline: outline,
+                copiedWebsite: website)
+            let theme = try await chooseTheme(for: content, context: context, review: review)
+            return try await build(
+                content, theme: theme, context: context, assetDownloader: assetDownloader, commitGit: commitGit, now: now, siteStore: siteStore)
+        } catch let error as CancellationError {
+            throw error
+        } catch {
+            throw WXRImportError(fileName: website.name, underlying: error, isCopy: true)
         }
     }
 
@@ -716,13 +760,18 @@ enum SiteActions {
         // per-item file I/O for potentially hundreds of posts, so it's detached here too —
         // same reasoning as `importDirectory`'s `Task.detached` around `PackageTransfer`.
         do {
+            if let copied = content.copiedWebsite {
+                // First of all, so that no other step can leave a copy that can be published.
+                try WebsiteProof.mark(copied, sourceDirectory: site.sourceDirectory, configDirectory: site.configDirectory)
+            }
             let assetsDirectory = FileManager.default.temporaryDirectory
                 .appendingPathComponent("wxr-import-\(UUID().uuidString)", isDirectory: true)
             defer { try? FileManager.default.removeItem(at: assetsDirectory) }
             let items = content.resolved.items
-            let images = await assetDownloader.download(urls: items.flatMap(\.images), into: assetsDirectory)
+            let limit = content.copiedWebsite == nil ? .max : PageCopier.maximumBytesOfFiles
+            let images = await assetDownloader.download(urls: items.flatMap(\.images), into: assetsDirectory, limit: limit)
             let linkedFiles = await assetDownloader.download(
-                urls: items.flatMap(\.files).filter(ImportedFile.canComeOver), kind: .fileNotCopied, into: assetsDirectory)
+                urls: items.flatMap(\.files).filter(ImportedFile.canComeOver), kind: .fileNotCopied, into: assetsDirectory, limit: limit)
 
             let sourceDirectory = site.sourceDirectory
             let configDirectory = site.configDirectory
@@ -775,14 +824,12 @@ enum SiteActions {
             next: String(localized: "Import the files of one website at a time."), error: error))
     }
 
-    /// Site name for the freshly scaffolded package: the WXR channel's title when present,
-    /// non-empty, and not already taken; the picked file's basename otherwise; a numbered suffix
+    /// Site name for the freshly scaffolded package: the title of the old website when present,
+    /// non-empty, and not already taken; `fallback` otherwise; a numbered suffix
     /// (`"Name 2"`, `"Name 3"`, …) if even that collides.
-    private static func candidateSiteName(channel: WXRChannel?, fileName: String,
-                                          isNameTaken: (String) -> Bool) -> String {
-        let trimmedTitle = channel?.title?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let base = (trimmedTitle?.isEmpty == false ? trimmedTitle! : nil)
-            ?? (fileName as NSString).deletingPathExtension
+    private static func candidateSiteName(title: String?, fallback: String, isNameTaken: (String) -> Bool) -> String {
+        let title = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let base = title.isEmpty ? fallback : title
         guard isNameTaken(base) else { return base }
         var suffix = 2
         while isNameTaken("\(base) \(suffix)") { suffix += 1 }
@@ -819,8 +866,45 @@ enum SiteActions {
     /// - Throws: `WXRImportError` if the template is missing, the theme catalog fails to load,
     ///   or parsing/scaffolding/writing the import fails, and `CancellationError` from a question.
     static func importWXR(from urls: [URL], question: PageQuestion, review: @escaping ReviewQuestion) async throws -> SiteStore.Site? {
-        guard let url = urls.first else { return nil }
+        guard let fileName = urls.first?.lastPathComponent else { return nil }
+        return try await importing(fileName) { context in
+            // A real WordPress export can be 50-200MB — read it off the main actor so choosing a
+            // large file doesn't freeze the UI before the scaffold/convert work even starts.
+            let files = try await Task.detached {
+                try urls.map { WXRFile(name: $0.lastPathComponent, data: try Data(contentsOf: $0)) }
+            }.value
+            return try await importWXR(
+                files: files, context: context, question: question, review: review, converter: OffscreenHTMLConverter())
+        }
+    }
 
+    /// Resolves a scaffolding context and makes a site from a copy, for the Import Website window.
+    /// - Parameters:
+    ///   - copier: Has the copied pages.
+    ///   - website: The old website.
+    ///   - review: Shows the owner what comes and what stays behind, and asks for the look.
+    /// - Returns: As ``importWXR(from:question:review:)``, and it throws the same.
+    static func importCopy(_ copier: PageCopier, of website: OldWebsite, review: @escaping ReviewQuestion) async throws -> SiteStore.Site? {
+        try await importing(CopiedWebsite(address: website.url).name, isCopy: true) { context in
+            try await importCopy(await copier.copiedSite(), list: await copier.list, context: context, review: review)
+        }
+    }
+
+    /// Gets a copy of an old website ready. It goes on with an earlier one.
+    /// - Throws: ``MissingImportEngine``, or ``PageFinder/Refusal`` for a host that doesn't let a program read it.
+    static func startCopy(of website: OldWebsite, in copies: WebsiteCopyStore) throws -> ImportWebsiteModel.PageCopy {
+        guard let reader = OffscreenPageReader(website: website) else { throw MissingImportEngine() }
+        return .init(copier: try PageCopier(website: website, directory: copies.directory(for: website)), reader: reader)
+    }
+
+    /// The app was built without `JS/import-engine`.
+    struct MissingImportEngine: Error {}
+
+    /// Runs an import with a scaffolding context, and shows what it brought over.
+    /// - Returns: `nil` if the user cancelled a MAS sites-root access grant.
+    private static func importing(
+        _ name: String, isCopy: Bool = false, _ work: @MainActor (ScaffoldingContext) async throws -> (site: SiteStore.Site, report: ImportReport)
+    ) async throws -> SiteStore.Site? {
         // `onFailure` distinguishes a real setup problem (template missing, catalog load failed —
         // worth an alert) from the MAS access-grant panel simply being cancelled (silent) —
         // `resolveScaffoldingContext` returns `nil` for both, but only calls
@@ -835,22 +919,16 @@ enum SiteActions {
             if let setupFailure {
                 // `underlying` is only for logs and `String(reflecting:)`: `failure` uses
                 // `setupFailure` whenever it is set.
-                throw WXRImportError(fileName: url.lastPathComponent,
+                throw WXRImportError(fileName: name,
                                      underlying: ScaffoldFailure(step: "setup", message: setupFailure.summary),
-                                     setupFailure: setupFailure)
+                                     isCopy: isCopy, setupFailure: setupFailure)
             }
             return nil
         }
         defer { context.sitesRootAccess?.stopAccessingSecurityScopedResource() }
 
         do {
-            // A real WordPress export can be 50-200MB — read it off the main actor so choosing a
-            // large file doesn't freeze the UI before the scaffold/convert work even starts.
-            let files = try await Task.detached {
-                try urls.map { WXRFile(name: $0.lastPathComponent, data: try Data(contentsOf: $0)) }
-            }.value
-            let (site, report) = try await importWXR(
-                files: files, context: context, question: question, review: review, converter: OffscreenHTMLConverter())
+            let (site, report) = try await work(context)
             presentImportSummaryAlert(for: report)
             return site
         } catch let error as WXRImportError {
@@ -858,11 +936,11 @@ enum SiteActions {
         } catch let error as CancellationError {
             throw error
         } catch {
-            throw WXRImportError(fileName: url.lastPathComponent, underlying: error)
+            throw WXRImportError(fileName: name, underlying: error, isCopy: isCopy)
         }
     }
 
-    /// Shows the owner what a completed WXR import brought over — counts by content type, plus
+    /// Shows the owner what a completed import brought over — counts by content type, plus
     /// any items that couldn't be brought over cleanly, were deliberately left behind, or failed
     /// to save — in `ImportSummaryCopy`'s owner language. The problems themselves are under Show
     /// Details (#2292).
