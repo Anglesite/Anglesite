@@ -4,6 +4,8 @@ import { foreignFormulas, markupOf } from "../../wysiwyg-engine/src/foreign-form
 export interface TakenFormulas {
   /** Markdown with each formula as MathML, which Markdown keeps as it is. */
   inMarkdown(markdown: string): string;
+  /** HTML with each formula as MathML. */
+  inMarkup(html: string): string;
   /** Text with each formula as its LaTeX. */
   inText(text: string): string;
 }
@@ -27,6 +29,7 @@ export function takeFormulas(root: HTMLElement): TakenFormulas {
     });
   return {
     inMarkdown: (markdown) => replaced(markdown, ({ math }) => withoutMarks(markupOf(math))),
+    inMarkup: (html) => replaced(html, ({ math }) => markupOf(math)),
     inText: (text) => replaced(text, ({ words }) => words),
   };
 }

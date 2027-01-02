@@ -6,7 +6,7 @@ import Foundation
 /// a block theme, one item holds the whole menu as blocks.
 public struct ImportedMenu: Sendable, Equatable {
     /// A link, with the links under it. WordPress has no limit for the levels.
-    public struct Link: Sendable, Equatable {
+    public struct Link: Codable, Sendable, Equatable {
         /// The words that a visitor sees.
         public var label: String
         /// The address on the old site, or `nil` for a title that opens nothing.

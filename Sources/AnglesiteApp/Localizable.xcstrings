@@ -12746,10 +12746,28 @@
         }
       }
     },
+    "^[%lld address](inflect: true) without a page" : {
+
+    },
+    "^[%lld bookmark](inflect: true)" : {
+
+    },
+    "^[%lld comment](inflect: true)" : {
+
+    },
     "^[%lld contact](inflect: true)" : {
 
     },
+    "^[%lld event](inflect: true)" : {
+
+    },
     "^[%lld file](inflect: true) couldn't be copied, so the links still open your old site." : {
+
+    },
+    "^[%lld file](inflect: true), such as PDFs" : {
+
+    },
+    "^[%lld form](inflect: true)" : {
 
     },
     "another mail service" : {
@@ -12758,10 +12776,64 @@
     "^[%lld image](inflect: true) couldn't be copied, so some posts still show images from your old site." : {
 
     },
+    "^[%lld like](inflect: true)" : {
+
+    },
+    "^[%lld link](inflect: true) to other websites" : {
+
+    },
+    "^[%lld list](inflect: true) of posts" : {
+
+    },
+    "^[%lld more page](inflect: true)" : {
+
+    },
+    "^[%lld note](inflect: true)" : {
+
+    },
+    "^[%lld other item](inflect: true)" : {
+
+    },
+    "^[%lld page](inflect: true)" : {
+
+    },
+    "^[%lld page](inflect: true) not open to everyone" : {
+
+    },
+    "^[%lld page](inflect: true) such as a cart, a search or a calendar" : {
+
+    },
+    "^[%lld page](inflect: true) that programs must not open" : {
+
+    },
+    "^[%lld page](inflect: true) that you left out" : {
+
+    },
+    "^[%lld page](inflect: true) with a password" : {
+
+    },
+    "^[%lld page](inflect: true) with an error" : {
+
+    },
+    "^[%lld page](inflect: true) without text" : {
+
+    },
+    "^[%lld photo](inflect: true)" : {
+
+    },
+    "^[%lld picture](inflect: true)" : {
+
+    },
+    "^[%lld post](inflect: true)" : {
+
+    },
     "^[%lld post](inflect: true) couldn't be saved." : {
 
     },
     "^[%lld post](inflect: true) that not everyone could see will be left out." : {
+
+    },
+    "^[%lld product](inflect: true)" : {
 
     },
     "^[%lld public post](inflect: true) will be left out. Something in it looks like an ID number or a password, and that stops you from publishing." : {
@@ -12770,7 +12842,16 @@
     "^[%lld redirect](inflect: true) added." : {
 
     },
+    "^[%lld reply](inflect: true)" : {
+
+    },
+    "^[%lld unpublished post](inflect: true)" : {
+
+    },
     "^[Follow %lld account](inflect: true) again after the move" : {
+
+    },
+    "A plugin of your old website made them. Copy what you need." : {
 
     },
     "Add a List of Redirects" : {
@@ -12789,6 +12870,9 @@
 
     },
     "Anglesite can't import a website from %@ yet." : {
+
+    },
+    "Anglesite can't read them. Copy what you need." : {
 
     },
     "Anglesite couldn't find out which pages are switched off on your old site. If you have such pages, they are in the new site now, so look for them before you publish." : {
@@ -12827,6 +12911,9 @@
     "Anglesite couldn't add this to your home page, because your site doesn't have Anglesite's own home page. It didn't change anything. Choose another style, if there is one, then try again." : {
 
     },
+    "Anglesite doesn't import them yet. Copy what you need." : {
+
+    },
     "Anglesite doesn’t know %@." : {
       "comment" : "Equation sheet: the value is a LaTeX command, such as \\foo."
     },
@@ -12834,6 +12921,9 @@
       "comment" : "Equation sheet: the value is the name in LaTeX's \\begin{…}."
     },
     "Arrow" : {
+
+    },
+    "As drafts, because they have a password: %@" : {
 
     },
     "Change Drawing" : {
@@ -12929,6 +13019,9 @@
     "en" : {
 
     },
+    "Everyone could open them in your new site. Copy what you need." : {
+
+    },
     "example" : {
 
     },
@@ -13022,6 +13115,9 @@
     "In the line of text" : {
 
     },
+    "In your new site" : {
+
+    },
     "Index" : {
       "comment" : "Equation sheet: the small part below and after a letter, such as the 1 of x₁."
     },
@@ -13106,6 +13202,9 @@
     "owner@example.com" : {
 
     },
+    "Pages that are switched off on your old website, if you have any. Anglesite couldn't find out which pages these are." : {
+
+    },
     "Paste the list from your old website, one redirect on each line. In Squarespace, it's in the Developer Tools panel, under URL Mappings." : {
 
     },
@@ -13122,6 +13221,9 @@
 
     },
     "running…" : {
+
+    },
+    "Save them before you close your old website if you want to keep them." : {
 
     },
     "Screen readers skip a decoration. Use this only for a drawing that says nothing." : {
@@ -13163,6 +13265,9 @@
     "stays at %@" : {
 
     },
+    "Stays on your old website" : {
+
+    },
     "That isn't the address of a website." : {
 
     },
@@ -13175,13 +13280,37 @@
     "Symbols" : {
 
     },
+    "The copy stopped before them." : {
+
+    },
+    "The name of your new site is “%@”. Nothing is made yet, and your old website doesn't change." : {
+
+    },
     "The same in light and dark" : {
+
+    },
+    "Their answers go to your old website, so make the forms again in your new site." : {
+
+    },
+    "There are no posts or pages to import." : {
+
+    },
+    "These are drafts, posts for later and private posts. To import one, publish it on your old website and make a new file." : {
 
     },
     "These files are from different websites." : {
 
     },
+    "They are files, or pages that are too large." : {
+
+    },
     "They are in your file, but your old website doesn't list them for visitors. Choose the ones that you want in your new site. The others stay on your old website." : {
+
+    },
+    "They aren't pages of your own website." : {
+
+    },
+    "They ask for a password or a sign-in. Copy what you need." : {
 
     },
     "This color is hard to see in dark mode, unless another part is behind it." : {
@@ -13226,6 +13355,9 @@
     "Wait until the file is ready, then click **Download**." : {
 
     },
+    "What Comes, and What Stays" : {
+
+    },
     "What the drawing shows" : {
 
     },
@@ -13266,6 +13398,27 @@
 
     },
     "You left these on your old site: %@." : {
+
+    },
+    "Your menu" : {
+
+    },
+    "Your new site makes its own lists." : {
+
+    },
+    "Your old website asks programs not to open them. Copy what you need." : {
+
+    },
+    "Your old website didn't show them. Look if they still work." : {
+
+    },
+    "Your old website doesn't show them to visitors." : {
+
+    },
+    "Your old website has more pages than Anglesite can copy." : {
+
+    },
+    "Your old website makes them itself, and they have nothing of yours." : {
 
     },
     "Your pages, posts, pictures and files come into a new Anglesite site. The look doesn't come with them: you choose a new one. Your old website stays as it is." : {

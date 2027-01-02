@@ -172,6 +172,40 @@ struct SiteActionsImportWXRTests {
         #expect(site.name == "My Old Blog 2")
     }
 
+    @Test("The owner sees what comes before the site is made, chooses its theme, or stops")
+    func asksBeforeItMakesTheSite() async throws {
+        let root = try tempSitesRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = SiteStore(persistenceURL: root.appendingPathComponent("recents.json"))
+        let catalog = try ThemeCatalog.load(templateURL: Self.realTemplateURL())
+        let context = SiteActions.ScaffoldingContext(
+            catalog: catalog, scaffolder: try makeScaffolder(sitesRoot: root, store: store) { _ in }, templateURL: Self.realTemplateURL(),
+            isNameTaken: { _ in false }, sitesRootAccess: nil)
+        let converter = StubConverter()
+        converter.responses["<p>Hi there.</p>"] = ("Hi there.", [])
+        let files = [SiteActions.WXRFile(name: "export.xml", data: Data(Self.sampleWXR.utf8))]
+
+        await #expect(throws: CancellationError.self) {
+            _ = try await SiteActions.importWXR(
+                files: files, context: context, review: { _ in throw CancellationError() }, converter: converter, commitGit: { _ in },
+                siteStore: store)
+        }
+        #expect(await store.sites.isEmpty)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.path).allSatisfy { !$0.hasSuffix(".anglesite") })
+
+        let (site, _) = try await SiteActions.importWXR(
+            files: files, context: context,
+            review: { review in
+                #expect(review.siteName == "My Old Blog" && review.outline.plan.counts["blog"] == 1)
+                #expect(review.themeID == catalog.defaultThemeID(for: .blog) && review.themes.contains { $0.id == review.themeID })
+                // Another ready-made design would bring its own pages.
+                #expect(review.themes.filter { $0.category != nil }.count == 1)
+                return ThemeChoice(id: "neon")
+            }, converter: converter, commitGit: { _ in }, siteStore: store)
+        let config = try String(contentsOf: site.sourceDirectory.appendingPathComponent(".site-config"), encoding: .utf8)
+        #expect(config.contains("THEME=neon"))
+    }
+
     @Test("Two files of one website go into one site, and files of two websites into none")
     func importsMoreThanOneFile() async throws {
         let root = try tempSitesRoot()
