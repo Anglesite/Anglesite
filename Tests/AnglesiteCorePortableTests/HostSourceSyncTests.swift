@@ -34,12 +34,13 @@ struct HostSourceSyncTests {
 
     @Test("parses the probe's NUL-separated output, newlines in names included, and rejects anything else")
     func parseProbe() throws {
-        let parsed = try #require(HostSourceSync.parseProbe("ahead 0 behind 2\0abc\tdef\t0\tsrc/a b.md\0-\t-\t1\tline\nbreak.md\0"))
+        let parsed = try #require(HostSourceSync.parseProbe("ahead 0 behind 2\0abc\tdef\t0\tsrc/a b.md\0-\t-\t1\tline\nbreak.md\0abc\tdef\t2\tbusy.md\0"))
         #expect(parsed.ahead == 0)
         #expect(parsed.behind == 2)
         #expect(parsed.files == [
             .init(path: "src/a b.md", current: "abc", committed: "def", ignored: false),
             .init(path: "line\nbreak.md", current: nil, committed: nil, ignored: true),
+            .init(path: "busy.md", current: "abc", committed: "def", isBusy: true),
         ])
         #expect(HostSourceSync.parseProbe("") == nil)
         #expect(HostSourceSync.parseProbe("hello\0") == nil)
@@ -55,7 +56,7 @@ struct HostSourceSyncTests {
             host: [
                 file("clean.md"), file("synced.md"), file("edited-in-guest.md"), file("same.md"),
                 file("created.md"), .missing(path: "removed.md"), file("restored.md"),
-                file("ignored.log"), .unsafe(path: "link.md"), .other(path: "src"),
+                file("busy.md"), file("ignored.log"), .unsafe(path: "link.md"), .other(path: "src"),
             ],
             guest: [
                 .init(path: "clean.md", current: "head1", committed: "head1"),
@@ -65,6 +66,7 @@ struct HostSourceSyncTests {
                 .init(path: "created.md", current: nil, committed: nil),
                 .init(path: "removed.md", current: "head4", committed: "head4"),
                 .init(path: "restored.md", current: nil, committed: "head5"),
+                .init(path: "busy.md", current: "head6", committed: "head6", isBusy: true),
                 .init(path: "ignored.log", current: nil, committed: nil, ignored: true),
             ],
             lastSynced: ["synced.md": "fromLastSync", "restored.md": HostSourceSync.tombstone])
@@ -77,6 +79,7 @@ struct HostSourceSyncTests {
             .write(path: "created.md", sha256: newHash),
             .delete(path: "removed.md"),
             .write(path: "restored.md", sha256: newHash),
+            .conflict(path: "busy.md"),
             .ignored(path: "ignored.log"),
             .unsafe(path: "link.md"),
             .unchanged(path: "src"),
@@ -140,8 +143,29 @@ struct HostSourceSyncTests {
             try TestProgram.run(argv, in: dir, environment: ["GIT_CONFIG_NOSYSTEM": "1"])
         }
 
-        func sync(_ paths: [String], lastSynced: [String: String] = [:]) async throws -> HostSourceSync.Outcome {
-            try await HostSourceSync.run(paths: paths, sourceDirectory: host, lastSynced: lastSynced) { argv in
+        /// Records what the guest has of `path` as the editor does, and gives the commit.
+        func recordEdit(_ path: String) throws -> String {
+            let script = """
+            export GIT_INDEX_FILE="$(git rev-parse --git-dir)/edit-index"
+            edits=refs/heads/anglesite/edits
+            tip=$(git rev-parse -q --verify $edits || git rev-parse HEAD)
+            git read-tree "$tip" && git add -- "$1"
+            commit=$(git -c user.name=Test -c user.email=test@example.com commit-tree "$(git write-tree)" -p "$tip" -m edit)
+            git update-ref $edits "$commit" && echo "$commit"
+            """
+            return try Self.run(["sh", "-c", script, "edit", path], in: guest).stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        func commitOnHost(_ text: String, to path: String) throws {
+            try Self.write(text, to: host.appendingPathComponent(path))
+            try Self.git(["add", "-A"], in: host)
+            try Self.git(["commit", "-q", "--allow-empty", "-m", text], in: host)
+        }
+
+        func sync(
+            _ paths: [String], lastSynced: [String: String] = [:], lastSaved: String? = nil
+        ) async throws -> HostSourceSync.Outcome {
+            try await HostSourceSync.run(paths: paths, sourceDirectory: host, lastSynced: lastSynced, lastSaved: lastSaved) { argv in
                 try Self.run(argv, in: guest)
             }
         }
@@ -366,26 +390,63 @@ struct HostSourceSyncTests {
     func carriesChangesOfEditedPages() async throws {
         let page = "src/pages/about.md"
         let fixture = try Fixture(files: [page: "# About\n"])
-        func commit(_ text: String, guest: Bool = false) throws {
-            if guest { try Fixture.write(text, to: fixture.guest.appendingPathComponent(page)) }
-            try Fixture.write(text, to: fixture.host.appendingPathComponent(page))
-            try Fixture.git(["commit", "-q", "-am", text], in: fixture.host)
+        func edit(_ text: String) throws -> String {
+            try Fixture.write(text, to: fixture.guest.appendingPathComponent(page))
+            let edit = try fixture.recordEdit(page)
+            try fixture.commitOnHost(text, to: page)
+            return edit
         }
         // Undo writes the page on the host before the preview has seen the commit of the edit.
-        try commit("# About us\n", guest: true)
-        try commit("# About\n")
-        let undone = try await fixture.sync([page])
+        var saved = try edit("# About us\n")
+        try fixture.commitOnHost("# About\n", to: page)
+        let undone = try await fixture.sync([page], lastSaved: saved)
         #expect(undone.conflicts.isEmpty && undone.catchUpFailure == nil)
         #expect(fixture.guestText(page) == "# About\n")
         try expectSameHead(fixture)
 
-        // And after it has.
-        try commit("# About you\n", guest: true)
-        let seen = try await fixture.sync([page], lastSynced: undone.lastSynced)
-        #expect(seen.caughtUpWithHostCommits && seen.written.isEmpty)
-        try commit("# About a teammate\n")
-        _ = try await fixture.sync([page], lastSynced: seen.lastSynced)
-        #expect(fixture.guestText(page) == "# About a teammate\n")
+        // And after it has. The host's version can be one that the editor had before.
+        _ = try edit("# About me\n")
+        saved = try edit("# About you\n")
+        var last = try await fixture.sync([page], lastSynced: undone.lastSynced, lastSaved: saved)
+        #expect(last.caughtUpWithHostCommits && last.written.isEmpty)
+        for text in ["# About me\n", "# About\n", "# About me\n", "# About you\n", "# About a teammate\n"] {
+            try fixture.commitOnHost(text, to: page)
+            last = try await fixture.sync([page], lastSynced: last.lastSynced, lastSaved: saved)
+            #expect(fixture.guestText(page) == text)
+            try expectSameHead(fixture)
+        }
+    }
+
+    @Test("a quick Undo in the editor stays, also when the host had that version before")
+    func keepsQuickUndo() async throws {
+        let page = "src/pages/about.md"
+        let fixture = try Fixture(files: [page: "# About\n", "src/pages/index.md": "# Home\n"])
+        func write(_ text: String) throws { try Fixture.write(text, to: fixture.guest.appendingPathComponent(page)) }
+        try write("# About us\n")
+        let first = try fixture.recordEdit(page)
+        try fixture.commitOnHost("# About us\n", to: page)
+        let caughtUp = try await fixture.sync([page], lastSaved: first)
+        #expect(caughtUp.caughtUpWithHostCommits)
+
+        try write("# About you\n")
+        let second = try fixture.recordEdit(page)
+        try fixture.commitOnHost("# About you\n", to: page)
+        // The guest has the version of its HEAD again, and no edit has recorded that yet.
+        try write("# About us\n")
+        let early = try await fixture.sync([page], lastSaved: second)
+        #expect(early.conflicts == [page] && !early.caughtUpWithHostCommits)
+        #expect(fixture.guestText(page) == "# About us\n")
+
+        // It is recorded now, and the host doesn't have it yet.
+        let third = try fixture.recordEdit(page)
+        let later = try await fixture.sync([page], lastSaved: second)
+        #expect(later.conflicts == [page])
+        #expect(fixture.guestText(page) == "# About us\n")
+
+        try fixture.commitOnHost("# About us\n", to: page)
+        let last = try await fixture.sync([page], lastSaved: third)
+        #expect(last.caughtUpWithHostCommits && last.conflicts.isEmpty)
+        #expect(fixture.guestText(page) == "# About us\n")
         try expectSameHead(fixture)
     }
 
