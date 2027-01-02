@@ -153,6 +153,7 @@ public enum ImportTransform {
         sourceDirectory: URL, configDirectory: URL,
         now: Date, onStep: @Sendable (ImportStep) -> Void
     ) throws -> ImportReport {
+        let assetSnapshot = assetSnapshot.indexed()
         onStep(.classifying(itemCount: resolved.items.count))
         let all = ContentClassifier.classify(resolved, now: now)
         let classified = all.filter { !$0.isLeftOut }
