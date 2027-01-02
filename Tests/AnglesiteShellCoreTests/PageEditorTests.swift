@@ -82,6 +82,26 @@ struct PageEditorTests {
         #expect(parts.editor.status == .editing)
     }
 
+    @Test("a page outside the site has no editor, and a step of a page that is gone leaves Undo")
+    func leaves() async throws {
+        let parts = parts()
+        await parts.editor.didShow(path: Self.home)
+        let undoManager = parts.editor.undoManager
+        undoManager.beginUndoGrouping()
+        undoManager.registerUndo(withTarget: parts.page) { _ in }
+        undoManager.setActionName("Delete Page")
+        undoManager.endUndoGrouping()
+        let step = Op.setProp(blockId: "n2", propName: "id", value: .string("a"), previousValue: .null)
+        try #require(parts.editor.canvas).undoCoordinator.registerApplied(op: step, inverse: .op(step), actionName: "Edit")
+        #expect(undoManager.undoActionName == "Edit")
+
+        parts.editor.didLeaveSite()
+        #expect(parts.editor.status == .off)
+        #expect(undoManager.undoActionName == "Delete Page", "it isn't the editor's")
+        await parts.editor.didShow(path: Self.home)
+        #expect(parts.editor.status == .editing)
+    }
+
     @Test("the owner can turn the editor off, and it stays off on the next page")
     func off() async {
         let parts = parts()

@@ -88,6 +88,12 @@ public enum PageScript {
     static let undoInText = "return window.__anglesiteTextUndo?.undo() ?? false"
     static let redoInText = "return window.__anglesiteTextUndo?.redo() ?? false"
 
+    /// Waits until the host has answered each change that the page sent, or for three seconds.
+    static let waitForChanges = """
+        const queue = window.__anglesiteWysiwygEngine?.opQueue;
+        for (let waits = 0; queue?.isWaiting && waits < 150; waits++) await new Promise((done) => setTimeout(done, 20));
+        """
+
     /// What ``keys(send:)`` sends for a menu starts with this. The menu's title comes after it.
     public static let menuPrefix = "menu:"
 

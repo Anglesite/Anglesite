@@ -2,7 +2,7 @@ name: Windows settings (TEMPORARY)
 permissions:
   contents: read
 concurrency:
-  group: temporary-settings-1798851036472907721
+  group: temporary-settings-1798852028345540653
   cancel-in-progress: true
 env:
   SWIFT_VERSION: 6.4.4
@@ -147,6 +147,15 @@ jobs:
           Wait-File $page '<strong>'
           Press-Keys '^z'
           Wait-File $page '<strong>' 0
+
+          # A command of the Edit menu is for the words that are selected, and not for their block.
+          Press-Keys '^{END}^+{LEFT}'
+          Press-Keys '%e'
+          Press-Keys 'd'
+          Wait-File $page 'Typed by a test' 0
+          Wait-File $page 'Typed by a'
+          Press-Keys '^z'
+          Wait-File $page 'Typed by a test'
 
           # Commands for the whole block: its keys, the clipboard, and Undo.
           Press-Keys '{ESC}{ESC}'

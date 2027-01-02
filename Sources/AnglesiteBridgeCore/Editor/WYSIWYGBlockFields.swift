@@ -68,7 +68,7 @@ public final class WYSIWYGBlockFields {
     }
 
     public func setString(_ value: String, for name: String) {
-        Task { await commit(name: name, value: .string(value)) }
+        send(.string(value), for: name)
     }
 
     /// The descriptions that the page doesn't have yet, by prop.
@@ -82,8 +82,9 @@ public final class WYSIWYGBlockFields {
         // Not only what the page has: the owner can take back a change that is still on its way.
         guard description != imageDescription(for: name) else { return }
         sentDescriptions[name] = description
+        let change = send(description.alt, for: name)
         Task {
-            await commit(name: name, value: description.alt)
+            await change.value
             if sentDescriptions[name] == description { sentDescriptions[name] = nil }
         }
     }
@@ -108,7 +109,7 @@ public final class WYSIWYGBlockFields {
         // The attribute of an HTML element is text.
         let isAttribute = node?.kind == .element
         let text = value.formatted(.number.grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
-        Task { await commit(name: name, value: isAttribute ? .string(text) : .number(value)) }
+        send(isAttribute ? .string(text) : .number(value), for: name)
     }
 
     /// Whether a switch of a block is on. The page's source has the attribute then, with a value or without:
@@ -122,14 +123,20 @@ public final class WYSIWYGBlockFields {
 
     /// Turns a switch of a block on, or takes its attribute away.
     public func setBool(_ value: Bool, for name: String) {
-        Task { await commit(name: name, value: value ? .string("true") : .null) }
+        send(value ? .string("true") : .null, for: name)
     }
 
     @ObservationIgnored private var lastCommit: Task<Void, Never>?
 
     /// Changes one after the other: the page refuses a change made from the version before the last one,
     /// so a second change sent too early would be lost.
-    public func commit(name: String, value: PropValue) async {
+    public func commit(name: String, value: PropValue) async { await send(value, for: name).value }
+
+    /// Waits until the page has all changes.
+    public func settled() async { await lastCommit?.value }
+
+    @discardableResult
+    private func send(_ value: PropValue, for name: String) -> Task<Void, Never> {
         let earlier = lastCommit
         let task = Task {
             await earlier?.value
@@ -137,7 +144,7 @@ public final class WYSIWYGBlockFields {
             await controller.submit(.setProp(blockId: blockId, propName: name, value: value, previousValue: previous))
         }
         lastCommit = task
-        await task.value
+        return task
     }
 
     // MARK: - Files (#2366)

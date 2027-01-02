@@ -108,7 +108,10 @@ public final class SiteActions {
     /// - Parameters:
     ///   - item: The page or post.
     ///   - address: For a page, its whole address in the site. For a post, the last part of it.
-    public func move(_ item: SiteItem, to address: String) async -> Outcome {
+    public func move(_ item: SiteItem, to address: String) async -> Outcome { await relocate(item, to: address).outcome }
+
+    /// The same, with the file that it is in then.
+    func relocate(_ item: SiteItem, to address: String) async -> (outcome: Outcome, file: String) {
         let move: PageMover.Move?
         do {
             move = if item.collection == nil {
@@ -117,9 +120,9 @@ public final class SiteActions {
                 try PageMover.move(post: item.file, at: item.route, to: address, in: source)
             }
         } catch {
-            return .failed(ShellFailureCopy.move(error))
+            return (.failed(ShellFailureCopy.move(error)), item.file)
         }
-        guard let move else { return .done(route: nil) }
+        guard let move else { return (.done(route: nil), item.file) }
         // A change that was just saved can still be on its way into the site's history (#2679).
         await SettingsCommitter.settled(in: source)
         do {
@@ -127,9 +130,9 @@ public final class SiteActions {
             await SettingsCommitter.run(
                 changes.map(\.path), in: source, message: "anglesite: move \(move.oldRoute) to \(move.newRoute)", commit: commit)
             register(changes, "Change Address")
-            return .done(route: move.newRoute)
+            return (.done(route: move.newRoute), move.to)
         } catch {
-            return .failed(ShellFailureCopy.page(.move, .other, reason: "\(error)"))
+            return (.failed(ShellFailureCopy.page(.move, .other, reason: "\(error)")), item.file)
         }
     }
 

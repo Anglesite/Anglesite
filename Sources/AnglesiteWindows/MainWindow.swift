@@ -100,15 +100,13 @@ final class MainWindow {
         if Self.engine == nil { app.log("the block editor's script is missing, so pages only show", level: .error) }
         list.open = { [weak self] in self?.preview.open(route: $0) }
         list.showMenu = { [weak self] in self?.showMenu(of: $0, at: $1) }
-        settings.change = { [weak self] change in
-            guard let self, let page = pageSettings else { return }
-            act { await change(page) }
-        }
+        settings.change = { [weak self] in self?.act($0) }
         settings.onFailure = { [weak self] in self?.say("The page did not change", $0.summary, .warning) }
         settings.chooseFile = { [weak self] in await self?.chooseFile($0) }
         editor.chooseFile = { [weak self] in await self?.chooseFile($0) }
         editor.showFields = { [weak self] in self?.settings.show($0) }
         menu.edit = { [weak self] in self?.editor.perform($0) }
+        menu.hasFocus = { [weak self] in self?.preview.keepFocus($0) }
         menu.goBack = { [weak self] in if let self, focusedArea == preview.view { preview.focus() } }
         preview.perform = { [weak self] name in
             if let command = ShellCommand(rawValue: name) { self?.perform(command) }
@@ -249,7 +247,13 @@ final class MainWindow {
         savePlacement()
         try? appWindow.hide()
         closing = Task {
-            if await !stopsSite(within: .seconds(20)) {
+            // A hidden window must not stay for ever, whatever the container does.
+            let isDown = await finishes(within: .seconds(20)) {
+                await self.saveChanges()
+                self.end()
+                await self.model.stopCurrent()
+            }
+            if !isDown {
                 app.log("the container did not stop in 20 seconds, so the window closes without it", level: .error)
                 end()
             }
@@ -265,26 +269,24 @@ final class MainWindow {
         }
     }
 
-    /// A hidden window must not stay for ever, whatever the container does.
-    private func stopsSite(within limit: Duration) async -> Bool {
+    /// Does something, and says whether it ended in time. It goes on also after that.
+    private func finishes(within limit: Duration, _ work: @escaping @MainActor () async -> Void) async -> Bool {
         let (ends, end) = AsyncStream<Bool>.makeStream()
         Task {
-            await saveChanges()
-            self.end()
-            await model.stopCurrent()
+            await work()
             end.yield(true)
         }
         Task {
             try? await Task.sleep(for: limit)
             end.yield(false)
         }
-        for await stopped in ends { return stopped }
+        for await isInTime in ends { return isInTime }
         return false
     }
 
     /// Saves what the owner typed a moment ago, which needs the container.
     private func saveChanges() async {
-        settings.save()
+        await settings.save()
         await lastAction?.value
         await editor.save()
     }
@@ -422,9 +424,15 @@ final class MainWindow {
         // The installer can end after the window is closed.
         guard let package = site?.package, closing == nil else { return }
         starting?.cancel()
-        editor.stop()
+        let wasReady = state.isReady
         state.isReady = false
         starting = Task {
+            if wasReady {
+                let isSaved = await finishes(within: .seconds(5)) { await self.saveChanges() }
+                if !isSaved { app.log("the last changes were not saved in 5 seconds", level: .warn) }
+            }
+            guard !Task.isCancelled else { return }
+            editor.stop()
             do {
                 let check = try await ContainerSetup.check()
                 guard !Task.isCancelled else { return }
@@ -534,9 +542,9 @@ final class MainWindow {
         state.page = item
         if let item, let actions {
             newRoute = nil
-            if let pageSettings, pageSettings.item.id == item.id {
+            if let pageSettings, pageSettings.item.file == item.file {
                 pageSettings.update(item)
-            } else {
+            } else if pageSettings?.hasLeft(item.file) != true {
                 pageSettings = PageSettings(item, actions: actions)
             }
         } else if actionCount == 0, newRoute == nil {
@@ -588,7 +596,7 @@ final class MainWindow {
                 guard await PageDialogs.delete(item, in: window) else { return }
                 act { [weak self] in
                     let outcome = await actions.delete(item)
-                    if case .done = outcome, let self, state.page?.id == item.id { preview.open(route: "/") }
+                    if case .done = outcome, let self, state.page?.file == item.file { preview.open(route: "/") }
                     return outcome
                 }
             }
@@ -601,7 +609,7 @@ final class MainWindow {
 
     /// The menu of a page in the list. A folder that is no page has none.
     private func showMenu(of page: URLTreeNode, at place: Point?) {
-        guard let item = pages.items.first(where: { $0.id == page.id }) else { return }
+        guard let item = pages.item(of: page) else { return }
         let flyout = MenuFlyout()
         var itsState = state
         itsState.page = item

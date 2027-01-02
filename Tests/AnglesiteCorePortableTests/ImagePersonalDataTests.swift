@@ -62,6 +62,25 @@ struct ImagePersonalDataTests {
         #expect(ImagePersonalData.removed(from: Data(image.dropLast(14)), type: .png) == nil)
     }
 
+    @Test("a PNG and a WebP keep which way is up")
+    func direction() throws {
+        let old = Array(Self.exif(littleEndian: true, copyright: nil).dropFirst(6))
+        let new = Self.text("MM") + [0, 42] + Self.big(8, 4) + Self.big(1, 2)
+            + Self.big(0x0112, 2) + Self.big(3, 2) + Self.big(1, 4) + [0, 6, 0, 0] + Self.big(0, 4)
+        let start: [UInt8] = [0x89] + Self.text("PNG\r\n") + [0x1A, 0x0A]
+        let end = Self.big(0, 4) + Self.text("IEND") + Self.big(0xAE42_6082, 4)
+        let png = start + Self.big(old.count, 4) + Self.text("eXIf") + old + [9, 9, 9, 9] + end
+        let cleanPNG = try #require(ImagePersonalData.removed(from: Data(png), type: .png))
+        #expect([UInt8](cleanPNG) == start + Self.big(new.count, 4) + Self.text("eXIf") + new + Self.big(0xD667_4B69, 4) + end)
+
+        func file(_ chunks: [UInt8]) -> Data { Data(Self.text("RIFF") + Self.little(chunks.count + 4, 4) + Self.text("WEBP") + chunks) }
+        let header = Self.text("VP8X") + Self.little(4, 4) + [0b0000_1000, 0, 0, 0]
+        for name in [[], Self.text("Exif\0\0")] {
+            let webp = file(header + Self.text("EXIF") + Self.little(name.count + old.count, 4) + name + old)
+            #expect(ImagePersonalData.removed(from: webp, type: .webp) == file(header + Self.text("EXIF") + Self.little(new.count, 4) + new))
+        }
+    }
+
     @Test("a WebP loses its camera data and its XMP, and its header agrees")
     func webp() throws {
         func chunk(_ kind: String, _ body: [UInt8]) -> [UInt8] {

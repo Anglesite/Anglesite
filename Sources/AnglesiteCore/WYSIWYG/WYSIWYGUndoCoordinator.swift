@@ -117,6 +117,13 @@ public final class WYSIWYGUndoCoordinator {
         lastEditTextRegistration = nil
     }
 
+    /// Takes this page's steps off the window's undo manager, for when its editor ends. Without the
+    /// editor, they would do nothing.
+    public func removeAll() {
+        bridge.removeAll()
+        lastEditTextRegistration = nil
+    }
+
     /// The in-flight `perform` spawned by the most recent undo/redo fire. Exposed for tests
     /// (and any other caller that needs to observe completion), which `await` it to see the
     /// conditional-registration-rollback/-correction behavior deterministically.

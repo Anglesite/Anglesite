@@ -14,7 +14,7 @@ final class SettingsPane {
     /// Asks the owner for a file of a kind.
     var chooseFile: @MainActor (WYSIWYGMediaFileKind) async -> URL? = { _ in nil }
     /// Does a change of the page, and shows what came of it.
-    var change: (@escaping @MainActor (PageSettings) async -> SiteActions.Outcome) -> Void = { _ in }
+    var change: (@escaping @MainActor () async -> SiteActions.Outcome) -> Void = { _ in }
     /// Shows why a change didn't happen.
     var onFailure: (OwnerFailure) -> Void = { _ in }
 
@@ -40,10 +40,11 @@ final class SettingsPane {
         block.show(nil, [])
     }
 
-    /// Sends the words of a field that the owner is still in.
-    func save() {
+    /// Sends the words of a field that the owner is still in, and waits until the page has those of the block.
+    func save() async {
         block.save()
         page.save()
+        await fields?.settled()
     }
 
     // MARK: The page
@@ -51,33 +52,35 @@ final class SettingsPane {
     /// Shows the settings of a page, or that there are none.
     func show(_ new: PageSettings?) {
         guard new !== settings else { return page.update() }
+        // The words of a field that the owner is still in belong to the page before.
+        page.save()
         settings = new
         nothing.visibility = new == nil ? .visible : .collapsed
         guard let new else { return page.show(nil, []) }
         let isPost = new.item.collection != nil
         var rows: [Row] = []
         if new.canChangeTitle {
-            rows.append(.text("Title", value: { new.item.title }) { [weak self] text in self?.change { await $0.setTitle(text) } })
+            rows.append(.text("Title", value: { new.item.title }) { [weak self] text in self?.change { await new.setTitle(text) } })
         }
         if new.canChangeAddress {
             rows.append(.text(
                 new.addressStart == "/" ? "Address" : "Address after \(new.addressStart)",
                 note: "The old address will bring visitors to the new one.", value: { new.address }
-            ) { [weak self] text in self?.change { await $0.setAddress(text) } })
+            ) { [weak self] text in self?.change { await new.setAddress(text) } })
         }
         if new.description != nil {
             rows.append(.text(
                 "Description", note: "Search engines show it under the title.", value: { new.description ?? "" }
-            ) { [weak self] text in self?.change { await $0.setDescription(text) } })
+            ) { [weak self] text in self?.change { await new.setDescription(text) } })
         }
         if isPost {
             rows.append(.toggle("Visitors can see it", value: { !new.item.isDraft }) { [weak self] isOn in
-                self?.change { await $0.setDraft(!isOn) }
+                self?.change { await new.setDraft(!isOn) }
             })
         }
         if new.text != nil {
             rows.append(.text("Text", lines: 12, value: { new.text ?? "" }) { [weak self] text in
-                self?.change { await $0.setText(text) }
+                self?.change { await new.setText(text) }
             })
         }
         if rows.isEmpty { rows.append(.note { "This page has no settings that can change here." }) }

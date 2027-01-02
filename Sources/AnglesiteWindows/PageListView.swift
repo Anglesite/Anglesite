@@ -57,7 +57,7 @@ final class PageListView {
     /// Shows new pages. Folders stay open or closed, and the same page stays selected.
     func show(_ tree: [URLTreeNode]) {
         let isFirst = self.tree.isEmpty
-        let open = Set(rows.filter { $0.node.isExpanded }.map(\.page.id))
+        let open = Set(rows.filter { $0.node.isExpanded }.map { Self.key($0.page) })
         self.tree = tree
         rows = []
         view.rootNodes.clear()
@@ -69,7 +69,7 @@ final class PageListView {
                 add(page.children ?? []) { node.children.append($0) }
                 append(node)
                 // A long folder, such as a blog with years of posts, would hide the ones below it.
-                node.isExpanded = isFirst ? (1..<20).contains(page.children?.count ?? 0) : open.contains(page.id)
+                node.isExpanded = isFirst ? (1..<20).contains(page.children?.count ?? 0) : open.contains(Self.key(page))
             }
         }
         add(tree) { view.rootNodes.append($0) }
@@ -83,7 +83,10 @@ final class PageListView {
             view.selectedNode = nil
             return
         }
-        for folder in path.dropLast() { rows.first { $0.page.id == folder.id }?.node.isExpanded = true }
-        view.selectedNode = rows.first { $0.page.id == path.last?.id }?.node
+        for folder in path.dropLast() { rows.first { Self.key($0.page) == Self.key(folder) }?.node.isExpanded = true }
+        view.selectedNode = rows.first { row in path.last.map(Self.key) == Self.key(row.page) }?.node
     }
+
+    /// Two posts with the same file name have the same id, and not the same address.
+    private static func key(_ page: URLTreeNode) -> String { "\(page.id) \(page.route)" }
 }

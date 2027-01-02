@@ -17,6 +17,8 @@ final class MenuBarView {
     var edit: (EditCommand) -> Void = { _ in }
     /// Gives the focus back to the part that had it before a menu opened.
     var goBack: () -> Void = {}
+    /// Says that the menus have the focus, or no longer have it.
+    var hasFocus: (Bool) -> Void = { _ in }
     /// Adds a block of the site's own, or one of its forms.
     var insert: (WYSIWYGBlockPaletteEntry) -> Void = { _ in }
 
@@ -31,6 +33,7 @@ final class MenuBarView {
     private var menus: [[MenuFlyoutItemBase]] = []
     /// Whether a menu of the bar is open.
     private var isOpen = false
+    private var hadFocus = false
 
     init() {
         for menu in ShellMenu.bar {
@@ -42,12 +45,22 @@ final class MenuBarView {
             // WinUI leaves the focus on the menu bar when the menu was not opened with its own keys, and the
             // next arrow key or Enter would open the menu again.
             let first = items[0]
-            first.loaded.addHandler { [weak self] _, _ in ui { self?.isOpen = true } }
+            first.loaded.addHandler { [weak self] _, _ in
+                ui {
+                    self?.isOpen = true
+                    self?.noteFocus()
+                }
+            }
             first.unloaded.addHandler { [weak self] _, _ in
                 ui {
                     self?.isOpen = false
                     self?.giveBackFocus()
                 }
+            }
+            top.gotFocus.addHandler { [weak self] _, _ in ui { self?.noteFocus() } }
+            top.lostFocus.addHandler { [weak self] _, _ in
+                // A menu that opens takes the focus from its title first.
+                _ = try? self?.view.dispatcherQueue.tryEnqueue(.low) { ui { self?.noteFocus() } }
             }
             view.items.append(top)
             bar[menu.title] = top
@@ -64,10 +77,20 @@ final class MenuBarView {
         // Later, because another menu can open now, or what the command shows can take the focus.
         _ = try? view.dispatcherQueue.tryEnqueue(.low) { [weak self] in
             ui {
-                guard let self, !self.isOpen, self.bar.values.contains(where: { $0.focusState != .unfocused }) else { return }
-                self.goBack()
+                guard let self else { return }
+                if !self.isOpen, self.barHasFocus { self.goBack() }
+                self.noteFocus()
             }
         }
+    }
+
+    private var barHasFocus: Bool { bar.values.contains { $0.focusState != .unfocused } }
+
+    private func noteFocus() {
+        let has = isOpen || barHasFocus
+        guard has != hadFocus else { return }
+        hadFocus = has
+        hasFocus(has)
     }
 
     /// Makes the items that can do nothing now gray.

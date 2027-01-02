@@ -34,6 +34,10 @@ enum ImagePersonalData {
         (littleEndian ? Array(bytes.reversed()) : Array(bytes)).reduce(0) { $0 << 8 | Int($1) }
     }
 
+    private static func big(_ number: Int, _ count: Int) -> [UInt8] {
+        (0..<count).reversed().map { UInt8(truncatingIfNeeded: number >> ($0 * 8)) }
+    }
+
     // MARK: JPEG
 
     /// Keeps the parts that make the picture. A phone can put more pictures after the first one, each with
@@ -99,7 +103,6 @@ enum ImagePersonalData {
         }
         guard direction != nil || !names.isEmpty else { return nil }
 
-        func big(_ number: Int, _ count: Int) -> [UInt8] { (0..<count).reversed().map { UInt8(truncatingIfNeeded: number >> ($0 * 8)) } }
         let entries = (direction == nil ? 0 : 1) + names.count
         var (table, texts) = ([UInt8](), [UInt8]())
         let textStart = 8 + 2 + entries * 12 + 4
@@ -127,16 +130,30 @@ enum ImagePersonalData {
             let kind = String(decoding: bytes[place + 4..<place + 8], as: UTF8.self)
             let isText = ["tEXt", "zTXt", "iTXt"].contains(kind)
             let keyword = String(decoding: bytes[place + 8..<end - 4].prefix { $0 != 0 }, as: UTF8.self)
-            let goes = kind == "eXIf" || isText && !["Author", "Copyright", "Title"].contains(keyword)
-            if !goes { result += bytes[place..<end] }
+            if kind == "eXIf" {
+                if let exif = exif(from: Array(bytes[place + 8..<end - 4])) {
+                    let part = Array("eXIf".utf8) + exif
+                    result += big(exif.count, 4) + part + big(Int(checksum(part)), 4)
+                }
+            } else if !isText || ["Author", "Copyright", "Title"].contains(keyword) {
+                result += bytes[place..<end]
+            }
             if kind == "IEND" { return Data(result) }
             place = end
         }
         return nil
     }
 
+    /// The CRC-32 of a part of a PNG (https://www.w3.org/TR/png-3/#5CRC-algorithm).
+    private static func checksum(_ bytes: [UInt8]) -> UInt32 {
+        ~bytes.reduce(UInt32.max) { crc, byte in
+            (0..<8).reduce(crc ^ UInt32(byte)) { crc, _ in crc & 1 == 1 ? crc >> 1 ^ 0xEDB8_8320 : crc >> 1 }
+        }
+    }
+
     private static func webp(_ bytes: [UInt8]) -> Data? {
         var chunks: [UInt8] = []
+        var header: Int?
         var place = 12
         while place + 8 <= bytes.count {
             let size = number(bytes[place + 4..<place + 8], littleEndian: true)
@@ -145,10 +162,18 @@ enum ImagePersonalData {
             guard place + 8 + size <= bytes.count else { return nil }
             var chunk = Array(bytes[place..<min(end, bytes.count)])
             switch String(decoding: chunk.prefix(4), as: UTF8.self) {
-            case "EXIF", "XMP ": break
+            case "XMP ": break
+            case "EXIF":
+                // Some apps put the name of the part in front, as in a JPEG.
+                let name = Array("Exif\0\0".utf8)
+                let old = chunk[8..<8 + size]
+                guard let header, let exif = exif(from: Array(old.starts(with: name) ? old.dropFirst(name.count) : old)) else { break }
+                chunks[header] |= 0b0000_1000
+                chunks += Array("EXIF".utf8) + big(exif.count, 4).reversed() + exif + (exif.count.isMultiple(of: 2) ? [] : [0])
             case "VP8X" where chunk.count > 8:
                 // The flags that say that the file has the two.
                 chunk[8] &= ~0b0000_1100
+                header = chunks.count + 8
                 chunks += chunk
             default: chunks += chunk
             }

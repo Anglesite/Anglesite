@@ -16,6 +16,8 @@ public final class PageSettings {
     public private(set) var canChangeTitle = false
 
     @ObservationIgnored private let actions: SiteActions
+    /// The files that it had before its address changed.
+    @ObservationIgnored private var earlierFiles: Set<String> = []
 
     /// - Parameters:
     ///   - item: The page or post.
@@ -25,16 +27,25 @@ public final class PageSettings {
         read()
     }
 
-    /// Takes what the site's files say now. The same page can have another title or file.
+    /// Takes what the site's files say now.
     public func update(_ item: SiteItem) {
         self.item = item
         read()
     }
 
+    /// Whether the page was in this file before its address changed. The list of pages can still have it there.
+    public func hasLeft(_ file: String) -> Bool { earlierFiles.contains(file) && actions.contents(of: file) == nil }
+
     private func read() {
         let contents = actions.contents(of: item.file) ?? ""
         let ending = (item.file as NSString).pathExtension.lowercased()
         let isMarkdown = ["md", "mdx", "mdoc", "markdown"].contains(ending)
+        // Not from the list of pages, which follows the files a moment later.
+        if !contents.isEmpty {
+            let now = ContentScanner.titleAndDraft(inText: contents, isEntry: item.collection != nil)
+            item.title = now.title ?? item.title
+            item.isDraft = now.isDraft
+        }
         description = isMarkdown ? PageMetadataEditor.read(contents).description : nil
         text = isMarkdown && item.collection != nil
             ? FrontmatterDocument.parse(contents).body.trimmingCharacters(in: .newlines) : nil
@@ -60,6 +71,8 @@ public final class PageSettings {
 
     public func setTitle(_ title: String) async -> SiteActions.Outcome {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        read()
+        defer { read() }
         guard title != item.title else { return .done(route: nil) }
         guard !title.isEmpty else { return .failed(ShellFailureCopy.emptyTitle) }
         let ending = (item.file as NSString).pathExtension
@@ -92,10 +105,18 @@ public final class PageSettings {
 
     public func setAddress(_ new: String) async -> SiteActions.Outcome {
         guard new != address else { return .done(route: nil) }
-        return await actions.move(item, to: new)
+        let (outcome, file) = await actions.relocate(item, to: new)
+        if case .done(let route?) = outcome {
+            earlierFiles.insert(item.file)
+            earlierFiles.remove(file)
+            (item.file, item.route) = (file, route)
+        }
+        return outcome
     }
 
     public func setDraft(_ isDraft: Bool) async -> SiteActions.Outcome {
+        read()
+        defer { read() }
         guard isDraft != item.isDraft else { return .done(route: nil) }
         return await actions.setDraft(isDraft, of: item)
     }

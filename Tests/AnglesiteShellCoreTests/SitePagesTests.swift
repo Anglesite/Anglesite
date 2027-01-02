@@ -47,6 +47,17 @@ struct SitePagesTests {
         _ = await watcher.stops.stream.first { _ in true }
     }
 
+    @Test("two posts with one file name are two posts")
+    func sameName() {
+        let nodes = ["/blog/hello", "/notes/hello"].map { URLTreeNode(id: ":post:hello", title: "Hello", route: $0, kind: .page, children: nil) }
+        let items = ["blog", "notes"].map { (name: String) in
+            SiteItem(id: ":post:hello", title: "Hello", route: "/\(name)/hello/", file: "src/content/\(name)/hello.md", collection: name)
+        }
+        let contents = SiteContents(tree: nodes, items: items)
+        #expect(contents.item(at: "/notes/hello/")?.collection == "notes")
+        #expect(contents.item(of: nodes[0])?.collection == "blog")
+    }
+
     @Test("a page comes before the folder with the same address, and brings the folders around it")
     func pathToRoute() {
         let post = URLTreeNode(id: "p", title: "First", route: "/blog/first", kind: .page, children: nil)

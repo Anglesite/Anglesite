@@ -51,7 +51,8 @@ public enum GitEditPersistence {
             // Less any file that the host already has exactly as the edit left it.
             let changes = try await files("HEAD", commit)
             let edited = try await Set(files(base, commit).keys).intersection(changes.keys)
-            let (dirty, hasStaged) = try await uncommitted()
+            guard !edited.isEmpty else { return }
+            let (dirty, hasStaged) = try await uncommitted(in: edited)
             let changedSinceBase = try await edited.intersection(files(base, "HEAD").keys)
             switch EditImportPlan.verdict(edited: edited, dirty: dirty, hasStaged: hasStaged, changedSinceBase: changedSinceBase) {
             case .apply: break
@@ -60,7 +61,6 @@ public enum GitEditPersistence {
             case .blockedByStagedChanges:
                 throw SiteRuntimePersistenceError.setAside(paths: edited.sorted(), reason: .stagedChanges)
             }
-            guard !edited.isEmpty else { return }
             guard edited.allSatisfy({ changes[$0]?.isFile == true }) else {
                 throw failure("overlay edit contains an unsupported git object")
             }
@@ -71,7 +71,7 @@ public enum GitEditPersistence {
                 if !written.isEmpty { try await need("write the edit", ["checkout", "--quiet", commit, "--"] + written.map(literal)) }
                 if !removed.isEmpty { try await need("remove a file", ["rm", "--quiet", "--"] + removed.map(literal)) }
                 let identity = await HostGit.identity(in: source)
-                // As with libgit2, no hook of the folder runs, and nothing asks for a signature's password.
+                // Nothing asks for a signature's password.
                 try await need(
                     "commit the edit", identity + ["commit", "--quiet", "--no-verify", "--no-gpg-sign", "--cleanup=verbatim", "-m", message])
             } catch {
@@ -105,11 +105,14 @@ public enum GitEditPersistence {
             return files
         }
 
-        private func uncommitted() async throws -> (paths: Set<String>, hasStaged: Bool) {
-            let parts = try await need("look at the folder", "status", "--porcelain", "-z", "--no-renames")
-                .split(separator: "\0", omittingEmptySubsequences: true)
-            // `XY path`, with the state of the index in X.
-            return (Set(parts.map { String($0.dropFirst(3)) }), parts.contains { !" ?!".contains($0.first ?? " ") })
+        /// Which of the files have changes that are in no commit, and whether the index has any.
+        private func uncommitted(in files: Set<String>) async throws -> (paths: Set<String>, hasStaged: Bool) {
+            // Only these files: one name in the folder that isn't UTF-8 would make the whole list empty.
+            let parts = try await need(
+                "look at the folder", ["status", "--porcelain", "-z", "--no-renames", "--"] + files.sorted().map(literal)
+            ).split(separator: "\0", omittingEmptySubsequences: true)
+            let staged = try await need("look at the index", "diff", "--cached", "--shortstat")
+            return (Set(parts.map { String($0.dropFirst(3)) }), !staged.isEmpty) // `XY path`
         }
 
         /// A path as git's patterns have it, so that `[slug].astro` is that file only.
@@ -117,7 +120,8 @@ public enum GitEditPersistence {
 
         @discardableResult
         private func git(_ arguments: [String]) async -> String? {
-            await HostGit.run(arguments, in: source, source: "git:edit")
+            // As with libgit2, no hook of the folder runs. `--no-verify` leaves some of them on.
+            await HostGit.run(["-c", "core.hooksPath=/dev/null"] + arguments, in: source, source: "git:edit")
         }
         private func git(_ arguments: String...) async -> String? { await git(arguments) }
 

@@ -53,6 +53,7 @@ final class WindowEditor {
         }
         page.willLeavePage = { [weak self] in self?.editor?.willLeavePage() }
         page.didShow = { [weak self] route in await self?.editor?.didShow(route: route) }
+        page.didLeaveSite = { [weak self] in self?.editor?.didLeaveSite() }
         page.receive = { [weak self] json in
             guard let self, let editor, let place = await editor.receive(json) else { return }
             showMenu(for: place.block, at: place.point)

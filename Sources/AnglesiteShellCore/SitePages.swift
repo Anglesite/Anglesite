@@ -66,11 +66,11 @@ public enum SitePages {
 public struct SiteItem: Equatable, Identifiable, Sendable {
     /// The same as the one of its `URLTreeNode`.
     public let id: String
-    public let title: String
+    public var title: String
     /// Its address. `nil` for a post whose address the site works out in code.
-    public let route: String?
+    public var route: String?
     /// Its file in the site's folder.
-    public let file: String
+    public var file: String
     /// The collection of a post. `nil` for a page.
     public var collection: String?
     /// Whether visitors don't see it yet.
@@ -94,7 +94,14 @@ public struct SiteContents: Equatable, Sendable {
 
     /// The page or post that the preview shows at `route`.
     public func item(at route: String) -> SiteItem? {
-        URLTreeNode.path(to: route, in: tree)?.last.flatMap { node in items.first { $0.id == node.id } }
+        URLTreeNode.path(to: route, in: tree)?.last.flatMap(item(of:))
+    }
+
+    /// The page or post of a row of the list. Posts with the same file name in two folders have the same id.
+    public func item(of node: URLTreeNode) -> SiteItem? {
+        let same = items.filter { $0.id == node.id }
+        guard same.count > 1 else { return same.first }
+        return same.first { $0.route.map { PreviewNavigation.isSamePage($0, node.route) } == true } ?? same.first { $0.route == nil }
     }
 }
 

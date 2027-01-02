@@ -21,6 +21,8 @@ final class PreviewWebView: EditorPage {
     var willLeavePage: () -> Void = {}
     /// The page of this route is there, and its scripts are.
     var didShow: (_ route: String) async -> Void = { _ in }
+    /// For when it shows something else than a page of the site.
+    var didLeaveSite: () -> Void = {}
     /// The page got the keys of a command, whose name this is.
     var perform: (String) -> Void = { _ in }
     /// The editor's script in the page says something, as JSON.
@@ -96,6 +98,8 @@ final class PreviewWebView: EditorPage {
             if case .page(let route) = location.landing(at: page, base: site) {
                 _ = location.follow(to: route, base: site)
                 Task { await didShow(route) }
+            } else {
+                didLeaveSite()
             }
         } else {
             location.loadDidFail(cancelled: false)
@@ -256,6 +260,13 @@ final class PreviewWebView: EditorPage {
     }
 
     func focus() { _ = try? view.focus(.programmatic) }
+
+    /// Lets the page believe that it has the focus while a menu of the window has it. Otherwise the edit of
+    /// a text ends when a menu opens, and its commands are for the whole block then.
+    func keepFocus(_ keeps: Bool) {
+        _ = try? view.coreWebView2?.callDevToolsProtocolMethodAsync(
+            "Emulation.setFocusEmulationEnabled", PageScript.json(["enabled": keeps]))
+    }
 
     func perform(_ command: BrowserCommand) {
         focus()

@@ -169,8 +169,44 @@ struct SiteActionsTests {
 
         #expect(await settings.setAddress("The One") == .done(route: "/blog/the-one/"))
         #expect(site.text("src/content/blog/the-one.md") != nil)
+        // The list of pages gets the new file later, and the owner goes on at once.
+        #expect(settings.hasLeft("src/content/blog/first.md") && settings.address == "the-one")
+        #expect(await settings.setDescription("What it is") == .done(route: nil))
+        #expect(await settings.setDescription("What it is about") == .done(route: nil))
         settings.update(try site.item("/blog/the-one/"))
         #expect(settings.item.title == "The first one" && settings.description == "What it is about")
+    }
+
+    @Test("two fast changes both hold, before the list of pages has the first one")
+    func fastChanges() async throws {
+        let site = try await TestSite(TestSite.files)
+        defer { site.remove() }
+        let old = try site.item("/blog/first/")
+        let settings = PageSettings(old, actions: site.actions)
+        #expect(await settings.setDraft(false) == .done(route: nil))
+        #expect(await settings.setTitle("Second") == .done(route: nil))
+        settings.update(old)
+        #expect(!settings.item.isDraft && settings.item.title == "Second", "the list is late")
+        #expect(await settings.setDraft(true) == .done(route: nil))
+        #expect(await settings.setTitle("First") == .done(route: nil))
+        #expect(try site.item("/blog/first/").isDraft)
+        #expect(try site.item("/blog/first/").title == "First")
+    }
+
+    @Test("a post whose own text has its address doesn't move, and a link to a folder stays as it is")
+    func ownAddress() async throws {
+        var files = TestSite.files
+        files["src/content/blog/second.md"] = "---\ntitle: Second\nslug: second\n---\n\nHello.\n"
+        files["src/pages/club/index.astro"] = "<a href=\"../blog/\">Blog</a>\n<img src=\"../blog/map.svg\">\n"
+        files["src/pages/blog/map.svg"] = "<svg/>"
+        let site = try await TestSite(files)
+        defer { site.remove() }
+        let post = PageSettings(try site.item("/blog/second/"), actions: site.actions)
+        #expect(await post.setAddress("other") == .failed(ShellFailureCopy.move(.cannotMove)))
+        #expect(site.text("src/content/blog/second.md") != nil)
+        let club = PageSettings(try site.item("/club"), actions: site.actions)
+        #expect(await club.setAddress("team") == .done(route: "/team/"))
+        #expect(site.text("src/pages/team.astro") == "<a href=\"../blog/\">Blog</a>\n<img src=\"./blog/map.svg\">\n")
     }
 
     @Test("a page goes, and Undo brings it back as it was")

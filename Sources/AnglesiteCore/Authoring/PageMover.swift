@@ -64,7 +64,9 @@ public enum PageMover {
         guard !slug.isEmpty else { throw .noAddress }
         guard let last = parts.last, String(last) != slug else { return nil }
         // An address that is not the file's name comes from a field of the entry.
-        guard String(last) == EntryAddresses.encoded(name) || String(last) == ContentScaffold.slugify(name) else { throw .cannotMove }
+        guard String(last) == EntryAddresses.encoded(name) || String(last) == ContentScaffold.slugify(name),
+              let text = try? String(contentsOf: source.appending(path: path), encoding: .utf8),
+              ContentScanner.ownSlug(inText: text) == nil else { throw .cannotMove }
         let new = "/" + (parts.dropLast().map(String.init) + [slug]).joined(separator: "/")
         let folder = file.deletingLastPathComponent
         let isTaken = pageExtensions.contains { ending in
@@ -162,7 +164,10 @@ public enum PageMover {
             // `import "../scripts/menu"` can leave out the ending.
             let isThere = ["", ".ts", ".js", ".mjs", ".tsx", ".jsx", "/index.ts", "/index.js"].contains {
                 let file = (target.joined(separator: "/") + $0).split(separator: "?")[0]
-                return fileManager.fileExists(atPath: source.appending(path: String(file)).path(percentEncoded: false))
+                // A folder is an address in a link, such as `../blog/`.
+                var isFolder: ObjCBool = false
+                let path = source.appending(path: String(file)).path(percentEncoded: false)
+                return fileManager.fileExists(atPath: path, isDirectory: &isFolder) && !isFolder.boolValue
             }
             guard isThere else { return String(match.0) }
             let shared = zip(newFolder, target).prefix { $0 == $1 }.count

@@ -197,6 +197,39 @@ struct EditPersistenceTests {
         #expect(try await fixture.hostStatus() == "?? src/pages/s.astro")
     }
 
+    @Test("importBundle runs no hook of the site's folder, so a broken one stops nothing")
+    func runsNoHooks() async throws {
+        let fixture = try await EditSyncFixture.make(hostIdentity: .configured)
+        defer { fixture.cleanUp() }
+        let hooks = fixture.host.appendingPathComponent(".git/hooks")
+        try FileManager.default.createDirectory(at: hooks, withIntermediateDirectories: true)
+        for name in ["pre-commit", "prepare-commit-msg", "commit-msg", "post-checkout", "post-commit"] {
+            let hook = hooks.appendingPathComponent(name)
+            try "#!/bin/sh\ntouch hook-ran\nexit 1\n".write(to: hook, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hook.path)
+        }
+
+        try await Persistence.importBundle(fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
+
+        #expect(try String(contentsOf: fixture.host.appendingPathComponent("p.astro"), encoding: .utf8) == "two\n")
+        #expect(try await fixture.hostStatus() == "")
+    }
+
+    #if os(Linux)
+    @Test("importBundle sees an outside change also beside a file whose name isn't UTF-8")
+    func refusesBesideAnOddName() async throws {
+        let fixture = try await EditSyncFixture.make(hostIdentity: .configured)
+        defer { fixture.cleanUp() }
+        let odd = fixture.host.path.utf8.map { CChar(bitPattern: $0) } + [0x2F, 0x63, CChar(bitPattern: 0xE9), 0]
+        fclose(try #require(fopen(odd, "w")))
+        try "one, edited elsewhere\n".write(to: fixture.host.appendingPathComponent("p.astro"), atomically: true, encoding: .utf8)
+
+        await #expect(throws: SiteRuntimePersistenceError.setAside(paths: ["p.astro"], reason: .outsideEdits)) {
+            try await Persistence.importBundle(fixture.bundle, commit: fixture.guestCommit, into: fixture.host)
+        }
+    }
+    #endif
+
     @Test("importBundle removes the file that the edit removes, and names an earlier edit that is missing")
     func removesAFile() async throws {
         let fixture = try await EditSyncFixture.make(hostIdentity: .none)

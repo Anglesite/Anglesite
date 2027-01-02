@@ -43,6 +43,9 @@ public final class PageEditor {
     /// Shows why a file isn't on the page.
     @ObservationIgnored public var onFailure: @MainActor (OwnerFailure) -> Void = { _ in }
     @ObservationIgnored private var lastChange: Task<Void, Never>?
+    /// The messages of the page whose change the site has not answered yet, and who waits for the last one.
+    @ObservationIgnored private var arriving = 0
+    @ObservationIgnored private var waiting: [CheckedContinuation<Void, Never>] = []
 
     private let site: ShellModel.OpenedSite
     @ObservationIgnored private weak var page: (any EditorPage)?
@@ -108,6 +111,12 @@ public final class PageEditor {
         }
     }
 
+    /// For when the preview shows something that isn't a page of the site, such as the page of a link.
+    public func didLeaveSite() {
+        path = nil
+        stop()
+    }
+
     /// For when the preview leaves its page. The page can't say any more that a panel over it closes.
     public func willLeavePage() { canvas?.closeFloatingPanels() }
 
@@ -118,15 +127,24 @@ public final class PageEditor {
         if isOn, let path {
             await edit(path)
         } else {
-            await canvas?.saveText()
-            stop()
+            await save()
+            // The owner can turn it on again in that time.
+            if !self.isOn { stop() }
         }
     }
 
     /// Waits until all changes are in the site's files, also the words that were typed a moment ago.
     public func save() async {
-        if canvas?.isEditingText == true { await canvas?.saveText() }
         await lastChange?.value
+        await canvas?.saveText()
+        await settled()
+    }
+
+    /// Waits until the site has all changes that the page made itself, such as the words of a text that is
+    /// no longer being edited.
+    private func settled() async {
+        _ = try? await page?.call(PageScript.waitForChanges, arguments: [:], in: .page)
+        if arriving > 0 { await withCheckedContinuation { waiting.append($0) } }
     }
 
     /// Takes the editor off the page.
@@ -134,6 +152,7 @@ public final class PageEditor {
         generation += 1
         canvas?.closeFloatingPanels()
         canvas?.unmountEngine()
+        canvas?.undoCoordinator.removeAll()
         canvas = nil
         status = .off
     }
@@ -141,6 +160,7 @@ public final class PageEditor {
     private func edit(_ path: String) async {
         generation += 1
         let mine = generation
+        canvas?.undoCoordinator.removeAll()
         canvas = nil
         status = .loading
         let model: PageModel
@@ -222,7 +242,13 @@ public final class PageEditor {
                 return reply.replacingMessage("Anglesite couldn't replace the image. Try again.")
             },
             onMatchedStyles: { [weak canvas] in await canvas?.receive($0) })
+        arriving += 1
         let result = await WYSIWYGOpsDispatcher.dispatch(body: body, via: canvas, handlers: handlers)
+        arriving -= 1
+        if arriving == 0 {
+            waiting.forEach { $0.resume() }
+            waiting = []
+        }
         switch result {
         case .contextMenu(let block, let point): return (block, point)
         case .selectionChanged(let block): canvas?.selectedBlockId = block
@@ -317,6 +343,7 @@ public final class PageEditor {
         let before = lastChange
         let change = Task {
             await before?.value
+            await settled()
             await change()
             await canvas?.undoCoordinator.pendingPerform?.value
         }
@@ -375,12 +402,13 @@ public final class PageEditor {
         case .pasteStyle: if let style = TextStyleClipboard.shared.style { canvas.pasteStyle(style) }
         case .align(let alignment): canvas.align(alignment)
         case .direction(let direction): canvas.setDirection(direction)
-        case .textType(let tag): if let block { canvas.turnBlock(block, into: tag) }
-        case .increaseLevel: if let block { canvas.indentBlock(block, outward: false) }
-        case .decreaseLevel: if let block { canvas.indentBlock(block, outward: true) }
+        case .textType(let tag): if let block { await canvas.turnBlock(block, into: tag)?.value }
+        case .increaseLevel: if let block { await canvas.indentBlock(block, outward: false)?.value }
+        case .decreaseLevel: if let block { await canvas.indentBlock(block, outward: true)?.value }
         case .addLink: canvas.presentLinkEditor()
         case .removeLink: canvas.removeLink()
         }
+        await canvas.layoutChange?.value
     }
 
     /// Copies a picture into the site, and adds it to the page with no description, so that it has a note
