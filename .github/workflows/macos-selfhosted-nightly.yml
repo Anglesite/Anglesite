@@ -79,6 +79,14 @@ jobs:
         with:
           ref: main
 
+      # Same as in ci.yml's build-test job: that job deletes what a stopped run left in this folder,
+      # and looks in no other.
+      - name: Use a test settings folder of this runner
+        run: |
+          dir="${ANGLESITE_TEST_SCRATCH_DIR:-$RUNNER_WORKSPACE/_test-scratch}"
+          mkdir -p "$dir"
+          echo "ANGLESITE_TEST_SCRATCH_DIR=$dir" >> "$GITHUB_ENV"
+
       # Same sidecar pin as ci.yml's build-test job; bump them together.
       - name: Checkout sibling Anglesite plugin
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
