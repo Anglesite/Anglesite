@@ -1,20 +1,16 @@
 import Foundation
 
 /// Brings a site up to date with the app when its window opens (`SiteWindowModel.loadAndStart()`):
-/// the packages the template moved on (`DependencySync`, #2642), the app-owned files (`scripts/`,
-/// `src/lib/`, `worker/`), and `SecurityTxtMigrationChecker`/`Applier`. One set of decisions (#1962,
-/// owner decision D1, 2026-09-08):
+/// the packages that the template moved on (`DependencySync`, #2642) and the app-owned files
+/// (`scripts/`, `src/lib/`, `worker/`).
 ///
-/// - Every app-owned file the app knows the right answer for is applied without asking — a
-///   missing file is created, a stale-but-untouched one refreshed, and one whose site copy had
-///   been changed is **restored** to the app's copy (#1053: "the app advises; it does not
-///   delegate the decision"). There is no keep-mine (D5) — these files are the app's build and
-///   security machinery, not the owner's content. What changed is reported back in ``Report`` so
-///   the caller can tell the owner in consequences ("Anglesite updated the parts of this site it
-///   maintains"), never through a blocking sheet.
-/// - `security.txt` is the one genuinely ambiguous item (a hand-authored file the app can't
-///   positively classify) and the one decision still put to the owner: `securityTxtDecision` is
-///   how the window asks (a sheet).
+/// The app applies what it knows the right answer for and asks nothing (#1962, owner decision D1,
+/// 2026-09-08). A missing file is created, a stale-but-untouched one refreshed, and one whose site
+/// copy had been changed is **restored** to the app's copy (#1053: "the app advises; it does not
+/// delegate the decision"). There is no keep-mine (D5) — these files are the app's build and
+/// security machinery, not the owner's content. What changed is reported back in ``Report`` so the
+/// caller can tell the owner in consequences ("Anglesite updated the parts of this site it
+/// maintains"), never through a blocking sheet.
 ///
 /// Best-effort throughout — a failure at any step is logged and does not stop the rest, since
 /// this runs ahead of a preview boot or a deploy that should still proceed whenever possible.
@@ -49,12 +45,8 @@ public enum ExistingSiteMigration {
         /// Why this pass kept the site's own Worker code and its packages (#2642). `nil` when it didn't,
         /// and when an earlier pass gave the same reason.
         public var workerBlocker: StaticSiteWorker.Blocker?
-        /// Non-script paths this pass touched (`.site-config`, `.gitignore`,
-        /// `public/.well-known/security.txt`).
+        /// Non-script paths this pass touched (`.site-config`, `.gitignore`).
         public var otherTouchedPaths: [String] = []
-        /// `true` when the owner was asked about `security.txt` (or the headless default answered
-        /// for them) and chose/was defaulted to Preserve — the one item left as theirs.
-        public var securityTxtPreserved = false
         /// `false` only when something was written and the git commit for it failed (a durable
         /// retry record is left in `Config/`, see `ExistingSiteMigrationCommitter`).
         public var committed = true
@@ -70,17 +62,13 @@ public enum ExistingSiteMigration {
         public var isEmpty: Bool { touchedPaths.isEmpty }
     }
 
-    /// Runs the migration. `templateDirectory` is `nil` when the app's template can't be resolved
-    /// (matches the existing `TemplateRuntime` guards); package and script-file migration are skipped
-    /// in that case, but `security.txt`/`.gitignore` migration still runs since it needs no template.
-    /// `runningAppVersion` is what a package update stamps into `.site-config`.
-    /// `securityTxtDecision` is only invoked for `SecurityTxtMigrationPlan.needsDecision`.
+    /// Runs the update. With no `templateDirectory` (the app's template can't be resolved) nothing is
+    /// updated. `runningAppVersion` is what a package update stamps into `.site-config`.
     public static func run(
         sourceDirectory: URL,
         configDirectory: URL,
         templateDirectory: URL?,
         runningAppVersion: String? = AppVersion.current(),
-        securityTxtDecision: @Sendable () async -> SecurityTxtMigrationApplier.Decision,
         source: String,
         logCenter: LogCenter = .shared,
         gitCommitBatch: (@Sendable (URL, [String], String) async -> String?)? = nil
@@ -206,22 +194,6 @@ public enum ExistingSiteMigration {
             }
         }
 
-        switch SecurityTxtMigrationChecker.check(sourceDirectory: sourceDirectory) {
-        case .nothingToDo:
-            break
-        case .silentBackfillMode(let mode):
-            report.otherTouchedPaths += SecurityTxtMigrationApplier.applyBackfill(mode: mode, sourceDirectory: sourceDirectory)
-        case .silentAdopt:
-            // The app already positively resolved this — marker-owned, or an unmarked file that
-            // exactly matches the old generator's shape — so it applies the same way an
-            // unmodified `scripts/` file silently refreshes, no decision needed.
-            report.otherTouchedPaths += SecurityTxtMigrationApplier.applyDecision(.adopt, sourceDirectory: sourceDirectory)
-        case .needsDecision:
-            let decision = await securityTxtDecision()
-            report.otherTouchedPaths += SecurityTxtMigrationApplier.applyDecision(decision, sourceDirectory: sourceDirectory)
-            report.securityTxtPreserved = decision == .preserve
-        }
-
         report.committed = await ExistingSiteMigrationCommitter.commit(
             touchedPaths: report.touchedPaths, sourceDirectory: sourceDirectory, configDirectory: configDirectory,
             message: commitMessage, gitCommitBatch: gitCommitBatch
@@ -238,16 +210,10 @@ public enum ExistingSiteMigration {
                 text: "Existing-site migration restored \(report.restoredPaths.count) app-owned file(s) that had been changed: \(report.restoredPaths.joined(separator: ", "))."
             )
         }
-        if report.securityTxtPreserved {
-            await logCenter.append(
-                source: source, level: .info,
-                text: "Existing-site migration left public/.well-known/security.txt as hand-authored (SECURITY_TXT_MODE=manual)."
-            )
-        }
         return report
     }
 
-    /// What ``run(sourceDirectory:configDirectory:templateDirectory:runningAppVersion:securityTxtDecision:source:logCenter:gitCommitBatch:)``
+    /// What ``run(sourceDirectory:configDirectory:templateDirectory:runningAppVersion:source:logCenter:gitCommitBatch:)``
     /// changes in a site's packages.
     struct PackagePlan {
         /// The updates, less the Worker's own when there is a `blocker`.

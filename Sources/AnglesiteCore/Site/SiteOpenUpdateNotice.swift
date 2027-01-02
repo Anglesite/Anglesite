@@ -143,19 +143,10 @@ public struct SiteOpenUpdateNotice: Sendable, Equatable {
             }
         }
 
-        // A silent security.txt backfill/adopt (or a `.gitignore`/`.site-config` touch that
-        // rides along with it) only ever lands in `otherTouchedPaths` — never `refreshedPaths` or
-        // `restoredPaths` — so without this it can be the *only* thing a pass did and still leave
-        // `details` empty (#1975 review): the banner would say something was updated with nothing
-        // to show behind Details. `securityTxtPreserved` already covers the one case that's
-        // named specifically (the owner's file was left alone); everything else in
-        // `otherTouchedPaths` rolls up generically, same as any other app-owned file.
-        if !migration.otherTouchedPaths.isEmpty && !migration.securityTxtPreserved {
+        // Named here too, or the banner would say that something was updated with nothing behind Details.
+        if !migration.otherTouchedPaths.isEmpty {
             details.append("Updated: "
                 + AppOwnedFileDescription.summary(for: migration.otherTouchedPaths).joined(separator: ", ") + ".")
-        }
-        if migration.securityTxtPreserved {
-            details.append("Your hand-written security contact file was left as yours to maintain.")
         }
         if !migration.committed {
             details.append("The changes are on disk but couldn't be recorded in the site's history yet — Anglesite will retry the next time this site opens.")

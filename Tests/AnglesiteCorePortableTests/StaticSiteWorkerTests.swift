@@ -78,7 +78,7 @@ import AnglesiteSiteModel
         }
 
         func migrate() async -> ExistingSiteMigration.Report {
-            await ExistingSiteMigration.runNoninteractively(
+            await ExistingSiteMigration.run(
                 sourceDirectory: source, configDirectory: config, templateDirectory: template,
                 source: "test", logCenter: LogCenter())
         }
@@ -281,7 +281,7 @@ import AnglesiteSiteModel
         let text = "// not in the history\n"
         try PublishCheckoutTests.Fixture.write(text, site.source, "worker/worker.ts")
 
-        let first = await ExistingSiteMigration.runNoninteractively(
+        let first = await ExistingSiteMigration.run(
             sourceDirectory: site.source, configDirectory: site.config, templateDirectory: Self.template,
             source: "test", logCenter: LogCenter(), gitCommitBatch: { _, _, _ in nil })
         #expect(first.failedPaths == ["worker/worker.ts"])

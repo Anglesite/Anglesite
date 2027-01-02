@@ -35,14 +35,9 @@ import Foundation
         let logCenter = LogCenter()
         try writeFile("shared", to: template.appendingPathComponent("scripts/pre-deploy-check.ts"))
         try writeFile("shared", to: source.appendingPathComponent("scripts/pre-deploy-check.ts"))
-        // SECURITY_TXT_MODE must already be set for this to be a genuinely "nothing to migrate"
-        // site — an absent key (even with no security.txt file) is itself a silent-backfill case
-        // per `SecurityTxtMigrationChecker.check`, which would touch `.site-config` and defeat
-        // this test's "commits nothing" premise.
-        try writeFile("SECURITY_TXT_MODE=disabled\n", to: source.appendingPathComponent(".site-config"))
         let recorder = CommitRecorder()
 
-        let report = await ExistingSiteMigration.runNoninteractively(
+        let report = await ExistingSiteMigration.run(
             sourceDirectory: source, configDirectory: config, templateDirectory: template,
             source: "test", logCenter: logCenter, gitCommitBatch: { _, paths, _ in recorder.record(paths); return "sha" }
         )
@@ -62,10 +57,9 @@ import Foundation
         let logCenter = LogCenter()
         try writeFile("new template content", to: template.appendingPathComponent("scripts/pre-deploy-check.ts"))
         try writeFile("owner's content", to: source.appendingPathComponent("scripts/pre-deploy-check.ts"))
-        try writeFile("SECURITY_TXT_MODE=disabled\n", to: source.appendingPathComponent(".site-config"))
         let recorder = CommitRecorder()
 
-        let report = await ExistingSiteMigration.runNoninteractively(
+        let report = await ExistingSiteMigration.run(
             sourceDirectory: source, configDirectory: config, templateDirectory: template,
             source: "test", logCenter: logCenter, gitCommitBatch: { _, paths, _ in recorder.record(paths); return "sha" }
         )
@@ -84,13 +78,12 @@ import Foundation
         let (source, config, template) = tmpDirs()
         try writeFile("new template content", to: template.appendingPathComponent("scripts/pre-deploy-check.ts"))
         try writeFile("owner's content", to: source.appendingPathComponent("scripts/pre-deploy-check.ts"))
-        try writeFile("SECURITY_TXT_MODE=disabled\n", to: source.appendingPathComponent(".site-config"))
 
-        _ = await ExistingSiteMigration.runNoninteractively(
+        _ = await ExistingSiteMigration.run(
             sourceDirectory: source, configDirectory: config, templateDirectory: template,
             source: "test", logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" }
         )
-        let second = await ExistingSiteMigration.runNoninteractively(
+        let second = await ExistingSiteMigration.run(
             sourceDirectory: source, configDirectory: config, templateDirectory: template,
             source: "test", logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" }
         )
@@ -108,9 +101,8 @@ import Foundation
         var baseline = TemplateScriptsBaseline()
         baseline.files["scripts/b.ts"] = .init(baselineHash: VectorMath.stableHash("template b v1"))
         try baseline.save(to: config)
-        try writeFile("SECURITY_TXT_MODE=disabled\n", to: source.appendingPathComponent(".site-config"))
 
-        let report = await ExistingSiteMigration.runNoninteractively(
+        let report = await ExistingSiteMigration.run(
             sourceDirectory: source, configDirectory: config, templateDirectory: template,
             source: "test", logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" }
         )
@@ -123,9 +115,8 @@ import Foundation
         let (source, config, template) = tmpDirs()
         let logCenter = LogCenter()
         try writeFile("template a", to: template.appendingPathComponent("scripts/a.ts"))
-        try writeFile("SECURITY_TXT_MODE=disabled\n", to: source.appendingPathComponent(".site-config"))
 
-        let report = await ExistingSiteMigration.runNoninteractively(
+        let report = await ExistingSiteMigration.run(
             sourceDirectory: source, configDirectory: config, templateDirectory: template,
             source: "test", logCenter: logCenter, gitCommitBatch: { _, _, _ in nil }
         )
@@ -135,65 +126,5 @@ import Foundation
         #expect(ExistingSiteMigrationPendingCommit.load(from: config).pendingPaths == ["scripts/a.ts"])
         let lines = await logCenter.snapshot()
         #expect(lines.contains { $0.text.contains("couldn't commit") })
-    }
-
-    @Test func unmarkedSecurityTxtNeedingDecisionDefaultsToPreserveOnTheHeadlessPath() async throws {
-        let (source, config, template) = tmpDirs()
-        let logCenter = LogCenter()
-        try writeFile("SECURITY_CONTACT=security@example.com\n", to: source.appendingPathComponent(".site-config"))
-        try writeFile("Contact: mailto:someone-else@example.com\n", to: source.appendingPathComponent("public/.well-known/security.txt"))
-
-        let report = await ExistingSiteMigration.runNoninteractively(
-            sourceDirectory: source, configDirectory: config, templateDirectory: template,
-            source: "test", logCenter: logCenter, gitCommitBatch: { _, _, _ in "sha" }
-        )
-
-        let unchanged = try String(contentsOf: source.appendingPathComponent("public/.well-known/security.txt"), encoding: .utf8)
-        #expect(unchanged == "Contact: mailto:someone-else@example.com\n")
-        let siteConfig = try String(contentsOf: source.appendingPathComponent(".site-config"), encoding: .utf8)
-        #expect(siteConfig.contains("SECURITY_TXT_MODE=manual"))
-        #expect(report.securityTxtPreserved)
-        let lines = await logCenter.snapshot()
-        #expect(lines.contains { $0.text.contains("public/.well-known/security.txt") })
-    }
-
-    @Test func theSecurityTxtDecisionSeamIsAskedOnlyForTheAmbiguousCaseAndItsAnswerIsApplied() async throws {
-        // The windowed path's one remaining question: `run` calls the seam for `.needsDecision`
-        // and applies whatever it answers — here Adopt, the opposite of the headless default.
-        let (source, config, template) = tmpDirs()
-        try writeFile("SECURITY_CONTACT=security@example.com\n", to: source.appendingPathComponent(".site-config"))
-        try writeFile("Contact: mailto:someone-else@example.com\n", to: source.appendingPathComponent("public/.well-known/security.txt"))
-        let asked = CommitRecorder()
-
-        let report = await ExistingSiteMigration.run(
-            sourceDirectory: source, configDirectory: config, templateDirectory: template,
-            securityTxtDecision: { asked.record(["asked"]); return .adopt },
-            source: "test", logCenter: LogCenter(), gitCommitBatch: { _, _, _ in "sha" }
-        )
-
-        #expect(asked.batches.count == 1)
-        #expect(!report.securityTxtPreserved)
-        let siteConfig = try String(contentsOf: source.appendingPathComponent(".site-config"), encoding: .utf8)
-        #expect(siteConfig.contains("SECURITY_TXT_MODE=generated"))
-    }
-
-    @Test func silentBackfillsCommitWithoutAskingOrLoggingAFinding() async throws {
-        let (source, config, template) = tmpDirs()
-        let logCenter = LogCenter()
-        try writeFile("SECURITY_CONTACT=security@example.com\n", to: source.appendingPathComponent(".site-config"))
-        let asked = CommitRecorder()
-
-        let report = await ExistingSiteMigration.run(
-            sourceDirectory: source, configDirectory: config, templateDirectory: template,
-            securityTxtDecision: { asked.record(["asked"]); return .preserve },
-            source: "test", logCenter: logCenter, gitCommitBatch: { _, _, _ in "sha" }
-        )
-
-        #expect(asked.batches.isEmpty)
-        let siteConfig = try String(contentsOf: source.appendingPathComponent(".site-config"), encoding: .utf8)
-        #expect(siteConfig.contains("SECURITY_TXT_MODE=generated"))
-        #expect(report.otherTouchedPaths == [".site-config"])
-        let lines = await logCenter.snapshot()
-        #expect(!lines.contains { $0.text.contains("unresolved") || $0.text.contains("restored") })
     }
 }

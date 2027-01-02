@@ -42,7 +42,7 @@ import AnglesiteSiteModel
         ) async -> ExistingSiteMigration.Report {
             await ExistingSiteMigration.run(
                 sourceDirectory: source, configDirectory: config, templateDirectory: template ?? self.template,
-                runningAppVersion: "0.1.0", securityTxtDecision: { .preserve }, source: "test",
+                runningAppVersion: "0.1.0", source: "test",
                 logCenter: LogCenter(), gitCommitBatch: commit ?? { _, _, _ in "sha" })
         }
     }
