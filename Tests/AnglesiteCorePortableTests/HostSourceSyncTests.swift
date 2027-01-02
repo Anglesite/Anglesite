@@ -331,11 +331,32 @@ struct HostSourceSyncTests {
         let second = try await fixture.sync(["src/pages/index.md"], lastSynced: first.lastSynced)
         #expect(second.catchUpFailure != nil)
         #expect(!second.caughtUpWithHostCommits)
-        // about.md was restored for the attempt, then copied back.
         #expect(fixture.guestText("src/pages/about.md") == "# About us\n")
-        #expect(second.written.contains("src/pages/about.md"))
+        #expect(second.written.isEmpty)
         #expect(second.conflicts == ["src/pages/index.md"])
         #expect(fixture.guestText("src/pages/index.md") == "# Home, guest\n")
+    }
+
+    @Test("a new picture stays in the preview while the host commits the editor's work")
+    func refusedCatchUpKeepsNewFiles() async throws {
+        let fixture = try Fixture(files: ["src/pages/about.md": "# About\n"])
+        let picture = "public/images/a picture.png"
+        try Fixture.write("picture", to: fixture.host.appendingPathComponent(picture))
+        let first = try await fixture.sync([picture])
+        #expect(first.written == [picture])
+        // The editor puts it on the page in the guest, and the host gets that as a commit.
+        for side in [fixture.guest, fixture.host] {
+            try Fixture.write("# About\n\n![](/images/a%20picture.png)\n", to: side.appendingPathComponent("src/pages/about.md"))
+        }
+        try Fixture.git(["add", "-A"], in: fixture.host)
+        try Fixture.git(["commit", "-q", "-m", "edit"], in: fixture.host)
+
+        let result = try Fixture.run(HostSourceSync.catchUpArgv(lastSynced: first.lastSynced), in: fixture.guest)
+        #expect(result.exitCode != 0)
+        #expect(result.stderr.contains("src/pages/about.md"))
+        // Not put back either, because it was never away.
+        #expect(HostSourceSync.restoredPaths(fromCatchUp: result.stdout).isEmpty)
+        #expect(fixture.guestText(picture) == "picture")
     }
 
     @Test("a restore that git can't do fails the catch-up instead of deleting the file")
