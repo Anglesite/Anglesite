@@ -96,6 +96,12 @@ public enum ImportSiteConfig {
         return lines.joined(separator: "\n") + "\n"
     }
 
+    /// The parts of a page's title, such as the one of the page and the name of the site.
+    static func titleSegments(of title: String) -> [String] {
+        titleSuffixDelimiters.reduce([title]) { parts, delimiter in parts.flatMap { $0.components(separatedBy: delimiter) } }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+    }
+
     /// Strips a title-suffix delimiter (see ``seeds(fromHomepage:)``) from a homepage title,
     /// keeping only the first segment.
     private static func firstTitleSegment(of title: String?) -> String? {

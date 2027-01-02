@@ -96,7 +96,12 @@ public actor PageCopier {
         pagesDirectory.appendingPathComponent(ImportSnapshot.htmlKey(key) + ".json")
     }
 
+    /// The list of the pages in the folder of a copy.
+    static func savedList(in directory: URL) -> PageList? { try? progress(in: directory).load()?.list }
+
+    static func listFile(in directory: URL) -> URL { directory.appendingPathComponent("progress.json") }
+
     private static func progress(in directory: URL) -> CodableFileStore<PageFinder.Progress> {
-        .json(fileURL: directory.appendingPathComponent("progress.json"))
+        .json(fileURL: listFile(in: directory))
     }
 }

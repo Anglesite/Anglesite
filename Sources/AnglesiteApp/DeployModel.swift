@@ -144,6 +144,9 @@ final class DeployModel {
     var workersPlanQuestionPresented: Bool = false
     /// Set when saving the answer fails. Cleared on every fresh presentation and on a saved answer.
     private(set) var workersPlanQuestionError: OwnerFacingCopy.Failure?
+    /// Asks who owns the website that the site was copied from (#1615), and goes on with the publish after a
+    /// proof. A background publish never asks: `DeployCommand` refuses a copy without the proof.
+    let websiteProof: WebsiteProofModel
     /// Bound to a `.sheet` in `SiteWindow` for the `.workerNameConflict` outcome — the Worker
     /// name is already taken on the connected Cloudflare account and this is the site's first
     /// deploy. Reuses `pendingDeploy` (below) to park and retry, same as the token-prompt flow.
@@ -315,7 +318,8 @@ final class DeployModel {
         tokenAvailabilityOverride: (() -> Bool)? = nil,
         contentGraph: SiteContentGraph = SiteContentGraph(),
         workerCatalog: @escaping @Sendable () async -> [WorkerDescriptor] = { [] },
-        automaticWorkerRename: Bool = true
+        automaticWorkerRename: Bool = true,
+        websiteProof: WebsiteProof? = nil
     ) {
         self.command = command
         self.sequence = PublishSequence(
@@ -334,6 +338,7 @@ final class DeployModel {
         self.tokenAvailabilityOverride = tokenAvailabilityOverride
         self.workerCatalog = workerCatalog
         self.automaticWorkerRename = automaticWorkerRename
+        self.websiteProof = WebsiteProofModel(proof: websiteProof)
     }
 
     var isRunning: Bool { isPublishRunning || isGoingBack || isSharingDraft }
@@ -379,7 +384,7 @@ final class DeployModel {
     /// so a site check from outside the window asks this too (#2616). Reads the sheets rather than
     /// `pendingDeploy`, which a background publish can leave set with nothing on screen.
     var isWaitingForAnswerToPublish: Bool {
-        tokenPromptPresented || licenseGatePresented || workersPlanQuestionPresented
+        tokenPromptPresented || licenseGatePresented || workersPlanQuestionPresented || websiteProof.isPresented
             || workerNameConflictPresented || workerTakeoverPresented
             || activityPubHandleRenameConfirmationPresented
             || automaticRenameBase != nil
@@ -402,10 +407,13 @@ final class DeployModel {
         if !hasUsableToken() {
             return "Anglesite needs your Cloudflare sign-in before it can publish. Close this and choose Publish to sign in, then start your test."
         }
+        let configDirectory = AnglesitePackage(url: siteDirectory.deletingLastPathComponent()).configURL
+        if WebsiteProof.missing(configDirectory: configDirectory) != nil {
+            return "Show that the website you copied is yours first. Close this and choose Publish to do that, then start your test."
+        }
         if !hasChosenLicense(siteDirectory: siteDirectory) {
             return "Choose how visitors may reuse your content first. Close this and choose Publish to pick a license, then start your test."
         }
-        let configDirectory = AnglesitePackage(url: siteDirectory.deletingLastPathComponent()).configURL
         if EmDashDeployTarget.needsWorkersPlanAnswer(sourceDirectory: siteDirectory, configDirectory: configDirectory) {
             return "Tell Anglesite which Cloudflare plan your account is on first. Close this and choose Publish to answer, then start your test."
         }
@@ -445,6 +453,15 @@ final class DeployModel {
             tokenVerification = .idle
             replacesRefusedSignIn = false
             tokenPromptPresented = true
+            return
+        }
+        // After the sign-in, which can be the proof, and before the questions about the publish itself.
+        if let copied = WebsiteProof.missing(configDirectory: configDirectory) {
+            websiteProof.ask(about: copied, configDirectory: configDirectory) { [weak self] in
+                self?.deploy(
+                    siteID: siteID, siteDirectory: siteDirectory, configDirectory: configDirectory, currentRoutes: currentRoutes,
+                    containerControlProvider: containerControlProvider, siteName: siteName)
+            }
             return
         }
         if !hasChosenLicense(siteDirectory: siteDirectory) {
@@ -604,7 +621,7 @@ final class DeployModel {
     /// Why a publish that may not ask anything can't start now.
     enum NotReady {
         case operationRunning, promptWaiting, signInMissing, keychainNeedsPermission
-        case licenseNotChosen, workersPlanUnanswered, runtimeNotReady
+        case websiteUnproven, licenseNotChosen, workersPlanUnanswered, runtimeNotReady
 
         /// For the invisible-publish queue, which tries again later.
         var queueReason: String {
@@ -613,6 +630,7 @@ final class DeployModel {
             case .promptWaiting: "a deploy prompt is waiting for a response"
             case .signInMissing: "Cloudflare credentials are not configured"
             case .keychainNeedsPermission: "Anglesite needs your permission to read the Cloudflare sign-in from the keychain — choose Publish to grant it"
+            case .websiteUnproven: "the site is a copy of a website that isn't proven to be the owner's"
             case .licenseNotChosen: "a content license hasn't been chosen yet"
             case .workersPlanUnanswered: "the Cloudflare plan question hasn't been answered yet"
             case .runtimeNotReady: "the site runtime is not ready"
@@ -631,6 +649,8 @@ final class DeployModel {
                 "Anglesite needs your Cloudflare sign-in. Choose Publish Site in Anglesite to sign in."
             case .keychainNeedsPermission:
                 "Anglesite needs your permission to use your Cloudflare sign-in. Choose Publish Site in Anglesite to give it."
+            case .websiteUnproven:
+                "This site is a copy of another website. Choose Publish Site in Anglesite to show that the website is yours."
             case .licenseNotChosen:
                 "Choose how visitors may reuse your content first. Choose Publish Site in Anglesite to do that."
             case .workersPlanUnanswered:
@@ -678,6 +698,7 @@ final class DeployModel {
                 text: "Background publish skipped: reading the Cloudflare sign-in from the keychain would need your permission. Choose Publish to grant it once.")
             return .notReady(.keychainNeedsPermission)
         }
+        guard WebsiteProof.missing(configDirectory: configDirectory) == nil else { return .notReady(.websiteUnproven) }
         guard hasChosenLicense(siteDirectory: siteDirectory) else { return .notReady(.licenseNotChosen) }
         // Resolved once (there's no user-facing prompt gap on this background path to make a
         // second resolution meaningfully fresher) and reused both for the readiness guard and the

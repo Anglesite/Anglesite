@@ -175,6 +175,8 @@ enum AXID {
     static let deployWorkersPlanFree = "deploy.workersPlan.free"
     /// The Website inspector's toggle that changes that answer later.
     static let websiteInspectorWorkersPaidPlan = "websiteInspector.workersPaidPlan"
+    /// Copies the code that shows that a copied website is the owner's (#1615).
+    static let deployWebsiteProofCopyCode = "deploy.websiteProof.copyCode"
 
     // MARK: Move from Mastodon (#2671)
 
@@ -222,6 +224,6 @@ enum AXID {
         settingsSafariMCPBridgePort, settingsSafariMCPBridgeStatus,
         contactsCopyPrivateFeedAddress, contactsAccountField,
         newSiteEmDashSetup, newSiteEmDashSite,
-        deployWorkersPlanPaid, deployWorkersPlanFree, websiteInspectorWorkersPaidPlan,
+        deployWorkersPlanPaid, deployWorkersPlanFree, deployWebsiteProofCopyCode, websiteInspectorWorkersPaidPlan,
     ]
 }

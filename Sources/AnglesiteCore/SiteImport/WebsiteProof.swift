@@ -61,6 +61,16 @@ public struct WebsiteProof: Sendable {
         self.logCenter = logCenter
     }
 
+    /// Looks in the Cloudflare account that the app is signed in to, when there is a sign-in.
+    public static func inCloudflare(
+        tokenSource: @escaping CloudflareDeployTarget.TokenSource, reader: any CloudflareReading = HTTPCloudflareClient()
+    ) -> WebsiteProof {
+        WebsiteProof(ownsDomain: { domain in
+            guard let token = try await tokenSource(), !token.isEmpty else { return false }
+            return try await reader.resolveZoneID(domain: domain, apiToken: token) != nil
+        })
+    }
+
     /// Looks for a proof in the two places.
     public func check(_ website: CopiedWebsite) async -> Answer {
         do {
