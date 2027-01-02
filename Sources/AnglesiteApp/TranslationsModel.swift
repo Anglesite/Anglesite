@@ -120,7 +120,7 @@ final class TranslationsModel {
             Result { try editor.disconnect(path: row.path, from: page) }
         }.value
         switch changes {
-        case .success(let changes): failure = await save(changes, nil, false)
+        case .success(let changes): failure = await save(changes, false)
         case .failure(let error): failure = Self.unreadable(error)
         }
     }
