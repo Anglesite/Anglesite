@@ -30,6 +30,41 @@ public struct StyleRow: Identifiable, Equatable, Sendable {
     public var isSet: Bool { value != nil || parts.contains(where: \.isSet) }
 }
 
+extension StyleRow {
+    /// The value after one click of a stepper. `nil` when the value is not a number.
+    ///
+    /// - Parameter direction: 1 for more, and -1 for less.
+    public func stepped(by direction: Double) -> String? {
+        guard case .measure(let number, let unit) = control else { return nil }
+        return StyleControl.format(max(number + direction * property.step(unit: unit), property.minimum ?? -.infinity)) + unit
+    }
+
+    /// The value for what a person typed in place of the number. "2" keeps the unit, and "2px", "auto" or
+    /// "calc(…)" is a value of its own.
+    public func value(typed: String) -> String {
+        let typed = typed.trimmingCharacters(in: .whitespaces)
+        guard case .measure(_, let unit) = control, Double(typed) != nil else { return typed }
+        return typed + unit
+    }
+
+    /// The value to start with in another unit. A new unit gives a new size, so only zero can stay.
+    public func value(in unit: String) -> String { StyleControl.format(startNumber(in: unit)) + unit }
+
+    private func startNumber(in unit: String) -> Double {
+        if case .measure(let number, let current) = control, current == unit || number == 0 { return number }
+        return switch unit {
+        case "%", "vw", "vh", "dvh", "cqi": 100
+        // A line is thin, and a round corner is not.
+        case "px": id.contains("radius") ? 16 : 1
+        case "ch": 60
+        case "deg": 0
+        case "ms": 200
+        case "": id == "font-weight" ? 400 : 1
+        default: 1
+        }
+    }
+}
+
 /// A part of the Style tab: the properties of one CSS module.
 public struct StyleSection: Identifiable, Equatable, Sendable {
     /// The id of the module, such as `css-box`.

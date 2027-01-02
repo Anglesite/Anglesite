@@ -41,6 +41,22 @@ public struct StyleCascade: Sendable {
         fileprivate let order: Int
     }
 
+    /// Where a declaration is, for an owner who knows no selectors and no files.
+    public enum Place: Sendable, Equatable {
+        /// The `style` attribute of an element.
+        case attribute
+        /// Another rule that only the selected element has.
+        case element
+        case theme
+        /// A rule that the browser gives no file for.
+        case site
+        case page
+        /// The site's own style sheet, which Design Settings changes.
+        case design
+        /// A component or a layout, by its name.
+        case part(String)
+    }
+
     private let report: MatchedStylesReport
     private let catalog: CSSPropertyCatalog
 
@@ -150,5 +166,22 @@ public struct StyleCascade: Sendable {
             return (b.specificity.lexicographicallyPrecedes(a.specificity), .specificity)
         }
         return (a.order > b.order, .order)
+    }
+}
+
+extension StyleCascade.Entry {
+    /// Where the declaration is.
+    ///
+    /// - Parameters:
+    ///   - page: The file in the site of the page that shows.
+    ///   - marker: The class that only the selected element has.
+    public func place(page: String, marker: String?) -> StyleCascade.Place {
+        guard let rule else { return .attribute }
+        if let marker, rule.selector.contains(marker) { return .element }
+        if rule.layerName == "theme" { return .theme }
+        guard let file = rule.file else { return .site }
+        if file.hasSuffix("/" + page) { return .page }
+        if file.hasSuffix("/" + DesignApplyService.globalCSSRelativePath) { return .design }
+        return .part(URL(fileURLWithPath: file).deletingPathExtension().lastPathComponent)
     }
 }

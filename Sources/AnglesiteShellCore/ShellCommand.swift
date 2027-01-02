@@ -9,7 +9,7 @@ public enum ShellCommand: String, CaseIterable, Sendable {
     case showPages, showSettings, nextArea, systemAppearance, lightAppearance, darkAppearance
     case zoomIn, zoomOut, actualSize
     // Site
-    case editPage, duplicatePage, deletePage, back, forward, reload, openInBrowser, restartPreview
+    case editPage, duplicatePage, deletePage, designSettings, back, forward, reload, openInBrowser, restartPreview
     // Help
     case website, about
 
@@ -35,6 +35,7 @@ public enum ShellCommand: String, CaseIterable, Sendable {
         case .editPage: "Edit Page"
         case .duplicatePage: "Duplicate Page"
         case .deletePage: "Delete Page…"
+        case .designSettings: "Design Settings…"
         case .back: "Back"
         case .forward: "Forward"
         case .reload: "Reload Page"
@@ -67,6 +68,7 @@ public enum ShellCommand: String, CaseIterable, Sendable {
         case .editPage: "E"
         case .duplicatePage: "D"
         case .deletePage: "L"
+        case .designSettings: "S"
         case .back: "B"
         case .forward: "F"
         case .reload: "R"
@@ -93,7 +95,7 @@ public enum ShellCommand: String, CaseIterable, Sendable {
         case .forward: [.init(.right, .alt)]
         case .reload: [.init(.f5), .init(.letter("R"), .control)]
         case .newPost, .showInExplorer, .exit, .showPages, .systemAppearance, .lightAppearance, .darkAppearance,
-             .editPage, .duplicatePage, .deletePage, .openInBrowser, .restartPreview, .website, .about: []
+             .editPage, .duplicatePage, .deletePage, .designSettings, .openInBrowser, .restartPreview, .website, .about: []
         }
     }
 
@@ -101,7 +103,7 @@ public enum ShellCommand: String, CaseIterable, Sendable {
     public func isEnabled(in state: ShellState) -> Bool {
         switch self {
         case .openSite, .newWindow, .closeWindow, .exit, .website, .about, .nextArea: true
-        case .showInExplorer, .restartPreview, .showPages, .showSettings, .newPage: state.hasSite
+        case .showInExplorer, .restartPreview, .showPages, .showSettings, .newPage, .designSettings: state.hasSite
         case .newPost: state.canAddPosts
         case .duplicatePage: state.page != nil
         case .deletePage: state.page?.isHome == false
@@ -260,6 +262,8 @@ public struct ShellMenu: Equatable, Sendable {
             .command(.editPage),
             .separator,
             .command(.duplicatePage), .command(.deletePage),
+            .separator,
+            .command(.designSettings),
             .separator,
             .command(.back), .command(.forward), .command(.reload),
             .separator,

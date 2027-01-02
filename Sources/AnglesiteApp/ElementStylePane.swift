@@ -1,4 +1,5 @@
 import SwiftUI
+import AnglesiteBridgeCore
 import AnglesiteCore
 
 /// Style tab for the element that is selected on a page: the style that only this element has.
@@ -6,12 +7,11 @@ struct ElementStylePane: View {
     @Bindable var model: ElementStyleModel
     /// Whether the tab may show selectors and file names (Show Developer Tools).
     let showsSelectors: Bool
-    @State private var support = StyleSupport()
 
     var body: some View {
         content
             .task(id: model.pageVersion) { await model.load() }
-            .task { support = await model.webView?.styleSupport() ?? support }
+            .task { await model.loadSupport() }
             .onDisappear { model.stop() }
     }
 
@@ -28,7 +28,7 @@ struct ElementStylePane: View {
                     Text("Changes only the selected element.").font(.caption).foregroundStyle(.secondary)
                     StyleConditionPicker(conditions: (used: [], other: StyleCondition.usual), selection: $model.condition)
                     StyleSectionsView(
-                        sections: sections, catalog: catalog, support: support,
+                        sections: sections, catalog: catalog, support: model.support,
                         variables: model.cascade?.customProperties ?? [], actions: actions)
                         .id(model.condition)
                 }
@@ -42,10 +42,7 @@ struct ElementStylePane: View {
 
     private var actions: StyleActions {
         StyleActions(
-            set: { property, value in
-                if let webView = model.webView, await !webView.acceptsStyle(property.name, value) { return false }
-                return await model.set(property.name, to: value)
-            },
+            set: { property, value in await model.set(property.name, to: value) },
             remove: { property in _ = await model.remove(property.name) },
             preview: { property, value in model.preview(property.name, value) })
     }
@@ -59,18 +56,16 @@ struct PlainStyleSources: Equatable {
     let marker: String?
 
     func source(of entry: StyleCascade.Entry) -> String {
-        guard let rule = entry.rule else { return StyleNames.source(of: entry) }
-        if let marker, rule.selector.contains(marker) {
-            return String(localized: "another style of this element", comment: "Style tab: where a value comes from")
+        switch entry.place(page: page, marker: marker) {
+        case .attribute: StyleNames.source(of: entry)
+        case .element: String(localized: "another style of this element", comment: "Style tab: where a value comes from")
+        case .theme: String(localized: "the theme", comment: "Style tab: where a value comes from")
+        case .site: String(localized: "the site", comment: "Style tab: where a value comes from")
+        case .page: String(localized: "this page", comment: "Style tab: where a value comes from")
+        case .design: String(localized: "the site's design", comment: "Style tab: where a value comes from")
+        case .part(let name):
+            String(localized: "the \(name) part of the site", comment: "Style tab: where a value comes from: a component or a layout")
         }
-        if rule.layerName == "theme" { return String(localized: "the theme", comment: "Style tab: where a value comes from") }
-        guard let file = rule.file else { return String(localized: "the site", comment: "Style tab: where a value comes from") }
-        if file.hasSuffix("/" + page) { return String(localized: "this page", comment: "Style tab: where a value comes from") }
-        if file.hasSuffix("/" + DesignApplyService.globalCSSRelativePath) {
-            return String(localized: "the site's design", comment: "Style tab: where a value comes from")
-        }
-        let name = URL(fileURLWithPath: file).deletingPathExtension().lastPathComponent
-        return String(localized: "the \(name) part of the site", comment: "Style tab: where a value comes from: a component or a layout")
     }
 
     func explanation(of reason: StyleCascade.Reason) -> String {

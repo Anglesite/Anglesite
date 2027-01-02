@@ -29,6 +29,8 @@ final class WindowEditor {
     private var undoManager = UndoManager()
     private var editor: PageEditor?
     private var failure: OwnerFailure?
+    /// Counts the times that this looked at the editor, because only the last one goes on.
+    private var watchCount = 0
 
     /// - Parameters:
     ///   - page: The preview.
@@ -83,6 +85,7 @@ final class WindowEditor {
     func stop() {
         editor?.stop()
         editor = nil
+        watchCount += 1
         update()
     }
 
@@ -122,14 +125,15 @@ final class WindowEditor {
     // MARK: Changes
 
     /// Shows what the editor says now, and again after each change.
-    private func watch() {
-        let mine = editor
+    func watch() {
+        watchCount += 1
+        let mine = watchCount
         withObservationTracking {
             update()
         } onChange: { [weak self] in
             // All changes of one moment come in one update.
             Task { @MainActor in
-                guard let self, self.editor === mine else { return }
+                guard let self, self.watchCount == mine else { return }
                 self.watch()
             }
         }

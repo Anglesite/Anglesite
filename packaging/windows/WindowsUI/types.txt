@@ -17,11 +17,13 @@ Microsoft.UI.Xaml.Controls.Border
 Microsoft.UI.Xaml.Controls.Button
 Microsoft.UI.Xaml.Controls.CalendarDatePicker
 Microsoft.UI.Xaml.Controls.CheckBox
+Microsoft.UI.Xaml.Controls.ColorPicker
 Microsoft.UI.Xaml.Controls.ColumnDefinition
 Microsoft.UI.Xaml.Controls.ComboBox
 Microsoft.UI.Xaml.Controls.ComboBoxItem
 Microsoft.UI.Xaml.Controls.CommandBar
 Microsoft.UI.Xaml.Controls.ContentDialog
+Microsoft.UI.Xaml.Controls.Expander
 Microsoft.UI.Xaml.Controls.Flyout
 Microsoft.UI.Xaml.Controls.FontIcon
 Microsoft.UI.Xaml.Controls.Grid

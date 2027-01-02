@@ -11,8 +11,9 @@ import WindowsFoundation
 @MainActor
 final class EditorShell: WYSIWYGShell {
     let words = EditorWords.shell
-    // The style editor comes later (#569).
-    let cssProperties: CSSPropertyCatalog? = nil
+    let cssProperties = EditorShell.bundledCSSProperties
+    /// Read once: the file has 842 properties.
+    private static let bundledCSSProperties = ShellModel.cssProperties(programFolder: WindowsShell.programFolder)
     /// For Add Link… in the bar over selected text.
     var addLink: () -> Void = {}
 
