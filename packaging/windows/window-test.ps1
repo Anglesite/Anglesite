@@ -111,6 +111,17 @@ function Press-Keys([string]$keys) {
   Start-Sleep -Milliseconds 500
 }
 
+# Goes down in an open menu until the item with this name has the keyboard, and presses it. Focus-Item can't
+# do it: a menu is a window of its own, which loses the keys when the app's window comes to the front.
+function Choose-Item([string]$name) {
+  foreach ($try in 1..40) {
+    if ($uia::FocusedElement.Current.Name -eq $name) { Press-Keys '{ENTER}'; return }
+    [Windows.Forms.SendKeys]::SendWait('{DOWN}')
+    Start-Sleep -Milliseconds 200
+  }
+  throw "The menu has no '$name'. The keyboard is at '$($uia::FocusedElement.Current.Name)'."
+}
+
 # The window draws itself into the picture, because Windows' own setup screen can cover it on a new
 # machine. 2 is PW_RENDERFULLCONTENT, which the web view needs.
 function Save-Picture([string]$path, [string]$title = '') {

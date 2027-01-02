@@ -329,8 +329,7 @@ jobs:
             Focus-Item 'Opacity: 1'
             Press-Keys '{ENTER}'
             Save-Picture "$env:RUNNER_TEMP\14-style-menu.png"
-            Focus-Item 'Edit as CSS'
-            Press-Keys '{ENTER}'
+            Choose-Item 'Edit as CSS'
             Focus-Item 'Opacity'
             Press-Keys '0.5{ENTER}'
             Wait-File $page 'opacity: 0\.5'
