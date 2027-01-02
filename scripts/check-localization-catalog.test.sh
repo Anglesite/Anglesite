@@ -36,7 +36,7 @@ make_repo() {
 run_check() {
   local repo="$1"; shift
   set +e
-  output="$(cd "$repo" && env -u GITHUB_EVENT_NAME "$@" bash "$script_under_test" 2>&1)"
+  output="$(cd "$repo" && env -u GITHUB_EVENT_NAME -u GITHUB_ACTIONS "$@" bash "$script_under_test" 2>&1)"
   status=$?
   set -e
 }
@@ -190,6 +190,57 @@ else
   fail "vocabulary hits should fail and name each word (status=$status)"
 fi
 
+echo "-- the other shapes of a text: ternaries, and the app's own helpers and properties --"
+repo="$(make_repo shapes)"
+write_catalog "$repo"
+cat > "$repo/Sources/AnglesiteApp/HomeView.swift" <<'EOF'
+import SwiftUI
+struct HomeView: View {
+    var body: some View {
+        Button(isNew ? "Commit changes" : "Save") {}
+        Text(
+            state == "git" // not "git" to the owner
+                ? "Saved"
+                : count > 1 ? "Pushed (\(names.joined(separator: ", ")))" : "Pulled")
+        Text(AttributedString(localized: "Push ^[\(n) file](inflect: true)"))
+        note("Check your git branch")
+        OwnBox(title: "Bundle", detail: "git")
+    }
+    private func note(_ text: LocalizedStringKey) -> some View { Text(text) }
+    private var hint: LocalizedStringKey? {
+        switch kind {
+        case "npm": return "Reads package.json"
+        case "git": nil
+        default: isNew ? "New branch" : nil
+        }
+    }
+    func run() { let help: LocalizedStringKey = isNew
+        ? "Exit code"
+        : "Done"
+        log("git pull")
+        send(command: isNew ? "git push" : "git fetch", count ?? "git")
+    }
+}
+struct OwnBox: View {
+    init(title: LocalizedStringKey, detail: String) {}
+    var body: some View { Text(verbatim: "git") }
+}
+struct OwnRow: View {
+    init(_ title: LocalizedStringKey) {}
+    var body: some View { OwnRow("Merge commits") }
+}
+EOF
+run_check "$repo"
+want=("Commit changes" 'Pushed (\(names.joined(separator: ", ")))' "Pulled" 'Push ^[\(n) file](inflect: true)' \
+  "Check your git branch" "Bundle" "Reads package.json" "New branch" "Exit code" "Merge commits")
+missed=()
+for text in "${want[@]}"; do grep -qF " in \"$text\"" <<<"$output" || missed+=("$text"); done
+if [[ $status -ne 0 && ${#missed[@]} -eq 0 ]] && grep -q "${#want[@]} text(s) in" <<<"$output"; then
+  pass "each of them is read, and comparisons, comments, logs and verbatim texts are not"
+else
+  fail "exactly these should be reported (status=$status), missed: ${missed[*]:-none}"
+fi
+
 echo "-- an allowlisted key passes --"
 repo="$(make_repo allowlisted)"
 cat > "$repo/Sources/AnglesiteApp/SettingsView.swift" <<'EOF'
@@ -302,7 +353,7 @@ repo="$(make_repo unseen)"
 write_catalog "$repo" "Push now"
 cat > "$repo/Sources/AnglesiteApp/HomeView.swift" <<'EOF'
 import SwiftUI
-struct HomeView: View { var body: some View { OwnBox(title: "Push now") } }
+struct HomeView: View { var body: some View { Text(verbatim: names["Push now"]) } }
 EOF
 run_check "$repo"
 if [[ $status -eq 0 ]] && grep -q "warning: 1 Sources/AnglesiteApp/Localizable.xcstrings key(s) use" <<<"$output" \
@@ -310,6 +361,12 @@ if [[ $status -eq 0 ]] && grep -q "warning: 1 Sources/AnglesiteApp/Localizable.x
   pass "a key that only the catalog shows is a warning"
 else
   fail "a key that only the catalog shows should warn without failing (status=$status)"
+fi
+run_check "$repo" GITHUB_ACTIONS=true
+if [[ $status -eq 0 ]] && grep -q "^::warning title=Owner vocabulary::1 .*%0A  'Push' in \"Push now\"$" <<<"$output"; then
+  pass "in GitHub Actions it is an annotation"
+else
+  fail "in GitHub Actions the warning should be an annotation (status=$status)"
 fi
 
 echo "-- the catalogs change in a pull request --"

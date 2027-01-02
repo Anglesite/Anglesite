@@ -30,7 +30,8 @@ SHOWN = 10
 
 
 def git(*args):
-    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+    # Not `capture_output`: git's own message must be in the log when it fails.
+    return subprocess.run(["git", *args], check=True, stdout=subprocess.PIPE, text=True).stdout
 
 
 def pull_request():
