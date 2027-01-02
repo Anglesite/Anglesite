@@ -421,6 +421,9 @@ jobs:
             if ((git -C $shared log --format='%an: %s' -1 main) -ne 'Ana: A new text about us') { throw 'The shared copy does not have the publish.' }
             if ("$(git -C $shared show main:src/pages/about.astro)" -notmatch 'Ana was here\.') { throw 'The shared copy does not have the text.' }
 
+            # The picture also gives the dialog the time to close, which puts the keyboard back on the page.
+            Save-Picture "$env:RUNNER_TEMP\23-published.png"
+
             # The safety check stops an address that visitors shouldn't see.
             Focus-Item 'About'
             Press-Keys '{F6}'
@@ -434,7 +437,7 @@ jobs:
             Press-Keys '{ENTER}'
             Wait-Line 'the safety check stopped the publish' 120
             Focus-Item 'Show the Page'
-            Save-Picture "$env:RUNNER_TEMP\23-safety-check.png"
+            Save-Picture "$env:RUNNER_TEMP\24-safety-check.png"
             Press-Keys '{ESC}'
             if ("$(git -C $shared show main:src/pages/about.astro)" -match 'ana\.smith') { throw 'The address is public.' }
 
@@ -442,10 +445,10 @@ jobs:
             Press-Keys '%f'
             Press-Keys 'j'
             Focus-Item 'GitHub token' -seconds 60
-            Save-Picture "$env:RUNNER_TEMP\24-join.png"
+            Save-Picture "$env:RUNNER_TEMP\25-join.png"
             Press-Keys 'not-a-token{ENTER}'
             Wait-Line 'join: sign-in, .+' 60
-            Save-Picture "$env:RUNNER_TEMP\25-join-refused.png"
+            Save-Picture "$env:RUNNER_TEMP\26-join-refused.png"
             Press-Keys '{ESC}'
           }
 
