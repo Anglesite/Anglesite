@@ -62,7 +62,7 @@ struct ThemeCatalogTests {
 
     @Test func defaultThemeIDUsesPreferredMappingWhenPresent() {
         let ids = [
-            "classic", "neon", "elegant", "warm", "bold", "community",
+            "neon", "community",
             "astrowind", "starfolio", "cactus", "astropaper", "astroplate",
         ]
         let catalog = ThemeCatalog(themes: ids.map {
@@ -162,7 +162,7 @@ struct ThemeCatalogTests {
     // DRIFT GUARD: decode the REAL bundled themes.json from the in-repo template.
     @Test func realThemesFileParsesToCompleteThemes() throws {
         let themes = try ThemeCatalog.parse(themesJSON: Data(contentsOf: Self.realThemesURL()))
-        #expect(themes.count == 45, "expected 40 built-in themes + 5 ported packs (astrowind, starfolio, cactus, astropaper, astroplate)")
+        #expect(themes.count == 38, "expected 33 built-in themes + 5 ported packs (astrowind, starfolio, cactus, astropaper, astroplate)")
         // A duplicate id would silently collide in theme(id:)'s first{} lookup (and in the
         // template's Object.fromEntries) — enforce uniqueness at the source.
         let ids = themes.map(\.id)
@@ -276,11 +276,11 @@ struct ThemeCatalogTests {
         let template = Self.realThemesURL().deletingLastPathComponent().deletingLastPathComponent()
         let globalCSS = try String(contentsOf: template.appendingPathComponent("src/styles/global.css"), encoding: .utf8)
         let catalog = ThemeCatalog(themes: try ThemeCatalog.parse(themesJSON: Data(contentsOf: Self.realThemesURL())))
-        let classic = try #require(catalog.theme(id: "classic"))
-        let studio = try #require(catalog.theme(id: "studio"))
-        let first = ThemeApplier.apply(classic, toCSS: globalCSS)
-        let second = try #require(DesignApplyService.upsertRootVars(studio.cssVars, in: first))
-        #expect(Self.declarations(of: "color-link-dark", in: second) == [studio.cssVars["color-link-dark"]!])
+        let neon = try #require(catalog.theme(id: "neon"))
+        let formal = try #require(catalog.theme(id: "formal"))
+        let first = ThemeApplier.apply(neon, toCSS: globalCSS)
+        let second = try #require(DesignApplyService.upsertRootVars(formal.cssVars, in: first))
+        #expect(Self.declarations(of: "color-link-dark", in: second) == [formal.cssVars["color-link-dark"]!])
     }
 
     /// A new blank site starts with Neon, which has its own night colors.
@@ -311,14 +311,14 @@ struct ThemeCatalogTests {
         }
 
         // No color of Neon stays when the owner takes another theme.
-        let classic = try #require(catalog.theme(id: "classic"))
+        let plain = try #require(catalog.theme(id: "community"))
         let site = FileManager.default.temporaryDirectory.appendingPathComponent("neon-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: site) }
         let cssURL = site.appendingPathComponent("src/styles/global.css")
         try FileManager.default.createDirectory(at: cssURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try css.write(to: cssURL, atomically: true, encoding: .utf8)
         let changed = try #require(DesignApplyService.upsertRootVars(
-            DesignApplyService.wholeDesignVars(classic.cssVars, sourceDirectory: site), in: css))
+            DesignApplyService.wholeDesignVars(plain.cssVars, sourceDirectory: site), in: css))
         for value in neon.cssVars.values where value.hasPrefix("#") {
             #expect(!changed.contains(value), "\(value)")
         }
